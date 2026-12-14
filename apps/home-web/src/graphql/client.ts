@@ -5,75 +5,52 @@ import {
   ApolloLink,
   Observable,
   split,
+  type ErrorLike,
 } from '@apollo/client';
+import { CombinedGraphQLErrors, ServerError } from '@apollo/client/errors';
 import { GraphQLWsLink } from '@apollo/client/link/subscriptions';
 import { createClient } from 'graphql-ws';
 import { getMainDefinition } from '@apollo/client/utilities';
 import { ErrorLink } from '@apollo/client/link/error';
 import { authService } from '../services/auth/AuthService';
-import { GraphQLError, GraphQLFormattedError } from 'graphql';
+import { config } from '../config';
 
-// --- Types ---
+type QueueCallback = (refreshed: boolean) => void;
 
-interface FormattedExecutionResult {
-  errors?: ReadonlyArray<GraphQLFormattedError>;
-  data?: Record<string, unknown> | null;
-  extensions?: Record<string, unknown>;
-}
-
-interface ServerError extends Error {
-  statusCode: number;
-  result: Record<string, unknown>;
-  response: Response;
-}
-
-interface ErrorResponse {
-  graphQLErrors?: ReadonlyArray<GraphQLError>;
-  networkError?: Error | ServerError | null;
-  operation: ApolloLink.Operation;
-  forward: (op: ApolloLink.Operation) => Observable<FormattedExecutionResult>;
-}
-
-// --- Token Refresh Queue Utility ---
+const REFRESH_ELIGIBLE_HTTP_CODES = new Set(['TOKEN_EXPIRED', 'KEY_ROTATED']);
 
 class TokenRefreshQueue {
   private isRefreshing = false;
-  private pendingRequests: (() => void)[] = [];
+  private pendingRequests: QueueCallback[] = [];
 
-  public get refreshing() {
+  public get refreshing(): boolean {
     return this.isRefreshing;
   }
 
-  public enqueue(callback: () => void) {
+  public enqueue(callback: QueueCallback): void {
     this.pendingRequests.push(callback);
   }
 
-  public processQueue() {
-    this.pendingRequests.forEach((callback) => callback());
+  private flush(refreshed: boolean): void {
+    const callbacks = this.pendingRequests;
     this.pendingRequests = [];
-  }
-
-  public clear() {
-    this.pendingRequests = [];
+    callbacks.forEach((cb) => cb(refreshed));
   }
 
   public async startRefresh(): Promise<boolean> {
-    if (this.isRefreshing) return false;
+    if (this.isRefreshing) {
+      return false;
+    }
     this.isRefreshing = true;
 
     try {
       const success = await authService.refreshToken();
       this.isRefreshing = false;
-      if (success) {
-        this.processQueue();
-        return true;
-      } else {
-        this.clear();
-        return false;
-      }
+      this.flush(success);
+      return success;
     } catch (err) {
       this.isRefreshing = false;
-      this.clear();
+      this.flush(false);
       throw err;
     }
   }
@@ -81,92 +58,101 @@ class TokenRefreshQueue {
 
 const refreshQueue = new TokenRefreshQueue();
 
-// --- Helpers ---
-
-function isServerError(error: Error | null | undefined): error is ServerError {
-  return error !== null && error !== undefined && 'statusCode' in error;
+function parseServerErrorCode(error: ServerError): string | null {
+  try {
+    const parsed = JSON.parse(error.bodyText) as { code?: unknown };
+    return typeof parsed.code === 'string' ? parsed.code : null;
+  } catch {
+    return null;
+  }
 }
 
-// Checks for both Transport-level 401s (Middleware) and GraphQ-level errors (Resolvers)
-function isUnauthenticatedError(
-  graphQLErrors: ReadonlyArray<GraphQLError> | undefined,
-  networkError: Error | null | undefined
-): boolean {
-  // 1. GraphQL Error: Resolver rejected the request (status often 200 OK)
-  const hasAuthErrorCode = graphQLErrors?.some(
-    (err) => err.extensions?.code === 'UNAUTHENTICATED' || err.extensions?.code === 'UNAUTHORIZED'
-  );
+function shouldAttemptRefresh(error: ErrorLike): boolean {
+  if (CombinedGraphQLErrors.is(error)) {
+    return error.errors.some(
+      (err) => err.extensions?.code === 'UNAUTHENTICATED'
+    );
+  }
 
-  // 2. Network Error: Middleware/Gateway rejected request before execution (status 401)
-  const hasAuthStatus = isServerError(networkError) && networkError.statusCode === 401;
-
-  return !!(hasAuthErrorCode || hasAuthStatus);
-}
-
-// --- Links ---
-const errorLink = new ErrorLink(
-  ({ graphQLErrors, networkError, operation, forward }: ErrorResponse) => {
-    if (isUnauthenticatedError(graphQLErrors, networkError)) {
-      if (!authService.getUser()) {
-        authService.logout(false);
-        return;
-      }
-
-      if (refreshQueue.refreshing) {
-        return new Observable<FormattedExecutionResult>((observer) => {
-          refreshQueue.enqueue(() => {
-            const subscriber = {
-              next: (v: FormattedExecutionResult) => observer.next(v),
-              error: (e: unknown) => observer.error(e),
-              complete: () => observer.complete(),
-            };
-            forward(operation).subscribe(subscriber);
-          });
-        });
-      }
-
-      return new Observable<FormattedExecutionResult>((observer) => {
-        refreshQueue
-          .startRefresh()
-          .then((success) => {
-            if (success) {
-              const subscriber = {
-                next: (v: FormattedExecutionResult) => observer.next(v),
-                error: (e: unknown) => observer.error(e),
-                complete: () => observer.complete(),
-              };
-              forward(operation).subscribe(subscriber);
-            } else {
-              authService.logout(false);
-              observer.error(new Error('Session expired'));
-            }
-          })
-          .catch((err) => {
-            authService.logout(false);
-            observer.error(err);
-          });
-      });
+  if (ServerError.is(error) && error.statusCode === 401) {
+    const code = parseServerErrorCode(error);
+    if (code === 'TOKEN_INVALID') {
+      return false;
     }
+    return code === null || REFRESH_ELIGIBLE_HTTP_CODES.has(code);
+  }
 
+  return false;
+}
+
+function forwardWithRetryFlag(
+  operation: ApolloLink.Operation,
+  forward: ApolloLink.ForwardFunction,
+  observer: {
+    next: (v: ApolloLink.Result) => void;
+    error: (e: unknown) => void;
+    complete: () => void;
+  }
+): void {
+  operation.setContext({ _authRetried: true });
+  forward(operation).subscribe(observer);
+}
+
+const errorLink = new ErrorLink(({ error, operation, forward }) => {
+  const alreadyRetried = Boolean(operation.getContext()._authRetried);
+  if (alreadyRetried || !shouldAttemptRefresh(error)) {
     return;
   }
-);
+
+  if (refreshQueue.refreshing) {
+    return new Observable<ApolloLink.Result>((observer) => {
+      refreshQueue.enqueue((refreshed) => {
+        if (!refreshed) {
+          observer.error(error);
+          return;
+        }
+        forwardWithRetryFlag(operation, forward, observer);
+      });
+    });
+  }
+
+  return new Observable<ApolloLink.Result>((observer) => {
+    refreshQueue
+      .startRefresh()
+      .then((success) => {
+        if (!success) {
+          observer.error(error);
+          return;
+        }
+        forwardWithRetryFlag(operation, forward, observer);
+      })
+      .catch((err) => {
+        observer.error(err);
+      });
+  });
+});
+
+const baseApiUrl = config.apiUrl.replace(/\/$/, '');
+const wsBaseUrl = baseApiUrl.replace(/^http/, 'ws');
 
 const httpLink = new HttpLink({
-  uri: 'http://localhost:8080/query',
+  uri: `${baseApiUrl}/query`,
   credentials: 'include',
 });
 
 const wsLink = new GraphQLWsLink(
   createClient({
-    url: 'ws://localhost:8080/query',
+    url: `${wsBaseUrl}/query`,
   })
 );
 
 const splitLink = split(
   ({ query }) => {
     const definition = getMainDefinition(query);
-    return definition.kind === 'OperationDefinition' && definition.operation === 'subscription';
+    return (
+      definition.kind === 'OperationDefinition' &&
+      definition.operation === 'subscription'
+    );
   },
   wsLink,
   httpLink
@@ -174,5 +160,11 @@ const splitLink = split(
 
 export const client = new ApolloClient({
   link: ApolloLink.from([errorLink, splitLink]),
-  cache: new InMemoryCache(),
+  cache: new InMemoryCache({
+    typePolicies: {
+      User: {
+        keyFields: ['id'],
+      },
+    },
+  }),
 });

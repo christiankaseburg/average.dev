@@ -20,12 +20,21 @@ import (
 func main() {
 	_ = godotenv.Overload()
 
-	if os.Getenv("GIN_MODE") == "release" {
+	cfg, err := config.Load()
+	if err != nil {
+		log.Fatalf("Failed to load config: %v", err)
+	}
+
+	if cfg.IsProd() || os.Getenv("GIN_MODE") == "release" {
 		gin.SetMode(gin.ReleaseMode)
 	}
 
-	cfg := config.Load()
 	ctx := context.Background()
+
+	tokenService, err := initTokenService(cfg)
+	if err != nil {
+		log.Fatalf("Failed to initialize ES256 token service: %v", err)
+	}
 
 	providerService := auth.NewProviderService()
 	if cfg.GoogleClientID != "" {
@@ -48,9 +57,9 @@ func main() {
 	defer pool.Close()
 
 	repo := repoGenerated.New(pool)
-	authSvc := service.NewAuthService(repo, providerService, cfg)
+	authSvc := service.NewAuthService(repo, providerService, tokenService, cfg)
 
-	r := server.New(ctx, providerService, authSvc)
+	r := server.New(ctx, cfg, providerService, tokenService, authSvc)
 
 	port := os.Getenv("PORT")
 	if port == "" {
@@ -61,4 +70,29 @@ func main() {
 	if err := r.Run(":" + port); err != nil {
 		log.Fatalf("Failed to run server: %v", err)
 	}
+}
+
+func initTokenService(cfg *config.Config) (auth.AccessTokenService, error) {
+	if cfg.JWTPrivateKeyPEM != "" {
+		return auth.NewES256TokenService(
+			cfg.JWTActiveKID,
+			cfg.JWTPrivateKeyPEM,
+			cfg.JWTPublicKeysJSON,
+			cfg.JWTIssuer,
+			cfg.JWTAudience,
+			cfg.JWTAccessTTL,
+		)
+	}
+
+	if cfg.IsProd() {
+		log.Fatal("JWT_PRIVATE_KEY_PEM must be set in production")
+	}
+
+	log.Println("WARNING: JWT_PRIVATE_KEY_PEM is unset; generating ephemeral ES256 keypair for local development")
+	return auth.NewEphemeralES256TokenService(
+		cfg.JWTActiveKID,
+		cfg.JWTIssuer,
+		cfg.JWTAudience,
+		cfg.JWTAccessTTL,
+	)
 }

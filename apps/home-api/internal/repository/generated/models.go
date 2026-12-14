@@ -18,6 +18,16 @@ type Identity struct {
 	UpdatedAt  pgtype.Timestamptz `json:"updated_at"`
 }
 
+type RefreshToken struct {
+	ID        int64              `json:"id"`
+	UserID    int64              `json:"user_id"`
+	FamilyID  string             `json:"family_id"`
+	TokenHash string             `json:"token_hash"`
+	ExpiresAt pgtype.Timestamptz `json:"expires_at"`
+	RevokedAt pgtype.Timestamptz `json:"revoked_at"`
+	CreatedAt pgtype.Timestamptz `json:"created_at"`
+}
+
 type User struct {
 	ID           int64              `json:"id"`
 	Name         string             `json:"name"`

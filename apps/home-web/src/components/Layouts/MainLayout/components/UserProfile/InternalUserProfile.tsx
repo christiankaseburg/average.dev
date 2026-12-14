@@ -9,7 +9,9 @@ import {
   useProfileStyles,
 } from './shared';
 
-export const InternalUserProfile: React.FC<ProfileSharedProps> = ({ variant = 'card' }) => {
+export const InternalUserProfile: React.FC<ProfileSharedProps> = ({
+  variant = 'card',
+}) => {
   const { user } = useAuth();
   const { labelColor } = useProfileStyles();
   const isDrawer = variant === 'drawer';
@@ -17,28 +19,33 @@ export const InternalUserProfile: React.FC<ProfileSharedProps> = ({ variant = 'c
   if (!user) return null;
 
   return (
-    <ProfileSection title="Internal Database Profile">
+    <ProfileSection title="User Profile">
       <ProfileContentWrapper variant={variant}>
-        <ProfileInfoRow label="Name" value={user?.name || ''} variant={variant} />
-        <ProfileInfoRow label="Email" value={user?.email || ''} variant={variant} />
-        <ProfileInfoRow label="Internal ID" value={user?.id || ''} isCode variant={variant} />
+        <ProfileInfoRow label="Name" value={user.name} variant={variant} />
+        <ProfileInfoRow label="Email" value={user.email} variant={variant} />
+        <ProfileInfoRow
+          label="Internal ID"
+          value={user.id}
+          isCode
+          variant={variant}
+        />
 
         {isDrawer ? (
           <Box mb="3">
             <Text fontWeight="bold" color={labelColor} fontSize="sm">
-              Provider
+              Role
             </Text>
             <Box mt="1">
-              <Badge colorPalette="blue">{user?.provider}</Badge>
+              <Badge colorPalette="blue">{user.role}</Badge>
             </Box>
           </Box>
         ) : (
           <>
             <Text fontWeight="bold" color={labelColor}>
-              Provider:
+              Role:
             </Text>
             <Box>
-              <Badge colorPalette="blue">{user?.provider}</Badge>
+              <Badge colorPalette="blue">{user.role}</Badge>
             </Box>
           </>
         )}

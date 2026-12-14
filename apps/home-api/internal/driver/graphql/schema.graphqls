@@ -1,6 +1,14 @@
+enum Role {
+  READER
+  WRITER
+  ADMIN
+}
+
 type User {
   id: ID!
+  name: String!
   email: String!
+  role: Role!
 }
 
 type Query {

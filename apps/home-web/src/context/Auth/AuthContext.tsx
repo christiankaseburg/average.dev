@@ -1,61 +1,69 @@
-import React, { createContext, useContext, useState, useEffect, useMemo } from 'react';
+import React, {
+  createContext,
+  useCallback,
+  useContext,
+  useEffect,
+  useMemo,
+} from 'react';
+import { useApolloClient, useQuery } from '@apollo/client/react';
+import { GetMeDocument } from '../../graphql/generated/graphql';
 import { authService, User } from '../../services/auth/AuthService';
 
 interface AuthContextType {
   user: User | null;
+  loading: boolean;
   isAuthenticated: boolean;
   login: (returnUrl?: string) => void;
-  logout: () => void;
+  logout: () => Promise<void>;
 }
 
 const AuthContext = createContext<AuthContextType | undefined>(undefined);
 
-export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [user, setUser] = useState<User | null>(authService.getUser());
-  const [loading, setLoading] = useState(true);
+export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({
+  children,
+}) => {
+  const apolloClient = useApolloClient();
+  const { data, loading } = useQuery(GetMeDocument, {
+    fetchPolicy: 'cache-first',
+    errorPolicy: 'all',
+  });
+
+  const user = data?.me ?? null;
 
   useEffect(() => {
-    // Re-enable auth check and subscription
-    const checkAuth = async () => {
-      await authService.checkSession();
-      // The subscription will handle setting the user, but we need to set loading to false
-      // after the initial check is complete.
-      setLoading(false);
-    };
-    checkAuth();
-
-    const unsubscribe = authService.subscribe((u) => {
-      setUser(u);
-    });
-    return unsubscribe;
-  }, []);
-
-  useEffect(() => {
-    // Check for return URL if authenticated
-    if (user) {
-      const returnUrl = localStorage.getItem('auth_return_url');
-      if (returnUrl) {
-        localStorage.removeItem('auth_return_url');
-        window.location.href = returnUrl;
-      }
+    if (!user) {
+      return;
+    }
+    const returnUrl = authService.consumeReturnUrl();
+    if (returnUrl && returnUrl !== window.location.pathname) {
+      window.location.replace(returnUrl);
     }
   }, [user]);
 
-  const value = useMemo(
+  const login = useCallback((returnUrl?: string) => {
+    authService.login(returnUrl);
+  }, []);
+
+  const logout = useCallback(async () => {
+    await authService.logout(true);
+    await apolloClient.clearStore();
+  }, [apolloClient]);
+
+  const value = useMemo<AuthContextType>(
     () => ({
       user,
-      isAuthenticated: !!user,
-      login: (returnUrl?: string) => authService.login(returnUrl),
-      logout: () => authService.logout(),
-      hasChecked: !loading, // expose loading state if needed
+      loading,
+      isAuthenticated: Boolean(user),
+      login,
+      logout,
     }),
-    [user, loading]
+    [user, loading, login, logout]
   );
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 };
 
-export const useAuth = () => {
+export const useAuth = (): AuthContextType => {
   const context = useContext(AuthContext);
   if (!context) {
     throw new Error('useAuth must be used within an AuthProvider');

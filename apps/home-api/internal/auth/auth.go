@@ -32,7 +32,8 @@ const (
 
 // Actor represents the authenticated entity making the request.
 type Actor struct {
-	UserID         int64
+	UserID int64
+	Role   Role
 }
 
 // WithActor returns a new context with the Actor embedded.

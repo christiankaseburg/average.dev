@@ -10,12 +10,17 @@ import (
 
 type Querier interface {
 	CreateIdentity(ctx context.Context, arg CreateIdentityParams) (Identity, error)
+	CreateRefreshToken(ctx context.Context, arg CreateRefreshTokenParams) (RefreshToken, error)
 	CreateUser(ctx context.Context, arg CreateUserParams) (User, error)
 	GetIdentity(ctx context.Context, arg GetIdentityParams) (Identity, error)
+	GetRefreshTokenByHash(ctx context.Context, tokenHash string) (RefreshToken, error)
 	GetUser(ctx context.Context, id int64) (User, error)
 	GetUserByEmail(ctx context.Context, primaryEmail string) (User, error)
 	GetUserByIdentity(ctx context.Context, arg GetUserByIdentityParams) (User, error)
 	ListIdentitiesByUserID(ctx context.Context, userID int64) ([]Identity, error)
+	RevokeAllUserRefreshTokens(ctx context.Context, userID int64) error
+	RevokeRefreshToken(ctx context.Context, id int64) error
+	RevokeRefreshTokenFamily(ctx context.Context, familyID string) error
 }
 
 var _ Querier = (*Queries)(nil)

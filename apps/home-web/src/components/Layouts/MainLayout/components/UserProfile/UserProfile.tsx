@@ -1,7 +1,6 @@
 import React from 'react';
 import { Box } from '@chakra-ui/react';
 import { useProfileStyles } from './shared';
-import { IdentityProviderProfile } from './IdentityProviderProfile';
 import { InternalUserProfile } from './InternalUserProfile';
 
 export interface UserProfileProps {
@@ -28,7 +27,6 @@ export const UserProfile: React.FC<UserProfileProps> = ({
 
   return (
     <Container {...containerProps}>
-      <IdentityProviderProfile variant={variant} />
       <InternalUserProfile variant={variant} />
     </Container>
   );

@@ -39,20 +39,31 @@ func (h *AuthHandler) HandleLogin(c *gin.Context) {
 	}
 
 	b := make([]byte, 32)
-	rand.Read(b)
+	if _, err := rand.Read(b); err != nil {
+		c.JSON(http.StatusInternalServerError, gin.H{"error": "failed to generate auth state"})
+		return
+	}
 	state := hex.EncodeToString(b)
 
-	// Set state cookie for CSRF protection
-	c.SetCookie("auth_state", state, 600, "/", "", false, true)
+	// Set state cookie for CSRF protection during OIDC redirect.
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     "auth_state",
+		Value:    state,
+		Path:     "/",
+		MaxAge:   600,
+		HttpOnly: true,
+		Secure:   h.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
 
 	url := provider.GetLoginURL(state)
 	c.Redirect(http.StatusTemporaryRedirect, url)
 }
 
-// HandleCallback handles the OIDC callback and hands off domain logic to the service layer.
+// HandleCallback handles the OIDC callback and sets HttpOnly access and refresh cookies.
 func (h *AuthHandler) HandleCallback(c *gin.Context) {
 	providerName := c.Param("provider")
-	
+
 	code := c.Query("code")
 	if code == "" {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "missing code"})
@@ -61,34 +72,108 @@ func (h *AuthHandler) HandleCallback(c *gin.Context) {
 
 	stateParam := c.Query("state")
 	cookieState, _ := c.Cookie("auth_state")
-
-	if stateParam != cookieState {
-		// Log but allow falling through if no cookie exists in local dev, or reject strictly. 
-		// Following internal-admin strictly, we reject:
+	if stateParam == "" || stateParam != cookieState {
 		c.JSON(http.StatusBadRequest, gin.H{"error": "state mismatch"})
 		return
 	}
-	c.SetCookie("auth_state", "", -1, "/", "", false, true)
 
-	// Delegate token exchange and provisioning to the service layer.
-	jwtToken, err := h.authSvc.HandleCallback(c.Request.Context(), providerName, code)
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     "auth_state",
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   h.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+
+	tokens, err := h.authSvc.HandleCallback(c.Request.Context(), providerName, code)
 	if err != nil {
 		c.JSON(http.StatusInternalServerError, gin.H{"error": err.Error()})
 		return
 	}
 
-	// Set HttpOnly=false so the frontend can read the ID token cross-port.
-	c.SetCookie("id_token", jwtToken, 3600*24, "/", "", false, false)
-	c.Redirect(http.StatusTemporaryRedirect, "http://localhost:4200")
+	h.setAuthCookies(c, tokens)
+	c.Redirect(http.StatusTemporaryRedirect, h.cfg.FrontendURL)
 }
 
-// HandleLogout clears the authentication cookies.
+// HandleRefresh rotates the refresh token cookie and issues a fresh access token cookie.
+func (h *AuthHandler) HandleRefresh(c *gin.Context) {
+	rawRefresh, err := c.Cookie(auth.RefreshTokenCookieName)
+	if err != nil || rawRefresh == "" {
+		h.clearAuthCookies(c)
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "missing refresh token",
+			"code":  "REFRESH_REQUIRED",
+		})
+		return
+	}
+
+	tokens, err := h.authSvc.RefreshSession(c.Request.Context(), rawRefresh)
+	if err != nil {
+		h.clearAuthCookies(c)
+		c.JSON(http.StatusUnauthorized, gin.H{
+			"error": "invalid or expired refresh token",
+			"code":  "REFRESH_INVALID",
+		})
+		return
+	}
+
+	h.setAuthCookies(c, tokens)
+	c.JSON(http.StatusOK, gin.H{"status": "ok"})
+}
+
+// HandleLogout revokes the refresh token family and clears authentication cookies.
 func (h *AuthHandler) HandleLogout(c *gin.Context) {
-	c.SetCookie("id_token", "", -1, "/", "", false, false)
+	rawRefresh, _ := c.Cookie(auth.RefreshTokenCookieName)
+	_ = h.authSvc.Logout(c.Request.Context(), rawRefresh)
+	h.clearAuthCookies(c)
 
 	if c.Request.Method == http.MethodGet {
-		c.Redirect(http.StatusTemporaryRedirect, "http://localhost:4200")
+		c.Redirect(http.StatusTemporaryRedirect, h.cfg.FrontendURL)
 		return
 	}
 	c.Status(http.StatusOK)
+}
+
+func (h *AuthHandler) setAuthCookies(c *gin.Context, tokens *service.AuthTokens) {
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     auth.AccessTokenCookieName,
+		Value:    tokens.AccessToken,
+		Path:     "/",
+		MaxAge:   int(h.cfg.JWTAccessTTL.Seconds()),
+		HttpOnly: true,
+		Secure:   h.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     auth.RefreshTokenCookieName,
+		Value:    tokens.RefreshToken,
+		Path:     "/auth",
+		MaxAge:   int(h.cfg.RefreshTokenTTL.Seconds()),
+		HttpOnly: true,
+		Secure:   h.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+}
+
+func (h *AuthHandler) clearAuthCookies(c *gin.Context) {
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     auth.AccessTokenCookieName,
+		Value:    "",
+		Path:     "/",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   h.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
+	http.SetCookie(c.Writer, &http.Cookie{
+		Name:     auth.RefreshTokenCookieName,
+		Value:    "",
+		Path:     "/auth",
+		MaxAge:   -1,
+		HttpOnly: true,
+		Secure:   h.cfg.CookieSecure,
+		SameSite: http.SameSiteLaxMode,
+	})
 }

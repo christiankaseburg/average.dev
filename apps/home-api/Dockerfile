@@ -24,6 +24,7 @@ COPY --from=builder /app/main .
 
 EXPOSE 8080
 
+ENV APP_ENV=production
 ENV GIN_MODE=release
 ENV PORT=8080
 
