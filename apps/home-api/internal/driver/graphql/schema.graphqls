@@ -11,6 +11,15 @@ type User {
   role: Role!
 }
 
+type StartJobResult {
+  workflowId: String!
+  runId: String!
+}
+
 type Query {
   me: User
+}
+
+type Mutation {
+  startHelloWorldJob(name: String): StartJobResult!
 }

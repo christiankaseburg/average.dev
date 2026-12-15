@@ -1,0 +1,6 @@
+mutation StartHelloWorldJob($name: String) {
+  startHelloWorldJob(name: $name) {
+    workflowId
+    runId
+  }
+}

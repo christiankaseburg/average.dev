@@ -10,10 +10,24 @@
         "cwd": "apps/home-api"
       }
     },
+    "build:worker": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "go build -o ../../dist/apps/home-api/temporal-worker ./cmd/temporal-worker",
+        "cwd": "apps/home-api"
+      }
+    },
     "serve": {
       "executor": "nx:run-commands",
       "options": {
         "command": "go run main.go",
+        "cwd": "apps/home-api"
+      }
+    },
+    "serve:worker": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "go run ./cmd/temporal-worker",
         "cwd": "apps/home-api"
       }
     },

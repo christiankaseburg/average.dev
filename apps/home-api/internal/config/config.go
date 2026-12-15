@@ -26,6 +26,9 @@ type Config struct {
 	FrontendURL        string        `env:"FRONTEND_URL" default:"http://localhost:4200"`
 	CookieSecure       bool          `env:"COOKIE_SECURE" default:"false" default_prod:"true"`
 	DatabaseURL        string        `env:"DATABASE_URL"`
+	TemporalAddress    string        `env:"TEMPORAL_ADDRESS" default:"localhost:7233"`
+	TemporalNamespace  string        `env:"TEMPORAL_NAMESPACE" default:"default"`
+	TemporalTaskQueue  string        `env:"TEMPORAL_TASK_QUEUE" default:"home-tasks"`
 }
 
 // Load populates and validates Config from environment variables.

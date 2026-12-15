@@ -9,7 +9,15 @@ import (
 	"strconv"
 )
 
+type Mutation struct {
+}
+
 type Query struct {
+}
+
+type StartJobResult struct {
+	WorkflowID string `json:"workflowId"`
+	RunID      string `json:"runId"`
 }
 
 type User struct {

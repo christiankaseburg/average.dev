@@ -7,17 +7,89 @@ package graphql
 
 import (
 	"context"
+	"errors"
 
+	"average.dev/apps/home-api/internal/auth"
 	"average.dev/apps/home-api/internal/driver/graphql/generated"
 	"average.dev/apps/home-api/internal/driver/graphql/model"
+	"average.dev/apps/home-api/internal/jobs"
+
+	"github.com/vektah/gqlparser/v2/gqlerror"
 )
+
+// StartHelloWorldJob is the resolver for the startHelloWorldJob field.
+func (r *mutationResolver) StartHelloWorldJob(ctx context.Context, name *string) (*model.StartJobResult, error) {
+	if auth.ActorFrom(ctx) == nil {
+		return nil, &gqlerror.Error{
+			Message: "unauthenticated",
+			Extensions: map[string]any{
+				"code": "UNAUTHENTICATED",
+			},
+		}
+	}
+
+	if r.JobDispatcher == nil {
+		return nil, newJobGQLError(jobs.ErrDispatcherUnavailable.Error(), "JOB_UNAVAILABLE")
+	}
+
+	supported, err := r.JobDispatcher.Supports(ctx, jobs.JobHelloWorld)
+	if err != nil {
+		return nil, mapJobError(err)
+	}
+	if !supported {
+		return nil, newJobGQLError(jobs.ErrJobUnsupported.Error(), "JOB_UNSUPPORTED")
+	}
+
+	var jobName string
+	if name != nil {
+		jobName = *name
+	}
+
+	res, err := r.JobDispatcher.Start(ctx, jobs.JobHelloWorld, jobs.HelloWorldPayload{Name: jobName})
+	if err != nil {
+		return nil, mapJobError(err)
+	}
+
+	return &model.StartJobResult{
+		WorkflowID: res.WorkflowID,
+		RunID:      res.RunID,
+	}, nil
+}
+
+func mapJobError(err error) error {
+	switch {
+	case errors.Is(err, jobs.ErrDispatcherUnavailable):
+		return newJobGQLError(err.Error(), "JOB_UNAVAILABLE")
+	case errors.Is(err, jobs.ErrJobUnsupported):
+		return newJobGQLError(err.Error(), "JOB_UNSUPPORTED")
+	case errors.Is(err, jobs.ErrInvalidPayload):
+		return newJobGQLError(err.Error(), "BAD_USER_INPUT")
+	default:
+		return err
+	}
+}
+
+func newJobGQLError(message, code string) *gqlerror.Error {
+	return &gqlerror.Error{
+		Message: message,
+		Extensions: map[string]any{
+			"code": code,
+		},
+	}
+}
 
 // Me is the resolver for the me field.
 func (r *queryResolver) Me(ctx context.Context) (*model.User, error) {
 	return r.AuthService.GetMe(ctx)
 }
 
+// Mutation returns generated.MutationResolver implementation.
+func (r *Resolver) Mutation() generated.MutationResolver { return &mutationResolver{r} }
+
 // Query returns generated.QueryResolver implementation.
 func (r *Resolver) Query() generated.QueryResolver { return &queryResolver{r} }
 
-type queryResolver struct{ *Resolver }
+type (
+	mutationResolver struct{ *Resolver }
+	queryResolver    struct{ *Resolver }
+)

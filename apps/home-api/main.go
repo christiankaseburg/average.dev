@@ -8,6 +8,7 @@ import (
 	"average.dev/apps/home-api/internal/auth"
 	"average.dev/apps/home-api/internal/auth/providers/google"
 	"average.dev/apps/home-api/internal/config"
+	"average.dev/apps/home-api/internal/jobs"
 	repoGenerated "average.dev/apps/home-api/internal/repository/generated"
 	"average.dev/apps/home-api/internal/server"
 	"average.dev/apps/home-api/internal/service"
@@ -15,6 +16,7 @@ import (
 	"github.com/gin-gonic/gin"
 	"github.com/jackc/pgx/v5/pgxpool"
 	"github.com/joho/godotenv"
+	temporalclient "go.temporal.io/sdk/client"
 )
 
 func main() {
@@ -59,7 +61,20 @@ func main() {
 	repo := repoGenerated.New(pool)
 	authSvc := service.NewAuthService(repo, providerService, tokenService, cfg)
 
-	r := server.New(ctx, cfg, providerService, tokenService, authSvc)
+	temporalClient, err := temporalclient.Dial(temporalclient.Options{
+		HostPort:  cfg.TemporalAddress,
+		Namespace: cfg.TemporalNamespace,
+	})
+	if err != nil {
+		log.Printf("WARNING: Failed to connect to Temporal (%s): %v", cfg.TemporalAddress, err)
+		temporalClient = nil
+	} else {
+		defer temporalClient.Close()
+	}
+
+	jobDispatcher := jobs.NewTemporalDispatcher(temporalClient, cfg.TemporalTaskQueue)
+
+	r := server.New(ctx, cfg, providerService, tokenService, authSvc, jobDispatcher)
 
 	port := os.Getenv("PORT")
 	if port == "" {

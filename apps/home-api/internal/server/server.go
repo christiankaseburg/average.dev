@@ -8,6 +8,7 @@ import (
 	graphqlDriver "average.dev/apps/home-api/internal/driver/graphql"
 	graphqlGenerated "average.dev/apps/home-api/internal/driver/graphql/generated"
 	"average.dev/apps/home-api/internal/driver/rest"
+	"average.dev/apps/home-api/internal/jobs"
 	"average.dev/apps/home-api/internal/service"
 
 	"github.com/99designs/gqlgen/graphql/handler"
@@ -21,6 +22,7 @@ func New(
 	providerService *auth.ProviderService,
 	tokenService auth.AccessTokenService,
 	authSvc service.AuthService,
+	jobDispatcher jobs.Dispatcher,
 ) *gin.Engine {
 	r := gin.Default()
 
@@ -60,7 +62,8 @@ func New(
 
 	// GraphQL setup
 	h := handler.NewDefaultServer(graphqlGenerated.NewExecutableSchema(graphqlGenerated.Config{Resolvers: &graphqlDriver.Resolver{
-		AuthService: authSvc,
+		AuthService:   authSvc,
+		JobDispatcher: jobDispatcher,
 	}}))
 
 	r.POST("/query", auth.AuthMiddleware(tokenService), func(c *gin.Context) {
