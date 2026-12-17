@@ -1,0 +1,58 @@
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  margin: 0;
+  padding: 0;
+  height: 100%;
+  overflow: hidden;
+  background-color: #292929;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select {
+  font-family: inherit;
+}
+
+/* Wails v3 Windows Non-Client Region markers (applied directly to preserve custom CSS props) */
+.wails-nc-caption {
+  --wails-non-client-region: caption;
+  --wails-draggable: drag;
+  app-region: drag;
+  -webkit-app-region: drag;
+  user-select: none;
+}
+
+.wails-nc-client {
+  --wails-draggable: no-drag;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+.wails-nc-minimize {
+  --wails-non-client-region: minimize;
+  --wails-draggable: no-drag;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+.wails-nc-maximize {
+  --wails-non-client-region: maximize;
+  --wails-draggable: no-drag;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}
+
+.wails-nc-close {
+  --wails-non-client-region: close;
+  --wails-draggable: no-drag;
+  app-region: no-drag;
+  -webkit-app-region: no-drag;
+}

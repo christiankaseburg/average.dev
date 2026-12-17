@@ -1,0 +1,9 @@
+{
+  "name": "pip-web",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/pip-web/src",
+  "projectType": "application",
+  "tags": ["scope:pip", "type:app"],
+  "// targets": "to see all targets run: nx show project pip-web --web",
+  "targets": {}
+}

@@ -1,0 +1,22 @@
+/// <reference types='vitest' />
+import { defineConfig } from 'vite';
+
+export default defineConfig(() => ({
+  root: import.meta.dirname,
+  cacheDir: '../../node_modules/.vite/libs/pip-client',
+  resolve: {
+    tsconfigPaths: true,
+  },
+  test: {
+    name: 'pip-client',
+    watch: false,
+    globals: true,
+    environment: 'jsdom',
+    include: ['src/**/*.{test,spec}.{js,mjs,cjs,ts,mts,cts}'],
+    reporters: ['default'],
+    coverage: {
+      reportsDirectory: '../../coverage/libs/pip-client',
+      provider: 'v8' as const,
+    },
+  },
+}));

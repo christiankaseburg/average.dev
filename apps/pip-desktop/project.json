@@ -1,0 +1,117 @@
+{
+  "name": "pip-desktop",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "projectType": "application",
+  "sourceRoot": "apps/pip-desktop",
+  "tags": ["scope:pip", "type:desktop"],
+  "implicitDependencies": ["pip-web"],
+  "namedInputs": {
+    "goSources": [
+      "{projectRoot}/**/*.go",
+      "{projectRoot}/go.mod",
+      "{projectRoot}/go.sum",
+      "{projectRoot}/assets/tray-icon.ico",
+      "{workspaceRoot}/go.work",
+      "{workspaceRoot}/go.work.sum"
+    ]
+  },
+  "targets": {
+    "generate:bindings": {
+      "cache": true,
+      "inputs": ["goSources"],
+      "outputs": ["{workspaceRoot}/libs/pip-client/src/generated"],
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "Generates Wails v3 TypeScript bindings into libs/pip-client",
+        "technologies": ["go", "wails"]
+      },
+      "options": {
+        "command": "go tool wails3 generate bindings -ts -d ../../libs/pip-client/src/generated ./...",
+        "cwd": "apps/pip-desktop"
+      }
+    },
+    "stage:web": {
+      "cache": true,
+      "dependsOn": ["^build"],
+      "inputs": [
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": false
+        }
+      ],
+      "outputs": ["{projectRoot}/assets/web"],
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "Stages compiled pip-web assets into assets/web for Go embedding"
+      },
+      "options": {
+        "command": "node ../../tools/scripts/stage-web-assets.mjs ../../dist/apps/pip-web assets/web",
+        "cwd": "apps/pip-desktop"
+      }
+    },
+    "build": {
+      "cache": true,
+      "dependsOn": ["stage:web"],
+      "inputs": [
+        "goSources",
+        {
+          "dependentTasksOutputFiles": "**/*",
+          "transitive": false
+        }
+      ],
+      "outputs": ["{workspaceRoot}/dist/apps/pip-desktop"],
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "Builds the standalone Windows pip-desktop.exe binary",
+        "technologies": ["go", "wails"]
+      },
+      "options": {
+        "command": "go build -ldflags=\"-H windowsgui\" -o ../../dist/apps/pip-desktop/pip-desktop.exe .",
+        "cwd": "apps/pip-desktop"
+      }
+    },
+    "dev": {
+      "continuous": true,
+      "cache": false,
+      "dependsOn": ["pip-web:dev"],
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "Starts pip-desktop in Wails v3 dev mode alongside the continuous pip-web Vite HMR server",
+        "technologies": ["go", "wails"]
+      },
+      "options": {
+        "command": "go run .",
+        "cwd": "apps/pip-desktop",
+        "env": {
+          "FRONTEND_DEVSERVER_URL": "http://127.0.0.1:4299"
+        }
+      }
+    },
+    "test": {
+      "cache": true,
+      "inputs": ["goSources"],
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "Runs Go unit tests for pip-desktop",
+        "technologies": ["go"]
+      },
+      "options": {
+        "command": "go test -v ./...",
+        "cwd": "apps/pip-desktop"
+      }
+    },
+    "lint": {
+      "cache": true,
+      "inputs": ["goSources"],
+      "executor": "nx:run-commands",
+      "metadata": {
+        "description": "Runs go vet across pip-desktop packages",
+        "technologies": ["go"]
+      },
+      "options": {
+        "command": "go vet ./...",
+        "cwd": "apps/pip-desktop"
+      }
+    }
+  }
+}

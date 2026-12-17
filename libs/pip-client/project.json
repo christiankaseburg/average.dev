@@ -1,0 +1,9 @@
+{
+  "name": "pip-client",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/pip-client/src",
+  "projectType": "library",
+  "tags": ["scope:pip", "type:data-access"],
+  "// targets": "to see all targets run: nx show project pip-client --web",
+  "targets": {}
+}
