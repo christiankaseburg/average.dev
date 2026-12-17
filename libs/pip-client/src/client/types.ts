@@ -2,6 +2,7 @@ import type {
   CropRegion,
   MonitorInfo,
   PipState,
+  PlatformInfo,
   SettingsPatch,
   WindowInfo,
   WindowPreview,
@@ -17,10 +18,13 @@ export type CropBox = Pick<CropRegion, 'x' | 'y' | 'width' | 'height'>;
 export const PIP_EVENT_STATE_CHANGED = 'pip:state-changed';
 
 export interface PipClient {
+  getPlatformInfo(): Promise<PlatformInfo>;
+  requestScreenCapturePermission(): Promise<PlatformInfo>;
+  openScreenCaptureSettings(): Promise<void>;
   listWindows(): Promise<WindowInfo[]>;
   listMonitors(): Promise<MonitorInfo[]>;
   getState(): Promise<PipState>;
-  createPin(hwnd: number): Promise<PipState>;
+  createPin(windowId: number): Promise<PipState>;
   deletePin(pinId: string): Promise<PipState>;
   focusPin(pinId: string): Promise<PipState>;
   setHighlightedPin(pinId: string): Promise<void>;

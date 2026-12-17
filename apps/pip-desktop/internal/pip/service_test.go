@@ -74,18 +74,18 @@ func (o *stubOverlay) snapshot() pip.OverlaySnapshot {
 	}
 }
 
-func (o *stubOverlay) CreatePin(targetHWND uint64, settings pip.PipSettings) (pip.OverlaySnapshot, error) {
+func (o *stubOverlay) CreatePin(targetWindowID uint64, settings pip.PipSettings) (pip.OverlaySnapshot, error) {
 	o.lastSettings = settings
 	o.seq++
 	id := fmt.Sprintf("pin-%d", o.seq)
 	o.cards = append(o.cards, pip.CardSnapshot{
-		ID:           id,
-		TargetHWND:   targetHWND,
-		CardVisible:  true,
-		ActiveCorner: settings.DefaultCorner,
-		CardRect:     pip.OverlayRect{X: 1524, Y: 16, Width: 380, Height: 240},
-		MonitorName:  `\\.\DISPLAY1`,
-		SourceAspect: 16.0 / 9.0,
+		ID:             id,
+		TargetWindowID: targetWindowID,
+		CardVisible:    true,
+		ActiveCorner:   settings.DefaultCorner,
+		CardRect:       pip.OverlayRect{X: 1524, Y: 16, Width: 380, Height: 240},
+		MonitorName:    `Display 1`,
+		SourceAspect:   16.0 / 9.0,
 	})
 	o.focusedPinID = id
 	return o.snapshot(), nil
@@ -182,9 +182,9 @@ func (o *stubOverlay) SetCropRegion(pinID string, crop *pip.CropRegion) (pip.Ove
 	return o.snapshot(), nil
 }
 
-func (o *stubOverlay) CapturePreview(targetHWND uint64, _ bool) (pip.WindowPreview, error) {
+func (o *stubOverlay) CapturePreview(targetWindowID uint64, _ bool) (pip.WindowPreview, error) {
 	return pip.WindowPreview{
-		HWND:     targetHWND,
+		WindowID: targetWindowID,
 		ImageURL: "data:image/jpeg;base64,stub",
 		Width:    1280,
 		Height:   760,
@@ -223,8 +223,8 @@ func TestServiceMultiPinSameAndDifferentApps(t *testing.T) {
 
 	enum := &stubEnumerator{
 		windows: []pip.WindowInfo{
-			{HWND: 1001, Title: "RuneLite - Zezima", ProcessName: "RuneLite.exe", Width: 1280, Height: 760},
-			{HWND: 2002, Title: "Discord - #raid", ProcessName: "Discord.exe", Width: 1120, Height: 720},
+			{WindowID: 1001, Title: "RuneLite - Zezima", ProcessName: "RuneLite.exe", Width: 1280, Height: 760},
+			{WindowID: 2002, Title: "Discord - #raid", ProcessName: "Discord.exe", Width: 1120, Height: 720},
 		},
 	}
 	overlay := &stubOverlay{}
@@ -315,7 +315,7 @@ func TestServiceMultiPinSameAndDifferentApps(t *testing.T) {
 	}
 
 	preview, err := svc.CapturePreview(secondPinID)
-	if err != nil || preview.HWND != 1001 || preview.ImageURL == "" {
+	if err != nil || preview.WindowID != 1001 || preview.ImageURL == "" {
 		t.Fatalf("unexpected CapturePreview result: %+v, err=%v", preview, err)
 	}
 
@@ -369,8 +369,8 @@ func TestServiceSentinelErrors(t *testing.T) {
 	if _, err := svc.ListWindows(); !errors.Is(err, pip.ErrEnumeratorUnavailable) {
 		t.Fatalf("expected ErrEnumeratorUnavailable, got %v", err)
 	}
-	if _, err := svc.CreatePin(0); !errors.Is(err, pip.ErrInvalidWindowHandle) {
-		t.Fatalf("expected ErrInvalidWindowHandle, got %v", err)
+	if _, err := svc.CreatePin(0); !errors.Is(err, pip.ErrInvalidWindowID) {
+		t.Fatalf("expected ErrInvalidWindowID, got %v", err)
 	}
 	if _, err := svc.DeletePin(""); !errors.Is(err, pip.ErrInvalidPinID) {
 		t.Fatalf("expected ErrInvalidPinID for DeletePin(\"\"), got %v", err)
@@ -424,12 +424,123 @@ func TestServiceStartupManagerSyncAndUpdates(t *testing.T) {
 	}
 
 	// Error from startup manager must abort UpdateSettings without mutating stored setting.
-	mgr.err = errors.New("registry access denied")
+	mgr.err = errors.New("startup registration denied")
 	enable := true
 	if _, err := svc.UpdateSettings(pip.SettingsPatch{StartAtStartup: &enable}); err == nil {
 		t.Fatal("expected error when StartupManager.SetEnabled fails")
 	}
 	if svc.GetState().Settings.StartAtStartup {
 		t.Fatal("expected StartAtStartup to remain false after SetEnabled error")
+	}
+}
+
+type stubChecker struct {
+	info pip.PlatformInfo
+}
+
+func (c *stubChecker) CheckRequirements() pip.PlatformInfo {
+	return c.info
+}
+
+type stubPerms struct {
+	granted      bool
+	requestErr   error
+	openedCalled bool
+}
+
+func (p *stubPerms) HasScreenCapturePermission() bool {
+	return p.granted
+}
+
+func (p *stubPerms) RequestScreenCapturePermission() (bool, error) {
+	if p.requestErr != nil {
+		return false, p.requestErr
+	}
+	p.granted = true
+	return true, nil
+}
+
+func (p *stubPerms) OpenScreenCaptureSettings() error {
+	p.openedCalled = true
+	return nil
+}
+
+type stubHotkeys struct {
+	lastSpec string
+	syncErr  error
+	trigger  func()
+}
+
+func (h *stubHotkeys) Sync(spec string, onTrigger func()) error {
+	if h.syncErr != nil {
+		return h.syncErr
+	}
+	h.lastSpec = spec
+	h.trigger = onTrigger
+	return nil
+}
+
+func (h *stubHotkeys) Close() error {
+	return nil
+}
+
+func TestServicePlatformRequirementsPermissionsAndHotkeys(t *testing.T) {
+	t.Parallel()
+
+	store, err := config.NewStore(filepath.Join(t.TempDir(), "settings.json"))
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+
+	svc := pip.NewService(store, &stubEnumerator{}, &stubOverlay{}, nil)
+	hotkeys := &stubHotkeys{}
+	pip.ConfigureHotkeys(svc, hotkeys)
+	if hotkeys.lastSpec != "Alt+Shift+T" || hotkeys.trigger == nil {
+		t.Fatalf("expected initial hotkey sync, got spec=%q", hotkeys.lastSpec)
+	}
+	hotkeys.trigger()
+	if !svc.GetState().Settings.ClickThrough {
+		t.Fatal("expected hotkey trigger callback to toggle ClickThrough")
+	}
+
+	nextHotkey := "Ctrl+Shift+L"
+	if _, err := svc.UpdateSettings(pip.SettingsPatch{ClickThroughHotkey: &nextHotkey}); err != nil {
+		t.Fatalf("UpdateSettings hotkey failed: %v", err)
+	}
+	if hotkeys.lastSpec != nextHotkey {
+		t.Fatalf("expected synced hotkey %q, got %q", nextHotkey, hotkeys.lastSpec)
+	}
+
+	perms := &stubPerms{granted: false}
+	checker := &stubChecker{
+		info: pip.PlatformInfo{
+			OS:                           "darwin",
+			OSVersion:                    "14.6.1",
+			IsSupported:                  true,
+			RequiresScreenCaptureConsent: true,
+		},
+	}
+	pip.ConfigurePlatform(svc, checker, perms)
+
+	info := svc.GetPlatformInfo()
+	if !info.IsSupported || info.HasScreenCaptureConsent {
+		t.Fatalf("expected supported platform without consent yet, got %+v", info)
+	}
+
+	updatedInfo, err := svc.RequestScreenCapturePermission()
+	if err != nil || !updatedInfo.HasScreenCaptureConsent {
+		t.Fatalf("expected consent granted after request, got info=%+v err=%v", updatedInfo, err)
+	}
+
+	if err := svc.OpenScreenCaptureSettings(); err != nil || !perms.openedCalled {
+		t.Fatalf("expected OpenScreenCaptureSettings to delegate, opened=%v err=%v", perms.openedCalled, err)
+	}
+
+	checker.info.IsSupported = false
+	if _, err := svc.ListWindows(); !errors.Is(err, pip.ErrPlatformUnsupported) {
+		t.Fatalf("expected ErrPlatformUnsupported from ListWindows, got %v", err)
+	}
+	if _, err := svc.CreatePin(1001); !errors.Is(err, pip.ErrPlatformUnsupported) {
+		t.Fatalf("expected ErrPlatformUnsupported from CreatePin, got %v", err)
 	}
 }

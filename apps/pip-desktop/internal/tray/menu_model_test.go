@@ -26,7 +26,7 @@ func TestTruncateTitleAndFormatters(t *testing.T) {
 	}
 	activeHeader := FormatStatusHeader(pip.PipState{
 		PinnedCards: []pip.PinnedCard{
-			{TargetWindow: pip.WindowInfo{HWND: 1, Title: "Discord"}},
+			{TargetWindow: pip.WindowInfo{WindowID: 1, Title: "Discord"}},
 		},
 	})
 	if activeHeader != "Pinned: Discord" {
@@ -35,8 +35,8 @@ func TestTruncateTitleAndFormatters(t *testing.T) {
 
 	multiHeader := FormatStatusHeader(pip.PipState{
 		PinnedCards: []pip.PinnedCard{
-			{TargetWindow: pip.WindowInfo{HWND: 1, Title: "Discord"}},
-			{TargetWindow: pip.WindowInfo{HWND: 2, Title: "RuneLite"}},
+			{TargetWindow: pip.WindowInfo{WindowID: 1, Title: "Discord"}},
+			{TargetWindow: pip.WindowInfo{WindowID: 2, Title: "RuneLite"}},
 		},
 	})
 	if multiHeader != "Pinned: 2 Windows" {
@@ -54,7 +54,7 @@ func TestSelectVisibleWindowsAndOpacitySelection(t *testing.T) {
 
 	many := make([]pip.WindowInfo, maxTrayApps+5)
 	for i := range many {
-		many[i] = pip.WindowInfo{HWND: uint64(i + 1)}
+		many[i] = pip.WindowInfo{WindowID: uint64(i + 1)}
 	}
 
 	visible := SelectVisibleWindows(many)

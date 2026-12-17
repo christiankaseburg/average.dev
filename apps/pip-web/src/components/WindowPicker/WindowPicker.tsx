@@ -14,18 +14,18 @@ import { WindowRow } from './WindowRow';
 
 export interface WindowPickerProps {
   windows: WindowInfo[];
-  pinCountByHwnd: ReadonlyMap<number, number>;
+  pinCountByWindowId: ReadonlyMap<number, number>;
   searchQuery: string;
   isLoading: boolean;
   isRefreshing: boolean;
   onSearchChange: (query: string) => void;
   onRefresh: () => void;
-  onCreatePin: (hwnd: number) => void;
+  onCreatePin: (windowId: number) => void;
 }
 
 export function WindowPicker({
   windows,
-  pinCountByHwnd,
+  pinCountByWindowId,
   searchQuery,
   isLoading,
   isRefreshing,
@@ -83,9 +83,9 @@ export function WindowPicker({
         {!isLoading &&
           windows.map((win) => (
             <WindowRow
-              key={win.hwnd}
+              key={win.windowId}
               win={win}
-              pinCount={pinCountByHwnd.get(win.hwnd) ?? 0}
+              pinCount={pinCountByWindowId.get(win.windowId) ?? 0}
               onCreatePin={onCreatePin}
             />
           ))}

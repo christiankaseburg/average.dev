@@ -5,6 +5,8 @@ import {
   PinnedCard,
   PipSettings,
   PipState,
+  PlatformInfo,
+  RequirementStatus,
   WindowInfo,
   WindowPreview,
   type CropBox,
@@ -15,7 +17,7 @@ import {
 
 const DEFAULT_TEST_WINDOWS: WindowInfo[] = [
   new WindowInfo({
-    hwnd: 1048592,
+    windowId: 1048592,
     title: 'RuneLite - Zezima',
     processName: 'RuneLite.exe',
     executablePath: 'C:\\Games\\RuneLite\\RuneLite.exe',
@@ -25,7 +27,7 @@ const DEFAULT_TEST_WINDOWS: WindowInfo[] = [
     isMinimized: false,
   }),
   new WindowInfo({
-    hwnd: 2097184,
+    windowId: 2097184,
     title: 'Discord - #raid-party',
     processName: 'Discord.exe',
     executablePath: 'C:\\Apps\\Discord\\Discord.exe',
@@ -35,7 +37,7 @@ const DEFAULT_TEST_WINDOWS: WindowInfo[] = [
     isMinimized: false,
   }),
   new WindowInfo({
-    hwnd: 3145792,
+    windowId: 3145792,
     title: 'YouTube - Mozilla Firefox',
     processName: 'firefox.exe',
     executablePath: 'C:\\Program Files\\Mozilla Firefox\\firefox.exe',
@@ -50,18 +52,63 @@ const PLACEMENT_CORNERS: SnapCorner[] = ['top-right', 'bottom-right', 'bottom-le
 
 const DEFAULT_TEST_MONITORS: MonitorInfo[] = [
   new MonitorInfo({
-    deviceName: '\\\\.\\DISPLAY1',
+    deviceName: 'Display 1',
     bounds: new OverlayRect({ x: 0, y: 0, width: 1920, height: 1080 }),
     workArea: new OverlayRect({ x: 0, y: 0, width: 1920, height: 1040 }),
     isPrimary: true,
   }),
   new MonitorInfo({
-    deviceName: '\\\\.\\DISPLAY2',
+    deviceName: 'Display 2',
     bounds: new OverlayRect({ x: -1920, y: 0, width: 1920, height: 1080 }),
     workArea: new OverlayRect({ x: -1920, y: 0, width: 1920, height: 1040 }),
     isPrimary: false,
   }),
 ];
+
+function buildDefaultPlatformInfo(os: 'windows' | 'darwin' = 'windows'): PlatformInfo {
+  if (os === 'darwin') {
+    return new PlatformInfo({
+      os: 'darwin',
+      osVersion: 'macOS 14.6.1',
+      isSupported: true,
+      supportsTitlebarExclusion: false,
+      supportsClickThrough: true,
+      supportsGlobalHotkey: true,
+      requiresScreenCaptureConsent: true,
+      hasScreenCaptureConsent: true,
+      requirements: [
+        new RequirementStatus({
+          id: 'os-version',
+          title: 'macOS 14.0 (Sonoma) or later required',
+          required: 'macOS 14.0+',
+          current: 'macOS 14.6.1',
+          satisfied: true,
+          blocking: true,
+        }),
+      ],
+    });
+  }
+  return new PlatformInfo({
+    os: 'windows',
+    osVersion: 'Windows 11 (Build 22631)',
+    isSupported: true,
+    supportsTitlebarExclusion: true,
+    supportsClickThrough: true,
+    supportsGlobalHotkey: true,
+    requiresScreenCaptureConsent: false,
+    hasScreenCaptureConsent: true,
+    requirements: [
+      new RequirementStatus({
+        id: 'os-version',
+        title: 'Windows 10 (1809) or later required',
+        required: 'Windows 10 (Build 17763)+',
+        current: 'Windows 11 (Build 22631)',
+        satisfied: true,
+        blocking: true,
+      }),
+    ],
+  });
+}
 
 function buildTestPreviewDataUrl(win: WindowInfo): string {
   const safeTitle = win.title.replace(/[<>&"]/g, '');
@@ -84,6 +131,7 @@ function cloneState(state: PipState): PipState {
       cardRect: { ...card.cardRect },
       monitorName: card.monitorName,
       cropRegion: card.cropRegion ? { ...card.cropRegion } : null,
+      sourceAspect: card.sourceAspect,
     })),
     focusedPinId: state.focusedPinId,
     settings: { ...state.settings },
@@ -117,6 +165,8 @@ function computeCornerRect(
 }
 
 export interface TestPipClientOptions {
+  os?: 'windows' | 'darwin';
+  platformInfo?: PlatformInfo;
   windows?: WindowInfo[];
   overrides?: Partial<PipClient>;
 }
@@ -126,6 +176,7 @@ export interface TestPipClientOptions {
  */
 export function createTestPipClient(options: TestPipClientOptions = {}): PipClient {
   const windows = options.windows ?? DEFAULT_TEST_WINDOWS;
+  let currentPlatformInfo = options.platformInfo ?? buildDefaultPlatformInfo(options.os ?? 'windows');
   const listeners = new Set<(state: PipState) => void>();
   let pinSeq = 0;
 
@@ -136,7 +187,7 @@ export function createTestPipClient(options: TestPipClientOptions = {}): PipClie
       opacity: 0.75,
       clickThrough: false,
       lockAspectRatio: true,
-      clientAreaOnly: true,
+      excludeTitlebar: true,
       snapEnabled: true,
       snapMarginPx: 16,
       snapThresholdPx: 36,
@@ -154,6 +205,22 @@ export function createTestPipClient(options: TestPipClientOptions = {}): PipClie
   };
 
   const baseClient: PipClient = {
+    async getPlatformInfo(): Promise<PlatformInfo> {
+      return PlatformInfo.createFrom(currentPlatformInfo);
+    },
+
+    async requestScreenCapturePermission(): Promise<PlatformInfo> {
+      currentPlatformInfo = new PlatformInfo({
+        ...currentPlatformInfo,
+        hasScreenCaptureConsent: true,
+      });
+      return PlatformInfo.createFrom(currentPlatformInfo);
+    },
+
+    async openScreenCaptureSettings(): Promise<void> {
+      return undefined;
+    },
+
     async listWindows(): Promise<WindowInfo[]> {
       return windows.map((win) => WindowInfo.createFrom(win));
     },
@@ -166,10 +233,10 @@ export function createTestPipClient(options: TestPipClientOptions = {}): PipClie
       return cloneState(state);
     },
 
-    async createPin(hwnd: number): Promise<PipState> {
-      const target = windows.find((win) => win.hwnd === hwnd);
+    async createPin(windowId: number): Promise<PipState> {
+      const target = windows.find((win) => win.windowId === windowId);
       if (!target) {
-        throw new Error(`Window ${hwnd} not found`);
+        throw new Error(`Window ${windowId} not found`);
       }
 
       pinSeq += 1;
@@ -201,7 +268,7 @@ export function createTestPipClient(options: TestPipClientOptions = {}): PipClie
             cardVisible: true,
             activeCorner: corner,
             cardRect: rect,
-            monitorName: '\\\\.\\DISPLAY1',
+            monitorName: 'Display 1',
             cropRegion: null,
             sourceAspect: ratio,
           }),
@@ -369,7 +436,7 @@ export function createTestPipClient(options: TestPipClientOptions = {}): PipClie
         throw new Error('No active window pinned to Picture-in-Picture');
       }
       return new WindowPreview({
-        hwnd: card.targetWindow.hwnd,
+        windowId: card.targetWindow.windowId,
         imageUrl: buildTestPreviewDataUrl(card.targetWindow),
         width: card.targetWindow.width,
         height: card.targetWindow.height,
@@ -423,7 +490,7 @@ export function createTestPipClient(options: TestPipClientOptions = {}): PipClie
               : state.settings.opacity,
           clickThrough: patch.clickThrough ?? state.settings.clickThrough,
           lockAspectRatio: patch.lockAspectRatio ?? state.settings.lockAspectRatio,
-          clientAreaOnly: patch.clientAreaOnly ?? state.settings.clientAreaOnly,
+          excludeTitlebar: patch.excludeTitlebar ?? state.settings.excludeTitlebar,
           snapEnabled: patch.snapEnabled ?? state.settings.snapEnabled,
           snapMarginPx: nextMargin,
           snapThresholdPx: patch.snapThresholdPx ?? state.settings.snapThresholdPx,

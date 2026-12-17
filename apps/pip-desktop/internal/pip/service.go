@@ -5,13 +5,16 @@ import (
 	"sync"
 )
 
-// Service coordinates window discovery, settings persistence, and the live Picture-in-Picture overlays.
+// Service coordinates window discovery, settings persistence, platform checks, and live Picture-in-Picture overlays.
 type Service struct {
 	mu            sync.RWMutex
 	store         SettingsStore
 	enumerator    WindowEnumerator
 	overlay       OverlayController
 	startup       StartupManager
+	checker       RequirementChecker
+	perms         PermissionManager
+	hotkeys       HotkeyManager
 	bus           *StateBus
 	pinnedWindows map[string]WindowInfo
 	focusedPinID  string
@@ -62,8 +65,100 @@ func ConfigureStartup(s *Service, mgr StartupManager) {
 	}
 }
 
+// ConfigurePlatform attaches OS requirement checking and permission management adapters to s.
+func ConfigurePlatform(s *Service, checker RequirementChecker, perms PermissionManager) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.checker = checker
+	s.perms = perms
+	s.mu.Unlock()
+}
+
+// ConfigureHotkeys attaches a cross-platform global hotkey manager and registers the saved shortcut.
+func ConfigureHotkeys(s *Service, hotkeys HotkeyManager) {
+	if s == nil {
+		return
+	}
+	s.mu.Lock()
+	s.hotkeys = hotkeys
+	s.mu.Unlock()
+
+	if hotkeys == nil || s.store == nil {
+		return
+	}
+	_ = hotkeys.Sync(s.store.Get().ClickThroughHotkey, func() {
+		_, _ = s.ToggleClickThrough()
+	})
+}
+
+// GetPlatformInfo evaluates host OS support, capabilities, and capture consent state.
+func (s *Service) GetPlatformInfo() PlatformInfo {
+	s.mu.RLock()
+	checker := s.checker
+	perms := s.perms
+	s.mu.RUnlock()
+
+	if checker == nil {
+		return PlatformInfo{
+			OS:                        "unknown",
+			IsSupported:               true,
+			SupportsTitlebarExclusion: true,
+			SupportsClickThrough:      true,
+			SupportsGlobalHotkey:      true,
+			HasScreenCaptureConsent:   true,
+		}
+	}
+
+	info := checker.CheckRequirements()
+	if perms != nil && info.RequiresScreenCaptureConsent {
+		info.HasScreenCaptureConsent = perms.HasScreenCapturePermission()
+	}
+	return info
+}
+
+// RequestScreenCapturePermission prompts for OS screen capture access when required and returns updated platform info.
+func (s *Service) RequestScreenCapturePermission() (PlatformInfo, error) {
+	s.mu.RLock()
+	perms := s.perms
+	s.mu.RUnlock()
+
+	if perms != nil {
+		if _, err := perms.RequestScreenCapturePermission(); err != nil {
+			return s.GetPlatformInfo(), err
+		}
+	}
+	return s.GetPlatformInfo(), nil
+}
+
+// OpenScreenCaptureSettings opens the OS privacy settings pane for screen capture permissions.
+func (s *Service) OpenScreenCaptureSettings() error {
+	s.mu.RLock()
+	perms := s.perms
+	s.mu.RUnlock()
+
+	if perms == nil {
+		return nil
+	}
+	return perms.OpenScreenCaptureSettings()
+}
+
+func (s *Service) isPlatformSupported() bool {
+	s.mu.RLock()
+	checker := s.checker
+	s.mu.RUnlock()
+	if checker == nil {
+		return true
+	}
+	return checker.CheckRequirements().IsSupported
+}
+
 // ListWindows returns currently open selectable desktop windows.
 func (s *Service) ListWindows() ([]WindowInfo, error) {
+	if !s.isPlatformSupported() {
+		return nil, ErrPlatformUnsupported
+	}
 	if s.enumerator == nil {
 		return nil, ErrEnumeratorUnavailable
 	}
@@ -86,19 +181,22 @@ func (s *Service) GetState() PipState {
 	return s.buildStateLocked(snap)
 }
 
-// CreatePin creates a new independent Picture-in-Picture card for hwnd and focuses it.
-func (s *Service) CreatePin(hwnd uint64) (PipState, error) {
-	if hwnd == 0 {
-		return s.GetState(), ErrInvalidWindowHandle
+// CreatePin creates a new independent Picture-in-Picture card for windowID and focuses it.
+func (s *Service) CreatePin(windowID uint64) (PipState, error) {
+	if !s.isPlatformSupported() {
+		return s.GetState(), ErrPlatformUnsupported
+	}
+	if windowID == 0 {
+		return s.GetState(), ErrInvalidWindowID
 	}
 	if s.overlay == nil {
 		return s.GetState(), ErrOverlayUnavailable
 	}
 
-	matched := s.lookupWindowInfo(hwnd)
+	matched := s.lookupWindowInfo(windowID)
 	settings := s.store.Get()
 
-	snap, err := s.overlay.CreatePin(hwnd, settings)
+	snap, err := s.overlay.CreatePin(windowID, settings)
 	if err != nil {
 		return s.GetState(), err
 	}
@@ -109,7 +207,7 @@ func (s *Service) CreatePin(hwnd uint64) (PipState, error) {
 		s.focusedPinID = snap.FocusedPinID
 	}
 	for _, c := range snap.Cards {
-		if c.TargetHWND == hwnd {
+		if c.TargetWindowID == windowID {
 			if _, exists := s.pinnedWindows[c.ID]; !exists {
 				s.pinnedWindows[c.ID] = matched
 			}
@@ -306,6 +404,9 @@ func (s *Service) ResizePin(pinID string, width int, height int) (PipState, erro
 
 // CapturePreview returns a still snapshot of the target window backing pinID for crop editing.
 func (s *Service) CapturePreview(pinID string) (WindowPreview, error) {
+	if !s.isPlatformSupported() {
+		return WindowPreview{}, ErrPlatformUnsupported
+	}
 	if s.overlay == nil {
 		return WindowPreview{}, ErrOverlayUnavailable
 	}
@@ -317,7 +418,7 @@ func (s *Service) CapturePreview(pinID string) (WindowPreview, error) {
 	if !ok {
 		return WindowPreview{}, ErrNoActiveWindow
 	}
-	return s.overlay.CapturePreview(card.TargetHWND, s.store.Get().ClientAreaOnly)
+	return s.overlay.CapturePreview(card.TargetWindowID, s.store.Get().ExcludeTitlebar)
 }
 
 // SetCropRegion applies a normalized crop box to the Picture-in-Picture card identified by pinID.
@@ -357,10 +458,19 @@ func (s *Service) ClearCropRegion(pinID string) (PipState, error) {
 func (s *Service) UpdateSettings(patch SettingsPatch) (PipState, error) {
 	s.mu.RLock()
 	startupMgr := s.startup
+	hotkeyMgr := s.hotkeys
 	s.mu.RUnlock()
 
 	if patch.StartAtStartup != nil && startupMgr != nil {
 		if err := startupMgr.SetEnabled(*patch.StartAtStartup); err != nil {
+			return s.GetState(), err
+		}
+	}
+
+	if patch.ClickThroughHotkey != nil && hotkeyMgr != nil {
+		if err := hotkeyMgr.Sync(*patch.ClickThroughHotkey, func() {
+			_, _ = s.ToggleClickThrough()
+		}); err != nil {
 			return s.GetState(), err
 		}
 	}
@@ -453,10 +563,10 @@ func findCardByID(cards []CardSnapshot, pinID string) (CardSnapshot, bool) {
 	return CardSnapshot{}, false
 }
 
-func (s *Service) lookupWindowInfo(hwnd uint64) WindowInfo {
+func (s *Service) lookupWindowInfo(windowID uint64) WindowInfo {
 	fallback := WindowInfo{
-		HWND:        hwnd,
-		Title:       fmt.Sprintf("Window 0x%X", hwnd),
+		WindowID:    windowID,
+		Title:       fmt.Sprintf("Window 0x%X", windowID),
 		ProcessName: "Application",
 	}
 	if s.enumerator == nil {
@@ -467,7 +577,7 @@ func (s *Service) lookupWindowInfo(hwnd uint64) WindowInfo {
 		return fallback
 	}
 	for _, w := range windowsList {
-		if w.HWND == hwnd {
+		if w.WindowID == windowID {
 			return w
 		}
 	}
@@ -487,8 +597,8 @@ func (s *Service) buildStateLocked(snap OverlaySnapshot) PipState {
 		winInfo, ok := s.pinnedWindows[c.ID]
 		if !ok {
 			winInfo = WindowInfo{
-				HWND:        c.TargetHWND,
-				Title:       fmt.Sprintf("Window 0x%X", c.TargetHWND),
+				WindowID:    c.TargetWindowID,
+				Title:       fmt.Sprintf("Window 0x%X", c.TargetWindowID),
 				ProcessName: "Application",
 			}
 		}

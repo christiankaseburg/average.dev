@@ -22,7 +22,7 @@ function makePipState(
       new PinnedCard({
         id: 'pin-1',
         targetWindow: new WindowInfo({
-          hwnd: 777,
+          windowId: 777,
           title: 'RuneLite - Zezima',
           processName: 'RuneLite.exe',
           width: 1280,
@@ -38,7 +38,7 @@ function makePipState(
       new PinnedCard({
         id: 'pin-2',
         targetWindow: new WindowInfo({
-          hwnd: 888,
+          windowId: 888,
           title: 'Discord - #raid',
           processName: 'Discord.exe',
           width: 1120,
@@ -56,7 +56,7 @@ function makePipState(
       opacity: 0.75,
       clickThrough: false,
       lockAspectRatio,
-      clientAreaOnly: true,
+      excludeTitlebar: true,
       snapEnabled: true,
       snapMarginPx: 16,
       snapThresholdPx: 36,

@@ -31,7 +31,7 @@ describe('monitorGridEngine', () => {
     const cards = [
       new PinnedCard({
         id: 'pin-1',
-        targetWindow: new WindowInfo({ hwnd: 1, title: 'RuneLite', processName: 'RuneLite.exe' }),
+        targetWindow: new WindowInfo({ windowId: 1, title: 'RuneLite', processName: 'RuneLite.exe' }),
         cardVisible: true,
         cardRect: new OverlayRect({ x: 20, y: 20, width: 380, height: 220 }),
       }),

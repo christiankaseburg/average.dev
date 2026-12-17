@@ -45,7 +45,7 @@ export function AppSettingsView({ settings, onUpdateSettings }: AppSettingsViewP
           <div className={styles.settingMeta}>
             <Body1Strong>Start application at startup</Body1Strong>
             <Caption1 className={styles.subtitle}>
-              Automatically launch PeekBox when you sign in to Windows.
+              Automatically launch PeekBox when you sign in.
             </Caption1>
           </div>
         </div>

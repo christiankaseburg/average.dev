@@ -42,7 +42,7 @@ export class CropRegion {
 }
 
 /**
- * MonitorInfo describes a connected desktop display in virtual screen pixels.
+ * MonitorInfo describes a connected desktop display in virtual screen coordinates.
  */
 export class MonitorInfo {
     "deviceName": string;
@@ -86,7 +86,7 @@ export class MonitorInfo {
 }
 
 /**
- * OverlayRect represents screen coordinates of the floating Picture-in-Picture card in virtual screen pixels.
+ * OverlayRect represents screen coordinates of the floating Picture-in-Picture card in virtual screen coordinates.
  */
 export class OverlayRect {
     "x": number;
@@ -192,7 +192,7 @@ export class PipSettings {
     "opacity": number;
     "clickThrough": boolean;
     "lockAspectRatio": boolean;
-    "clientAreaOnly": boolean;
+    "excludeTitlebar": boolean;
     "snapEnabled": boolean;
     "snapMarginPx": number;
     "snapThresholdPx": number;
@@ -212,8 +212,8 @@ export class PipSettings {
         if (!("lockAspectRatio" in $$source)) {
             this["lockAspectRatio"] = false;
         }
-        if (!("clientAreaOnly" in $$source)) {
-            this["clientAreaOnly"] = false;
+        if (!("excludeTitlebar" in $$source)) {
+            this["excludeTitlebar"] = false;
         }
         if (!("snapEnabled" in $$source)) {
             this["snapEnabled"] = false;
@@ -290,13 +290,122 @@ export class PipState {
 }
 
 /**
+ * PlatformInfo describes host OS capabilities, permissions, and startup requirement checks.
+ */
+export class PlatformInfo {
+    "os": string;
+    "osVersion": string;
+    "isSupported": boolean;
+    "supportsTitlebarExclusion": boolean;
+    "supportsClickThrough": boolean;
+    "supportsGlobalHotkey": boolean;
+    "requiresScreenCaptureConsent": boolean;
+    "hasScreenCaptureConsent": boolean;
+    "requirements": RequirementStatus[];
+
+    /** Creates a new PlatformInfo instance. */
+    constructor($$source: Partial<PlatformInfo> = {}) {
+        if (!("os" in $$source)) {
+            this["os"] = "";
+        }
+        if (!("osVersion" in $$source)) {
+            this["osVersion"] = "";
+        }
+        if (!("isSupported" in $$source)) {
+            this["isSupported"] = false;
+        }
+        if (!("supportsTitlebarExclusion" in $$source)) {
+            this["supportsTitlebarExclusion"] = false;
+        }
+        if (!("supportsClickThrough" in $$source)) {
+            this["supportsClickThrough"] = false;
+        }
+        if (!("supportsGlobalHotkey" in $$source)) {
+            this["supportsGlobalHotkey"] = false;
+        }
+        if (!("requiresScreenCaptureConsent" in $$source)) {
+            this["requiresScreenCaptureConsent"] = false;
+        }
+        if (!("hasScreenCaptureConsent" in $$source)) {
+            this["hasScreenCaptureConsent"] = false;
+        }
+        if (!("requirements" in $$source)) {
+            this["requirements"] = [];
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new PlatformInfo instance from a string or object.
+     */
+    static createFrom($$source: any = {}): PlatformInfo {
+        const $$createField8_0 = $$createType8;
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        if ("requirements" in $$parsedSource) {
+            $$parsedSource["requirements"] = $$createField8_0($$parsedSource["requirements"]);
+        }
+        return new PlatformInfo($$parsedSource as Partial<PlatformInfo>);
+    }
+}
+
+/**
+ * RequirementStatus describes a single OS or runtime prerequisite evaluated at startup.
+ */
+export class RequirementStatus {
+    "id": string;
+    "title": string;
+    "description": string;
+    "required": string;
+    "current": string;
+    "satisfied": boolean;
+    "blocking": boolean;
+    "actionLabel"?: string;
+
+    /** Creates a new RequirementStatus instance. */
+    constructor($$source: Partial<RequirementStatus> = {}) {
+        if (!("id" in $$source)) {
+            this["id"] = "";
+        }
+        if (!("title" in $$source)) {
+            this["title"] = "";
+        }
+        if (!("description" in $$source)) {
+            this["description"] = "";
+        }
+        if (!("required" in $$source)) {
+            this["required"] = "";
+        }
+        if (!("current" in $$source)) {
+            this["current"] = "";
+        }
+        if (!("satisfied" in $$source)) {
+            this["satisfied"] = false;
+        }
+        if (!("blocking" in $$source)) {
+            this["blocking"] = false;
+        }
+
+        Object.assign(this, $$source);
+    }
+
+    /**
+     * Creates a new RequirementStatus instance from a string or object.
+     */
+    static createFrom($$source: any = {}): RequirementStatus {
+        let $$parsedSource = typeof $$source === 'string' ? JSON.parse($$source) : $$source;
+        return new RequirementStatus($$parsedSource as Partial<RequirementStatus>);
+    }
+}
+
+/**
  * SettingsPatch carries optional partial updates to PipSettings.
  */
 export class SettingsPatch {
     "opacity"?: number | null;
     "clickThrough"?: boolean | null;
     "lockAspectRatio"?: boolean | null;
-    "clientAreaOnly"?: boolean | null;
+    "excludeTitlebar"?: boolean | null;
     "snapEnabled"?: boolean | null;
     "snapMarginPx"?: number | null;
     "snapThresholdPx"?: number | null;
@@ -324,7 +433,7 @@ export class SettingsPatch {
  * WindowInfo describes a selectable top-level desktop window.
  */
 export class WindowInfo {
-    "hwnd": number;
+    "windowId": number;
     "title": string;
     "processName": string;
     "executablePath": string;
@@ -335,8 +444,8 @@ export class WindowInfo {
 
     /** Creates a new WindowInfo instance. */
     constructor($$source: Partial<WindowInfo> = {}) {
-        if (!("hwnd" in $$source)) {
-            this["hwnd"] = 0;
+        if (!("windowId" in $$source)) {
+            this["windowId"] = 0;
         }
         if (!("title" in $$source)) {
             this["title"] = "";
@@ -376,15 +485,15 @@ export class WindowInfo {
  * WindowPreview holds a captured still image of a target window for the crop editor.
  */
 export class WindowPreview {
-    "hwnd": number;
+    "windowId": number;
     "imageUrl": string;
     "width": number;
     "height": number;
 
     /** Creates a new WindowPreview instance. */
     constructor($$source: Partial<WindowPreview> = {}) {
-        if (!("hwnd" in $$source)) {
-            this["hwnd"] = 0;
+        if (!("windowId" in $$source)) {
+            this["windowId"] = 0;
         }
         if (!("imageUrl" in $$source)) {
             this["imageUrl"] = "";
@@ -416,3 +525,5 @@ const $$createType3 = $Create.Nullable($$createType2);
 const $$createType4 = PinnedCard.createFrom;
 const $$createType5 = $Create.Array($$createType4);
 const $$createType6 = PipSettings.createFrom;
+const $$createType7 = RequirementStatus.createFrom;
+const $$createType8 = $Create.Array($$createType7);

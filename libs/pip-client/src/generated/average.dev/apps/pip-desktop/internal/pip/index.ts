@@ -13,6 +13,8 @@ export {
     PinnedCard,
     PipSettings,
     PipState,
+    PlatformInfo,
+    RequirementStatus,
     SettingsPatch,
     WindowInfo,
     WindowPreview

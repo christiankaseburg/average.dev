@@ -25,7 +25,7 @@ type Store struct {
 	settings pip.PipSettings
 }
 
-// DefaultStorePath resolves %APPDATA%\PeekBox\settings.json (or OS equivalent).
+// DefaultStorePath resolves the OS user config directory path for PeekBox/settings.json.
 func DefaultStorePath() (string, error) {
 	baseDir, err := os.UserConfigDir()
 	if err != nil {
@@ -93,8 +93,25 @@ func (s *Store) load() error {
 	if err := json.Unmarshal(data, &loaded); err != nil {
 		return fmt.Errorf("decode settings file %q: %w", s.filePath, err)
 	}
+	applyLegacySettingsMigration(data, &loaded)
 	s.settings = NormalizeSettings(loaded)
 	return nil
+}
+
+func applyLegacySettingsMigration(data []byte, loaded *pip.PipSettings) {
+	var raw map[string]json.RawMessage
+	if err := json.Unmarshal(data, &raw); err != nil {
+		return
+	}
+	if _, hasExcludeTitlebar := raw["excludeTitlebar"]; hasExcludeTitlebar {
+		return
+	}
+	if legacyRaw, hasClientArea := raw["clientAreaOnly"]; hasClientArea {
+		var legacyVal bool
+		if err := json.Unmarshal(legacyRaw, &legacyVal); err == nil {
+			loaded.ExcludeTitlebar = legacyVal
+		}
+	}
 }
 
 func (s *Store) saveLocked() error {

@@ -1,9 +1,11 @@
 import { useEffect, useState } from 'react';
 import {
   closeAppWindow,
+  getHostOS,
   isAppWindowMaximised,
   minimiseAppWindow,
   toggleMaximiseAppWindow,
+  type HostOS,
 } from '@average.dev/pip-client';
 import { Badge, Body1Strong, Tooltip, mergeClasses } from '@fluentui/react-components';
 import {
@@ -15,24 +17,32 @@ import {
   SquareMultipleRegular,
   SubtractRegular,
 } from '@fluentui/react-icons';
+import { formatHotkeyLabel } from '../../components/OverlayControls/OverlayControls.constants';
 import { useDashboardPageStyles } from './DashboardPage.styles';
 
 export interface DashboardHeaderProps {
   pinnedCount: number;
   isClickThrough: boolean;
   clickThroughHotkey: string;
+  hostOS?: HostOS;
 }
 
 export function DashboardHeader({
   pinnedCount,
   isClickThrough,
   clickThroughHotkey,
+  hostOS,
 }: DashboardHeaderProps) {
   const styles = useDashboardPageStyles();
   const [isMaximised, setIsMaximised] = useState(false);
   const isPipActive = pinnedCount > 0;
+  const effectiveOS = hostOS ?? getHostOS();
+  const isMac = effectiveOS === 'darwin';
 
   useEffect(() => {
+    if (isMac) {
+      return;
+    }
     let active = true;
     const syncMaximised = () => {
       void isAppWindowMaximised().then((next) => {
@@ -47,7 +57,7 @@ export function DashboardHeader({
       active = false;
       window.removeEventListener('resize', syncMaximised);
     };
-  }, []);
+  }, [isMac]);
 
   const handleToggleMaximise = () => {
     void toggleMaximiseAppWindow().then((next) => {
@@ -56,7 +66,7 @@ export function DashboardHeader({
   };
 
   return (
-    <header className={styles.titleBar}>
+    <header className={mergeClasses(styles.titleBar, isMac && styles.titleBarMac)}>
       <div className={mergeClasses(styles.brand, 'wails-nc-caption')}>
         <div className={styles.brandIcon}>
           <PictureInPictureRegular fontSize={16} />
@@ -79,53 +89,55 @@ export function DashboardHeader({
         </Badge>
         {isClickThrough && (
           <Badge appearance="tint" color="warning" size="medium" icon={<LockClosedRegular />}>
-            {`Click-Through (${clickThroughHotkey})`}
+            {`Click-Through (${formatHotkeyLabel(clickThroughHotkey, effectiveOS)})`}
           </Badge>
         )}
       </div>
 
-      <div className={styles.windowControls}>
-        <Tooltip content="Minimize" relationship="label">
-          <button
-            type="button"
-            className={mergeClasses(styles.captionBtn, 'wails-nc-minimize')}
-            onClick={() => {
-              void minimiseAppWindow();
-            }}
-            aria-label="Minimize window"
-          >
-            <SubtractRegular fontSize={14} />
-          </button>
-        </Tooltip>
+      {!isMac && (
+        <div className={styles.windowControls}>
+          <Tooltip content="Minimize" relationship="label">
+            <button
+              type="button"
+              className={mergeClasses(styles.captionBtn, 'wails-nc-minimize')}
+              onClick={() => {
+                void minimiseAppWindow();
+              }}
+              aria-label="Minimize window"
+            >
+              <SubtractRegular fontSize={14} />
+            </button>
+          </Tooltip>
 
-        <Tooltip content={isMaximised ? 'Restore' : 'Maximize'} relationship="label">
-          <button
-            type="button"
-            className={mergeClasses(styles.captionBtn, 'wails-nc-maximize')}
-            onClick={handleToggleMaximise}
-            aria-label={isMaximised ? 'Restore window' : 'Maximize window'}
-          >
-            {isMaximised ? (
-              <SquareMultipleRegular fontSize={14} />
-            ) : (
-              <MaximizeRegular fontSize={14} />
-            )}
-          </button>
-        </Tooltip>
+          <Tooltip content={isMaximised ? 'Restore' : 'Maximize'} relationship="label">
+            <button
+              type="button"
+              className={mergeClasses(styles.captionBtn, 'wails-nc-maximize')}
+              onClick={handleToggleMaximise}
+              aria-label={isMaximised ? 'Restore window' : 'Maximize window'}
+            >
+              {isMaximised ? (
+                <SquareMultipleRegular fontSize={14} />
+              ) : (
+                <MaximizeRegular fontSize={14} />
+              )}
+            </button>
+          </Tooltip>
 
-        <Tooltip content="Minimize to tray" relationship="label">
-          <button
-            type="button"
-            className={mergeClasses(styles.captionBtn, styles.closeBtn, 'wails-nc-close')}
-            onClick={() => {
-              void closeAppWindow();
-            }}
-            aria-label="Hide to system tray"
-          >
-            <DismissRegular fontSize={14} />
-          </button>
-        </Tooltip>
-      </div>
+          <Tooltip content="Minimize to tray" relationship="label">
+            <button
+              type="button"
+              className={mergeClasses(styles.captionBtn, styles.closeBtn, 'wails-nc-close')}
+              onClick={() => {
+                void closeAppWindow();
+              }}
+              aria-label="Hide to system tray"
+            >
+              <DismissRegular fontSize={14} />
+            </button>
+          </Tooltip>
+        </div>
+      )}
     </header>
   );
 }

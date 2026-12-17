@@ -5,6 +5,7 @@ import {
   Service as PipServiceBindings,
   SettingsPatch,
   type MonitorInfo,
+  type PlatformInfo,
   type WindowInfo,
   type WindowPreview,
 } from '../generated/average.dev/apps/pip-desktop/internal/pip/index.js';
@@ -21,11 +22,17 @@ async function invokeWails<T>(operation: () => Promise<T>): Promise<T> {
  */
 export function createWailsPipClient(): PipClient {
   return {
+    getPlatformInfo: (): Promise<PlatformInfo> =>
+      invokeWails(() => PipServiceBindings.GetPlatformInfo()),
+    requestScreenCapturePermission: (): Promise<PlatformInfo> =>
+      invokeWails(() => PipServiceBindings.RequestScreenCapturePermission()),
+    openScreenCaptureSettings: (): Promise<void> =>
+      invokeWails(() => PipServiceBindings.OpenScreenCaptureSettings()),
     listWindows: (): Promise<WindowInfo[]> => invokeWails(() => PipServiceBindings.ListWindows()),
     listMonitors: (): Promise<MonitorInfo[]> => invokeWails(() => PipServiceBindings.ListMonitors()),
     getState: (): Promise<PipState> => invokeWails(() => PipServiceBindings.GetState()),
-    createPin: (hwnd: number): Promise<PipState> =>
-      invokeWails(() => PipServiceBindings.CreatePin(hwnd)),
+    createPin: (windowId: number): Promise<PipState> =>
+      invokeWails(() => PipServiceBindings.CreatePin(windowId)),
     deletePin: (pinId: string): Promise<PipState> =>
       invokeWails(() => PipServiceBindings.DeletePin(pinId)),
     focusPin: (pinId: string): Promise<PipState> =>

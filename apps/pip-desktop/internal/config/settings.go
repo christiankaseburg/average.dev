@@ -28,7 +28,7 @@ func DefaultSettings() pip.PipSettings {
 		Opacity:            defaultOpacity,
 		ClickThrough:       false,
 		LockAspectRatio:    true,
-		ClientAreaOnly:     true,
+		ExcludeTitlebar:    true,
 		SnapEnabled:        true,
 		SnapMarginPx:       defaultMargin,
 		SnapThresholdPx:    defaultThresh,
@@ -66,8 +66,8 @@ func mergeSettings(base pip.PipSettings, patch pip.SettingsPatch) pip.PipSetting
 	if patch.LockAspectRatio != nil {
 		out.LockAspectRatio = *patch.LockAspectRatio
 	}
-	if patch.ClientAreaOnly != nil {
-		out.ClientAreaOnly = *patch.ClientAreaOnly
+	if patch.ExcludeTitlebar != nil {
+		out.ExcludeTitlebar = *patch.ExcludeTitlebar
 	}
 	if patch.SnapEnabled != nil {
 		out.SnapEnabled = *patch.SnapEnabled

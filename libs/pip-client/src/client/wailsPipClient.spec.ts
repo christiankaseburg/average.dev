@@ -5,16 +5,21 @@ import {
   OverlayRect,
   PinnedCard,
   PipState,
+  PlatformInfo,
+  RequirementStatus,
   SettingsPatch,
   WindowInfo,
   WindowPreview,
 } from '../generated/average.dev/apps/pip-desktop/internal/pip/index.js';
-import { PipRuntimeError, isWailsRuntime } from './runtime';
+import { PipRuntimeError, getHostOS, isWailsRuntime } from './runtime';
 import { PIP_EVENT_STATE_CHANGED } from './types';
 import { createWailsPipClient } from './wailsPipClient';
 
 const mockEventsOn = vi.hoisted(() => vi.fn());
 const mockService = vi.hoisted(() => ({
+  GetPlatformInfo: vi.fn(),
+  RequestScreenCapturePermission: vi.fn(),
+  OpenScreenCaptureSettings: vi.fn(),
   ListWindows: vi.fn(),
   ListMonitors: vi.fn(),
   GetState: vi.fn(),
@@ -62,17 +67,25 @@ vi.mock('../generated/average.dev/apps/pip-desktop/internal/pip/index.js', async
 interface MutableWailsWindow {
   _wails?: { environment?: { OS?: string } };
   chrome?: { webview?: { postMessage?: () => void } };
+  webkit?: { messageHandlers?: { external?: { postMessage?: () => void } } };
 }
 
-function setWailsHost(mode: 'none' | 'wails' | 'webview2'): void {
+function setWailsHost(
+  mode: 'none' | 'wails-windows' | 'wails-darwin' | 'webview2' | 'wkwebview',
+): void {
   const win = window as unknown as MutableWailsWindow;
   delete win._wails;
   delete win.chrome;
+  delete win.webkit;
 
-  if (mode === 'wails') {
+  if (mode === 'wails-windows') {
     win._wails = { environment: { OS: 'windows' } };
+  } else if (mode === 'wails-darwin') {
+    win._wails = { environment: { OS: 'darwin' } };
   } else if (mode === 'webview2') {
     win.chrome = { webview: { postMessage: () => undefined } };
+  } else if (mode === 'wkwebview') {
+    win.webkit = { messageHandlers: { external: { postMessage: () => undefined } } };
   }
 }
 
@@ -86,18 +99,28 @@ describe('wailsPipClient', () => {
     setWailsHost('none');
   });
 
-  it('detects Wails desktop runtime markers accurately', () => {
+  it('detects Wails desktop runtime markers across Windows WebView2 and macOS WKWebView', () => {
     expect(isWailsRuntime()).toBe(false);
+    expect(getHostOS()).toBe('unknown');
 
-    setWailsHost('wails');
+    setWailsHost('wails-windows');
     expect(isWailsRuntime()).toBe(true);
+    expect(getHostOS()).toBe('windows');
+
+    setWailsHost('wails-darwin');
+    expect(isWailsRuntime()).toBe(true);
+    expect(getHostOS()).toBe('darwin');
 
     setWailsHost('webview2');
+    expect(isWailsRuntime()).toBe(true);
+
+    setWailsHost('wkwebview');
     expect(isWailsRuntime()).toBe(true);
   });
 
   it('fails fast with PipRuntimeError when RPC methods are called outside Wails', async () => {
     const client = createWailsPipClient();
+    await expect(client.getPlatformInfo()).rejects.toBeInstanceOf(PipRuntimeError);
     await expect(client.listWindows()).rejects.toBeInstanceOf(PipRuntimeError);
     await expect(client.getState()).rejects.toBeInstanceOf(PipRuntimeError);
     expect(mockService.ListWindows).not.toHaveBeenCalled();
@@ -109,28 +132,48 @@ describe('wailsPipClient', () => {
   });
 
   it('delegates RPC calls to Wails Service bindings and wraps DTO arguments', async () => {
-    setWailsHost('wails');
+    setWailsHost('wails-darwin');
+    const samplePlatform = new PlatformInfo({
+      os: 'darwin',
+      osVersion: 'macOS 14.6.1',
+      isSupported: true,
+      requiresScreenCaptureConsent: true,
+      hasScreenCaptureConsent: true,
+      requirements: [
+        new RequirementStatus({
+          id: 'os-version',
+          satisfied: true,
+          blocking: true,
+        }),
+      ],
+    });
     const sampleState = new PipState({
       focusedPinId: 'pin-1',
       pinnedCards: [
         new PinnedCard({
           id: 'pin-1',
-          targetWindow: new WindowInfo({ hwnd: 42, title: 'Editor', processName: 'code.exe' }),
+          targetWindow: new WindowInfo({ windowId: 42, title: 'Editor', processName: 'Code' }),
           cardVisible: true,
           activeCorner: 'top-right',
         }),
       ],
     });
-    const sampleWindows = [new WindowInfo({ hwnd: 42, title: 'Editor', processName: 'code.exe' })];
+    const sampleWindows = [new WindowInfo({ windowId: 42, title: 'Editor', processName: 'Code' })];
     const sampleMonitors = [
       new MonitorInfo({
-        deviceName: '\\\\.\\DISPLAY1',
-        bounds: new OverlayRect({ x: 0, y: 0, width: 1920, height: 1080 }),
+        deviceName: 'Built-in Retina Display',
+        bounds: new OverlayRect({ x: 0, y: 0, width: 1728, height: 1117 }),
         isPrimary: true,
       }),
     ];
-    const samplePreview = new WindowPreview({ hwnd: 42, imageUrl: 'data:image/jpeg;base64,abc' });
+    const samplePreview = new WindowPreview({
+      windowId: 42,
+      imageUrl: 'data:image/jpeg;base64,abc',
+    });
 
+    mockService.GetPlatformInfo.mockResolvedValue(samplePlatform);
+    mockService.RequestScreenCapturePermission.mockResolvedValue(samplePlatform);
+    mockService.OpenScreenCaptureSettings.mockResolvedValue(undefined);
     mockService.ListWindows.mockResolvedValue(sampleWindows);
     mockService.ListMonitors.mockResolvedValue(sampleMonitors);
     mockService.GetState.mockResolvedValue(sampleState);
@@ -153,6 +196,11 @@ describe('wailsPipClient', () => {
     mockService.SetPaddingGuideVisible.mockResolvedValue(undefined);
 
     const client = createWailsPipClient();
+
+    expect(await client.getPlatformInfo()).toBe(samplePlatform);
+    expect(await client.requestScreenCapturePermission()).toBe(samplePlatform);
+    await client.openScreenCaptureSettings();
+    expect(mockService.OpenScreenCaptureSettings).toHaveBeenCalledTimes(1);
 
     expect(await client.listWindows()).toBe(sampleWindows);
     expect(await client.listMonitors()).toBe(sampleMonitors);
@@ -212,7 +260,7 @@ describe('wailsPipClient', () => {
   });
 
   it('subscribes to Wails state events, normalizes array and scalar payloads, and unsubscribes', () => {
-    setWailsHost('wails');
+    setWailsHost('wails-windows');
     const unsubscribeSpy = vi.fn();
     let capturedHandler: ((event: { data: unknown }) => void) | undefined;
 

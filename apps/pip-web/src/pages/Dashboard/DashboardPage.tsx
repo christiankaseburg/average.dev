@@ -1,11 +1,18 @@
 import { useMemo, useState } from 'react';
-import type { PipClient } from '@average.dev/pip-client';
-import { Button, MessageBar, MessageBarActions, MessageBarBody } from '@fluentui/react-components';
+import { getHostOS, type HostOS, type PipClient } from '@average.dev/pip-client';
+import {
+  Button,
+  MessageBar,
+  MessageBarActions,
+  MessageBarBody,
+  MessageBarTitle,
+} from '@fluentui/react-components';
 import { DismissRegular } from '@fluentui/react-icons';
 import { AppSettingsView } from '../../components/AppSettings/AppSettingsView';
 import { CropModal } from '../../components/CropModal/CropModal';
 import { MonitorLayoutView } from '../../components/MonitorLayout/MonitorLayoutView';
 import { OverlayControls } from '../../components/OverlayControls/OverlayControls';
+import { SystemRequirementsView } from '../../components/SystemRequirements/SystemRequirementsView';
 import { WindowPicker } from '../../components/WindowPicker/WindowPicker';
 import { usePipState } from '../../state/usePipState';
 import { DashboardHeader } from './DashboardHeader';
@@ -17,6 +24,13 @@ export interface DashboardPageProps {
   client?: PipClient;
 }
 
+function resolveHostOS(platformOS: string | undefined): HostOS {
+  if (platformOS === 'windows' || platformOS === 'darwin' || platformOS === 'linux') {
+    return platformOS;
+  }
+  return getHostOS();
+}
+
 export function DashboardPage({ client }: DashboardPageProps) {
   const styles = useDashboardPageStyles();
   const [activeView, setActiveView] = useState<DashboardView>('dashboard');
@@ -24,6 +38,8 @@ export function DashboardPage({ client }: DashboardPageProps) {
     state,
     filteredWindows,
     refreshWindows,
+    requestScreenCapturePermission,
+    openScreenCaptureSettings,
     setSearchQuery,
     createPin,
     deletePin,
@@ -53,11 +69,11 @@ export function DashboardPage({ client }: DashboardPageProps) {
     () => state.pipState?.pinnedCards ?? [],
     [state.pipState?.pinnedCards],
   );
-  const pinCountByHwnd = useMemo(() => {
+  const pinCountByWindowId = useMemo(() => {
     const counts = new Map<number, number>();
     for (const card of pinnedCards) {
-      const hwnd = card.targetWindow.hwnd;
-      counts.set(hwnd, (counts.get(hwnd) ?? 0) + 1);
+      const windowId = card.targetWindow.windowId;
+      counts.set(windowId, (counts.get(windowId) ?? 0) + 1);
     }
     return counts;
   }, [pinnedCards]);
@@ -66,8 +82,30 @@ export function DashboardPage({ client }: DashboardPageProps) {
     [cropModal.targetPinId, pinnedCards],
   );
 
+  const hostOS = resolveHostOS(state.platformInfo?.os);
   const isClickThrough = state.pipState?.settings.clickThrough ?? false;
   const clickThroughHotkey = state.pipState?.settings.clickThroughHotkey ?? 'Alt+Shift+T';
+  const isPlatformBlocked = state.platformInfo !== null && !state.platformInfo.isSupported;
+  const needsCaptureConsent = Boolean(
+    state.platformInfo &&
+      state.platformInfo.isSupported &&
+      state.platformInfo.requiresScreenCaptureConsent &&
+      !state.platformInfo.hasScreenCaptureConsent,
+  );
+
+  if (isPlatformBlocked && state.platformInfo) {
+    return (
+      <div className={styles.shell}>
+        <DashboardHeader
+          pinnedCount={0}
+          isClickThrough={false}
+          clickThroughHotkey={clickThroughHotkey}
+          hostOS={hostOS}
+        />
+        <SystemRequirementsView platformInfo={state.platformInfo} />
+      </div>
+    );
+  }
 
   return (
     <div className={styles.shell}>
@@ -75,12 +113,45 @@ export function DashboardPage({ client }: DashboardPageProps) {
         pinnedCount={pinnedCards.length}
         isClickThrough={isClickThrough}
         clickThroughHotkey={clickThroughHotkey}
+        hostOS={hostOS}
       />
 
       <div className={styles.workspaceRow}>
         <DashboardNavRail activeView={activeView} onViewChange={setActiveView} />
 
         <div className={styles.contentArea}>
+          {needsCaptureConsent && (
+            <MessageBar intent="warning" className={styles.permissionBar}>
+              <MessageBarBody>
+                <MessageBarTitle>Screen Recording permission required</MessageBarTitle>
+                Grant Screen Recording access so PeekBox can list window titles and mirror live
+                windows.
+              </MessageBarBody>
+              <MessageBarActions>
+                <div className={styles.permissionActions}>
+                  <Button
+                    appearance="primary"
+                    size="small"
+                    onClick={() => {
+                      void requestScreenCapturePermission();
+                    }}
+                  >
+                    Grant Permission
+                  </Button>
+                  <Button
+                    appearance="secondary"
+                    size="small"
+                    onClick={() => {
+                      void openScreenCaptureSettings();
+                    }}
+                  >
+                    Open System Settings
+                  </Button>
+                </div>
+              </MessageBarActions>
+            </MessageBar>
+          )}
+
           {state.error && (
             <MessageBar intent="error" role="alert" className={styles.errorBar}>
               <MessageBarBody>{state.error}</MessageBarBody>
@@ -104,7 +175,7 @@ export function DashboardPage({ client }: DashboardPageProps) {
                 <div className={styles.leftPane}>
                   <WindowPicker
                     windows={filteredWindows}
-                    pinCountByHwnd={pinCountByHwnd}
+                    pinCountByWindowId={pinCountByWindowId}
                     searchQuery={state.searchQuery}
                     isLoading={state.isLoading}
                     isRefreshing={state.isRefreshing}
@@ -112,8 +183,8 @@ export function DashboardPage({ client }: DashboardPageProps) {
                     onRefresh={() => {
                       void refreshWindows();
                     }}
-                    onCreatePin={(hwnd) => {
-                      void createPin(hwnd);
+                    onCreatePin={(windowId) => {
+                      void createPin(windowId);
                     }}
                   />
                 </div>
@@ -151,6 +222,8 @@ export function DashboardPage({ client }: DashboardPageProps) {
                 monitors={state.monitors}
                 pinnedCards={pinnedCards}
                 settings={state.pipState?.settings ?? null}
+                hostOS={hostOS}
+                supportsTitlebarExclusion={state.platformInfo?.supportsTitlebarExclusion ?? true}
                 snapMarginPx={state.pipState?.settings.snapMarginPx ?? 16}
                 snapEnabled={state.pipState?.settings.snapEnabled ?? true}
                 focusedPinId={state.pipState?.focusedPinId ?? ''}

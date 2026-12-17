@@ -74,7 +74,7 @@ func TestManagerBuildMenuAndNonBlockingSync(t *testing.T) {
 			},
 		},
 		windows: []pip.WindowInfo{
-			{HWND: 101, Title: "RuneLite", ProcessName: "RuneLite.exe"},
+			{WindowID: 101, Title: "RuneLite", ProcessName: "RuneLite.exe"},
 		},
 		firstListCh: make(chan struct{}),
 	}
@@ -82,7 +82,7 @@ func TestManagerBuildMenuAndNonBlockingSync(t *testing.T) {
 	mgr := NewManager(app, nil, ctrl, nil)
 	defer mgr.Close()
 
-	// Build idle menu directly and verify core options + Exit exist.
+	// Build idle menu directly and verify core options + quit/exit exist.
 	idleMenu := mgr.buildMenu(ctrl.GetState(), ctrl.windows)
 	for _, want := range []string{
 		"Picture-in-Picture: Idle (No Window Pinned)",
@@ -91,7 +91,7 @@ func TestManagerBuildMenuAndNonBlockingSync(t *testing.T) {
 		"Opacity",
 		"Snap Corner",
 		"Open Dashboard...",
-		"Exit",
+		quitMenuLabel(),
 	} {
 		if idleMenu.FindByLabel(want) == nil {
 			t.Fatalf("expected tray menu item %q in idle menu", want)
@@ -106,13 +106,13 @@ func TestManagerBuildMenuAndNonBlockingSync(t *testing.T) {
 				ID:           "pin-1",
 				CardVisible:  true,
 				ActiveCorner: pip.CornerTopRight,
-				TargetWindow: pip.WindowInfo{HWND: 101, Title: "RuneLite"},
+				TargetWindow: pip.WindowInfo{WindowID: 101, Title: "RuneLite"},
 			},
 		},
 		Settings: ctrl.state.Settings,
 	}
 	activeMenu := mgr.buildMenu(activeState, ctrl.windows)
-	for _, want := range []string{"Hide All Pins", "Delete All Pins", "Open Dashboard...", "Exit"} {
+	for _, want := range []string{"Hide All Pins", "Delete All Pins", "Open Dashboard...", quitMenuLabel()} {
 		if activeMenu.FindByLabel(want) == nil {
 			t.Fatalf("expected tray menu item %q in active menu", want)
 		}

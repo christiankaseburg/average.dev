@@ -27,7 +27,7 @@ export interface MonitorNode {
 
 export interface CardNode {
   id: string;
-  hwnd: number;
+  windowId: number;
   title: string;
   shortLabel: string;
   rect: Rect2D;

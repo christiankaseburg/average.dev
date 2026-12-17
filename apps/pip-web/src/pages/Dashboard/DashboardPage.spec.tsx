@@ -1,8 +1,25 @@
 import { FluentProvider, webDarkTheme } from '@fluentui/react-components';
 import { fireEvent, render, screen, waitFor, within } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { beforeAll, describe, expect, it } from 'vitest';
+import { PlatformInfo, RequirementStatus } from '@average.dev/pip-client';
 import { createTestPipClient } from '../../testing/createTestPipClient';
 import { DashboardPage } from './DashboardPage';
+
+beforeAll(() => {
+  if (typeof globalThis.ResizeObserver === 'undefined') {
+    globalThis.ResizeObserver = class ResizeObserver {
+      observe(): void {
+        return undefined;
+      }
+      unobserve(): void {
+        return undefined;
+      }
+      disconnect(): void {
+        return undefined;
+      }
+    };
+  }
+});
 
 describe('DashboardPage', () => {
   it('supports left navigation rail, unified Layout panel with overlay controls, and Startup setting', async () => {
@@ -114,6 +131,79 @@ describe('DashboardPage', () => {
       expect(
         (screen.getByLabelText('Start application at startup') as HTMLInputElement).checked,
       ).toBe(true);
+    });
+  });
+
+  it('renders blocking SystemRequirementsView when platform requirements fail', async () => {
+    const client = createTestPipClient({
+      platformInfo: new PlatformInfo({
+        os: 'darwin',
+        osVersion: 'macOS 13.6.0',
+        isSupported: false,
+        requirements: [
+          new RequirementStatus({
+            id: 'os-version',
+            title: 'macOS 14.0 (Sonoma) or later required',
+            description: 'Upgrade macOS to 14.0 or later.',
+            required: 'macOS 14.0+',
+            current: 'macOS 13.6.0',
+            satisfied: false,
+            blocking: true,
+          }),
+        ],
+      }),
+    });
+
+    render(
+      <FluentProvider theme={webDarkTheme}>
+        <DashboardPage client={client} />
+      </FluentProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('System Requirements Not Met')).toBeTruthy();
+    });
+    expect(screen.getByText('macOS 14.0 (Sonoma) or later required')).toBeTruthy();
+    expect(screen.queryByLabelText('Layout')).toBeNull();
+    expect(screen.queryByLabelText('Minimize window')).toBeNull();
+  });
+
+  it('adapts chrome, hotkeys, and Screen Recording banner for macOS', async () => {
+    const client = createTestPipClient({
+      platformInfo: new PlatformInfo({
+        os: 'darwin',
+        osVersion: 'macOS 14.6.1',
+        isSupported: true,
+        supportsTitlebarExclusion: false,
+        supportsClickThrough: true,
+        supportsGlobalHotkey: true,
+        requiresScreenCaptureConsent: true,
+        hasScreenCaptureConsent: false,
+      }),
+    });
+
+    render(
+      <FluentProvider theme={webDarkTheme}>
+        <DashboardPage client={client} />
+      </FluentProvider>,
+    );
+
+    await waitFor(() => {
+      expect(screen.getByText('Screen Recording permission required')).toBeTruthy();
+    });
+
+    // Windows caption buttons and titlebar exclusion checkbox are omitted on macOS.
+    expect(screen.queryByLabelText('Minimize window')).toBeNull();
+    expect(screen.queryByLabelText('Maximize window')).toBeNull();
+    expect(screen.queryByLabelText('Hide to system tray')).toBeNull();
+    expect(screen.queryByLabelText('Trim Window Titlebar')).toBeNull();
+
+    // Hotkey options use macOS modifier names.
+    expect(screen.getByText('Option+Shift+T')).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Grant Permission' }));
+    await waitFor(() => {
+      expect(screen.queryByText('Screen Recording permission required')).toBeNull();
     });
   });
 });

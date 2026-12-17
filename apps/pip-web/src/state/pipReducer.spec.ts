@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { PinnedCard, PipState, WindowInfo } from '@average.dev/pip-client';
+import { PinnedCard, PipState, PlatformInfo, WindowInfo } from '@average.dev/pip-client';
 import { filterWindows, pipReducer, toErrorMessage } from './pipReducer';
 import { initialPipViewState } from './pipState.types';
 
 describe('pipReducer', () => {
   it('transitions loading, refresh, search, and error states cleanly', () => {
-    const windows = [new WindowInfo({ hwnd: 1, title: 'Editor', processName: 'code.exe' })];
+    const platformInfo = new PlatformInfo({ os: 'darwin', isSupported: true });
+    const windows = [new WindowInfo({ windowId: 1, title: 'Editor', processName: 'Code' })];
     const pipState = new PipState({
       focusedPinId: 'pin-1',
       pinnedCards: [
@@ -20,9 +21,10 @@ describe('pipReducer', () => {
 
     const loaded = pipReducer(initialPipViewState, {
       type: 'LOAD_SUCCEEDED',
-      payload: { windows, monitors: [], pipState },
+      payload: { platformInfo, windows, monitors: [], pipState },
     });
     expect(loaded.isLoading).toBe(false);
+    expect(loaded.platformInfo).toBe(platformInfo);
     expect(loaded.windows).toEqual(windows);
     expect(loaded.pipState).toBe(pipState);
 
@@ -39,8 +41,8 @@ describe('pipReducer', () => {
 
   it('filters windows by title or process name and normalizes unknown errors', () => {
     const windows = [
-      new WindowInfo({ hwnd: 1, title: 'RuneLite - Zezima', processName: 'RuneLite.exe' }),
-      new WindowInfo({ hwnd: 2, title: 'Discord', processName: 'Discord.exe' }),
+      new WindowInfo({ windowId: 1, title: 'RuneLite - Zezima', processName: 'RuneLite.exe' }),
+      new WindowInfo({ windowId: 2, title: 'Discord', processName: 'Discord.exe' }),
     ];
 
     expect(filterWindows(windows, '')).toHaveLength(2);

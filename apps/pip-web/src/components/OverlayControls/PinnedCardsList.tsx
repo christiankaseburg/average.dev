@@ -25,16 +25,16 @@ export interface PinnedCardsListProps {
 function buildPinLabels(cards: PinnedCard[]): Map<string, string> {
   const counts = new Map<number, number>();
   for (const card of cards) {
-    const hwnd = card.targetWindow.hwnd;
-    counts.set(hwnd, (counts.get(hwnd) ?? 0) + 1);
+    const windowId = card.targetWindow.windowId;
+    counts.set(windowId, (counts.get(windowId) ?? 0) + 1);
   }
   const seen = new Map<number, number>();
   const labels = new Map<string, string>();
   for (const card of cards) {
-    const hwnd = card.targetWindow.hwnd;
-    if ((counts.get(hwnd) ?? 0) > 1) {
-      const nextIdx = (seen.get(hwnd) ?? 0) + 1;
-      seen.set(hwnd, nextIdx);
+    const windowId = card.targetWindow.windowId;
+    if ((counts.get(windowId) ?? 0) > 1) {
+      const nextIdx = (seen.get(windowId) ?? 0) + 1;
+      seen.set(windowId, nextIdx);
       labels.set(card.id, `#${nextIdx}`);
     }
   }

@@ -14,7 +14,7 @@ import { getWindowMonogram } from './windowMonogram';
 export interface WindowRowProps {
   win: WindowInfo;
   pinCount: number;
-  onCreatePin: (hwnd: number) => void;
+  onCreatePin: (windowId: number) => void;
 }
 
 export function WindowRow({ win, pinCount, onCreatePin }: WindowRowProps) {
@@ -60,7 +60,7 @@ export function WindowRow({ win, pinCount, onCreatePin }: WindowRowProps) {
         size="small"
         className={styles.pinBtn}
         icon={<PinRegular />}
-        onClick={() => onCreatePin(win.hwnd)}
+        onClick={() => onCreatePin(win.windowId)}
       >
         Create Pin
       </Button>

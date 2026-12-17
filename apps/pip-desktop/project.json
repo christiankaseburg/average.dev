@@ -8,9 +8,11 @@
   "namedInputs": {
     "goSources": [
       "{projectRoot}/**/*.go",
+      "{projectRoot}/**/*.m",
+      "{projectRoot}/**/*.h",
       "{projectRoot}/go.mod",
       "{projectRoot}/go.sum",
-      "{projectRoot}/assets/tray-icon.ico",
+      "{projectRoot}/assets/**/*",
       "{workspaceRoot}/go.work",
       "{workspaceRoot}/go.work.sum"
     ]
@@ -62,11 +64,11 @@
       "outputs": ["{workspaceRoot}/dist/apps/pip-desktop"],
       "executor": "nx:run-commands",
       "metadata": {
-        "description": "Builds the standalone Windows pip-desktop.exe binary",
+        "description": "Builds the pip-desktop binary for the current OS",
         "technologies": ["go", "wails"]
       },
       "options": {
-        "command": "go build -ldflags=\"-H windowsgui\" -o ../../dist/apps/pip-desktop/pip-desktop.exe .",
+        "command": "node ../../tools/scripts/build-pip-desktop.mjs",
         "cwd": "apps/pip-desktop"
       }
     },
@@ -83,7 +85,8 @@
         "command": "go run .",
         "cwd": "apps/pip-desktop",
         "env": {
-          "FRONTEND_DEVSERVER_URL": "http://127.0.0.1:4299"
+          "FRONTEND_DEVSERVER_URL": "http://127.0.0.1:4299",
+          "MACOSX_DEPLOYMENT_TARGET": "14.0"
         }
       }
     },
@@ -97,7 +100,10 @@
       },
       "options": {
         "command": "go test -v ./...",
-        "cwd": "apps/pip-desktop"
+        "cwd": "apps/pip-desktop",
+        "env": {
+          "MACOSX_DEPLOYMENT_TARGET": "14.0"
+        }
       }
     },
     "lint": {

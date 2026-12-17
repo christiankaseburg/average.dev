@@ -12,7 +12,7 @@ import { filterWindows, pipReducer, toErrorMessage } from './pipReducer';
 import { initialPipViewState, type UsePipStateResult } from './pipState.types';
 
 /**
- * Coordinates Picture-in-Picture backend calls, real-time state events, and window search state.
+ * Coordinates Picture-in-Picture backend calls, platform checks, real-time state events, and search state.
  */
 export function usePipState(clientOverride?: PipClient): UsePipStateResult {
   const contextClient = usePipClient();
@@ -24,12 +24,31 @@ export function usePipState(clientOverride?: PipClient): UsePipStateResult {
     isMountedRef.current = true;
     dispatch({ type: 'LOAD_STARTED' });
 
-    Promise.all([client.listWindows(), client.getState(), client.listMonitors()])
-      .then(([windows, current, monitors]) => {
+    client
+      .getPlatformInfo()
+      .then(async (platformInfo) => {
         if (!isMountedRef.current) {
           return;
         }
-        dispatch({ type: 'LOAD_SUCCEEDED', payload: { windows, monitors, pipState: current } });
+        if (!platformInfo.isSupported) {
+          dispatch({
+            type: 'LOAD_SUCCEEDED',
+            payload: { platformInfo, windows: [], monitors: [], pipState: null },
+          });
+          return;
+        }
+        const [windows, current, monitors] = await Promise.all([
+          client.listWindows(),
+          client.getState(),
+          client.listMonitors(),
+        ]);
+        if (!isMountedRef.current) {
+          return;
+        }
+        dispatch({
+          type: 'LOAD_SUCCEEDED',
+          payload: { platformInfo, windows, monitors, pipState: current },
+        });
       })
       .catch((err: unknown) => {
         if (isMountedRef.current) {
@@ -65,10 +84,42 @@ export function usePipState(clientOverride?: PipClient): UsePipStateResult {
   const refreshWindows = useCallback(async () => {
     dispatch({ type: 'REFRESH_STARTED' });
     try {
-      const [windows, monitors] = await Promise.all([client.listWindows(), client.listMonitors()]);
+      const [platformInfo, windows, monitors] = await Promise.all([
+        client.getPlatformInfo(),
+        client.listWindows(),
+        client.listMonitors(),
+      ]);
       if (isMountedRef.current) {
+        dispatch({ type: 'PLATFORM_INFO_UPDATED', payload: platformInfo });
         dispatch({ type: 'WINDOWS_UPDATED', payload: { windows, monitors } });
       }
+    } catch (err: unknown) {
+      if (isMountedRef.current) {
+        dispatch({ type: 'ERROR_SET', payload: toErrorMessage(err) });
+      }
+    }
+  }, [client]);
+
+  const requestScreenCapturePermission = useCallback(async () => {
+    try {
+      const updated = await client.requestScreenCapturePermission();
+      if (!isMountedRef.current) {
+        return;
+      }
+      dispatch({ type: 'PLATFORM_INFO_UPDATED', payload: updated });
+      if (updated.hasScreenCaptureConsent) {
+        await refreshWindows();
+      }
+    } catch (err: unknown) {
+      if (isMountedRef.current) {
+        dispatch({ type: 'ERROR_SET', payload: toErrorMessage(err) });
+      }
+    }
+  }, [client, refreshWindows]);
+
+  const openScreenCaptureSettings = useCallback(async () => {
+    try {
+      await client.openScreenCaptureSettings();
     } catch (err: unknown) {
       if (isMountedRef.current) {
         dispatch({ type: 'ERROR_SET', payload: toErrorMessage(err) });
@@ -81,7 +132,7 @@ export function usePipState(clientOverride?: PipClient): UsePipStateResult {
   }, []);
 
   const createPin = useCallback(
-    (hwnd: number) => runMutation(() => client.createPin(hwnd)),
+    (windowId: number) => runMutation(() => client.createPin(windowId)),
     [client, runMutation],
   );
 
@@ -195,6 +246,8 @@ export function usePipState(clientOverride?: PipClient): UsePipStateResult {
     state,
     filteredWindows,
     refreshWindows,
+    requestScreenCapturePermission,
+    openScreenCaptureSettings,
     setSearchQuery,
     createPin,
     deletePin,

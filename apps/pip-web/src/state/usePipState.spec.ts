@@ -14,7 +14,7 @@ describe('usePipState', () => {
 
     expect(result.current.filteredWindows.length).toBe(3);
 
-    const firstHwnd = result.current.filteredWindows[0].hwnd;
+    const firstWindowId = result.current.filteredWindows[0].windowId;
 
     act(() => {
       result.current.setSearchQuery('runelite');
@@ -23,8 +23,8 @@ describe('usePipState', () => {
     expect(result.current.filteredWindows[0].processName).toBe('RuneLite.exe');
 
     await act(async () => {
-      await result.current.createPin(firstHwnd);
-      await result.current.createPin(firstHwnd);
+      await result.current.createPin(firstWindowId);
+      await result.current.createPin(firstWindowId);
     });
     const createdCards = result.current.state.pipState?.pinnedCards ?? [];
     expect(createdCards).toHaveLength(2);
@@ -53,7 +53,7 @@ describe('usePipState', () => {
     expect(cards[1].cropRegion).toBeNull();
 
     const preview = await result.current.capturePreview(pin1);
-    expect(preview?.hwnd).toBe(firstHwnd);
+    expect(preview?.windowId).toBe(firstWindowId);
 
     await act(async () => {
       await result.current.clearCropRegion(pin1);
@@ -83,7 +83,6 @@ describe('usePipState', () => {
     expect(result.current.state.pipState?.pinnedCards).toHaveLength(1);
     expect(result.current.state.pipState?.focusedPinId).toBe(pin2);
 
-    // External state event (e.g. tray menu or global hotkey) propagates automatically
     await act(async () => {
       await client.clearSelection();
     });

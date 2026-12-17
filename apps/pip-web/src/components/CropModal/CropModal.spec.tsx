@@ -5,7 +5,7 @@ import { CropRegion, WindowPreview } from '@average.dev/pip-client';
 import { CropModal } from './CropModal';
 
 const SAMPLE_PREVIEW = new WindowPreview({
-  hwnd: 300,
+  windowId: 300,
   imageUrl: 'data:image/svg+xml;utf8,<svg xmlns="http://www.w3.org/2000/svg"></svg>',
   width: 1440,
   height: 900,

@@ -9,7 +9,7 @@ function makeSettings(startAtStartup = false): PipSettings {
     opacity: 0.75,
     clickThrough: false,
     lockAspectRatio: true,
-    clientAreaOnly: true,
+    excludeTitlebar: true,
     snapEnabled: true,
     snapMarginPx: 16,
     snapThresholdPx: 36,

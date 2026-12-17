@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"runtime"
 	"sync"
 	"time"
 
@@ -17,7 +18,7 @@ const syncDebounce = 120 * time.Millisecond
 type PipController interface {
 	GetState() pip.PipState
 	ListWindows() ([]pip.WindowInfo, error)
-	CreatePin(hwnd uint64) (pip.PipState, error)
+	CreatePin(windowID uint64) (pip.PipState, error)
 	DeletePin(pinID string) (pip.PipState, error)
 	ClearSelection() (pip.PipState, error)
 	SetCardVisible(pinID string, visible bool) (pip.PipState, error)
@@ -27,13 +28,14 @@ type PipController interface {
 	ClearCropRegion(pinID string) (pip.PipState, error)
 }
 
-// Manager owns the Windows System Tray icon and dynamic right-click menu.
+// Manager owns the OS system tray / menu bar icon and dynamic menu.
 type Manager struct {
 	mu          sync.Mutex
 	app         *application.App
 	tray        *application.SystemTray
 	window      application.Window
 	service     PipController
+	onQuit      func()
 	latestState pip.PipState
 	hasState    bool
 	syncCh      chan struct{}
@@ -42,7 +44,7 @@ type Manager struct {
 	closeOnce   sync.Once
 }
 
-// NewManager configures the system tray icon, left-click dashboard toggle, and context menu.
+// NewManager configures the system tray / menu bar icon, dashboard toggle, and menu.
 func NewManager(
 	app *application.App,
 	dashWindow application.Window,
@@ -51,7 +53,11 @@ func NewManager(
 ) *Manager {
 	trayIcon := app.SystemTray.New()
 	if len(iconBytes) > 0 {
-		trayIcon.SetIcon(iconBytes)
+		if runtime.GOOS == "darwin" {
+			trayIcon.SetTemplateIcon(iconBytes)
+		} else {
+			trayIcon.SetIcon(iconBytes)
+		}
 	}
 	trayIcon.SetTooltip("PeekBox")
 
@@ -68,28 +74,37 @@ func NewManager(
 		doneCh:      make(chan struct{}),
 	}
 
-	// Install the initial menu immediately without blocking on ListWindows so the Win32
-	// popup menu always exists before the message loop starts.
+	// Install the initial menu immediately without blocking on ListWindows so the
+	// menu always exists before the UI event loop starts.
 	if initialMenu := mgr.buildMenu(initialState, nil); initialMenu != nil {
 		trayIcon.SetMenu(initialMenu)
 	}
 
-	trayIcon.OnClick(func() {
-		mgr.toggleDashboard()
-	})
 	trayIcon.OnMouseEnter(func() {
 		mgr.Sync(service.GetState())
 	})
-	trayIcon.OnRightClick(func() {
-		// Open the current popup menu synchronously with zero mutex/Win32 enumeration delays,
-		// then queue an async refresh for subsequent opens.
-		trayIcon.OpenMenu()
-		mgr.Sync(service.GetState())
-	})
+	if runtime.GOOS != "darwin" {
+		trayIcon.OnClick(func() {
+			mgr.toggleDashboard()
+		})
+		trayIcon.OnRightClick(func() {
+			// Open the current menu synchronously without OS window enumeration delays,
+			// then queue an async refresh for subsequent opens.
+			trayIcon.OpenMenu()
+			mgr.Sync(service.GetState())
+		})
+	}
 
 	go mgr.syncLoop()
 	mgr.Sync(initialState)
 	return mgr
+}
+
+// SetOnQuit overrides the handler invoked when the user chooses Quit/Exit from the tray menu.
+func (m *Manager) SetOnQuit(fn func()) {
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	m.onQuit = fn
 }
 
 // Sync queues a non-blocking menu rebuild with state. Rapid updates are coalesced in background.
@@ -225,10 +240,24 @@ func (m *Manager) buildMenu(state pip.PipState, windowsList []pip.WindowInfo) *a
 	menu.Add("Open Dashboard...").OnClick(func(_ *application.Context) {
 		m.showDashboard()
 	})
-	menu.Add("Exit").OnClick(func(_ *application.Context) {
+	menu.Add(quitMenuLabel()).OnClick(func(_ *application.Context) {
+		m.mu.Lock()
+		quitFn := m.onQuit
+		m.mu.Unlock()
+		if quitFn != nil {
+			quitFn()
+			return
+		}
 		m.app.Quit()
 	})
 	return menu
+}
+
+func quitMenuLabel() string {
+	if runtime.GOOS == "darwin" {
+		return "Quit"
+	}
+	return "Exit"
 }
 
 func (m *Manager) addHeaderItem(menu *application.Menu, state pip.PipState) {
@@ -246,10 +275,10 @@ func (m *Manager) addAppsSubmenu(menu *application.Menu, windowsList []pip.Windo
 	}
 
 	for _, winInfo := range visibleWindows {
-		hwnd := winInfo.HWND
+		windowID := winInfo.WindowID
 		appsMenu.Add(FormatWindowMenuLabel(winInfo)).OnClick(func(_ *application.Context) {
 			m.runAction("create pin", func() error {
-				_, err := m.service.CreatePin(hwnd)
+				_, err := m.service.CreatePin(windowID)
 				return err
 			})
 		})

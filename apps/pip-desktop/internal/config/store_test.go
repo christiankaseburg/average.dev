@@ -89,3 +89,22 @@ func TestNormalizeSettingsClampsOutOfRangeValues(t *testing.T) {
 		t.Fatalf("expected default hotkey %q, got %q", defaultHotkey, normalized.ClickThroughHotkey)
 	}
 }
+
+func TestStoreMigratesLegacyClientAreaOnlyField(t *testing.T) {
+	t.Parallel()
+
+	dir := t.TempDir()
+	path := filepath.Join(dir, "settings.json")
+	legacyJSON := `{"opacity":0.8,"clientAreaOnly":false}`
+	if err := os.WriteFile(path, []byte(legacyJSON), 0o600); err != nil {
+		t.Fatalf("write legacy settings failed: %v", err)
+	}
+
+	store, err := NewStore(path)
+	if err != nil {
+		t.Fatalf("NewStore failed: %v", err)
+	}
+	if store.Get().ExcludeTitlebar {
+		t.Fatal("expected legacy clientAreaOnly=false to migrate to ExcludeTitlebar=false")
+	}
+}

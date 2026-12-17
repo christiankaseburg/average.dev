@@ -17,9 +17,27 @@ type WindowEnumerator interface {
 	ListWindows() ([]WindowInfo, error)
 }
 
-// OverlayController manages the native Win32/DWM floating Picture-in-Picture cards.
+// RequirementChecker evaluates whether the host OS satisfies minimum runtime requirements.
+type RequirementChecker interface {
+	CheckRequirements() PlatformInfo
+}
+
+// PermissionManager checks and requests OS privacy permissions (such as screen capture consent).
+type PermissionManager interface {
+	HasScreenCapturePermission() bool
+	RequestScreenCapturePermission() (bool, error)
+	OpenScreenCaptureSettings() error
+}
+
+// HotkeyManager registers and updates the global click-through shortcut.
+type HotkeyManager interface {
+	Sync(accelerator string, onTrigger func()) error
+	Close() error
+}
+
+// OverlayController manages native floating Picture-in-Picture overlay cards.
 type OverlayController interface {
-	CreatePin(targetHWND uint64, settings PipSettings) (OverlaySnapshot, error)
+	CreatePin(targetWindowID uint64, settings PipSettings) (OverlaySnapshot, error)
 	DeletePin(pinID string) (OverlaySnapshot, error)
 	FocusPin(pinID string) (OverlaySnapshot, error)
 	SetHighlightedPin(pinID string) error
@@ -30,7 +48,7 @@ type OverlayController interface {
 	MovePin(pinID string, x int, y int, snap bool, settings PipSettings) (OverlaySnapshot, error)
 	ResizePin(pinID string, width int, height int, settings PipSettings) (OverlaySnapshot, error)
 	SetCropRegion(pinID string, crop *CropRegion) (OverlaySnapshot, error)
-	CapturePreview(targetHWND uint64, clientAreaOnly bool) (WindowPreview, error)
+	CapturePreview(targetWindowID uint64, excludeTitlebar bool) (WindowPreview, error)
 	ListMonitors() ([]MonitorInfo, error)
 	SetPaddingGuideVisible(visible bool) error
 	Snapshot() OverlaySnapshot

@@ -43,15 +43,15 @@ export function insetRect(rect: Rect2D, marginPx: number): Rect2D {
 function buildDuplicateTags(cards: readonly PinnedCard[]): Map<string, string> {
   const counts = new Map<number, number>();
   for (const card of cards) {
-    counts.set(card.targetWindow.hwnd, (counts.get(card.targetWindow.hwnd) ?? 0) + 1);
+    counts.set(card.targetWindow.windowId, (counts.get(card.targetWindow.windowId) ?? 0) + 1);
   }
   const seen = new Map<number, number>();
   const tags = new Map<string, string>();
   for (const card of cards) {
-    const hwnd = card.targetWindow.hwnd;
-    if ((counts.get(hwnd) ?? 0) > 1) {
-      const next = (seen.get(hwnd) ?? 0) + 1;
-      seen.set(hwnd, next);
+    const windowId = card.targetWindow.windowId;
+    if ((counts.get(windowId) ?? 0) > 1) {
+      const next = (seen.get(windowId) ?? 0) + 1;
+      seen.set(windowId, next);
       tags.set(card.id, `#${next}`);
     }
   }
@@ -136,7 +136,7 @@ export function buildMonitorGridScene(
           height: Math.max(30, card.cardRect.height),
         };
     const dupTag = dupTags.get(card.id);
-    const procName = card.targetWindow.processName.replace(/\.exe$/i, '');
+    const procName = card.targetWindow.processName.replace(/\.(exe|app)$/i, '');
     const baseName = procName || card.targetWindow.title;
     const shortLabel = dupTag ? `${baseName} ${dupTag}` : baseName;
     const isFocused = card.id === focusedPinId;
@@ -144,7 +144,7 @@ export function buildMonitorGridScene(
 
     return {
       id: card.id,
-      hwnd: card.targetWindow.hwnd,
+      windowId: card.targetWindow.windowId,
       title: card.targetWindow.title,
       shortLabel,
       rect,

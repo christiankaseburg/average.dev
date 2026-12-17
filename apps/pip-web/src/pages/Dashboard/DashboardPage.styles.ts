@@ -17,7 +17,11 @@ export const useDashboardPageStyles = makeStyles({
     backgroundColor: tokens.colorNeutralBackground2,
     borderBottom: `1px solid ${tokens.colorNeutralStroke2}`,
     paddingLeft: '14px',
+    paddingRight: '14px',
     gap: '12px',
+  },
+  titleBarMac: {
+    paddingLeft: '78px',
   },
   brand: {
     display: 'flex',
@@ -234,6 +238,14 @@ export const useDashboardPageStyles = makeStyles({
   },
   errorBar: {
     flexShrink: 0,
+  },
+  permissionBar: {
+    flexShrink: 0,
+  },
+  permissionActions: {
+    display: 'flex',
+    alignItems: 'center',
+    gap: '8px',
   },
   dashboardBody: {
     display: 'flex',

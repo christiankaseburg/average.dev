@@ -8,7 +8,7 @@ const TEST_SETTINGS = new PipSettings({
   opacity: 0.75,
   clickThrough: false,
   lockAspectRatio: true,
-  clientAreaOnly: true,
+  excludeTitlebar: true,
   snapEnabled: true,
   snapMarginPx: 24,
   snapThresholdPx: 36,
@@ -36,7 +36,7 @@ const MONITORS: MonitorInfo[] = [
 const CARDS: PinnedCard[] = [
   new PinnedCard({
     id: 'pin-1',
-    targetWindow: new WindowInfo({ hwnd: 101, title: 'RuneLite - Zezima', processName: 'RuneLite.exe' }),
+    targetWindow: new WindowInfo({ windowId: 101, title: 'RuneLite - Zezima', processName: 'RuneLite.exe' }),
     cardVisible: true,
     activeCorner: 'top-left',
     cardRect: new OverlayRect({ x: 20, y: 20, width: 380, height: 220 }),
@@ -44,7 +44,7 @@ const CARDS: PinnedCard[] = [
   }),
   new PinnedCard({
     id: 'pin-2',
-    targetWindow: new WindowInfo({ hwnd: 202, title: 'Discord', processName: 'Discord.exe' }),
+    targetWindow: new WindowInfo({ windowId: 202, title: 'Discord', processName: 'Discord.exe' }),
     cardVisible: true,
     activeCorner: 'top-right',
     cardRect: new OverlayRect({ x: 1500, y: 20, width: 380, height: 220 }),
@@ -171,6 +171,6 @@ describe('MonitorLayoutView', () => {
     expect(onUpdateSettings).toHaveBeenCalledWith({ lockAspectRatio: false });
 
     fireEvent.click(screen.getByLabelText('Trim Window Titlebar'));
-    expect(onUpdateSettings).toHaveBeenCalledWith({ clientAreaOnly: false });
+    expect(onUpdateSettings).toHaveBeenCalledWith({ excludeTitlebar: false });
   });
 });

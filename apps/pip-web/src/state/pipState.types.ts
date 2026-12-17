@@ -2,6 +2,7 @@ import type {
   CropBox,
   MonitorInfo,
   PipState,
+  PlatformInfo,
   SettingsPatch,
   SnapCorner,
   WindowInfo,
@@ -9,6 +10,7 @@ import type {
 } from '@average.dev/pip-client';
 
 export interface PipViewState {
+  platformInfo: PlatformInfo | null;
   windows: WindowInfo[];
   monitors: MonitorInfo[];
   pipState: PipState | null;
@@ -23,8 +25,14 @@ export type PipAction =
   | { type: 'LOAD_STARTED' }
   | {
       type: 'LOAD_SUCCEEDED';
-      payload: { windows: WindowInfo[]; monitors: MonitorInfo[]; pipState: PipState };
+      payload: {
+        platformInfo: PlatformInfo;
+        windows: WindowInfo[];
+        monitors: MonitorInfo[];
+        pipState: PipState | null;
+      };
     }
+  | { type: 'PLATFORM_INFO_UPDATED'; payload: PlatformInfo }
   | { type: 'REFRESH_STARTED' }
   | { type: 'WINDOWS_UPDATED'; payload: { windows: WindowInfo[]; monitors: MonitorInfo[] } }
   | { type: 'PIP_STATE_UPDATED'; payload: PipState }
@@ -34,6 +42,7 @@ export type PipAction =
   | { type: 'ERROR_CLEARED' };
 
 export const initialPipViewState: PipViewState = {
+  platformInfo: null,
   windows: [],
   monitors: [],
   pipState: null,
@@ -48,8 +57,10 @@ export interface UsePipStateResult {
   state: PipViewState;
   filteredWindows: WindowInfo[];
   refreshWindows: () => Promise<void>;
+  requestScreenCapturePermission: () => Promise<void>;
+  openScreenCaptureSettings: () => Promise<void>;
   setSearchQuery: (query: string) => void;
-  createPin: (hwnd: number) => Promise<void>;
+  createPin: (windowId: number) => Promise<void>;
   deletePin: (pinId: string) => Promise<void>;
   focusPin: (pinId: string) => Promise<void>;
   setHighlightedPin: (pinId: string) => void;

@@ -23,7 +23,7 @@ describe('cropMath', () => {
   });
 
   it('formats pixel and percentage dimension readouts', () => {
-    const preview = new WindowPreview({ hwnd: 1, imageUrl: '', width: 1000, height: 500 });
+    const preview = new WindowPreview({ windowId: 1, imageUrl: '', width: 1000, height: 500 });
     expect(computeCropReadout({ x: 0, y: 0, width: 0.5, height: 0.4 }, preview)).toBe(
       '500×200px · 50%×40%',
     );

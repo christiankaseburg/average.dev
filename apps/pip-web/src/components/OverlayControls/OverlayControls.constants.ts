@@ -1,4 +1,4 @@
-import type { PipCorner } from '@average.dev/pip-client';
+import type { HostOS, PipCorner } from '@average.dev/pip-client';
 
 export type ControlsTab = 'quick' | 'behavior';
 
@@ -17,3 +17,30 @@ export const CORNER_LABELS: Record<PipCorner, string> = {
   'bottom-left': 'Bottom Left',
   'bottom-right': 'Bottom Right',
 };
+
+/**
+ * Formats a canonical hotkey chord into OS-familiar modifier names for display.
+ */
+export function formatHotkeyLabel(chord: string, os: HostOS): string {
+  if (os !== 'darwin') {
+    return chord;
+  }
+  return chord
+    .split('+')
+    .map((part) => {
+      const token = part.trim();
+      switch (token.toLowerCase()) {
+        case 'alt':
+          return 'Option';
+        case 'ctrl':
+        case 'control':
+          return 'Control';
+        case 'win':
+        case 'super':
+          return 'Command';
+        default:
+          return token;
+      }
+    })
+    .join('+');
+}

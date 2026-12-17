@@ -11,12 +11,18 @@ export function pipReducer(state: PipViewState, action: PipAction): PipViewState
     case 'LOAD_SUCCEEDED':
       return {
         ...state,
+        platformInfo: action.payload.platformInfo,
         windows: action.payload.windows,
         monitors: action.payload.monitors,
         pipState: action.payload.pipState,
         isLoading: false,
         isRefreshing: false,
         error: null,
+      };
+    case 'PLATFORM_INFO_UPDATED':
+      return {
+        ...state,
+        platformInfo: action.payload,
       };
     case 'REFRESH_STARTED':
       return { ...state, isRefreshing: true, error: null };

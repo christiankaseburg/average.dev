@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef } from 'react';
-import type { PipSettings, SettingsPatch } from '@average.dev/pip-client';
+import type { HostOS, PipSettings, SettingsPatch } from '@average.dev/pip-client';
 import {
   Badge,
   Caption1,
@@ -10,11 +10,17 @@ import {
   ToggleButton,
 } from '@fluentui/react-components';
 import { CursorRegular, LockClosedRegular, LockOpenRegular } from '@fluentui/react-icons';
-import { HOTKEY_OPTIONS, OPACITY_PRESETS } from '../OverlayControls/OverlayControls.constants';
+import {
+  HOTKEY_OPTIONS,
+  OPACITY_PRESETS,
+  formatHotkeyLabel,
+} from '../OverlayControls/OverlayControls.constants';
 import { useMonitorLayoutStyles } from './MonitorLayoutView.styles';
 
 export interface LayoutOverlayControlsProps {
   settings: PipSettings | null;
+  hostOS?: HostOS;
+  supportsTitlebarExclusion?: boolean;
   onSetOpacity: (opacity: number) => void;
   onToggleClickThrough: () => void;
   onUpdateSettings: (patch: Partial<SettingsPatch>) => void;
@@ -23,6 +29,8 @@ export interface LayoutOverlayControlsProps {
 
 export function LayoutOverlayControls({
   settings,
+  hostOS = 'windows',
+  supportsTitlebarExclusion = true,
   onSetOpacity,
   onToggleClickThrough,
   onUpdateSettings,
@@ -178,7 +186,7 @@ export function LayoutOverlayControls({
           >
             {HOTKEY_OPTIONS.map((chord) => (
               <option key={chord} value={chord}>
-                {chord}
+                {formatHotkeyLabel(chord, hostOS)}
               </option>
             ))}
           </Select>
@@ -191,13 +199,15 @@ export function LayoutOverlayControls({
               onUpdateSettings({ lockAspectRatio: Boolean(data.checked) })
             }
           />
-          <Checkbox
-            label="Trim Window Titlebar"
-            checked={settings.clientAreaOnly}
-            onChange={(_ev, data) =>
-              onUpdateSettings({ clientAreaOnly: Boolean(data.checked) })
-            }
-          />
+          {supportsTitlebarExclusion && (
+            <Checkbox
+              label="Trim Window Titlebar"
+              checked={settings.excludeTitlebar}
+              onChange={(_ev, data) =>
+                onUpdateSettings({ excludeTitlebar: Boolean(data.checked) })
+              }
+            />
+          )}
         </div>
       </div>
     </div>

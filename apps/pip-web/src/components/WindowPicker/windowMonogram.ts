@@ -1,8 +1,8 @@
 /**
- * Derives a 2-character uppercase monogram from an executable or process name.
+ * Derives a 2-character uppercase monogram from an application or process name.
  */
 export function getWindowMonogram(processName: string): string {
-  const cleaned = processName.replace(/\.exe$/i, '').trim();
+  const cleaned = processName.replace(/\.(exe|app)$/i, '').trim();
   if (!cleaned) {
     return 'AP';
   }

@@ -7,7 +7,7 @@ import {
   type PointerEvent as ReactPointerEvent,
   type WheelEvent as ReactWheelEvent,
 } from 'react';
-import type { MonitorInfo, PinnedCard, PipSettings, SettingsPatch } from '@average.dev/pip-client';
+import type { HostOS, MonitorInfo, PinnedCard, PipSettings, SettingsPatch } from '@average.dev/pip-client';
 import { Button, Caption1, Card, Tooltip } from '@fluentui/react-components';
 import { DesktopRegular, ZoomInRegular, ZoomOutRegular } from '@fluentui/react-icons';
 import { LayoutOverlayControls } from './LayoutOverlayControls';
@@ -30,6 +30,8 @@ export interface MonitorLayoutViewProps {
   monitors: MonitorInfo[];
   pinnedCards: PinnedCard[];
   settings: PipSettings | null;
+  hostOS?: HostOS;
+  supportsTitlebarExclusion?: boolean;
   snapMarginPx: number;
   snapEnabled: boolean;
   focusedPinId: string;
@@ -62,6 +64,8 @@ export function MonitorLayoutView({
   monitors,
   pinnedCards,
   settings,
+  hostOS,
+  supportsTitlebarExclusion,
   snapMarginPx,
   snapEnabled,
   focusedPinId,
@@ -400,6 +404,8 @@ export function MonitorLayoutView({
 
       <LayoutOverlayControls
         settings={settings}
+        hostOS={hostOS}
+        supportsTitlebarExclusion={supportsTitlebarExclusion}
         onSetOpacity={onSetOpacity}
         onToggleClickThrough={onToggleClickThrough}
         onUpdateSettings={onUpdateSettings}

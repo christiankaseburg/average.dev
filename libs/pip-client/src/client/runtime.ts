@@ -4,6 +4,13 @@ interface WailsHostWindow {
       postMessage?: unknown;
     };
   };
+  webkit?: {
+    messageHandlers?: {
+      external?: {
+        postMessage?: unknown;
+      };
+    };
+  };
   _wails?: {
     environment?: {
       OS?: string;
@@ -11,8 +18,10 @@ interface WailsHostWindow {
   };
 }
 
+export type HostOS = 'windows' | 'darwin' | 'linux' | 'unknown';
+
 /**
- * Error thrown when Wails Picture-in-Picture IPC bindings are invoked outside the desktop WebView2 host.
+ * Error thrown when Wails Picture-in-Picture IPC bindings are invoked outside the desktop host.
  */
 export class PipRuntimeError extends Error {
   constructor(
@@ -24,14 +33,32 @@ export class PipRuntimeError extends Error {
 }
 
 /**
- * Returns true when running inside the Wails v3 desktop WebView2 host.
+ * Returns true when running inside the Wails v3 desktop host (WebView2 on Windows or WKWebView on macOS).
  */
 export function isWailsRuntime(): boolean {
   if (typeof window === 'undefined') {
     return false;
   }
   const host = window as unknown as WailsHostWindow;
-  return Boolean(host.chrome?.webview?.postMessage || host._wails?.environment?.OS);
+  return Boolean(
+    host.chrome?.webview?.postMessage ||
+      host.webkit?.messageHandlers?.external?.postMessage ||
+      host._wails?.environment?.OS,
+  );
+}
+
+/**
+ * Returns the host operating system reported by the Wails runtime environment.
+ */
+export function getHostOS(): HostOS {
+  if (typeof window === 'undefined') {
+    return 'unknown';
+  }
+  const raw = (window as unknown as WailsHostWindow)._wails?.environment?.OS?.toLowerCase();
+  if (raw === 'windows' || raw === 'darwin' || raw === 'linux') {
+    return raw;
+  }
+  return 'unknown';
 }
 
 /**

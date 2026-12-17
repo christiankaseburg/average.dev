@@ -7,7 +7,7 @@ import { getWindowMonogram } from './windowMonogram';
 
 const SAMPLE_WINDOWS: WindowInfo[] = [
   new WindowInfo({
-    hwnd: 101,
+    windowId: 101,
     title: 'RuneLite - Zezima',
     processName: 'RuneLite.exe',
     executablePath: 'C:\\RuneLite.exe',
@@ -17,7 +17,7 @@ const SAMPLE_WINDOWS: WindowInfo[] = [
     isMinimized: false,
   }),
   new WindowInfo({
-    hwnd: 202,
+    windowId: 202,
     title: 'Discord',
     processName: 'Discord.exe',
     executablePath: 'C:\\Discord.exe',
@@ -29,8 +29,9 @@ const SAMPLE_WINDOWS: WindowInfo[] = [
 ];
 
 describe('getWindowMonogram', () => {
-  it('strips .exe suffix and falls back for empty process names', () => {
+  it('strips .exe and .app suffixes and falls back for empty process names', () => {
     expect(getWindowMonogram('RuneLite.exe')).toBe('RU');
+    expect(getWindowMonogram('Safari.app')).toBe('SA');
     expect(getWindowMonogram('a.exe')).toBe('A');
     expect(getWindowMonogram('  ')).toBe('AP');
   });
@@ -46,7 +47,7 @@ describe('WindowPicker', () => {
       <FluentProvider theme={webDarkTheme}>
         <WindowPicker
           windows={SAMPLE_WINDOWS}
-          pinCountByHwnd={new Map([[101, 2]])}
+          pinCountByWindowId={new Map([[101, 2]])}
           searchQuery=""
           isLoading={false}
           isRefreshing={false}
