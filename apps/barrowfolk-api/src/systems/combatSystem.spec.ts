@@ -154,4 +154,39 @@ describe('combatSystem', () => {
     expect(out.expired).toBe(true);
     expect(out.hit).toBeNull();
   });
+
+  it('stops arrows on blocking stone pillars before hitting a target behind them', () => {
+    const archer = makeCombatPlayer({
+      sessionId: 'a',
+      x: 0,
+      z: 0,
+      rotationY: Math.PI / 2,
+      weapon: 'bow',
+    });
+    const behindPillar = makeCombatPlayer({
+      sessionId: 'b',
+      name: 'Rowan',
+      x: 6,
+      z: 0,
+    });
+    const pillar = {
+      id: 'p-1',
+      buildableId: 'stone_pillar',
+      x: 3.5,
+      y: 0,
+      z: 0,
+      rotationY: 0,
+      ownerSessionId: 'a',
+      createdAt: 1000,
+    };
+
+    const arrow = createProjectile('proj-3', archer, WEAPON_DEFINITIONS.bow);
+    expect(arrow).not.toBeNull();
+    if (!arrow) return;
+
+    const result = stepProjectile(arrow, 0.2, 60, [archer, behindPillar], [pillar]);
+    expect(result.expired).toBe(true);
+    expect(result.hit).toBeNull();
+    expect(behindPillar.health).toBe(100);
+  });
 });

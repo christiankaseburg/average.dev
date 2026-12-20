@@ -4,10 +4,12 @@ import {
   EQUIPMENT_SLOT_META,
   WEAPON_DEFINITIONS,
   computeDamageReduction,
+  doesSegmentHitStructures,
   type ArenaItemSnapshot,
   type EquipmentLoadout,
   type EquipmentSlot,
   type PickupVisualType,
+  type PlacedStructureSnapshot,
   type PlayerAction,
   type ProjectileKind,
   type WeaponDefinition,
@@ -308,7 +310,8 @@ export function stepProjectile(
   projectile: ProjectileRuntime,
   dtSeconds: number,
   arenaSize: number,
-  targets: CombatPlayer[]
+  targets: CombatPlayer[],
+  structures: readonly PlacedStructureSnapshot[] = []
 ): ProjectileStepResult {
   if (dtSeconds <= 0) {
     return { expired: false, hit: null };
@@ -325,7 +328,12 @@ export function stepProjectile(
 
   const attacker = targets.find((t) => t.sessionId === projectile.ownerSessionId);
 
-  // Swept segment-to-circle check prevents fast arrows from tunneling through targets.
+  // Find earliest swept segment-to-circle hit to prevent tunneling and resolve pillar occlusion.
+  let earliestTarget: CombatPlayer | null = null;
+  let earliestT = Infinity;
+  let earliestHitX = projectile.x;
+  let earliestHitZ = projectile.z;
+
   for (const candidate of targets) {
     if (!candidate.isAlive || candidate.sessionId === projectile.ownerSessionId) {
       continue;
@@ -344,12 +352,32 @@ export function stepProjectile(
     const closestX = prevX + t * moveX;
     const closestZ = prevZ + t * moveZ;
     const dist = Math.hypot(candidate.x - closestX, candidate.z - closestZ);
-    if (dist <= projectile.hitRadius) {
-      return {
-        expired: true,
-        hit: applyDamageToTarget(candidate, projectile.damage, attacker),
-      };
+    if (dist <= projectile.hitRadius && t < earliestT) {
+      earliestT = t;
+      earliestTarget = candidate;
+      earliestHitX = closestX;
+      earliestHitZ = closestZ;
     }
+  }
+
+  if (earliestTarget) {
+    if (
+      structures.length > 0 &&
+      doesSegmentHitStructures(prevX, prevZ, earliestHitX, earliestHitZ, projectile.y, structures)
+    ) {
+      return { expired: true, hit: null };
+    }
+    return {
+      expired: true,
+      hit: applyDamageToTarget(earliestTarget, projectile.damage, attacker),
+    };
+  }
+
+  if (
+    structures.length > 0 &&
+    doesSegmentHitStructures(prevX, prevZ, projectile.x, projectile.z, projectile.y, structures)
+  ) {
+    return { expired: true, hit: null };
   }
 
   const halfBound = arenaSize / 2;

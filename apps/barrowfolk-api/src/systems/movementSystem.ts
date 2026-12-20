@@ -1,5 +1,7 @@
 import {
   MOVEMENT_CONSTANTS,
+  resolveCircleVsStructures,
+  type PlacedStructureSnapshot,
   type PlayerAction,
   type PlayerInputPayload,
 } from '@average.dev/barrowfolk-shared';
@@ -24,6 +26,7 @@ export interface SpawnPosition {
 export interface StepMovementOptions {
   lockAction?: boolean;
   moveSpeedMultiplier?: number;
+  structures?: readonly PlacedStructureSnapshot[];
 }
 
 export const EMPTY_PLAYER_INPUT: Readonly<PlayerInputPayload> = {
@@ -94,6 +97,8 @@ export function stepPlayerMovement(
   const lockAction = typeof options === 'boolean' ? options : Boolean(options.lockAction);
   const moveSpeedMultiplier =
     typeof options === 'boolean' ? 1 : (options.moveSpeedMultiplier ?? 1);
+  const structures = typeof options === 'boolean' ? undefined : options.structures;
+  const hasStructures = Boolean(structures && structures.length > 0);
 
   const strafe = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const forward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
@@ -128,14 +133,57 @@ export function stepPlayerMovement(
       player.rotationY = Math.atan2(dx, dz);
     }
     if (effectiveSpeed > 0) {
-      player.x = clamp(player.x + dx * effectiveSpeed * dtSeconds, -halfBound, halfBound);
-      player.z = clamp(player.z + dz * effectiveSpeed * dtSeconds, -halfBound, halfBound);
+      const totalStepX = dx * effectiveSpeed * dtSeconds;
+      const totalStepZ = dz * effectiveSpeed * dtSeconds;
+      const moveDist = Math.hypot(totalStepX, totalStepZ);
+      const steps =
+        hasStructures && moveDist > 0.25 ? Math.max(1, Math.ceil(moveDist / 0.25)) : 1;
+      const stepX = totalStepX / steps;
+      const stepZ = totalStepZ / steps;
+
+      for (let i = 0; i < steps; i += 1) {
+        player.x += stepX;
+        player.z += stepZ;
+        if (hasStructures && structures) {
+          const resolved = resolveCircleVsStructures(
+            player.x,
+            player.z,
+            MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
+            structures
+          );
+          player.x = resolved.x;
+          player.z = resolved.z;
+        }
+        player.x = clamp(player.x, -halfBound, halfBound);
+        player.z = clamp(player.z, -halfBound, halfBound);
+      }
+    } else if (hasStructures && structures) {
+      const resolved = resolveCircleVsStructures(
+        player.x,
+        player.z,
+        MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
+        structures
+      );
+      player.x = clamp(resolved.x, -halfBound, halfBound);
+      player.z = clamp(resolved.z, -halfBound, halfBound);
     }
     if (!lockAction) {
       player.action = 'run';
     }
-  } else if (!lockAction) {
-    player.action = 'idle';
+  } else {
+    if (hasStructures && structures) {
+      const resolved = resolveCircleVsStructures(
+        player.x,
+        player.z,
+        MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
+        structures
+      );
+      player.x = clamp(resolved.x, -halfBound, halfBound);
+      player.z = clamp(resolved.z, -halfBound, halfBound);
+    }
+    if (!lockAction) {
+      player.action = 'idle';
+    }
   }
 
   const isGrounded = player.y <= 0.001;

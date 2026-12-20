@@ -97,6 +97,17 @@ export class ChatMessageState extends Schema {
   @type('float64') timestamp = 0;
 }
 
+export class PlacedStructureState extends Schema {
+  @type('string') id = '';
+  @type('string') buildableId = '';
+  @type('float32') x = 0;
+  @type('float32') y = 0;
+  @type('float32') z = 0;
+  @type('float32') rotationY = 0;
+  @type('string') ownerSessionId = '';
+  @type('float64') createdAt = 0;
+}
+
 export class BattleRoyaleState extends Schema {
   @type('string') lobbyName = 'Barrowfolk Arena';
   @type('string') phase: MatchPhase = 'lobby';
@@ -108,5 +119,6 @@ export class BattleRoyaleState extends Schema {
   @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
   @type({ map: ArenaItemState }) items = new MapSchema<ArenaItemState>();
   @type({ map: ProjectileState }) projectiles = new MapSchema<ProjectileState>();
+  @type({ map: PlacedStructureState }) structures = new MapSchema<PlacedStructureState>();
   @type([ChatMessageState]) messages = new ArraySchema<ChatMessageState>();
 }

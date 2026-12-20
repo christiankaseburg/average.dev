@@ -57,8 +57,11 @@ export interface GameHudOverlayProps {
   localSessionId: string;
   isHost: boolean;
   isInventoryOpen: boolean;
+  isBuilderOpen: boolean;
   isLootOpen: boolean;
+  placedStructureCount: number;
   onToggleInventory: () => void;
+  onToggleBuilder: () => void;
   onOpenLoot: (sessionId: string) => void;
   onPickupItem: (itemId: string) => void;
   onSendChat: (text: string) => void;
@@ -81,8 +84,11 @@ export function GameHudOverlay({
   localSessionId,
   isHost,
   isInventoryOpen,
+  isBuilderOpen,
   isLootOpen,
+  placedStructureCount,
   onToggleInventory,
+  onToggleBuilder,
   onOpenLoot,
   onPickupItem,
   onSendChat,
@@ -138,7 +144,7 @@ export function GameHudOverlay({
       zIndex={10}
       p={{ base: 3, md: 4 }}
       pl={{ base: 3, md: isLootOpen ? '388px' : 4 }}
-      pr={{ base: 3, md: isInventoryOpen ? '388px' : 4 }}
+      pr={{ base: 3, md: isInventoryOpen || isBuilderOpen ? '388px' : 4 }}
       display="flex"
       flexDirection="column"
       justifyContent="space-between"
@@ -218,6 +224,17 @@ export function GameHudOverlay({
         </Box>
 
         <HStack pointerEvents="auto" gap={2} flexWrap="wrap">
+          {phase === 'playing' && (
+            <Button
+              size="sm"
+              data-testid="toggle-builder-btn"
+              {...(isBuilderOpen ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
+              boxShadow="0 4px 14px rgba(74, 54, 32, 0.18)"
+              onClick={onToggleBuilder}
+            >
+              Builder ({placedStructureCount}) [B]
+            </Button>
+          )}
           <Button
             size="sm"
             {...(isInventoryOpen ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
@@ -568,6 +585,13 @@ export function GameHudOverlay({
                 I / Tab
               </Text>{' '}
               Inventory
+            </Text>
+            <Text color={UI_TEXT.muted}>|</Text>
+            <Text>
+              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                B
+              </Text>{' '}
+              Builder
             </Text>
           </HStack>
         </Box>

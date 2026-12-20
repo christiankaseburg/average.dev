@@ -20,6 +20,7 @@ export interface CursorAimTrackerProps {
   playersRef: RefObject<Map<string, PlayerSnapshot>>;
   localAimYawRef: RefObject<number | null>;
   onAimChange?: (yaw: number) => void;
+  hideReticle?: boolean;
 }
 
 /**
@@ -32,6 +33,7 @@ export function CursorAimTracker({
   playersRef,
   localAimYawRef,
   onAimChange,
+  hideReticle = false,
 }: CursorAimTrackerProps) {
   const { gl } = useThree();
   const ndcRef = useRef<THREE.Vector2 | null>(null);
@@ -87,7 +89,7 @@ export function CursorAimTracker({
     }
 
     if (reticle) {
-      reticle.visible = true;
+      reticle.visible = !hideReticle;
       reticle.position.set(hit.x, 0.03, hit.z);
     }
 

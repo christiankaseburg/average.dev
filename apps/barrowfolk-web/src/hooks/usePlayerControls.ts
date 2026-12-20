@@ -39,8 +39,14 @@ export interface PlayerControlCallbacks {
   onPickup?: () => void;
   onEscape?: () => void;
   onToggleInventory?: () => void;
+  onToggleBuilder?: () => void;
+  onBuilderRotate?: (direction: 1 | -1) => void;
+  onBuilderCycleGrid?: () => void;
+  onBuilderDeleteSelected?: () => void;
   pickupEnabled?: boolean;
   inventoryToggleEnabled?: boolean;
+  builderToggleEnabled?: boolean;
+  builderActive?: boolean;
 }
 
 export function usePlayerControls(
@@ -56,8 +62,14 @@ export function usePlayerControls(
   const pickupCallbackRef = useRef(callbacks.onPickup);
   const escapeCallbackRef = useRef(callbacks.onEscape);
   const inventoryCallbackRef = useRef(callbacks.onToggleInventory);
+  const builderToggleCallbackRef = useRef(callbacks.onToggleBuilder);
+  const builderRotateCallbackRef = useRef(callbacks.onBuilderRotate);
+  const builderCycleGridCallbackRef = useRef(callbacks.onBuilderCycleGrid);
+  const builderDeleteCallbackRef = useRef(callbacks.onBuilderDeleteSelected);
   const pickupEnabled = callbacks.pickupEnabled ?? enabled;
   const inventoryEnabled = Boolean(callbacks.inventoryToggleEnabled);
+  const builderToggleEnabled = Boolean(callbacks.builderToggleEnabled);
+  const builderActive = Boolean(callbacks.builderActive);
 
   inputCallbackRef.current = onInputChange;
   attackCallbackRef.current = callbacks.onAttack;
@@ -65,6 +77,10 @@ export function usePlayerControls(
   pickupCallbackRef.current = callbacks.onPickup;
   escapeCallbackRef.current = callbacks.onEscape;
   inventoryCallbackRef.current = callbacks.onToggleInventory;
+  builderToggleCallbackRef.current = callbacks.onToggleBuilder;
+  builderRotateCallbackRef.current = callbacks.onBuilderRotate;
+  builderCycleGridCallbackRef.current = callbacks.onBuilderCycleGrid;
+  builderDeleteCallbackRef.current = callbacks.onBuilderDeleteSelected;
 
   useEffect(() => {
     const resetAndEmit = (): void => {
@@ -105,9 +121,38 @@ export function usePlayerControls(
         return;
       }
 
+      if (
+        builderToggleEnabled &&
+        pressed &&
+        !event.repeat &&
+        event.code === 'KeyB'
+      ) {
+        event.preventDefault();
+        builderToggleCallbackRef.current?.();
+        return;
+      }
+
       if (pressed && !event.repeat && event.code === 'Escape') {
         escapeCallbackRef.current?.();
         return;
+      }
+
+      if (builderActive && pressed && !event.repeat) {
+        if (event.code === 'KeyR') {
+          event.preventDefault();
+          builderRotateCallbackRef.current?.(event.shiftKey ? -1 : 1);
+          return;
+        }
+        if (event.code === 'KeyG') {
+          event.preventDefault();
+          builderCycleGridCallbackRef.current?.();
+          return;
+        }
+        if (event.code === 'Delete' || event.code === 'Backspace') {
+          event.preventDefault();
+          builderDeleteCallbackRef.current?.();
+          return;
+        }
       }
 
       if (pickupEnabled && pressed && !event.repeat && event.code === 'KeyE') {
@@ -125,7 +170,7 @@ export function usePlayerControls(
         }
       }
 
-      if (event.code === 'KeyF' || event.code === 'KeyJ') {
+      if (!builderActive && (event.code === 'KeyF' || event.code === 'KeyJ')) {
         if (pressed && !event.repeat && !attackHeldRef.current) {
           attackHeldRef.current = true;
           attackCallbackRef.current?.('start');
@@ -165,5 +210,5 @@ export function usePlayerControls(
       window.removeEventListener('blur', resetAndEmit);
       resetAndEmit();
     };
-  }, [enabled, inventoryEnabled, pickupEnabled]);
+  }, [enabled, inventoryEnabled, pickupEnabled, builderToggleEnabled, builderActive]);
 }

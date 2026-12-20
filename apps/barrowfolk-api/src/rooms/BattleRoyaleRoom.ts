@@ -1,14 +1,22 @@
 import { Client, Room } from 'colyseus';
 import {
+  BUILDER_CONSTANTS,
   COMBAT_CONSTANTS,
   EQUIPMENT_SLOT_META,
   GAME_CONSTANTS,
   INVENTORY_CONSTANTS,
   MESSAGE_TYPES,
+  MOVEMENT_CONSTANTS,
   WEAPON_DEFINITIONS,
+  clampPlacementToArena,
+  doesStructureOverlapAnyCircle,
+  getBuildableDefinition,
+  hasStructureOverlap,
   isRemovableGearSlot,
+  isValidBuildableId,
   type ArenaItemSnapshot,
   type AttackPayload,
+  type BlockingCircle,
   type DropItemPayload,
   type EquipFromInventoryPayload,
   type EquipLoadoutPayload,
@@ -17,9 +25,13 @@ import {
   type LobbyMetadata,
   type LootPlayerPayload,
   type PickupItemPayload,
+  type PlaceStructurePayload,
+  type PlacedStructureSnapshot,
   type PlayerInputPayload,
+  type RemoveStructurePayload,
   type SetReadyPayload,
   type UnequipSlotPayload,
+  type UpdateStructurePayload,
   type WeaponType,
 } from '@average.dev/barrowfolk-shared';
 import type { MatchRepository } from '../persistence/matchRepository';
@@ -48,6 +60,7 @@ import {
   ChatMessageState,
   EquipmentState,
   InventoryItemState,
+  PlacedStructureState,
   PlayerState,
   ProjectileState,
 } from './schema/BattleRoyaleState';
@@ -107,6 +120,7 @@ export class BattleRoyaleRoom extends Room<{
   private spawnIndex = 0;
   private nextItemSeq = 1;
   private nextProjectileSeq = 1;
+  private nextStructureSeq = 1;
 
   onCreate(options: BattleRoyaleRoomOptions = {}): void {
     const lobbyName = sanitizeText(
@@ -179,6 +193,22 @@ export class BattleRoyaleRoom extends Room<{
 
     this.onMessage(MESSAGE_TYPES.ATTACK, (client, payload: unknown) => {
       this.handleAttack(client, payload);
+    });
+
+    this.onMessage(MESSAGE_TYPES.PLACE_STRUCTURE, (client, payload: unknown) => {
+      this.handlePlaceStructure(client, payload);
+    });
+
+    this.onMessage(MESSAGE_TYPES.UPDATE_STRUCTURE, (client, payload: unknown) => {
+      this.handleUpdateStructure(client, payload);
+    });
+
+    this.onMessage(MESSAGE_TYPES.REMOVE_STRUCTURE, (client, payload: unknown) => {
+      this.handleRemoveStructure(client, payload);
+    });
+
+    this.onMessage(MESSAGE_TYPES.CLEAR_STRUCTURES, (client) => {
+      this.handleClearStructures(client);
     });
 
     this.setSimulationInterval(
@@ -297,6 +327,36 @@ export class BattleRoyaleRoom extends Room<{
     return list;
   }
 
+  private toStructureSnapshotList(): PlacedStructureSnapshot[] {
+    const list: PlacedStructureSnapshot[] = [];
+    this.state.structures.forEach((s) => {
+      list.push({
+        id: s.id,
+        buildableId: s.buildableId,
+        x: s.x,
+        y: s.y,
+        z: s.z,
+        rotationY: s.rotationY,
+        ownerSessionId: s.ownerSessionId,
+        createdAt: s.createdAt,
+      });
+    });
+    return list;
+  }
+
+  private toAlivePlayerCircles(): BlockingCircle[] {
+    const circles: BlockingCircle[] = [];
+    this.state.players.forEach((p) => {
+      if (!p.isAlive) return;
+      circles.push({
+        x: p.x,
+        z: p.z,
+        radius: MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
+      });
+    });
+    return circles;
+  }
+
   private buildCombatPlayerProxies(): {
     playersList: PlayerState[];
     combatPlayers: CombatPlayer[];
@@ -362,6 +422,8 @@ export class BattleRoyaleRoom extends Room<{
 
     const dtSeconds = Math.min(Math.max(deltaTimeMs / 1000, 0), 0.1);
     const now = Date.now();
+    const structures =
+      this.state.structures.size > 0 ? this.toStructureSnapshotList() : [];
 
     this.state.players.forEach((player, sessionId) => {
       const input = this.playerInputs.get(sessionId) ?? EMPTY_PLAYER_INPUT;
@@ -377,20 +439,30 @@ export class BattleRoyaleRoom extends Room<{
       stepPlayerMovement(player, input, dtSeconds, this.state.arenaSize, {
         lockAction: isAttacking,
         moveSpeedMultiplier,
+        structures,
       });
     });
 
     if (this.activeProjectiles.size > 0) {
-      this.stepProjectiles(dtSeconds);
+      this.stepProjectiles(dtSeconds, structures);
     }
   }
 
-  private stepProjectiles(dtSeconds: number): void {
+  private stepProjectiles(
+    dtSeconds: number,
+    structures: readonly PlacedStructureSnapshot[]
+  ): void {
     const { playersList, combatPlayers } = this.buildCombatPlayerProxies();
     let anyElimination = false;
 
     for (const [id, proj] of Array.from(this.activeProjectiles.entries())) {
-      const step = stepProjectile(proj, dtSeconds, this.state.arenaSize, combatPlayers);
+      const step = stepProjectile(
+        proj,
+        dtSeconds,
+        this.state.arenaSize,
+        combatPlayers,
+        structures
+      );
       const schemaProj = this.state.projectiles.get(id);
 
       if (step.hit) {
@@ -993,9 +1065,156 @@ export class BattleRoyaleRoom extends Room<{
     });
 
     this.spawnArenaItems();
+    this.state.structures.clear();
     this.pushSystemMessage('Match reset by host.');
     void this.unlock();
     void this.syncMetadata();
+  }
+
+  private handlePlaceStructure(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'playing') return;
+    const player = this.state.players.get(client.sessionId);
+    if (!player || !player.isAlive) return;
+    if (this.state.structures.size >= BUILDER_CONSTANTS.MAX_STRUCTURES_PER_ROOM) return;
+    if (typeof payload !== 'object' || payload === null) return;
+
+    const data = payload as Partial<PlaceStructurePayload>;
+    if (!isValidBuildableId(data.buildableId)) return;
+    if (
+      typeof data.x !== 'number' ||
+      !Number.isFinite(data.x) ||
+      typeof data.z !== 'number' ||
+      !Number.isFinite(data.z) ||
+      typeof data.rotationY !== 'number' ||
+      !Number.isFinite(data.rotationY)
+    ) {
+      return;
+    }
+
+    const def = getBuildableDefinition(data.buildableId);
+    if (!def) return;
+
+    const rotationY = normalizeYaw(data.rotationY);
+    const clamped = clampPlacementToArena(
+      def,
+      data.x,
+      data.z,
+      rotationY,
+      this.state.arenaSize
+    );
+    const roundedX = Number(clamped.x.toFixed(3));
+    const roundedZ = Number(clamped.z.toFixed(3));
+    const existingStructures = this.toStructureSnapshotList();
+
+    if (hasStructureOverlap(def, roundedX, roundedZ, rotationY, existingStructures)) {
+      return;
+    }
+    if (
+      doesStructureOverlapAnyCircle(
+        def,
+        roundedX,
+        roundedZ,
+        rotationY,
+        this.toAlivePlayerCircles()
+      )
+    ) {
+      return;
+    }
+
+    const structure = new PlacedStructureState();
+    structure.id = `struct-${this.nextStructureSeq++}`;
+    structure.buildableId = def.id;
+    structure.x = roundedX;
+    structure.y = 0;
+    structure.z = roundedZ;
+    structure.rotationY = Number(rotationY.toFixed(4));
+    structure.ownerSessionId = client.sessionId;
+    structure.createdAt = Date.now();
+    this.state.structures.set(structure.id, structure);
+  }
+
+  private handleUpdateStructure(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'playing') return;
+    const player = this.state.players.get(client.sessionId);
+    if (!player || !player.isAlive) return;
+    if (typeof payload !== 'object' || payload === null) return;
+
+    const data = payload as Partial<UpdateStructurePayload>;
+    if (typeof data.id !== 'string' || !data.id) return;
+    const existing = this.state.structures.get(data.id);
+    if (!existing) return;
+
+    if (
+      typeof data.x !== 'number' ||
+      !Number.isFinite(data.x) ||
+      typeof data.z !== 'number' ||
+      !Number.isFinite(data.z) ||
+      typeof data.rotationY !== 'number' ||
+      !Number.isFinite(data.rotationY)
+    ) {
+      return;
+    }
+
+    const def = getBuildableDefinition(existing.buildableId);
+    if (!def) return;
+
+    const rotationY = normalizeYaw(data.rotationY);
+    const clamped = clampPlacementToArena(
+      def,
+      data.x,
+      data.z,
+      rotationY,
+      this.state.arenaSize
+    );
+    const roundedX = Number(clamped.x.toFixed(3));
+    const roundedZ = Number(clamped.z.toFixed(3));
+    const existingStructures = this.toStructureSnapshotList();
+
+    if (
+      hasStructureOverlap(
+        def,
+        roundedX,
+        roundedZ,
+        rotationY,
+        existingStructures,
+        existing.id
+      )
+    ) {
+      return;
+    }
+    if (
+      doesStructureOverlapAnyCircle(
+        def,
+        roundedX,
+        roundedZ,
+        rotationY,
+        this.toAlivePlayerCircles()
+      )
+    ) {
+      return;
+    }
+
+    existing.x = roundedX;
+    existing.z = roundedZ;
+    existing.rotationY = Number(rotationY.toFixed(4));
+  }
+
+  private handleRemoveStructure(client: Client, payload: unknown): void {
+    if (this.state.phase !== 'playing') return;
+    const player = this.state.players.get(client.sessionId);
+    if (!player || !player.isAlive) return;
+    if (typeof payload !== 'object' || payload === null) return;
+
+    const data = payload as Partial<RemoveStructurePayload>;
+    if (typeof data.id !== 'string' || !data.id) return;
+    this.state.structures.delete(data.id);
+  }
+
+  private handleClearStructures(client: Client): void {
+    if (this.state.phase !== 'playing') return;
+    const player = this.state.players.get(client.sessionId);
+    if (!player || !player.isAlive) return;
+    this.state.structures.clear();
   }
 
   private handleChatMessage(client: Client, payload: unknown): void {

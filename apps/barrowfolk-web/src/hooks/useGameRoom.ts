@@ -20,11 +20,15 @@ import {
   type LootPlayerPayload,
   type MatchPhase,
   type PickupVisualType,
+  type PlaceStructurePayload,
+  type PlacedStructureSnapshot,
   type PlayerInputPayload,
   type PlayerSnapshot,
   type ProjectileKind,
   type ProjectileSnapshot,
+  type RemoveStructurePayload,
   type SetReadyPayload,
+  type UpdateStructurePayload,
   type WeaponType,
 } from '@average.dev/barrowfolk-shared';
 import {
@@ -84,6 +88,17 @@ interface RawProjectileState {
   rotationY?: number;
 }
 
+interface RawPlacedStructureState {
+  id?: string;
+  buildableId?: string;
+  x?: number;
+  y?: number;
+  z?: number;
+  rotationY?: number;
+  ownerSessionId?: string;
+  createdAt?: number;
+}
+
 interface RawChatMessageState {
   id?: string;
   senderSessionId?: string;
@@ -103,6 +118,7 @@ interface RawBattleRoyaleState {
   players?: Map<string, RawPlayerState> | Record<string, RawPlayerState>;
   items?: Map<string, RawArenaItemState> | Record<string, RawArenaItemState>;
   projectiles?: Map<string, RawProjectileState> | Record<string, RawProjectileState>;
+  structures?: Map<string, RawPlacedStructureState> | Record<string, RawPlacedStructureState>;
   messages?: Iterable<RawChatMessageState>;
 }
 
@@ -119,6 +135,7 @@ interface RoomSnapshotState {
   nearbyPickup: ArenaItemSnapshot | null;
   nearbyLootablePlayer: PlayerSnapshot | null;
   projectiles: ProjectileSnapshot[];
+  structures: PlacedStructureSnapshot[];
   messages: ChatMessagePayload[];
   disconnectedMessage: string | null;
   isRejoining: boolean;
@@ -151,6 +168,7 @@ const initialSnapshotState: RoomSnapshotState = {
   nearbyPickup: null,
   nearbyLootablePlayer: null,
   projectiles: [],
+  structures: [],
   messages: [],
   disconnectedMessage: null,
   isRejoining: false,
@@ -314,6 +332,36 @@ function extractProjectiles(
   }));
 }
 
+function extractStructures(
+  rawStructures: RawBattleRoyaleState['structures']
+): PlacedStructureSnapshot[] {
+  if (!rawStructures) return [];
+  const entries: RawPlacedStructureState[] = [];
+
+  if (typeof (rawStructures as Map<string, RawPlacedStructureState>).forEach === 'function') {
+    (rawStructures as Map<string, RawPlacedStructureState>).forEach((value) => {
+      if (value) entries.push(value);
+    });
+  } else {
+    for (const value of Object.values(rawStructures)) {
+      if (value) entries.push(value);
+    }
+  }
+
+  return entries
+    .map((s) => ({
+      id: s.id ?? '',
+      buildableId: s.buildableId ?? '',
+      x: s.x ?? 0,
+      y: s.y ?? 0,
+      z: s.z ?? 0,
+      rotationY: s.rotationY ?? 0,
+      ownerSessionId: s.ownerSessionId ?? '',
+      createdAt: s.createdAt ?? 0,
+    }))
+    .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+}
+
 function extractMessages(rawMessages: RawBattleRoyaleState['messages']): ChatMessagePayload[] {
   if (!rawMessages) return [];
   const result: ChatMessagePayload[] = [];
@@ -398,6 +446,7 @@ function computeHudSignature(
   nearbyPickupId: string,
   nearbyLootSessionId: string,
   projectiles: ProjectileSnapshot[],
+  structures: PlacedStructureSnapshot[],
   messages: ChatMessagePayload[]
 ): string {
   const rosterSig = players
@@ -408,8 +457,11 @@ function computeHudSignature(
     .join(',');
   const itemsSig = items.map((i) => i.id).sort().join(',');
   const projSig = projectiles.map((p) => p.id).sort().join(',');
+  const structSig = structures
+    .map((s) => `${s.id}:${s.x.toFixed(2)}:${s.z.toFixed(2)}:${s.rotationY.toFixed(3)}`)
+    .join(',');
   const lastMsgId = messages.length > 0 ? messages[messages.length - 1].id : '';
-  return `${lobbyName}|${phase}|${countdownSeconds}|${hostSessionId}|${winnerSessionId}|${maxPlayers}|${arenaSize}|${rosterSig}|${itemsSig}|${nearbyPickupId}|${nearbyLootSessionId}|${projSig}|${messages.length}:${lastMsgId}`;
+  return `${lobbyName}|${phase}|${countdownSeconds}|${hostSessionId}|${winnerSessionId}|${maxPlayers}|${arenaSize}|${rosterSig}|${itemsSig}|${nearbyPickupId}|${nearbyLootSessionId}|${projSig}|${structSig}|${messages.length}:${lastMsgId}`;
 }
 
 export interface UseGameRoomResult extends RoomSnapshotState {
@@ -431,6 +483,10 @@ export interface UseGameRoomResult extends RoomSnapshotState {
   pickupItem: (itemId?: string) => void;
   lootPlayer: (payload: LootPlayerPayload) => void;
   sendAttack: (payload?: AttackPayload) => void;
+  placeStructure: (payload: PlaceStructurePayload) => void;
+  updateStructure: (payload: UpdateStructurePayload) => void;
+  removeStructure: (payload: RemoveStructurePayload) => void;
+  clearStructures: () => void;
   startMatch: () => void;
   resetMatch: () => void;
   leaveRoom: () => Promise<void>;
@@ -488,6 +544,7 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
       const maxPlayers = rawState.maxPlayers ?? GAME_CONSTANTS.MAX_PLAYERS_DEFAULT;
       const arenaSize = rawState.arenaSize ?? GAME_CONSTANTS.ARENA_SIZE;
       const items = extractItems(rawState.items);
+      const structures = extractStructures(rawState.structures);
       const messages = extractMessages(rawState.messages);
       const localSnapshot = nextPlayersMap.get(activeRoom.sessionId);
       const nearbyPickup =
@@ -511,6 +568,7 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
         nearbyPickup?.id ?? '',
         nearbyLootablePlayer?.sessionId ?? '',
         projectiles,
+        structures,
         messages
       );
       if (nextSignature === hudSignatureRef.current) return;
@@ -531,6 +589,7 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
           nearbyPickup,
           nearbyLootablePlayer,
           projectiles,
+          structures,
           messages,
         },
       });
@@ -643,6 +702,35 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
     [activeRoom]
   );
 
+  const placeStructure = useCallback(
+    (payload: PlaceStructurePayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.PLACE_STRUCTURE, payload);
+    },
+    [activeRoom]
+  );
+
+  const updateStructure = useCallback(
+    (payload: UpdateStructurePayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.UPDATE_STRUCTURE, payload);
+    },
+    [activeRoom]
+  );
+
+  const removeStructure = useCallback(
+    (payload: RemoveStructurePayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.REMOVE_STRUCTURE, payload);
+    },
+    [activeRoom]
+  );
+
+  const clearStructures = useCallback(() => {
+    if (!activeRoom) return;
+    activeRoom.send(MESSAGE_TYPES.CLEAR_STRUCTURES);
+  }, [activeRoom]);
+
   const startMatch = useCallback(() => {
     if (!activeRoom) return;
     activeRoom.send(MESSAGE_TYPES.START_MATCH);
@@ -723,6 +811,10 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
     pickupItem,
     lootPlayer,
     sendAttack,
+    placeStructure,
+    updateStructure,
+    removeStructure,
+    clearStructures,
     startMatch,
     resetMatch,
     leaveRoom,

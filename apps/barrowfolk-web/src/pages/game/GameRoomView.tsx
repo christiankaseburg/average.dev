@@ -17,6 +17,7 @@ import type {
   GearSlotId,
   LootPlayerPayload,
   MatchPhase,
+  PlacedStructureSnapshot,
   PlayerSnapshot,
   ProjectileSnapshot,
 } from '@average.dev/barrowfolk-shared';
@@ -30,6 +31,7 @@ import {
   UI_SURFACE,
   UI_TEXT,
 } from '../../theme/uiTokens';
+import { BuilderPanel } from './BuilderPanel';
 import { GameHudOverlay } from './GameHudOverlay';
 import { InventoryPanel } from './InventoryPanel';
 import { LootPlayerPanel } from './LootPlayerPanel';
@@ -49,6 +51,7 @@ export interface GameRoomViewProps {
   nearbyLootablePlayer: PlayerSnapshot | null;
   lootingPlayer: PlayerSnapshot | null;
   projectiles: ProjectileSnapshot[];
+  structures: PlacedStructureSnapshot[];
   localPlayer: PlayerSnapshot | null;
   playersRef: RefObject<Map<string, PlayerSnapshot>>;
   projectilesRef: RefObject<Map<string, ProjectileSnapshot>>;
@@ -61,6 +64,14 @@ export interface GameRoomViewProps {
   isHost: boolean;
   isConnected: boolean;
   isInventoryOpen: boolean;
+  isBuilderOpen: boolean;
+  armedBuildableId: string | null;
+  selectedStructureId: string | null;
+  movingStructureId: string | null;
+  builderGridSize: number | null;
+  builderChainSnapEnabled: boolean;
+  builderRotationY: number;
+  builderWireframeAll: boolean;
   preload: AssetPreloadState;
   disconnectedMessage: string | null;
   savedPlayerName: string;
@@ -69,6 +80,18 @@ export interface GameRoomViewProps {
   onRetryPreload: () => void;
   onToggleReady: () => void;
   onToggleInventory: () => void;
+  onToggleBuilder: () => void;
+  onSelectBuildable: (buildableId: string | null) => void;
+  onSetBuilderGridSize: (gridSize: number | null) => void;
+  onToggleBuilderChainSnap: () => void;
+  onToggleBuilderWireframeAll: () => void;
+  onBuilderRotate: (direction: 1 | -1) => void;
+  onBuilderConfirmPlace: (x: number, z: number, rotationY: number) => void;
+  onBuilderSelectStructure: (structureId: string | null) => void;
+  onBuilderStartMoveSelected: () => void;
+  onBuilderDeleteSelected: () => void;
+  onBuilderClearAll: () => void;
+  onBuilderCancelAction: () => void;
   onSendChat: (text: string) => void;
   onEquipFromInventory: (itemId: string) => void;
   onUnequipSlot: (slot: GearSlotId) => void;
@@ -100,6 +123,7 @@ export function GameRoomView({
   nearbyLootablePlayer,
   lootingPlayer,
   projectiles,
+  structures,
   localPlayer,
   playersRef,
   projectilesRef,
@@ -112,6 +136,14 @@ export function GameRoomView({
   isHost,
   isConnected,
   isInventoryOpen,
+  isBuilderOpen,
+  armedBuildableId,
+  selectedStructureId,
+  movingStructureId,
+  builderGridSize,
+  builderChainSnapEnabled,
+  builderRotationY,
+  builderWireframeAll,
   preload,
   disconnectedMessage,
   savedPlayerName,
@@ -120,6 +152,18 @@ export function GameRoomView({
   onRetryPreload,
   onToggleReady,
   onToggleInventory,
+  onToggleBuilder,
+  onSelectBuildable,
+  onSetBuilderGridSize,
+  onToggleBuilderChainSnap,
+  onToggleBuilderWireframeAll,
+  onBuilderRotate,
+  onBuilderConfirmPlace,
+  onBuilderSelectStructure,
+  onBuilderStartMoveSelected,
+  onBuilderDeleteSelected,
+  onBuilderClearAll,
+  onBuilderCancelAction,
   onSendChat,
   onEquipFromInventory,
   onUnequipSlot,
@@ -264,6 +308,10 @@ export function GameRoomView({
     );
   }
 
+  const selectedStructure = selectedStructureId
+    ? (structures.find((s) => s.id === selectedStructureId) ?? null)
+    : null;
+
   return (
     <Box position="relative" w="100vw" h="100vh" overflow="hidden">
       <ArenaScene
@@ -273,15 +321,27 @@ export function GameRoomView({
         nearbyItemId={nearbyPickup?.id ?? null}
         nearbyLootSessionId={nearbyLootablePlayer?.sessionId ?? null}
         projectiles={projectiles}
+        structures={structures}
         localSessionId={localSessionId}
         playersRef={playersRef}
         projectilesRef={projectilesRef}
         localAimYawRef={localAimYawRef}
         cameraYawRef={cameraYawRef}
+        isBuilderOpen={isBuilderOpen}
+        armedBuildableId={armedBuildableId}
+        selectedStructureId={selectedStructureId}
+        movingStructureId={movingStructureId}
+        builderGridSize={builderGridSize}
+        builderChainSnapEnabled={builderChainSnapEnabled}
+        builderRotationY={builderRotationY}
+        builderWireframeAll={builderWireframeAll}
         onAimChange={onAimChange}
         onCameraYawChange={onCameraYawChange}
         onAttackStart={onAttackStart}
         onAttackRelease={onAttackRelease}
+        onBuilderConfirmPlace={onBuilderConfirmPlace}
+        onBuilderSelectStructure={onBuilderSelectStructure}
+        onBuilderCancelAction={onBuilderCancelAction}
       />
       <GameHudOverlay
         roomId={roomId}
@@ -298,8 +358,11 @@ export function GameRoomView({
         localSessionId={localSessionId}
         isHost={isHost}
         isInventoryOpen={isInventoryOpen}
+        isBuilderOpen={isBuilderOpen}
         isLootOpen={Boolean(lootingPlayer)}
+        placedStructureCount={structures.length}
         onToggleInventory={onToggleInventory}
+        onToggleBuilder={onToggleBuilder}
         onOpenLoot={onOpenLoot}
         onPickupItem={onPickupItem}
         onSendChat={onSendChat}
@@ -321,6 +384,27 @@ export function GameRoomView({
           onUnequipSlot={onUnequipSlot}
           onDropItem={onDropItem}
           onClose={onToggleInventory}
+        />
+      )}
+      {isBuilderOpen && (
+        <BuilderPanel
+          structures={structures}
+          armedBuildableId={armedBuildableId}
+          selectedStructure={selectedStructure}
+          movingStructureId={movingStructureId}
+          gridSize={builderGridSize}
+          chainSnapEnabled={builderChainSnapEnabled}
+          manualRotationY={builderRotationY}
+          wireframeAll={builderWireframeAll}
+          onSelectBuildable={onSelectBuildable}
+          onSetGridSize={onSetBuilderGridSize}
+          onToggleChainSnap={onToggleBuilderChainSnap}
+          onToggleWireframeAll={onToggleBuilderWireframeAll}
+          onRotate={onBuilderRotate}
+          onStartMoveSelected={onBuilderStartMoveSelected}
+          onDeleteSelected={onBuilderDeleteSelected}
+          onClearAll={onBuilderClearAll}
+          onClose={onToggleBuilder}
         />
       )}
     </Box>

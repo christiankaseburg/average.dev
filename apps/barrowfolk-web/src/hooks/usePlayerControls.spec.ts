@@ -129,4 +129,39 @@ describe('usePlayerControls', () => {
       jump: false,
     });
   });
+
+  it('handles builder shortcuts and suppresses attacks while builder mode is active', () => {
+    const onInputChange = vi.fn();
+    const onAttack = vi.fn();
+    const onToggleBuilder = vi.fn();
+    const onBuilderRotate = vi.fn();
+    const onBuilderCycleGrid = vi.fn();
+    const onBuilderDeleteSelected = vi.fn();
+
+    renderHook(() =>
+      usePlayerControls(true, onInputChange, {
+        onAttack,
+        onToggleBuilder,
+        onBuilderRotate,
+        onBuilderCycleGrid,
+        onBuilderDeleteSelected,
+        builderToggleEnabled: true,
+        builderActive: true,
+      })
+    );
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyR', shiftKey: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyG' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Delete' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+
+    expect(onToggleBuilder).toHaveBeenCalledTimes(1);
+    expect(onBuilderRotate).toHaveBeenNthCalledWith(1, 1);
+    expect(onBuilderRotate).toHaveBeenNthCalledWith(2, -1);
+    expect(onBuilderCycleGrid).toHaveBeenCalledTimes(1);
+    expect(onBuilderDeleteSelected).toHaveBeenCalledTimes(1);
+    expect(onAttack).not.toHaveBeenCalled();
+  });
 });

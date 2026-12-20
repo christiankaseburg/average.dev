@@ -20,14 +20,37 @@ vi.mock('../../components/arena/ArenaScene', () => ({
   ArenaScene: ({
     players,
     items,
+    structures = [],
+    isBuilderOpen = false,
+    armedBuildableId = null,
+    selectedStructureId = null,
+    onBuilderConfirmPlace,
+    onBuilderSelectStructure,
   }: {
     players: Array<{ sessionId: string }>;
     items: Array<{ id: string }>;
+    structures?: Array<{ id: string }>;
+    isBuilderOpen?: boolean;
+    armedBuildableId?: string | null;
+    selectedStructureId?: string | null;
+    onBuilderConfirmPlace?: (x: number, z: number, rotationY: number) => void;
+    onBuilderSelectStructure?: (id: string | null) => void;
   }) => (
     <div
       data-testid="arena-scene"
       data-player-count={players.length}
       data-item-count={items.length}
+      data-structure-count={structures.length}
+      data-builder-open={String(isBuilderOpen)}
+      data-armed-buildable={armedBuildableId ?? ''}
+      data-selected-structure={selectedStructureId ?? ''}
+      onClick={() => {
+        if (isBuilderOpen && armedBuildableId) {
+          onBuilderConfirmPlace?.(2, 4, 0);
+        } else if (isBuilderOpen && structures.length > 0) {
+          onBuilderSelectStructure?.(structures[0].id);
+        }
+      }}
     />
   ),
 }));
@@ -122,9 +145,10 @@ function createMockRoom(phase: MatchPhase, allReady = true) {
     winnerSessionId: '',
     maxPlayers: 8,
     arenaSize: 60,
-    players,
+        players,
     items,
     projectiles: new Map(),
+    structures: new Map(),
     messages: [
       {
         id: 'sys-1',
@@ -354,6 +378,40 @@ describe('GameRoomPage', () => {
     });
     await waitFor(() => {
       expect(screen.queryByTestId('loot-player-drawer')).toBeNull();
+    });
+  });
+
+  it('toggles builder debug drawer, arms a fence, places it, and selects placed structures', async () => {
+    const { room, send } = createMockRoom('playing', true);
+
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <GameSessionProvider>
+          <SeedRoom room={room} />
+          <MemoryRouter initialEntries={['/game/room-1']}>
+            <Routes>
+              <Route path="/game/:roomId" element={<GameRoomPage />} />
+            </Routes>
+          </MemoryRouter>
+        </GameSessionProvider>
+      </ChakraProvider>
+    );
+
+    const builderBtn = await screen.findByTestId('toggle-builder-btn');
+    fireEvent.click(builderBtn);
+    expect(await screen.findByTestId('builder-drawer')).toBeTruthy();
+
+    fireEvent.click(screen.getByTestId('buildable-item-wood_fence'));
+    expect(screen.getByTestId('arena-scene').getAttribute('data-armed-buildable')).toBe(
+      'wood_fence'
+    );
+
+    fireEvent.click(screen.getByTestId('arena-scene'));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.PLACE_STRUCTURE, {
+      buildableId: 'wood_fence',
+      x: 2,
+      z: 4,
+      rotationY: 0,
     });
   });
 });

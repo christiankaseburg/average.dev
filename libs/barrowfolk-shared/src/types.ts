@@ -232,3 +232,69 @@ export interface MatchRecord {
   startedAt: string;
   endedAt: string;
 }
+
+export type BuildableCategory = 'structure' | 'prop';
+
+export type BuildableSnapMode = 'chain' | 'grid' | 'free';
+
+export interface SnapConnector {
+  localOffset: readonly [number, number, number];
+}
+
+export interface BuildableFootprint {
+  width: number;
+  depth: number;
+  height: number;
+}
+
+export interface BuildableCollisionConfig {
+  blocksMovement: boolean;
+  blocksProjectiles: boolean;
+  collider?: Partial<BuildableFootprint>;
+}
+
+export interface BuildableSnappingConfig {
+  defaultMode: BuildableSnapMode;
+  connectors?: readonly SnapConnector[];
+  chainAnglesDeg?: readonly number[];
+}
+
+export interface BuildableDefinition {
+  id: string;
+  label: string;
+  category: BuildableCategory;
+  description: string;
+  modelUrl?: string;
+  footprint: BuildableFootprint;
+  collision: BuildableCollisionConfig;
+  snapping: BuildableSnappingConfig;
+}
+
+export interface PlacedStructureSnapshot {
+  id: string;
+  buildableId: string;
+  x: number;
+  y: number;
+  z: number;
+  rotationY: number;
+  ownerSessionId: string;
+  createdAt: number;
+}
+
+export interface PlaceStructurePayload {
+  buildableId: string;
+  x: number;
+  z: number;
+  rotationY: number;
+}
+
+export interface UpdateStructurePayload {
+  id: string;
+  x: number;
+  z: number;
+  rotationY: number;
+}
+
+export interface RemoveStructurePayload {
+  id: string;
+}

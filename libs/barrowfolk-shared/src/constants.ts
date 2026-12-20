@@ -47,6 +47,15 @@ export const COMBAT_CONSTANTS = {
   ARMOR_DAMAGE_REDUCTION_PER_PIECE: 0.06,
 } as const;
 
+export const BUILDER_CONSTANTS = {
+  DEFAULT_GRID_SIZE: 2,
+  FINE_GRID_SIZE: 1,
+  FENCE_SNAP_RADIUS: 1.25,
+  LOOP_CLOSE_SNAP_RADIUS: 0.35,
+  ROTATION_STEP_RAD: Math.PI / 4,
+  MAX_STRUCTURES_PER_ROOM: 200,
+} as const;
+
 export const MESSAGE_TYPES = {
   CHAT: 'chat',
   START_MATCH: 'start_match',
@@ -60,4 +69,8 @@ export const MESSAGE_TYPES = {
   PICKUP_ITEM: 'pickup_item',
   LOOT_PLAYER: 'loot_player',
   ATTACK: 'attack',
+  PLACE_STRUCTURE: 'place_structure',
+  UPDATE_STRUCTURE: 'update_structure',
+  REMOVE_STRUCTURE: 'remove_structure',
+  CLEAR_STRUCTURES: 'clear_structures',
 } as const;

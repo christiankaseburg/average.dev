@@ -535,4 +535,117 @@ describe('BattleRoyaleRoom', () => {
     expect(p2.equipment.hood).toBe(false);
     expect(p1.inventory.length).toBe(12);
   });
+
+  it('places, updates, removes, and clears builder structures during active play', () => {
+    const { room, handlers, tick } = createRoomHarness();
+    const host = makeClient('session-1');
+    room.onJoin(host, { playerName: 'Alden' });
+    readyAllAndStart(handlers, [host], host, tick);
+
+    // Reject unknown buildableId
+    handlers.get(MESSAGE_TYPES.PLACE_STRUCTURE)?.(host, {
+      buildableId: 'unknown_thing',
+      x: 2,
+      z: 2,
+      rotationY: 0,
+    });
+    expect(room.state.structures.size).toBe(0);
+
+    // Place a wood fence and clamp extreme coordinates to arena bounds
+    handlers.get(MESSAGE_TYPES.PLACE_STRUCTURE)?.(host, {
+      buildableId: 'wood_fence',
+      x: 2,
+      z: 4,
+      rotationY: Math.PI / 2,
+    });
+    expect(room.state.structures.size).toBe(1);
+    const placed = Array.from(room.state.structures.values())[0];
+    expect(placed.buildableId).toBe('wood_fence');
+    expect(placed.x).toBeCloseTo(2, 3);
+    expect(placed.z).toBeCloseTo(4, 3);
+    expect(placed.ownerSessionId).toBe('session-1');
+
+    // Update position/rotation
+    handlers.get(MESSAGE_TYPES.UPDATE_STRUCTURE)?.(host, {
+      id: placed.id,
+      x: -4,
+      z: 6,
+      rotationY: 0,
+    });
+    expect(room.state.structures.get(placed.id)?.x).toBeCloseTo(-4, 3);
+    expect(room.state.structures.get(placed.id)?.z).toBeCloseTo(6, 3);
+    expect(room.state.structures.get(placed.id)?.rotationY).toBeCloseTo(0, 3);
+
+    // Place a second prop and delete the first
+    handlers.get(MESSAGE_TYPES.PLACE_STRUCTURE)?.(host, {
+      buildableId: 'wooden_crate',
+      x: 0,
+      z: 0,
+      rotationY: 0,
+    });
+    expect(room.state.structures.size).toBe(2);
+
+    handlers.get(MESSAGE_TYPES.REMOVE_STRUCTURE)?.(host, { id: placed.id });
+    expect(room.state.structures.size).toBe(1);
+    expect(room.state.structures.get(placed.id)).toBeUndefined();
+
+    // Clear remaining structures
+    handlers.get(MESSAGE_TYPES.CLEAR_STRUCTURES)?.(host);
+    expect(room.state.structures.size).toBe(0);
+  });
+
+  it('blocks player movement through placed fences and rejects overlapping/player-blocking placements', () => {
+    const { room, handlers, tick } = createRoomHarness();
+    const host = makeClient('session-1');
+    room.onJoin(host, { playerName: 'Alden' });
+    readyAllAndStart(handlers, [host], host, tick);
+
+    const p1 = room.state.players.get('session-1');
+    expect(p1).toBeDefined();
+    if (!p1) return;
+    p1.x = 0;
+    p1.z = 2.0;
+
+    // Reject placing a fence directly on top of the player
+    handlers.get(MESSAGE_TYPES.PLACE_STRUCTURE)?.(host, {
+      buildableId: 'wood_fence',
+      x: 0,
+      z: 2.0,
+      rotationY: 0,
+    });
+    expect(room.state.structures.size).toBe(0);
+
+    // Place fence in front of the player at z = 0
+    handlers.get(MESSAGE_TYPES.PLACE_STRUCTURE)?.(host, {
+      buildableId: 'wood_fence',
+      x: 0,
+      z: 0,
+      rotationY: 0,
+    });
+    expect(room.state.structures.size).toBe(1);
+
+    // Reject duplicate overlapping fence at the same coordinates
+    handlers.get(MESSAGE_TYPES.PLACE_STRUCTURE)?.(host, {
+      buildableId: 'wood_fence',
+      x: 0,
+      z: 0,
+      rotationY: 0,
+    });
+    expect(room.state.structures.size).toBe(1);
+
+    // Sprint straight north (-Z) into the fence for ~1 second; player must stop on the near side.
+    handlers.get(MESSAGE_TYPES.PLAYER_INPUT)?.(host, {
+      forward: true,
+      backward: false,
+      left: false,
+      right: false,
+      jump: false,
+      cameraYaw: 0,
+    });
+    for (let i = 0; i < 30; i += 1) {
+      tick(33);
+    }
+
+    expect(p1.z).toBeGreaterThanOrEqual(0.67);
+  });
 });

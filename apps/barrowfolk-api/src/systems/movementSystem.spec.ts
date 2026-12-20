@@ -179,4 +179,58 @@ describe('movementSystem', () => {
       Math.PI / 4
     );
   });
+
+  it('prevents players from running through solid fences, slides along walls, and stops at corners', () => {
+    const fence = {
+      id: 'f-1',
+      buildableId: 'wood_fence',
+      x: 0,
+      y: 0,
+      z: 0,
+      rotationY: 0,
+      ownerSessionId: 's-1',
+      createdAt: 1000,
+    };
+    const sideFence = {
+      id: 'f-2',
+      buildableId: 'wood_fence',
+      x: 1,
+      y: 0,
+      z: 1,
+      rotationY: -Math.PI / 2,
+      ownerSessionId: 's-1',
+      createdAt: 1001,
+    };
+
+    // Head-on sprint at large dt (0.1s -> 0.8m step) cannot tunnel through the 0.35m fence.
+    const runner = makePlayer({ x: 0, z: 1.0 });
+    for (let i = 0; i < 10; i += 1) {
+      stepPlayerMovement(
+        runner,
+        { ...EMPTY_PLAYER_INPUT, forward: true },
+        0.1,
+        60,
+        { structures: [fence] }
+      );
+    }
+    expect(runner.z).toBeCloseTo(0.175 + MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT, 3);
+
+    // Diagonal push into L-corner slides along wall and stops before crossing either fence.
+    const cornerRunner = makePlayer({ x: -0.2, z: 1.0 });
+    for (let i = 0; i < 15; i += 1) {
+      stepPlayerMovement(
+        cornerRunner,
+        { ...EMPTY_PLAYER_INPUT, forward: true, right: true },
+        0.05,
+        60,
+        { structures: [fence, sideFence] }
+      );
+    }
+    expect(cornerRunner.z).toBeGreaterThanOrEqual(
+      0.175 + MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT - 1e-3
+    );
+    expect(cornerRunner.x).toBeLessThanOrEqual(
+      1 - 0.175 - MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT + 1e-3
+    );
+  });
 });
