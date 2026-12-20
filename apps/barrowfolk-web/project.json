@@ -1,0 +1,9 @@
+{
+  "name": "barrowfolk-web",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/barrowfolk-web/src",
+  "projectType": "application",
+  "tags": ["scope:barrowfolk", "type:app"],
+  "// targets": "to see all targets run: nx show project barrowfolk-web --web",
+  "targets": {}
+}

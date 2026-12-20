@@ -23,6 +23,9 @@
       "@average.dev/arena-shared": [
         "./libs/arena-shared/src/index.ts"
       ],
+      "@average.dev/barrowfolk-shared": [
+        "./libs/barrowfolk-shared/src/index.ts"
+      ],
       "@average.dev/pip-client": [
         "./libs/pip-client/src/index.ts"
       ]

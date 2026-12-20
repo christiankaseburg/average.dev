@@ -72,3 +72,9 @@ vitest.config.*.timestamp*
 # Wails embedded web assets staged at build time
 apps/pip-desktop/assets/web/*
 !apps/pip-desktop/assets/web/.keep
+
+# Barrowfolk local SQLite data
+apps/barrowfolk-api/data/
+*.db
+*.sqlite
+*.sqlite3
