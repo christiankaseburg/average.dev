@@ -24,12 +24,41 @@ export interface BarrowfolkServerInstance {
   matchRepository: MatchRepository;
 }
 
+const DEV_LAN_ORIGIN_REGEX =
+  /^https?:\/\/(localhost|127\.0\.0\.1|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+|[^/]+\.local)(:\d+)?$/i;
+
+export function isAllowedCorsOrigin(
+  origin: string | undefined,
+  config: Pick<AppConfig, 'corsOrigin' | 'nodeEnv'>
+): boolean {
+  if (!origin) return true;
+  if (config.corsOrigin === '*') return true;
+
+  const allowedOrigins = config.corsOrigin
+    .split(',')
+    .map((entry) => entry.trim())
+    .filter(Boolean);
+  if (allowedOrigins.includes(origin)) return true;
+
+  if (config.nodeEnv !== 'production' && DEV_LAN_ORIGIN_REGEX.test(origin)) {
+    return true;
+  }
+
+  return false;
+}
+
 export function createBarrowfolkServer(config: AppConfig): BarrowfolkServerInstance {
   const startedAtMs = Date.now();
   const app = express();
   const matchRepository = createMatchRepository(config);
 
-  app.use(cors({ origin: config.corsOrigin }));
+  app.use(
+    cors({
+      origin: (origin, callback) => {
+        callback(null, isAllowedCorsOrigin(origin, config));
+      },
+    })
+  );
   app.use(express.json());
 
   app.get('/api/health', (_req, res) => {
@@ -85,7 +114,7 @@ export function createBarrowfolkServer(config: AppConfig): BarrowfolkServerInsta
   });
 
   gameServer
-    .define(ROOM_NAMES.BATTLE_ROYALE, BattleRoyaleRoom)
+    .define(ROOM_NAMES.BATTLE_ROYALE, BattleRoyaleRoom, { matchRepository })
     .enableRealtimeListing();
 
   if (config.enableColyseusMonitor) {

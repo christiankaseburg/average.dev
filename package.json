@@ -7,7 +7,9 @@
     "apps/*",
     "libs/*"
   ],
-  "scripts": {},
+  "scripts": {
+    "dev:barrowfolk": "nx run-many -t dev -p barrowfolk-api,barrowfolk-web --parallel=2"
+  },
   "dependencies": {
     "@apollo/client": "^4.2.7",
     "@chakra-ui/react": "^3.36.1",

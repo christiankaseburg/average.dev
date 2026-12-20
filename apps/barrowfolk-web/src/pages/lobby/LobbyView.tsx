@@ -14,6 +14,15 @@ import {
   Text,
 } from '@chakra-ui/react';
 import type { LobbySummary } from '@average.dev/barrowfolk-shared';
+import {
+  BADGE_STYLES,
+  INPUT_STYLES,
+  PRIMARY_BUTTON_STYLES,
+  SECONDARY_BUTTON_STYLES,
+  UI_BORDER,
+  UI_SURFACE,
+  UI_TEXT,
+} from '../../theme/uiTokens';
 
 const MAX_PLAYER_PRESETS: readonly number[] = [2, 4, 8, 12, 16];
 
@@ -31,6 +40,7 @@ export interface LobbyViewProps {
   onHostLobby: () => void;
   onJoinLobby: (roomId: string) => void;
   onRefresh: () => void;
+  onOpenCustomization?: () => void;
 }
 
 export function LobbyView({
@@ -47,6 +57,7 @@ export function LobbyView({
   onHostLobby,
   onJoinLobby,
   onRefresh,
+  onOpenCustomization,
 }: LobbyViewProps) {
   const hasPlayerName = playerName.trim().length > 0;
 
@@ -61,10 +72,10 @@ export function LobbyView({
         p={{ base: 5, md: 6 }}
         borderRadius="2xl"
         border="1px solid"
-        borderColor="whiteAlpha.150"
-        bg="rgba(18, 23, 34, 0.8)"
+        borderColor={UI_BORDER.subtle}
+        bg={UI_SURFACE.panel}
         backdropFilter="blur(14px)"
-        boxShadow="0 20px 50px rgba(0, 0, 0, 0.4)"
+        boxShadow="0 14px 36px rgba(74, 54, 32, 0.16)"
       >
         <Flex
           direction={{ base: 'column', md: 'row' }}
@@ -78,40 +89,55 @@ export function LobbyView({
               fontFamily="var(--font-display)"
               fontSize={{ base: '2xl', md: '3xl' }}
               letterSpacing="0.06em"
-              color="#f6e3ba"
+              color={UI_TEXT.heading}
             >
               Gather Your Warband
             </Heading>
-            <Text fontSize="sm" color="whiteAlpha.700">
+            <Text fontSize="sm" color={UI_TEXT.secondary}>
               Choose your fighter name, host a new Battle Royale lobby, or join an open room.
             </Text>
           </Stack>
 
-          <Box w={{ base: 'full', md: '280px' }}>
-            <chakra.label
-              htmlFor="player-name-input"
-              display="block"
-              fontSize="xs"
-              fontWeight="600"
-              letterSpacing="0.06em"
-              textTransform="uppercase"
-              color="#f3c97b"
-              mb={1.5}
-            >
-              Fighter Name
-            </chakra.label>
-            <Input
-              id="player-name-input"
-              placeholder="Enter your fighter name"
-              value={playerName}
-              maxLength={24}
-              onChange={(event) => onPlayerNameChange(event.target.value)}
-              bg="rgba(11, 14, 20, 0.85)"
-              borderColor={hasPlayerName ? 'whiteAlpha.250' : 'yellow.500/60'}
-              color="whiteAlpha.950"
-              _placeholder={{ color: 'whiteAlpha.450' }}
-            />
-          </Box>
+          <Flex
+            direction={{ base: 'column', sm: 'row' }}
+            align={{ base: 'stretch', sm: 'flex-end' }}
+            gap={3}
+          >
+            <Box w={{ base: 'full', md: '260px' }}>
+              <chakra.label
+                htmlFor="player-name-input"
+                display="block"
+                fontSize="xs"
+                fontWeight="700"
+                letterSpacing="0.06em"
+                textTransform="uppercase"
+                color={UI_TEXT.accent}
+                mb={1.5}
+              >
+                Fighter Name
+              </chakra.label>
+              <Input
+                id="player-name-input"
+                placeholder="Enter your fighter name"
+                value={playerName}
+                maxLength={24}
+                onChange={(event) => onPlayerNameChange(event.target.value)}
+                {...INPUT_STYLES}
+                borderColor={hasPlayerName ? UI_BORDER.strong : UI_BORDER.accent}
+              />
+            </Box>
+            {onOpenCustomization && (
+              <Button
+                type="button"
+                size="md"
+                {...SECONDARY_BUTTON_STYLES}
+                whiteSpace="nowrap"
+                onClick={onOpenCustomization}
+              >
+                Customization
+              </Button>
+            )}
+          </Flex>
         </Flex>
       </Box>
 
@@ -121,10 +147,10 @@ export function LobbyView({
           p={4}
           borderRadius="xl"
           border="1px solid"
-          borderColor="red.500/45"
-          bg="rgba(127, 29, 29, 0.28)"
+          borderColor={UI_BORDER.danger}
+          bg="#f8dada"
         >
-          <Text fontSize="sm" color="red.200">
+          <Text fontSize="sm" fontWeight="600" color={UI_TEXT.danger}>
             {error}
           </Text>
         </Box>
@@ -136,9 +162,10 @@ export function LobbyView({
           p={6}
           borderRadius="2xl"
           border="1px solid"
-          borderColor="whiteAlpha.150"
-          bg="rgba(18, 23, 34, 0.78)"
+          borderColor={UI_BORDER.subtle}
+          bg={UI_SURFACE.panel}
           backdropFilter="blur(14px)"
+          boxShadow="0 14px 36px rgba(74, 54, 32, 0.14)"
         >
           <Stack gap={5}>
             <Stack gap={1}>
@@ -147,11 +174,11 @@ export function LobbyView({
                 size="md"
                 fontFamily="var(--font-display)"
                 letterSpacing="0.06em"
-                color="#f6e3ba"
+                color={UI_TEXT.heading}
               >
                 Host a Lobby
               </Heading>
-              <Text fontSize="sm" color="whiteAlpha.650">
+              <Text fontSize="sm" color={UI_TEXT.secondary}>
                 Create a new Battle Royale room and invite others to join.
               </Text>
             </Stack>
@@ -161,10 +188,10 @@ export function LobbyView({
                 htmlFor="lobby-name-input"
                 display="block"
                 fontSize="xs"
-                fontWeight="600"
+                fontWeight="700"
                 letterSpacing="0.06em"
                 textTransform="uppercase"
-                color="whiteAlpha.700"
+                color={UI_TEXT.secondary}
                 mb={1.5}
               >
                 Lobby Name
@@ -175,20 +202,17 @@ export function LobbyView({
                 value={lobbyName}
                 maxLength={40}
                 onChange={(event) => onLobbyNameChange(event.target.value)}
-                bg="rgba(11, 14, 20, 0.85)"
-                borderColor="whiteAlpha.200"
-                color="whiteAlpha.950"
-                _placeholder={{ color: 'whiteAlpha.450' }}
+                {...INPUT_STYLES}
               />
             </Box>
 
             <Box>
               <Text
                 fontSize="xs"
-                fontWeight="600"
+                fontWeight="700"
                 letterSpacing="0.06em"
                 textTransform="uppercase"
-                color="whiteAlpha.700"
+                color={UI_TEXT.secondary}
                 mb={2}
               >
                 Max Players
@@ -199,10 +223,7 @@ export function LobbyView({
                     key={preset}
                     type="button"
                     size="sm"
-                    variant={maxPlayers === preset ? 'solid' : 'outline'}
-                    colorPalette={maxPlayers === preset ? 'yellow' : 'gray'}
-                    borderColor="whiteAlpha.200"
-                    color={maxPlayers === preset ? undefined : 'whiteAlpha.800'}
+                    {...(maxPlayers === preset ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
                     onClick={() => onMaxPlayersChange(preset)}
                   >
                     {preset}
@@ -213,9 +234,9 @@ export function LobbyView({
 
             <Button
               type="submit"
-              colorPalette="yellow"
               size="lg"
               w="full"
+              {...PRIMARY_BUTTON_STYLES}
               disabled={!hasPlayerName || !lobbyName.trim() || isSubmitting}
               loading={isSubmitting}
               loadingText="Creating Lobby..."
@@ -224,7 +245,7 @@ export function LobbyView({
             </Button>
 
             {!hasPlayerName && (
-              <Text fontSize="xs" color="yellow.300" textAlign="center">
+              <Text fontSize="xs" color={UI_TEXT.accent} textAlign="center" fontWeight="500">
                 Enter your fighter name above to host or join a lobby.
               </Text>
             )}
@@ -235,9 +256,10 @@ export function LobbyView({
           p={6}
           borderRadius="2xl"
           border="1px solid"
-          borderColor="whiteAlpha.150"
-          bg="rgba(18, 23, 34, 0.78)"
+          borderColor={UI_BORDER.subtle}
+          bg={UI_SURFACE.panel}
           backdropFilter="blur(14px)"
+          boxShadow="0 14px 36px rgba(74, 54, 32, 0.14)"
         >
           <Stack gap={5}>
             <Flex align="center" justify="space-between" flexWrap="wrap" gap={3}>
@@ -247,19 +269,17 @@ export function LobbyView({
                   size="md"
                   fontFamily="var(--font-display)"
                   letterSpacing="0.06em"
-                  color="#f6e3ba"
+                  color={UI_TEXT.heading}
                 >
                   Active Lobbies
                 </Heading>
-                <Badge colorPalette="yellow" variant="subtle" borderRadius="full" px={2.5}>
+                <Badge {...BADGE_STYLES.amber} borderWidth="1px" borderRadius="full" px={2.5}>
                   {lobbies.length}
                 </Badge>
               </HStack>
               <Button
                 size="sm"
-                variant="outline"
-                borderColor="whiteAlpha.250"
-                color="whiteAlpha.850"
+                {...SECONDARY_BUTTON_STYLES}
                 onClick={onRefresh}
                 loading={isLoading}
                 loadingText="Refreshing"
@@ -270,8 +290,8 @@ export function LobbyView({
 
             {isLoading && lobbies.length === 0 ? (
               <Flex py={12} justify="center" align="center" gap={3}>
-                <Spinner size="sm" color="#f3c97b" />
-                <Text fontSize="sm" color="whiteAlpha.700">
+                <Spinner size="sm" color={UI_TEXT.accent} />
+                <Text fontSize="sm" color={UI_TEXT.secondary}>
                   Scanning for open lobbies...
                 </Text>
               </Flex>
@@ -282,13 +302,13 @@ export function LobbyView({
                 textAlign="center"
                 borderRadius="xl"
                 border="1px dashed"
-                borderColor="whiteAlpha.200"
-                bg="rgba(11, 14, 20, 0.45)"
+                borderColor={UI_BORDER.strong}
+                bg={UI_SURFACE.cardMuted}
               >
-                <Text fontWeight="600" color="whiteAlpha.850" mb={1}>
+                <Text fontWeight="600" color={UI_TEXT.primary} mb={1}>
                   No open lobbies yet
                 </Text>
-                <Text fontSize="sm" color="whiteAlpha.600">
+                <Text fontSize="sm" color={UI_TEXT.secondary}>
                   Host a new lobby on the left to gather fighters for battle.
                 </Text>
               </Box>
@@ -304,8 +324,8 @@ export function LobbyView({
                       p={4}
                       borderRadius="xl"
                       border="1px solid"
-                      borderColor="whiteAlpha.120"
-                      bg="rgba(11, 14, 20, 0.65)"
+                      borderColor={UI_BORDER.subtle}
+                      bg={UI_SURFACE.card}
                       align={{ base: 'stretch', sm: 'center' }}
                       justify="space-between"
                       direction={{ base: 'column', sm: 'row' }}
@@ -313,33 +333,33 @@ export function LobbyView({
                     >
                       <Stack gap={1}>
                         <HStack gap={2} flexWrap="wrap">
-                          <Text fontWeight="600" fontSize="md" color="whiteAlpha.950">
+                          <Text fontWeight="700" fontSize="md" color={UI_TEXT.primary}>
                             {lobby.lobbyName}
                           </Text>
                           <Badge
                             size="sm"
-                            variant="subtle"
-                            colorPalette={lobby.phase === 'lobby' ? 'green' : 'yellow'}
+                            borderWidth="1px"
+                            {...(lobby.phase === 'lobby' ? BADGE_STYLES.green : BADGE_STYLES.amber)}
                           >
                             {lobby.phase === 'lobby' ? 'Lobby' : 'In Match'}
                           </Badge>
                         </HStack>
-                        <Text fontSize="xs" color="whiteAlpha.600">
-                          Host: <Text as="span" color="whiteAlpha.850">{lobby.hostName}</Text>
+                        <Text fontSize="xs" color={UI_TEXT.secondary}>
+                          Host: <Text as="span" color={UI_TEXT.primary} fontWeight="600">{lobby.hostName}</Text>
                           {' · '}
-                          <Text as="span" fontFamily="monospace" color="whiteAlpha.500">
+                          <Text as="span" fontFamily="monospace" color={UI_TEXT.muted}>
                             {lobby.roomId.slice(0, 8)}
                           </Text>
                         </Text>
                       </Stack>
 
                       <HStack gap={4} justify="space-between">
-                        <Text fontSize="sm" fontWeight="600" color="whiteAlpha.850" whiteSpace="nowrap">
+                        <Text fontSize="sm" fontWeight="700" color={UI_TEXT.primary} whiteSpace="nowrap">
                           {lobby.playerCount} / {lobby.maxPlayers}
                         </Text>
                         <Button
                           size="sm"
-                          colorPalette="yellow"
+                          {...PRIMARY_BUTTON_STYLES}
                           disabled={!isJoinable || !hasPlayerName || isSubmitting}
                           onClick={() => onJoinLobby(lobby.roomId)}
                         >

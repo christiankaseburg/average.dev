@@ -6,6 +6,7 @@ export type DatabaseDriver = 'memory' | 'sqlite';
 
 export interface AppConfig {
   nodeEnv: string;
+  host: string;
   port: number;
   corsOrigin: string;
   databaseDriver: DatabaseDriver;
@@ -48,6 +49,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
 
   return {
     nodeEnv,
+    host: env.HOST?.trim() || '0.0.0.0',
     port: parsePositiveInt(env.PORT, 2568),
     corsOrigin: env.CORS_ORIGIN?.trim() || 'http://localhost:4201',
     databaseDriver: parseDatabaseDriver(env.DATABASE_DRIVER?.trim().toLowerCase()),

@@ -38,15 +38,80 @@ describe('usePlayerControls', () => {
 
   it('ignores key events originating from input elements', () => {
     const onInputChange = vi.fn();
-    renderHook(() => usePlayerControls(true, onInputChange));
+    const onAttack = vi.fn();
+    const onSelectWeapon = vi.fn();
+    const onPickup = vi.fn();
+    const onToggleInventory = vi.fn();
+    renderHook(() =>
+      usePlayerControls(true, onInputChange, {
+        onAttack,
+        onSelectWeapon,
+        onPickup,
+        onToggleInventory,
+        inventoryToggleEnabled: true,
+      })
+    );
 
     const input = document.createElement('input');
     document.body.appendChild(input);
     input.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW', bubbles: true }));
     input.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space', bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', bubbles: true }));
+    input.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI', bubbles: true }));
     document.body.removeChild(input);
 
     expect(onInputChange).not.toHaveBeenCalled();
+    expect(onAttack).not.toHaveBeenCalled();
+    expect(onSelectWeapon).not.toHaveBeenCalled();
+    expect(onPickup).not.toHaveBeenCalled();
+    expect(onToggleInventory).not.toHaveBeenCalled();
+  });
+
+  it('allows toggling inventory with KeyI even while movement is disabled', () => {
+    const onInputChange = vi.fn();
+    const onAttack = vi.fn();
+    const onToggleInventory = vi.fn();
+    renderHook(() =>
+      usePlayerControls(false, onInputChange, {
+        onAttack,
+        onToggleInventory,
+        inventoryToggleEnabled: true,
+      })
+    );
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyI' }));
+
+    expect(onInputChange).not.toHaveBeenCalled();
+    expect(onAttack).not.toHaveBeenCalled();
+    expect(onToggleInventory).toHaveBeenCalledTimes(1);
+  });
+
+  it('triggers attack start/release on KeyF, pickup on KeyE, and weapon selection on Digit1-3', () => {
+    const onInputChange = vi.fn();
+    const onAttack = vi.fn();
+    const onSelectWeapon = vi.fn();
+    const onPickup = vi.fn();
+    renderHook(() =>
+      usePlayerControls(true, onInputChange, { onAttack, onSelectWeapon, onPickup })
+    );
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit2' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Digit3' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', repeat: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF', repeat: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
+
+    expect(onSelectWeapon).toHaveBeenNthCalledWith(1, 'sword');
+    expect(onSelectWeapon).toHaveBeenNthCalledWith(2, 'bow');
+    expect(onPickup).toHaveBeenCalledTimes(1);
+    expect(onAttack).toHaveBeenNthCalledWith(1, 'start');
+    expect(onAttack).toHaveBeenNthCalledWith(2, 'release');
+    expect(onAttack).toHaveBeenCalledTimes(2);
   });
 
   it('resets active inputs on window blur', () => {

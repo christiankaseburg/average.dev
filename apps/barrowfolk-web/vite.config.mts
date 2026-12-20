@@ -8,11 +8,11 @@ export default defineConfig(() => ({
   cacheDir: '../../node_modules/.vite/apps/barrowfolk-web',
   server: {
     port: 4201,
-    host: 'localhost',
+    host: true,
   },
   preview: {
     port: 4201,
-    host: 'localhost',
+    host: true,
   },
   resolve: {
     tsconfigPaths: true,

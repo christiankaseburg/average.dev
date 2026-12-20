@@ -1,8 +1,21 @@
 import { describe, expect, it } from 'vitest';
+import { COMBAT_CONSTANTS } from './constants';
 import {
+  ALL_EQUIPMENT_SLOTS,
+  ARMOR_SLOTS,
+  BASE_CLOTHING_SLOTS,
   EQUIPMENT_MESH_MAP,
+  EQUIPMENT_SLOT_META,
+  GEAR_SLOT_DEFINITIONS,
+  WEAPON_DEFINITIONS,
   WEAPON_MESH_MAP,
+  WEAPON_META,
+  computeDamageReduction,
+  countLootableItems,
   createDefaultLoadout,
+  createEmptyLoadout,
+  hasLootableGear,
+  isRemovableGearSlot,
 } from './equipmentRegistry';
 import {
   DEFAULT_EQUIPMENT_LOADOUT,
@@ -27,33 +40,119 @@ describe('equipmentRegistry', () => {
     expect(DEFAULT_EQUIPMENT_LOADOUT.hood).toBe(false);
   });
 
-  it('maps every equipment slot to GLB mesh names', () => {
-    const expectedSlots: EquipmentSlot[] = [
-      'hood',
-      'shirt',
-      'pants',
-      'shoes',
-      'belt',
-      'shoulderArmor',
-      'armArmor',
-      'armGuard',
-      'kneeGuard',
-      'shinCloth',
-    ];
+  it('maps every equipment slot to GLB mesh names and metadata', () => {
+    const expectedSlots: EquipmentSlot[] = [...ALL_EQUIPMENT_SLOTS];
 
     expect(Object.keys(EQUIPMENT_MESH_MAP).sort()).toEqual([...expectedSlots].sort());
+    expect(Object.keys(EQUIPMENT_SLOT_META).sort()).toEqual([...expectedSlots].sort());
     expect(EQUIPMENT_MESH_MAP.shinCloth).toEqual(['Shin Cloth', 'Shin Cloth 2']);
     for (const slot of expectedSlots) {
       expect(EQUIPMENT_MESH_MAP[slot].length).toBeGreaterThan(0);
+      expect(EQUIPMENT_SLOT_META[slot].label.length).toBeGreaterThan(0);
+      expect(EQUIPMENT_SLOT_META[slot].description.length).toBeGreaterThan(0);
     }
   });
 
-  it('maps every weapon type to its corresponding GLB mesh names', () => {
+  it('defines weapon animations, combat styles, and projectile configs', () => {
     const expectedWeapons: WeaponType[] = ['unarmed', 'sword', 'bow'];
 
     expect(Object.keys(WEAPON_MESH_MAP).sort()).toEqual([...expectedWeapons].sort());
-    expect(WEAPON_MESH_MAP.unarmed).toEqual([]);
-    expect(WEAPON_MESH_MAP.sword).toEqual(['Sword']);
-    expect(WEAPON_MESH_MAP.bow).toEqual(['Bow', 'Arrow Box', 'Arrow1', 'Arrow3.001']);
+    expect(Object.keys(WEAPON_META).sort()).toEqual([...expectedWeapons].sort());
+    expect(Object.keys(WEAPON_DEFINITIONS).sort()).toEqual([...expectedWeapons].sort());
+
+    expect(WEAPON_DEFINITIONS.unarmed.attackStyle).toBe('melee');
+    expect(WEAPON_DEFINITIONS.unarmed.animations.primary).toBe('punch');
+    expect(WEAPON_DEFINITIONS.sword.attackStyle).toBe('melee');
+    expect(WEAPON_DEFINITIONS.sword.animations.primary).toBe('sword');
+    expect(WEAPON_DEFINITIONS.bow.attackStyle).toBe('charged_ranged');
+    expect(WEAPON_DEFINITIONS.bow.animations.charge).toBe('bow_draw');
+    expect(WEAPON_DEFINITIONS.bow.animations.release).toBe('bow_release');
+    expect(WEAPON_DEFINITIONS.bow.projectile?.kind).toBe('arrow');
+    expect(WEAPON_META.sword.damage).toBe(COMBAT_CONSTANTS.SWORD_DAMAGE);
+    for (const weapon of expectedWeapons) {
+      expect(WEAPON_DEFINITIONS[weapon].description.length).toBeGreaterThan(0);
+    }
+  });
+
+  it('includes weapon and every equipment slot in GEAR_SLOT_DEFINITIONS', () => {
+    const ids = GEAR_SLOT_DEFINITIONS.map((d) => d.id);
+    expect(ids).toContain('weapon');
+    for (const slot of ALL_EQUIPMENT_SLOTS) {
+      expect(ids).toContain(slot);
+    }
+  });
+
+  it('computes armor damage reduction from equipped armor slots only', () => {
+    const base = createDefaultLoadout();
+    expect(computeDamageReduction(base)).toBe(0);
+
+    base.hood = true;
+    base.shoulderArmor = true;
+    expect(computeDamageReduction(base)).toBeCloseTo(
+      2 * COMBAT_CONSTANTS.ARMOR_DAMAGE_REDUCTION_PER_PIECE
+    );
+
+    for (const slot of ARMOR_SLOTS) {
+      base[slot] = true;
+    }
+    expect(computeDamageReduction(base)).toBeCloseTo(
+      ARMOR_SLOTS.length * COMBAT_CONSTANTS.ARMOR_DAMAGE_REDUCTION_PER_PIECE
+    );
+  });
+
+  it('allows unequipping all gear slots now that Base Character is full-body and provides empty loadout', () => {
+    expect(isRemovableGearSlot('weapon')).toBe(true);
+    expect(isRemovableGearSlot('hood')).toBe(true);
+    for (const slot of ARMOR_SLOTS) {
+      expect(isRemovableGearSlot(slot)).toBe(true);
+    }
+    for (const slot of BASE_CLOTHING_SLOTS) {
+      expect(isRemovableGearSlot(slot)).toBe(true);
+    }
+    expect(isRemovableGearSlot('pants')).toBe(true);
+    expect(isRemovableGearSlot('shoes')).toBe(true);
+
+    const empty = createEmptyLoadout();
+    for (const slot of ALL_EQUIPMENT_SLOTS) {
+      expect(empty[slot]).toBe(false);
+    }
+  });
+
+  it('counts lootable weapon, armor, base clothes, and backpack items accurately', () => {
+    const emptyPlayer = {
+      weapon: 'unarmed' as const,
+      equipment: createEmptyLoadout(),
+      inventory: [],
+    };
+    expect(countLootableItems(emptyPlayer)).toBe(0);
+    expect(hasLootableGear(emptyPlayer)).toBe(false);
+
+    const starterOnly = {
+      weapon: 'unarmed' as const,
+      equipment: createDefaultLoadout(),
+      inventory: [],
+    };
+    expect(countLootableItems(starterOnly)).toBe(4);
+    expect(hasLootableGear(starterOnly)).toBe(true);
+
+    const fullEq = createDefaultLoadout();
+    fullEq.hood = true;
+    fullEq.shoulderArmor = true;
+    const gearedPlayer = {
+      weapon: 'sword' as const,
+      equipment: fullEq,
+      inventory: [
+        {
+          id: 'inv-1',
+          kind: 'weapon' as const,
+          label: 'Bow',
+          weapon: 'bow' as const,
+          visualType: 'model' as const,
+        },
+      ],
+    };
+    // 1 weapon + 4 starter clothes + 2 armor + 1 backpack item = 8
+    expect(countLootableItems(gearedPlayer)).toBe(8);
+    expect(hasLootableGear(gearedPlayer)).toBe(true);
   });
 });

@@ -1,18 +1,46 @@
 import { useCallback, useEffect, useReducer, useRef, type RefObject } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  ALL_EQUIPMENT_SLOTS,
+  COMBAT_CONSTANTS,
   GAME_CONSTANTS,
   MESSAGE_TYPES,
+  createDefaultLoadout,
+  hasLootableGear,
+  type ArenaItemKind,
+  type ArenaItemSnapshot,
+  type AttackPayload,
   type ChatMessagePayload,
+  type DropItemPayload,
+  type EquipLoadoutPayload,
+  type EquipmentLoadout,
+  type EquipmentSlot,
+  type GearSlotId,
+  type InventoryItem,
+  type LootPlayerPayload,
   type MatchPhase,
+  type PickupVisualType,
   type PlayerInputPayload,
   type PlayerSnapshot,
+  type ProjectileKind,
+  type ProjectileSnapshot,
+  type SetReadyPayload,
+  type WeaponType,
 } from '@average.dev/barrowfolk-shared';
 import {
   persistPlayerName,
   useGameSession,
 } from '../context/GameSessionContext';
 import { joinLobbyById } from '../network/colyseusClient';
+
+interface RawInventoryItemState {
+  id?: string;
+  kind?: ArenaItemKind;
+  label?: string;
+  weapon?: string;
+  slot?: string;
+  visualType?: string;
+}
 
 interface RawPlayerState {
   sessionId?: string;
@@ -23,10 +51,37 @@ interface RawPlayerState {
   rotationY?: number;
   health?: number;
   maxHealth?: number;
+  kills?: number;
   isAlive?: boolean;
-  weapon?: PlayerSnapshot['weapon'];
+  weapon?: WeaponType;
   action?: PlayerSnapshot['action'];
+  attackSeq?: number;
   isHost?: boolean;
+  isReady?: boolean;
+  assetsLoaded?: boolean;
+  equipment?: Partial<EquipmentLoadout>;
+  inventory?: Iterable<RawInventoryItemState>;
+}
+
+interface RawArenaItemState {
+  id?: string;
+  kind?: ArenaItemKind;
+  label?: string;
+  weapon?: string;
+  slot?: string;
+  visualType?: string;
+  x?: number;
+  z?: number;
+}
+
+interface RawProjectileState {
+  id?: string;
+  ownerSessionId?: string;
+  kind?: ProjectileKind;
+  x?: number;
+  y?: number;
+  z?: number;
+  rotationY?: number;
 }
 
 interface RawChatMessageState {
@@ -40,20 +95,30 @@ interface RawChatMessageState {
 interface RawBattleRoyaleState {
   lobbyName?: string;
   phase?: MatchPhase;
+  countdownSeconds?: number;
   hostSessionId?: string;
+  winnerSessionId?: string;
   maxPlayers?: number;
   arenaSize?: number;
   players?: Map<string, RawPlayerState> | Record<string, RawPlayerState>;
+  items?: Map<string, RawArenaItemState> | Record<string, RawArenaItemState>;
+  projectiles?: Map<string, RawProjectileState> | Record<string, RawProjectileState>;
   messages?: Iterable<RawChatMessageState>;
 }
 
 interface RoomSnapshotState {
   lobbyName: string;
   phase: MatchPhase;
+  countdownSeconds: number;
   hostSessionId: string;
+  winnerSessionId: string;
   maxPlayers: number;
   arenaSize: number;
   players: PlayerSnapshot[];
+  items: ArenaItemSnapshot[];
+  nearbyPickup: ArenaItemSnapshot | null;
+  nearbyLootablePlayer: PlayerSnapshot | null;
+  projectiles: ProjectileSnapshot[];
   messages: ChatMessagePayload[];
   disconnectedMessage: string | null;
   isRejoining: boolean;
@@ -76,10 +141,16 @@ type RoomSnapshotAction =
 const initialSnapshotState: RoomSnapshotState = {
   lobbyName: 'Barrowfolk Arena',
   phase: 'lobby',
+  countdownSeconds: 0,
   hostSessionId: '',
+  winnerSessionId: '',
   maxPlayers: GAME_CONSTANTS.MAX_PLAYERS_DEFAULT,
   arenaSize: GAME_CONSTANTS.ARENA_SIZE,
   players: [],
+  items: [],
+  nearbyPickup: null,
+  nearbyLootablePlayer: null,
+  projectiles: [],
   messages: [],
   disconnectedMessage: null,
   isRejoining: false,
@@ -116,6 +187,39 @@ function roomSnapshotReducer(
   }
 }
 
+function extractEquipment(raw: Partial<EquipmentLoadout> | undefined): EquipmentLoadout {
+  if (!raw) return createDefaultLoadout();
+  return {
+    hood: Boolean(raw.hood),
+    shirt: Boolean(raw.shirt),
+    pants: Boolean(raw.pants),
+    shoes: Boolean(raw.shoes),
+    belt: Boolean(raw.belt),
+    shoulderArmor: Boolean(raw.shoulderArmor),
+    armArmor: Boolean(raw.armArmor),
+    armGuard: Boolean(raw.armGuard),
+    kneeGuard: Boolean(raw.kneeGuard),
+    shinCloth: Boolean(raw.shinCloth),
+  };
+}
+
+function extractInventory(raw: Iterable<RawInventoryItemState> | undefined): InventoryItem[] {
+  if (!raw) return [];
+  const items: InventoryItem[] = [];
+  for (const entry of raw) {
+    if (!entry) continue;
+    items.push({
+      id: entry.id ?? `inv-${items.length}`,
+      kind: entry.kind ?? 'weapon',
+      label: entry.label ?? 'Item',
+      weapon: entry.weapon ? (entry.weapon as WeaponType) : undefined,
+      slot: entry.slot ? (entry.slot as EquipmentSlot) : undefined,
+      visualType: (entry.visualType === 'orb' ? 'orb' : 'model') as PickupVisualType,
+    });
+  }
+  return items;
+}
+
 function extractPlayers(rawPlayers: RawBattleRoyaleState['players']): PlayerSnapshot[] {
   if (!rawPlayers) return [];
   const entries: RawPlayerState[] = [];
@@ -140,15 +244,74 @@ function extractPlayers(rawPlayers: RawBattleRoyaleState['players']): PlayerSnap
       rotationY: p.rotationY ?? 0,
       health: p.health ?? GAME_CONSTANTS.DEFAULT_MAX_HEALTH,
       maxHealth: p.maxHealth ?? GAME_CONSTANTS.DEFAULT_MAX_HEALTH,
+      kills: p.kills ?? 0,
       isAlive: p.isAlive ?? true,
       weapon: p.weapon ?? 'unarmed',
       action: p.action ?? 'idle',
+      attackSeq: p.attackSeq ?? 0,
       isHost: Boolean(p.isHost),
+      isReady: Boolean(p.isReady),
+      assetsLoaded: Boolean(p.assetsLoaded),
+      equipment: extractEquipment(p.equipment),
+      inventory: extractInventory(p.inventory),
     }))
     .sort((a, b) => {
       if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
       return a.name.localeCompare(b.name);
     });
+}
+
+function extractItems(rawItems: RawBattleRoyaleState['items']): ArenaItemSnapshot[] {
+  if (!rawItems) return [];
+  const entries: RawArenaItemState[] = [];
+
+  if (typeof (rawItems as Map<string, RawArenaItemState>).forEach === 'function') {
+    (rawItems as Map<string, RawArenaItemState>).forEach((value) => {
+      if (value) entries.push(value);
+    });
+  } else {
+    for (const value of Object.values(rawItems)) {
+      if (value) entries.push(value);
+    }
+  }
+
+  return entries.map((item) => ({
+    id: item.id ?? '',
+    kind: item.kind ?? 'weapon',
+    label: item.label ?? 'Item',
+    weapon: item.weapon ? (item.weapon as WeaponType) : undefined,
+    slot: item.slot ? (item.slot as EquipmentSlot) : undefined,
+    visualType: (item.visualType === 'orb' ? 'orb' : 'model') as PickupVisualType,
+    x: item.x ?? 0,
+    z: item.z ?? 0,
+  }));
+}
+
+function extractProjectiles(
+  rawProjectiles: RawBattleRoyaleState['projectiles']
+): ProjectileSnapshot[] {
+  if (!rawProjectiles) return [];
+  const entries: RawProjectileState[] = [];
+
+  if (typeof (rawProjectiles as Map<string, RawProjectileState>).forEach === 'function') {
+    (rawProjectiles as Map<string, RawProjectileState>).forEach((value) => {
+      if (value) entries.push(value);
+    });
+  } else {
+    for (const value of Object.values(rawProjectiles)) {
+      if (value) entries.push(value);
+    }
+  }
+
+  return entries.map((proj) => ({
+    id: proj.id ?? '',
+    ownerSessionId: proj.ownerSessionId ?? '',
+    kind: proj.kind ?? 'arrow',
+    x: proj.x ?? 0,
+    y: proj.y ?? 1.35,
+    z: proj.z ?? 0,
+    rotationY: proj.rotationY ?? 0,
+  }));
 }
 
 function extractMessages(rawMessages: RawBattleRoyaleState['messages']): ChatMessagePayload[] {
@@ -167,32 +330,109 @@ function extractMessages(rawMessages: RawBattleRoyaleState['messages']): ChatMes
   return result;
 }
 
+function computeEquipMask(eq: EquipmentLoadout): string {
+  let mask = '';
+  for (const slot of ALL_EQUIPMENT_SLOTS) {
+    mask += eq[slot] ? '1' : '0';
+  }
+  return mask;
+}
+
+function findClosestPickup(
+  localPlayer: PlayerSnapshot | undefined,
+  items: ArenaItemSnapshot[]
+): ArenaItemSnapshot | null {
+  if (!localPlayer || !localPlayer.isAlive) return null;
+  let closest: ArenaItemSnapshot | null = null;
+  let closestDist: number = COMBAT_CONSTANTS.PICKUP_RADIUS;
+
+  for (const item of items) {
+    const dist = Math.hypot(item.x - localPlayer.x, item.z - localPlayer.z);
+    if (dist <= closestDist) {
+      closest = item;
+      closestDist = dist;
+    }
+  }
+  return closest;
+}
+
+function findClosestLootablePlayer(
+  localPlayer: PlayerSnapshot | undefined,
+  players: PlayerSnapshot[]
+): PlayerSnapshot | null {
+  if (!localPlayer || !localPlayer.isAlive) return null;
+  let closestWithLoot: PlayerSnapshot | null = null;
+  let closestWithLootDist: number = COMBAT_CONSTANTS.LOOT_CORPSE_RADIUS;
+  let closestEmpty: PlayerSnapshot | null = null;
+  let closestEmptyDist: number = COMBAT_CONSTANTS.LOOT_CORPSE_RADIUS;
+
+  for (const candidate of players) {
+    if (candidate.isAlive || candidate.sessionId === localPlayer.sessionId) continue;
+    const dist = Math.hypot(candidate.x - localPlayer.x, candidate.z - localPlayer.z);
+    if (dist > COMBAT_CONSTANTS.LOOT_CORPSE_RADIUS) continue;
+
+    if (hasLootableGear(candidate)) {
+      if (dist <= closestWithLootDist) {
+        closestWithLoot = candidate;
+        closestWithLootDist = dist;
+      }
+    } else if (dist <= closestEmptyDist) {
+      closestEmpty = candidate;
+      closestEmptyDist = dist;
+    }
+  }
+
+  return closestWithLoot ?? closestEmpty;
+}
+
 function computeHudSignature(
   lobbyName: string,
   phase: MatchPhase,
+  countdownSeconds: number,
   hostSessionId: string,
+  winnerSessionId: string,
   maxPlayers: number,
   arenaSize: number,
   players: PlayerSnapshot[],
+  items: ArenaItemSnapshot[],
+  nearbyPickupId: string,
+  nearbyLootSessionId: string,
+  projectiles: ProjectileSnapshot[],
   messages: ChatMessagePayload[]
 ): string {
   const rosterSig = players
-    .map((p) => `${p.sessionId}:${p.name}:${p.isHost ? 1 : 0}`)
+    .map(
+      (p) =>
+        `${p.sessionId}:${p.name}:${p.isHost ? 1 : 0}:${p.isReady ? 1 : 0}:${p.assetsLoaded ? 1 : 0}:${p.health}:${p.isAlive ? 1 : 0}:${p.kills}:${p.weapon}:${computeEquipMask(p.equipment)}:${p.inventory.map((i) => i.id).join('+')}`
+    )
     .join(',');
+  const itemsSig = items.map((i) => i.id).sort().join(',');
+  const projSig = projectiles.map((p) => p.id).sort().join(',');
   const lastMsgId = messages.length > 0 ? messages[messages.length - 1].id : '';
-  return `${lobbyName}|${phase}|${hostSessionId}|${maxPlayers}|${arenaSize}|${rosterSig}|${messages.length}:${lastMsgId}`;
+  return `${lobbyName}|${phase}|${countdownSeconds}|${hostSessionId}|${winnerSessionId}|${maxPlayers}|${arenaSize}|${rosterSig}|${itemsSig}|${nearbyPickupId}|${nearbyLootSessionId}|${projSig}|${messages.length}:${lastMsgId}`;
 }
 
 export interface UseGameRoomResult extends RoomSnapshotState {
   roomId: string;
   localSessionId: string;
+  localPlayer: PlayerSnapshot | null;
   isHost: boolean;
   isConnected: boolean;
   savedPlayerName: string;
   playersRef: RefObject<Map<string, PlayerSnapshot>>;
+  projectilesRef: RefObject<Map<string, ProjectileSnapshot>>;
   sendChatMessage: (text: string) => void;
   sendPlayerInput: (input: PlayerInputPayload) => void;
+  setReadyState: (payload: SetReadyPayload) => void;
+  equipLoadout: (payload: EquipLoadoutPayload) => void;
+  equipFromInventory: (itemId: string) => void;
+  unequipSlot: (slot: GearSlotId) => void;
+  dropItem: (payload: DropItemPayload) => void;
+  pickupItem: (itemId?: string) => void;
+  lootPlayer: (payload: LootPlayerPayload) => void;
+  sendAttack: (payload?: AttackPayload) => void;
   startMatch: () => void;
+  resetMatch: () => void;
   leaveRoom: () => Promise<void>;
   rejoinWithName: (name: string) => Promise<void>;
   backToLobbies: () => void;
@@ -204,6 +444,7 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
   const [state, dispatch] = useReducer(roomSnapshotReducer, initialSnapshotState);
   const intentionalLeaveRef = useRef(false);
   const playersRef = useRef<Map<string, PlayerSnapshot>>(new Map());
+  const projectilesRef = useRef<Map<string, ProjectileSnapshot>>(new Map());
   const hudSignatureRef = useRef('');
 
   const roomId = roomIdParam ?? '';
@@ -215,6 +456,7 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
   useEffect(() => {
     if (!activeRoom) {
       playersRef.current = new Map();
+      projectilesRef.current = new Map();
       hudSignatureRef.current = '';
       return;
     }
@@ -231,21 +473,44 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
       }
       playersRef.current = nextPlayersMap;
 
+      const projectiles = extractProjectiles(rawState.projectiles);
+      const nextProjMap = new Map<string, ProjectileSnapshot>();
+      for (const proj of projectiles) {
+        nextProjMap.set(proj.id, proj);
+      }
+      projectilesRef.current = nextProjMap;
+
       const lobbyName = rawState.lobbyName ?? 'Barrowfolk Arena';
       const phase = rawState.phase ?? 'lobby';
+      const countdownSeconds = rawState.countdownSeconds ?? 0;
       const hostSessionId = rawState.hostSessionId ?? '';
+      const winnerSessionId = rawState.winnerSessionId ?? '';
       const maxPlayers = rawState.maxPlayers ?? GAME_CONSTANTS.MAX_PLAYERS_DEFAULT;
       const arenaSize = rawState.arenaSize ?? GAME_CONSTANTS.ARENA_SIZE;
+      const items = extractItems(rawState.items);
       const messages = extractMessages(rawState.messages);
+      const localSnapshot = nextPlayersMap.get(activeRoom.sessionId);
+      const nearbyPickup =
+        phase === 'playing' ? findClosestPickup(localSnapshot, items) : null;
+      const nearbyLootablePlayer =
+        phase === 'playing' || phase === 'ended'
+          ? findClosestLootablePlayer(localSnapshot, players)
+          : null;
 
-      // Avoid re-rendering the React HUD on every 30Hz movement tick.
+      // Avoid re-rendering React HUD on position-only 30Hz movement/arrow ticks.
       const nextSignature = computeHudSignature(
         lobbyName,
         phase,
+        countdownSeconds,
         hostSessionId,
+        winnerSessionId,
         maxPlayers,
         arenaSize,
         players,
+        items,
+        nearbyPickup?.id ?? '',
+        nearbyLootablePlayer?.sessionId ?? '',
+        projectiles,
         messages
       );
       if (nextSignature === hudSignatureRef.current) return;
@@ -256,10 +521,16 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
         payload: {
           lobbyName,
           phase,
+          countdownSeconds,
           hostSessionId,
+          winnerSessionId,
           maxPlayers,
           arenaSize,
           players,
+          items,
+          nearbyPickup,
+          nearbyLootablePlayer,
+          projectiles,
           messages,
         },
       });
@@ -308,9 +579,78 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
     [activeRoom]
   );
 
+  const setReadyState = useCallback(
+    (payload: SetReadyPayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.SET_READY, payload);
+    },
+    [activeRoom]
+  );
+
+  const equipLoadout = useCallback(
+    (payload: EquipLoadoutPayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.EQUIP_LOADOUT, payload);
+    },
+    [activeRoom]
+  );
+
+  const equipFromInventory = useCallback(
+    (itemId: string) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.EQUIP_FROM_INVENTORY, { itemId });
+    },
+    [activeRoom]
+  );
+
+  const unequipSlot = useCallback(
+    (slot: GearSlotId) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.UNEQUIP_SLOT, { slot });
+    },
+    [activeRoom]
+  );
+
+  const dropItem = useCallback(
+    (payload: DropItemPayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.DROP_ITEM, payload);
+    },
+    [activeRoom]
+  );
+
+  const pickupItem = useCallback(
+    (itemId?: string) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.PICKUP_ITEM, itemId ? { itemId } : {});
+    },
+    [activeRoom]
+  );
+
+  const lootPlayer = useCallback(
+    (payload: LootPlayerPayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.LOOT_PLAYER, payload);
+    },
+    [activeRoom]
+  );
+
+  const sendAttack = useCallback(
+    (payload: AttackPayload = { phase: 'start' }) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.ATTACK, payload);
+    },
+    [activeRoom]
+  );
+
   const startMatch = useCallback(() => {
     if (!activeRoom) return;
     activeRoom.send(MESSAGE_TYPES.START_MATCH);
+  }, [activeRoom]);
+
+  const resetMatch = useCallback(() => {
+    if (!activeRoom) return;
+    activeRoom.send(MESSAGE_TYPES.RESET_MATCH);
   }, [activeRoom]);
 
   const leaveRoom = useCallback(async () => {
@@ -360,18 +700,31 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
   }, [navigate]);
 
   const localSessionId = activeRoom?.sessionId ?? '';
+  const localPlayer =
+    state.players.find((p) => p.sessionId === localSessionId) ?? null;
 
   return {
     ...state,
     roomId,
     localSessionId,
+    localPlayer,
     isHost: Boolean(localSessionId && localSessionId === state.hostSessionId),
     isConnected: Boolean(activeRoom),
     savedPlayerName: session.playerName,
     playersRef,
+    projectilesRef,
     sendChatMessage,
     sendPlayerInput,
+    setReadyState,
+    equipLoadout,
+    equipFromInventory,
+    unequipSlot,
+    dropItem,
+    pickupItem,
+    lootPlayer,
+    sendAttack,
     startMatch,
+    resetMatch,
     leaveRoom,
     rejoinWithName,
     backToLobbies,

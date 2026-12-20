@@ -109,4 +109,74 @@ describe('movementSystem', () => {
     expect(first.y).toBe(0);
     expect(second.y).toBe(0);
   });
+
+  it('halts horizontal sliding while allowing aim rotation when moveSpeedMultiplier is 0', () => {
+    const player = makePlayer({ x: 3, z: 4, y: 1, vy: 0, action: 'sword' });
+
+    stepPlayerMovement(
+      player,
+      { ...EMPTY_PLAYER_INPUT, forward: true, right: true, jump: true },
+      0.2,
+      60,
+      { lockAction: true, moveSpeedMultiplier: 0 }
+    );
+
+    expect(player.x).toBe(3);
+    expect(player.z).toBe(4);
+    expect(player.action).toBe('sword');
+    expect(player.y).toBeLessThan(1);
+    expect(player.rotationY).not.toBe(0);
+  });
+
+  it('applies cursor aimRotationY independently of movement direction', () => {
+    const player = makePlayer({ x: 0, z: 0 });
+    const aimEast = Math.PI / 2;
+
+    // Stationary player still turns toward cursor aim
+    stepPlayerMovement(player, { ...EMPTY_PLAYER_INPUT, aimRotationY: aimEast }, 0.1, 60);
+    expect(player.rotationY).toBeCloseTo(aimEast);
+
+    // Moving forward (-Z) keeps facing cursor aim (+X)
+    stepPlayerMovement(
+      player,
+      { ...EMPTY_PLAYER_INPUT, forward: true, aimRotationY: aimEast },
+      0.1,
+      60
+    );
+    expect(player.z).toBeLessThan(0);
+    expect(player.rotationY).toBeCloseTo(aimEast);
+
+    expect(sanitizePlayerInput({ aimRotationY: Number.NaN }).aimRotationY).toBeUndefined();
+    expect(sanitizePlayerInput({ aimRotationY: aimEast }).aimRotationY).toBeCloseTo(aimEast);
+  });
+
+  it('moves relative to isometric cameraYaw', () => {
+    const dt = 0.5;
+    const dist = MOVEMENT_CONSTANTS.MOVE_SPEED * dt;
+
+    // Camera facing from +X toward origin (yaw = PI/2): forward moves along -X.
+    const p1 = makePlayer({ x: 0, z: 0 });
+    stepPlayerMovement(
+      p1,
+      { ...EMPTY_PLAYER_INPUT, forward: true, cameraYaw: Math.PI / 2 },
+      dt,
+      60
+    );
+    expect(p1.x).toBeCloseTo(-dist);
+    expect(p1.z).toBeCloseTo(0);
+
+    // Camera at isometric 45 deg (yaw = PI/4): forward moves diagonally along (-X, -Z).
+    const p2 = makePlayer({ x: 0, z: 0 });
+    stepPlayerMovement(
+      p2,
+      { ...EMPTY_PLAYER_INPUT, forward: true, cameraYaw: Math.PI / 4 },
+      dt,
+      60
+    );
+    expect(p2.x).toBeCloseTo(-dist * Math.SQRT1_2);
+    expect(p2.z).toBeCloseTo(-dist * Math.SQRT1_2);
+    expect(sanitizePlayerInput({ cameraYaw: Math.PI / 4 }).cameraYaw).toBeCloseTo(
+      Math.PI / 4
+    );
+  });
 });

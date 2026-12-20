@@ -1,11 +1,27 @@
-import { Badge, Box, Container, Flex, HStack, Text } from '@chakra-ui/react';
-import { Outlet } from 'react-router-dom';
+import { Badge, Box, Button, Container, Flex, HStack, Text } from '@chakra-ui/react';
+import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useServerHealth } from '../../hooks/useServerHealth';
+import {
+  BADGE_STYLES,
+  PRIMARY_BUTTON_STYLES,
+  SECONDARY_BUTTON_STYLES,
+  UI_BORDER,
+  UI_SURFACE,
+  UI_TEXT,
+} from '../../theme/uiTokens';
 
 export function StandardTemplate() {
   const { status } = useServerHealth();
-  const badgeColor =
-    status === 'online' ? 'green' : status === 'loading' ? 'yellow' : 'red';
+  const location = useLocation();
+  const navigate = useNavigate();
+  const isCustomizeRoute = location.pathname.startsWith('/customize');
+  const isItemStudioRoute = location.pathname.startsWith('/item-studio');
+  const badgeStyle =
+    status === 'online'
+      ? BADGE_STYLES.green
+      : status === 'loading'
+        ? BADGE_STYLES.amber
+        : BADGE_STYLES.red;
   const badgeLabel =
     status === 'online'
       ? 'API Online'
@@ -16,7 +32,7 @@ export function StandardTemplate() {
   return (
     <Box
       minH="100vh"
-      bg="linear-gradient(160deg, #0b0e14 0%, #111622 55%, #161b28 100%)"
+      bg={UI_SURFACE.pageBg}
       position="relative"
       overflow="hidden"
     >
@@ -27,7 +43,7 @@ export function StandardTemplate() {
         transform="translateX(-50%)"
         w="900px"
         h="420px"
-        bg="radial-gradient(ellipse at center, rgba(217, 155, 67, 0.16) 0%, rgba(217, 155, 67, 0) 70%)"
+        bg="radial-gradient(ellipse at center, rgba(255, 250, 235, 0.55) 0%, rgba(255, 250, 235, 0) 70%)"
         pointerEvents="none"
       />
 
@@ -36,8 +52,8 @@ export function StandardTemplate() {
         position="relative"
         zIndex={1}
         borderBottom="1px solid"
-        borderColor="whiteAlpha.100"
-        bg="rgba(11, 14, 20, 0.72)"
+        borderColor={UI_BORDER.subtle}
+        bg={UI_SURFACE.headerBg}
         backdropFilter="blur(12px)"
       >
         <Container maxW="6xl" py={4}>
@@ -48,14 +64,14 @@ export function StandardTemplate() {
                 fontSize="xl"
                 fontWeight="700"
                 letterSpacing="0.16em"
-                color="#f3c97b"
+                color={UI_TEXT.accent}
               >
                 BARROWFOLK
               </Text>
               <Text
                 fontSize="xs"
                 letterSpacing="0.08em"
-                color="whiteAlpha.500"
+                color={UI_TEXT.secondary}
                 textTransform="uppercase"
                 display={{ base: 'none', sm: 'block' }}
               >
@@ -63,16 +79,45 @@ export function StandardTemplate() {
               </Text>
             </HStack>
 
-            <Badge
-              colorPalette={badgeColor}
-              variant="subtle"
-              borderRadius="full"
-              px={3}
-              py={1}
-              fontSize="xs"
-            >
-              {badgeLabel}
-            </Badge>
+            <HStack gap={3} flexWrap="wrap">
+              <HStack gap={1.5} as="nav" aria-label="Primary navigation">
+                <Button
+                  size="xs"
+                  {...(!isCustomizeRoute && !isItemStudioRoute
+                    ? PRIMARY_BUTTON_STYLES
+                    : SECONDARY_BUTTON_STYLES)}
+                  onClick={() => navigate('/')}
+                >
+                  Lobbies
+                </Button>
+                <Button
+                  size="xs"
+                  {...(isCustomizeRoute ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
+                  onClick={() => navigate('/customize')}
+                >
+                  Customization
+                </Button>
+                <Button
+                  size="xs"
+                  {...(isItemStudioRoute ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
+                  onClick={() => navigate('/item-studio')}
+                >
+                  Item Studio
+                </Button>
+              </HStack>
+
+              <Badge
+                {...badgeStyle}
+                borderWidth="1px"
+                borderRadius="full"
+                px={3}
+                py={1}
+                fontSize="xs"
+                fontWeight="600"
+              >
+                {badgeLabel}
+              </Badge>
+            </HStack>
           </Flex>
         </Container>
       </Box>

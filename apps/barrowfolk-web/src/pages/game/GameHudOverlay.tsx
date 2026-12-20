@@ -12,11 +12,27 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react';
-import type {
-  ChatMessagePayload,
-  MatchPhase,
-  PlayerSnapshot,
+import {
+  INVENTORY_CONSTANTS,
+  WEAPON_DEFINITIONS,
+  computeDamageReduction,
+  countLootableItems,
+  type ArenaItemSnapshot,
+  type ChatMessagePayload,
+  type MatchPhase,
+  type PlayerSnapshot,
 } from '@average.dev/barrowfolk-shared';
+import {
+  BADGE_STYLES,
+  DANGER_BUTTON_STYLES,
+  INPUT_STYLES,
+  PRIMARY_BUTTON_STYLES,
+  SECONDARY_BUTTON_STYLES,
+  SUCCESS_BUTTON_STYLES,
+  UI_BORDER,
+  UI_SURFACE,
+  UI_TEXT,
+} from '../../theme/uiTokens';
 
 function formatMessageTime(timestamp: number): string {
   if (!timestamp) return '';
@@ -30,13 +46,23 @@ export interface GameHudOverlayProps {
   roomId: string;
   lobbyName: string;
   phase: MatchPhase;
+  countdownSeconds: number;
+  winnerSessionId: string;
   maxPlayers: number;
   players: PlayerSnapshot[];
+  localPlayer: PlayerSnapshot | null;
+  nearbyPickup: ArenaItemSnapshot | null;
+  nearbyLootablePlayer: PlayerSnapshot | null;
   messages: ChatMessagePayload[];
   localSessionId: string;
   isHost: boolean;
+  isInventoryOpen: boolean;
+  isLootOpen: boolean;
+  onToggleInventory: () => void;
+  onOpenLoot: (sessionId: string) => void;
+  onPickupItem: (itemId: string) => void;
   onSendChat: (text: string) => void;
-  onStartMatch: () => void;
+  onResetMatch: () => void;
   onLeave: () => void;
 }
 
@@ -44,18 +70,41 @@ export function GameHudOverlay({
   roomId,
   lobbyName,
   phase,
+  countdownSeconds,
+  winnerSessionId,
   maxPlayers,
   players,
+  localPlayer,
+  nearbyPickup,
+  nearbyLootablePlayer,
   messages,
   localSessionId,
   isHost,
+  isInventoryOpen,
+  isLootOpen,
+  onToggleInventory,
+  onOpenLoot,
+  onPickupItem,
   onSendChat,
-  onStartMatch,
+  onResetMatch,
   onLeave,
 }: GameHudOverlayProps) {
   const [chatDraft, setChatDraft] = useState('');
   const [isChatOpen, setIsChatOpen] = useState(true);
+  const [showFightBanner, setShowFightBanner] = useState(false);
+  const prevPhaseRef = useRef<MatchPhase>(phase);
   const chatEndRef = useRef<HTMLDivElement | null>(null);
+
+  useEffect(() => {
+    if (prevPhaseRef.current === 'countdown' && phase === 'playing') {
+      setShowFightBanner(true);
+      const timer = window.setTimeout(() => setShowFightBanner(false), 900);
+      prevPhaseRef.current = phase;
+      return () => window.clearTimeout(timer);
+    }
+    prevPhaseRef.current = phase;
+    return undefined;
+  }, [phase]);
 
   useEffect(() => {
     if (!isChatOpen) return;
@@ -70,6 +119,17 @@ export function GameHudOverlay({
     setChatDraft('');
   };
 
+  const winner = winnerSessionId
+    ? players.find((p) => p.sessionId === winnerSessionId)
+    : undefined;
+  const armorPct = localPlayer
+    ? Math.round(computeDamageReduction(localPlayer.equipment) * 100)
+    : 0;
+  const hpPct =
+    localPlayer && localPlayer.maxHealth > 0
+      ? Math.max(0, Math.min(100, (localPlayer.health / localPlayer.maxHealth) * 100))
+      : 0;
+
   return (
     <Box
       position="absolute"
@@ -77,9 +137,12 @@ export function GameHudOverlay({
       pointerEvents="none"
       zIndex={10}
       p={{ base: 3, md: 4 }}
+      pl={{ base: 3, md: isLootOpen ? '388px' : 4 }}
+      pr={{ base: 3, md: isInventoryOpen ? '388px' : 4 }}
       display="flex"
       flexDirection="column"
       justifyContent="space-between"
+      transition="padding 160ms ease"
     >
       {/* Top HUD Bar */}
       <Flex align="flex-start" justify="space-between" gap={3} flexWrap="wrap">
@@ -89,9 +152,9 @@ export function GameHudOverlay({
           py={3}
           borderRadius="xl"
           border="1px solid"
-          borderColor="whiteAlpha.150"
-          bg="rgba(11, 14, 20, 0.78)"
-          backdropFilter="blur(12px)"
+          borderColor={UI_BORDER.subtle}
+          bg={UI_SURFACE.panel}
+          boxShadow="0 8px 24px rgba(74, 54, 32, 0.2)"
           maxW="md"
         >
           <Stack gap={2}>
@@ -101,31 +164,33 @@ export function GameHudOverlay({
                 size="md"
                 fontFamily="var(--font-display)"
                 letterSpacing="0.06em"
-                color="#f6e3ba"
+                color={UI_TEXT.heading}
               >
                 {lobbyName}
               </Heading>
               <Badge
-                colorPalette={phase === 'lobby' ? 'green' : 'yellow'}
-                variant="subtle"
+                borderWidth="1px"
                 borderRadius="full"
                 px={2.5}
+                {...(phase === 'playing'
+                  ? BADGE_STYLES.green
+                  : phase === 'countdown'
+                    ? BADGE_STYLES.amber
+                    : BADGE_STYLES.purple)}
               >
-                {phase === 'lobby' ? 'Waiting in Lobby' : 'In Match'}
+                {phase === 'playing'
+                  ? 'In Match'
+                  : phase === 'countdown'
+                    ? 'Starting…'
+                    : 'Match Ended'}
               </Badge>
             </HStack>
 
             <HStack gap={3} flexWrap="wrap">
-              <Badge
-                variant="outline"
-                borderColor="whiteAlpha.200"
-                color="whiteAlpha.700"
-                fontFamily="monospace"
-                size="sm"
-              >
+              <Badge {...BADGE_STYLES.neutral} borderWidth="1px" fontFamily="monospace" size="sm">
                 ID: {roomId}
               </Badge>
-              <Text fontSize="xs" fontWeight="600" color="whiteAlpha.850">
+              <Text fontSize="xs" fontWeight="700" color={UI_TEXT.primary}>
                 {players.length} / {maxPlayers} Players
               </Text>
             </HStack>
@@ -133,15 +198,18 @@ export function GameHudOverlay({
             <HStack gap={1.5} flexWrap="wrap">
               {players.map((player) => {
                 const isYou = player.sessionId === localSessionId;
+                const badgeStyle = !player.isAlive
+                  ? BADGE_STYLES.red
+                  : player.isHost
+                    ? BADGE_STYLES.amber
+                    : isYou
+                      ? BADGE_STYLES.blue
+                      : BADGE_STYLES.neutral;
                 return (
-                  <Badge
-                    key={player.sessionId}
-                    size="sm"
-                    variant={isYou ? 'solid' : 'subtle'}
-                    colorPalette={player.isHost ? 'yellow' : isYou ? 'blue' : 'gray'}
-                  >
+                  <Badge key={player.sessionId} size="sm" borderWidth="1px" {...badgeStyle}>
                     {player.name}
                     {player.isHost ? ' (Host)' : ''}
+                    {!player.isAlive ? ' ✕' : ''}
                   </Badge>
                 );
               })}
@@ -150,36 +218,186 @@ export function GameHudOverlay({
         </Box>
 
         <HStack pointerEvents="auto" gap={2} flexWrap="wrap">
-          {isHost && phase === 'lobby' && (
-            <Button size="sm" colorPalette="yellow" onClick={onStartMatch}>
-              Start Match
+          <Button
+            size="sm"
+            {...(isInventoryOpen ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
+            boxShadow="0 4px 14px rgba(74, 54, 32, 0.18)"
+            onClick={onToggleInventory}
+          >
+            Inventory ({localPlayer?.inventory.length ?? 0}) [I]
+          </Button>
+          {isHost && phase === 'ended' && (
+            <Button size="sm" {...SUCCESS_BUTTON_STYLES} onClick={onResetMatch}>
+              Play Again
             </Button>
           )}
           <Button
             size="sm"
-            variant="outline"
-            colorPalette="red"
-            bg="rgba(11, 14, 20, 0.78)"
-            borderColor="red.400/50"
-            color="red.200"
+            {...DANGER_BUTTON_STYLES}
+            boxShadow="0 4px 14px rgba(74, 54, 32, 0.18)"
             onClick={onLeave}
           >
-            Leave Lobby
+            Leave Match
           </Button>
         </HStack>
       </Flex>
 
+      {/* Center Countdown / Fight Transition Banner */}
+      {phase === 'countdown' && (
+        <Flex justify="center" pointerEvents="none">
+          <Box
+            px={10}
+            py={6}
+            borderRadius="2xl"
+            border="2px solid"
+            borderColor={UI_BORDER.accent}
+            bg={UI_SURFACE.panel}
+            boxShadow="0 16px 44px rgba(74, 54, 32, 0.28)"
+            textAlign="center"
+            data-testid="match-countdown"
+          >
+            <Stack gap={1} align="center">
+              <Text
+                fontSize="xs"
+                fontWeight="700"
+                letterSpacing="0.16em"
+                textTransform="uppercase"
+                color={UI_TEXT.accent}
+              >
+                Get Ready
+              </Text>
+              <Heading
+                as="h2"
+                fontFamily="var(--font-display)"
+                fontSize="6xl"
+                lineHeight="1"
+                color={UI_TEXT.heading}
+              >
+                {countdownSeconds > 0 ? countdownSeconds : 'GO!'}
+              </Heading>
+              <Text fontSize="xs" color={UI_TEXT.secondary} mt={1}>
+                Adjust camera angle or zoom before the fight begins
+              </Text>
+            </Stack>
+          </Box>
+        </Flex>
+      )}
+
+      {showFightBanner && phase === 'playing' && (
+        <Flex justify="center" pointerEvents="none">
+          <Box
+            px={10}
+            py={4}
+            borderRadius="2xl"
+            border="2px solid"
+            borderColor={UI_BORDER.accent}
+            bg="#2f5d3a"
+            boxShadow="0 16px 44px rgba(74, 54, 32, 0.32)"
+          >
+            <Heading
+              as="h2"
+              fontFamily="var(--font-display)"
+              fontSize="4xl"
+              letterSpacing="0.14em"
+              color="#fffaf0"
+            >
+              FIGHT!
+            </Heading>
+          </Box>
+        </Flex>
+      )}
+
+      {/* Center Status Banner (Winner / Eliminated) */}
+      {(phase === 'ended' || (localPlayer && !localPlayer.isAlive)) && (
+        <Flex justify="center" pointerEvents="none">
+          <Box
+            pointerEvents="auto"
+            px={6}
+            py={4}
+            borderRadius="2xl"
+            border="1px solid"
+            borderColor={phase === 'ended' ? UI_BORDER.accent : UI_BORDER.danger}
+            bg={UI_SURFACE.panel}
+            boxShadow="0 14px 34px rgba(74, 54, 32, 0.24)"
+            textAlign="center"
+          >
+            {phase === 'ended' ? (
+              <Stack gap={2} align="center">
+                <Heading as="h2" size="lg" fontFamily="var(--font-display)" color={UI_TEXT.heading}>
+                  {winner ? `${winner.name} Wins!` : 'Match Over'}
+                </Heading>
+                <Text fontSize="xs" color={UI_TEXT.secondary}>
+                  {isHost
+                    ? 'Click Play Again to return to the waiting lobby.'
+                    : 'Waiting for the host to start another round.'}
+                </Text>
+                {isHost && (
+                  <Button size="sm" {...PRIMARY_BUTTON_STYLES} onClick={onResetMatch}>
+                    Play Again
+                  </Button>
+                )}
+              </Stack>
+            ) : (
+              <Text fontSize="sm" fontWeight="700" color={UI_TEXT.danger}>
+                Eliminated — Spectating the remaining fighters
+              </Text>
+            )}
+          </Box>
+        </Flex>
+      )}
+
+      {/* Bottom-Center Pickup / Corpse Loot Prompt */}
+      {localPlayer?.isAlive &&
+        (phase === 'playing' || phase === 'ended') &&
+        ((phase === 'playing' && nearbyPickup) || (nearbyLootablePlayer && !isLootOpen)) && (
+          <Flex justify="center" gap={2} flexWrap="wrap" pointerEvents="none" mb={2}>
+            {nearbyLootablePlayer && !isLootOpen && (
+              <Button
+                pointerEvents="auto"
+                size="sm"
+                data-testid="loot-prompt"
+                {...(countLootableItems(nearbyLootablePlayer) > 0
+                  ? PRIMARY_BUTTON_STYLES
+                  : SECONDARY_BUTTON_STYLES)}
+                boxShadow="0 8px 24px rgba(74, 54, 32, 0.22)"
+                onClick={() => onOpenLoot(nearbyLootablePlayer.sessionId)}
+              >
+                {countLootableItems(nearbyLootablePlayer) > 0
+                  ? `[E] Loot ${nearbyLootablePlayer.name} (${countLootableItems(nearbyLootablePlayer)})`
+                  : `[E] Inspect ${nearbyLootablePlayer.name} (Empty)`}
+              </Button>
+            )}
+            {phase === 'playing' && nearbyPickup && (
+              <Button
+                pointerEvents="auto"
+                size="sm"
+                data-testid="pickup-prompt"
+                {...(localPlayer.inventory.length >= INVENTORY_CONSTANTS.MAX_SLOTS
+                  ? SECONDARY_BUTTON_STYLES
+                  : PRIMARY_BUTTON_STYLES)}
+                disabled={localPlayer.inventory.length >= INVENTORY_CONSTANTS.MAX_SLOTS}
+                boxShadow="0 8px 24px rgba(74, 54, 32, 0.22)"
+                onClick={() => onPickupItem(nearbyPickup.id)}
+              >
+                {localPlayer.inventory.length >= INVENTORY_CONSTANTS.MAX_SLOTS
+                  ? `Backpack Full (${localPlayer.inventory.length}/${INVENTORY_CONSTANTS.MAX_SLOTS}) — Drop an item for ${nearbyPickup.label}`
+                  : `[E] Pick up ${nearbyPickup.label}`}
+              </Button>
+            )}
+          </Flex>
+        )}
+
       {/* Bottom HUD Row */}
       <Flex align="flex-end" justify="space-between" gap={3} flexWrap="wrap">
-        {/* Bottom-Left: Collapsible Lobby Chat */}
+        {/* Bottom-Left: Collapsible Chat */}
         <Box
           pointerEvents="auto"
-          w={{ base: 'full', sm: '340px' }}
+          w={{ base: 'full', sm: '310px' }}
           borderRadius="xl"
           border="1px solid"
-          borderColor="whiteAlpha.150"
-          bg="rgba(11, 14, 20, 0.78)"
-          backdropFilter="blur(12px)"
+          borderColor={UI_BORDER.subtle}
+          bg={UI_SURFACE.panel}
+          boxShadow="0 8px 24px rgba(74, 54, 32, 0.2)"
           p={3}
         >
           <Flex align="center" justify="space-between" mb={isChatOpen ? 2 : 0}>
@@ -188,14 +406,15 @@ export function GameHudOverlay({
               fontWeight="700"
               letterSpacing="0.06em"
               textTransform="uppercase"
-              color="#f3c97b"
+              color={UI_TEXT.accent}
             >
-              Lobby Chat
+              Chat
             </Text>
             <Button
               size="xs"
               variant="ghost"
-              color="whiteAlpha.700"
+              color={UI_TEXT.secondary}
+              _hover={{ color: UI_TEXT.primary, bg: 'rgba(92, 68, 42, 0.12)' }}
               onClick={() => setIsChatOpen((prev) => !prev)}
             >
               {isChatOpen ? 'Hide' : `Show (${messages.length})`}
@@ -204,10 +423,10 @@ export function GameHudOverlay({
 
           {isChatOpen && (
             <Stack gap={2}>
-              <Separator borderColor="whiteAlpha.100" />
-              <Stack maxH="150px" overflowY="auto" gap={1.5} pr={1}>
+              <Separator borderColor={UI_BORDER.subtle} />
+              <Stack maxH="140px" overflowY="auto" gap={1.5} pr={1}>
                 {messages.length === 0 ? (
-                  <Text fontSize="xs" color="whiteAlpha.500" fontStyle="italic">
+                  <Text fontSize="xs" color={UI_TEXT.secondary} fontStyle="italic">
                     No messages yet.
                   </Text>
                 ) : (
@@ -215,22 +434,17 @@ export function GameHudOverlay({
                     const isSystem = msg.senderSessionId === 'system';
                     if (isSystem) {
                       return (
-                        <Text
-                          key={msg.id}
-                          fontSize="xs"
-                          fontStyle="italic"
-                          color="yellow.200/75"
-                        >
+                        <Text key={msg.id} fontSize="xs" fontStyle="italic" color={UI_TEXT.accent}>
                           {msg.text}
                         </Text>
                       );
                     }
                     return (
-                      <Box key={msg.id} fontSize="xs" color="whiteAlpha.900">
-                        <Text as="span" fontWeight="700" color="#f3c97b">
+                      <Box key={msg.id} fontSize="xs" color={UI_TEXT.primary}>
+                        <Text as="span" fontWeight="700" color={UI_TEXT.accent}>
                           {msg.senderName}
                         </Text>{' '}
-                        <Text as="span" color="whiteAlpha.500" fontSize="2xs">
+                        <Text as="span" color={UI_TEXT.muted} fontSize="2xs">
                           {formatMessageTime(msg.timestamp)}
                         </Text>
                         <Text wordBreak="break-word">{msg.text}</Text>
@@ -249,23 +463,57 @@ export function GameHudOverlay({
                   value={chatDraft}
                   maxLength={280}
                   onChange={(event) => setChatDraft(event.target.value)}
-                  bg="rgba(18, 23, 34, 0.9)"
-                  borderColor="whiteAlpha.200"
-                  color="whiteAlpha.950"
-                  _placeholder={{ color: 'whiteAlpha.450' }}
+                  {...INPUT_STYLES}
                 />
-                <Button
-                  size="sm"
-                  type="submit"
-                  colorPalette="yellow"
-                  disabled={!chatDraft.trim()}
-                >
+                <Button size="sm" type="submit" {...PRIMARY_BUTTON_STYLES} disabled={!chatDraft.trim()}>
                   Send
                 </Button>
               </chakra.form>
             </Stack>
           )}
         </Box>
+
+        {/* Bottom-Center: Local Fighter Status */}
+        {localPlayer && (
+          <Box
+            pointerEvents="auto"
+            px={4}
+            py={2.5}
+            borderRadius="xl"
+            border="1px solid"
+            borderColor={UI_BORDER.subtle}
+            bg={UI_SURFACE.panel}
+            boxShadow="0 8px 24px rgba(74, 54, 32, 0.2)"
+            minW="250px"
+          >
+            <Stack gap={1.5}>
+              <HStack justify="space-between" fontSize="xs" gap={2}>
+                <Text fontWeight="700" color={UI_TEXT.primary}>
+                  HP {localPlayer.health} / {localPlayer.maxHealth}
+                </Text>
+                <HStack gap={1.5}>
+                  <Badge size="sm" borderWidth="1px" {...BADGE_STYLES.amber}>
+                    {WEAPON_DEFINITIONS[localPlayer.weapon].label}
+                  </Badge>
+                  <Badge size="sm" borderWidth="1px" {...BADGE_STYLES.cyan}>
+                    {armorPct}% Armor
+                  </Badge>
+                  <Badge size="sm" borderWidth="1px" {...BADGE_STYLES.neutral}>
+                    {localPlayer.kills} KO
+                  </Badge>
+                </HStack>
+              </HStack>
+              <Box w="full" h="8px" borderRadius="full" bg="rgba(92, 68, 42, 0.2)" overflow="hidden">
+                <Box
+                  h="full"
+                  w={`${hpPct}%`}
+                  bg={hpPct > 50 ? '#2f5d3a' : hpPct > 25 ? '#b45309' : '#9b2c2c'}
+                  transition="width 140ms ease"
+                />
+              </Box>
+            </Stack>
+          </Box>
+        )}
 
         {/* Bottom-Right: Controls Hint */}
         <Box
@@ -274,24 +522,52 @@ export function GameHudOverlay({
           py={2}
           borderRadius="xl"
           border="1px solid"
-          borderColor="whiteAlpha.150"
-          bg="rgba(11, 14, 20, 0.78)"
-          backdropFilter="blur(12px)"
-          display={{ base: 'none', sm: 'block' }}
+          borderColor={UI_BORDER.subtle}
+          bg={UI_SURFACE.panel}
+          boxShadow="0 8px 24px rgba(74, 54, 32, 0.2)"
+          display={{ base: 'none', lg: 'block' }}
         >
-          <HStack gap={3} fontSize="xs" color="whiteAlpha.800">
+          <HStack gap={2.5} fontSize="xs" color={UI_TEXT.primary} flexWrap="wrap">
             <Text>
-              <Text as="span" fontFamily="monospace" fontWeight="700" color="#f3c97b">
-                W A S D
+              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                WASD
               </Text>{' '}
               Move
             </Text>
-            <Text color="whiteAlpha.300">|</Text>
+            <Text color={UI_TEXT.muted}>|</Text>
             <Text>
-              <Text as="span" fontFamily="monospace" fontWeight="700" color="#f3c97b">
-                Space
+              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                Mid-Drag / ←→
               </Text>{' '}
-              Jump
+              Rotate
+            </Text>
+            <Text color={UI_TEXT.muted}>|</Text>
+            <Text>
+              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                Scroll / ↑↓
+              </Text>{' '}
+              Zoom
+            </Text>
+            <Text color={UI_TEXT.muted}>|</Text>
+            <Text>
+              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                Mouse / F
+              </Text>{' '}
+              Aim &amp; Attack
+            </Text>
+            <Text color={UI_TEXT.muted}>|</Text>
+            <Text>
+              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                E
+              </Text>{' '}
+              Pickup / Loot
+            </Text>
+            <Text color={UI_TEXT.muted}>|</Text>
+            <Text>
+              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                I / Tab
+              </Text>{' '}
+              Inventory
             </Text>
           </HStack>
         </Box>

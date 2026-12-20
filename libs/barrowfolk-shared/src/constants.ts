@@ -8,6 +8,7 @@ export const GAME_CONSTANTS = {
   DEFAULT_MAX_HEALTH: 100,
   ARENA_SIZE: 60,
   TICK_RATE_HZ: 30,
+  MATCH_COUNTDOWN_SECONDS: 3,
 } as const;
 
 export const MOVEMENT_CONSTANTS = {
@@ -17,10 +18,46 @@ export const MOVEMENT_CONSTANTS = {
   PLAYER_HALF_EXTENT: 0.5,
 } as const;
 
+export const INVENTORY_CONSTANTS = {
+  MAX_SLOTS: 12,
+  DROP_DISTANCE: 2.2,
+  DROP_PICKUP_COOLDOWN_MS: 1500,
+} as const;
+
+export const COMBAT_CONSTANTS = {
+  PUNCH_DAMAGE: 15,
+  PUNCH_RANGE: 2.2,
+  PUNCH_COOLDOWN_MS: 700,
+  SWORD_DAMAGE: 30,
+  SWORD_RANGE: 3.2,
+  SWORD_COOLDOWN_MS: 900,
+  BOW_DAMAGE: 26,
+  BOW_RANGE: 28,
+  BOW_COOLDOWN_MS: 650,
+  BOW_ARROW_SPEED: 38,
+  BOW_MIN_ARROW_SPEED: 16,
+  BOW_MAX_ARROW_SPEED: 38,
+  BOW_MAX_CHARGE_MS: 550,
+  BOW_MIN_RELEASE_MS: 240,
+  BOW_MAX_RELEASE_MS: 360,
+  BOW_ARROW_HIT_RADIUS: 1.0,
+  BOW_ARROW_SPAWN_HEIGHT: 1.35,
+  PICKUP_RADIUS: 1.8,
+  LOOT_CORPSE_RADIUS: 2.6,
+  ARMOR_DAMAGE_REDUCTION_PER_PIECE: 0.06,
+} as const;
+
 export const MESSAGE_TYPES = {
   CHAT: 'chat',
   START_MATCH: 'start_match',
+  RESET_MATCH: 'reset_match',
+  SET_READY: 'set_ready',
   PLAYER_INPUT: 'player_input',
   EQUIP_LOADOUT: 'equip_loadout',
+  EQUIP_FROM_INVENTORY: 'equip_from_inventory',
+  UNEQUIP_SLOT: 'unequip_slot',
+  DROP_ITEM: 'drop_item',
+  PICKUP_ITEM: 'pickup_item',
+  LOOT_PLAYER: 'loot_player',
   ATTACK: 'attack',
 } as const;

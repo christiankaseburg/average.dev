@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { HealthResponse, LobbySummary } from '@average.dev/barrowfolk-shared';
+import { resolveWebAppConfig } from '../config/env';
 import {
   createLobby,
   fetchLobbies,
@@ -112,5 +113,40 @@ describe('colyseusClient', () => {
 
     expect(mockJoinById).toHaveBeenCalledWith('room-42', { playerName: 'Rowan' });
     expect(room).toBe(fakeRoom);
+  });
+
+  it('auto-derives API URLs from browser hostname for localhost, LAN phone IPs, and overrides', () => {
+    expect(resolveWebAppConfig({}, { hostname: 'localhost', protocol: 'http:' })).toEqual({
+      apiHttpUrl: 'http://localhost:2568',
+      apiWsUrl: 'ws://localhost:2568',
+    });
+
+    expect(resolveWebAppConfig({}, { hostname: '192.168.1.42', protocol: 'http:' })).toEqual({
+      apiHttpUrl: 'http://192.168.1.42:2568',
+      apiWsUrl: 'ws://192.168.1.42:2568',
+    });
+
+    expect(
+      resolveWebAppConfig(
+        { VITE_API_PORT: '3000' },
+        { hostname: 'barrowfolk.local', protocol: 'https:' }
+      )
+    ).toEqual({
+      apiHttpUrl: 'https://barrowfolk.local:3000',
+      apiWsUrl: 'wss://barrowfolk.local:3000',
+    });
+
+    expect(
+      resolveWebAppConfig(
+        {
+          VITE_API_HTTP_URL: 'https://api.example.com',
+          VITE_API_WS_URL: 'wss://api.example.com',
+        },
+        { hostname: '192.168.1.42', protocol: 'http:' }
+      )
+    ).toEqual({
+      apiHttpUrl: 'https://api.example.com',
+      apiWsUrl: 'wss://api.example.com',
+    });
   });
 });

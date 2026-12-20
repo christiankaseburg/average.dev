@@ -36,6 +36,7 @@ function renderLobbyPage() {
         <MemoryRouter initialEntries={['/']}>
           <Routes>
             <Route path="/" element={<LobbyPage />} />
+            <Route path="/customize" element={<div>Entered Customization</div>} />
             <Route path="/game/:roomId" element={<div>Entered Game Room</div>} />
           </Routes>
         </MemoryRouter>
@@ -104,6 +105,18 @@ describe('LobbyPage', () => {
     await waitFor(() => {
       expect(joinSpy).toHaveBeenCalledWith('room-abc123', { playerName: 'Mira' });
       expect(screen.getByText('Entered Game Room')).toBeTruthy();
+    });
+  });
+
+  it('navigates to the customization screen from the main screen button', async () => {
+    vi.spyOn(colyseusClient, 'fetchLobbies').mockResolvedValue([]);
+
+    renderLobbyPage();
+
+    fireEvent.click(screen.getByRole('button', { name: /customization/i }));
+
+    await waitFor(() => {
+      expect(screen.getByText('Entered Customization')).toBeTruthy();
     });
   });
 });

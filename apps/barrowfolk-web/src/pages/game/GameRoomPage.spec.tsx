@@ -1,10 +1,15 @@
 import { ChakraProvider, defaultSystem } from '@chakra-ui/react';
-import { fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import type { Room } from '@colyseus/sdk';
 import { useEffect } from 'react';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
-import { describe, expect, it, vi } from 'vitest';
-import { MESSAGE_TYPES } from '@average.dev/barrowfolk-shared';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  MESSAGE_TYPES,
+  createDefaultLoadout,
+  type MatchPhase,
+} from '@average.dev/barrowfolk-shared';
+import { DEFAULT_ISOMETRIC_CAMERA_YAW } from '../../components/arena/FollowCamera';
 import {
   GameSessionProvider,
   useGameSession,
@@ -12,39 +17,114 @@ import {
 import { GameRoomPage } from './GameRoomPage';
 
 vi.mock('../../components/arena/ArenaScene', () => ({
-  ArenaScene: ({ players }: { players: Array<{ sessionId: string }> }) => (
-    <div data-testid="arena-scene" data-player-count={players.length} />
+  ArenaScene: ({
+    players,
+    items,
+  }: {
+    players: Array<{ sessionId: string }>;
+    items: Array<{ id: string }>;
+  }) => (
+    <div
+      data-testid="arena-scene"
+      data-player-count={players.length}
+      data-item-count={items.length}
+    />
   ),
 }));
 
-interface MockRoomBundle {
-  room: Room;
-  send: ReturnType<typeof vi.fn>;
-  leave: ReturnType<typeof vi.fn>;
-}
+vi.mock('../../hooks/useAssetPreloader', () => ({
+  useAssetPreloader: () => ({
+    status: 'ready',
+    loadedCount: 7,
+    totalCount: 7,
+    progressPercent: 100,
+    error: null,
+    retry: vi.fn(),
+  }),
+}));
 
-function createMockRoom(): MockRoomBundle {
+function createMockRoom(phase: MatchPhase, allReady = true) {
   const send = vi.fn();
   const leave = vi.fn().mockResolvedValue(undefined);
 
   const players = new Map([
     [
       's-1',
-      { sessionId: 's-1', name: 'Alden', isHost: true, health: 100, maxHealth: 100, isAlive: true },
+      {
+        sessionId: 's-1',
+        name: 'Alden',
+        x: 4,
+        y: 0,
+        z: 2.5,
+        isHost: true,
+        isReady: allReady,
+        assetsLoaded: true,
+        health: 100,
+        maxHealth: 100,
+        kills: 0,
+        isAlive: true,
+        weapon: 'unarmed' as const,
+        attackSeq: 0,
+        equipment: createDefaultLoadout(),
+        inventory: [
+          {
+            id: 'inv-sword',
+            kind: 'weapon' as const,
+            label: 'Sword',
+            weapon: 'sword',
+            slot: '',
+            visualType: 'model',
+          },
+        ],
+      },
     ],
     [
       's-2',
-      { sessionId: 's-2', name: 'Rowan', isHost: false, health: 100, maxHealth: 100, isAlive: true },
+      {
+        sessionId: 's-2',
+        name: 'Rowan',
+        isHost: false,
+        isReady: allReady,
+        assetsLoaded: true,
+        health: 100,
+        maxHealth: 100,
+        kills: 0,
+        isAlive: true,
+        weapon: 'bow' as const,
+        attackSeq: 0,
+        equipment: createDefaultLoadout(),
+        inventory: [],
+      },
+    ],
+  ]);
+
+  const items = new Map([
+    [
+      'item-1',
+      {
+        id: 'item-1',
+        kind: 'weapon' as const,
+        label: 'Bow',
+        weapon: 'bow',
+        slot: '',
+        visualType: 'model',
+        x: 4,
+        z: 2,
+      },
     ],
   ]);
 
   const state = {
     lobbyName: 'Iron Barrow',
-    phase: 'lobby' as const,
+    phase,
+    countdownSeconds: phase === 'countdown' ? 3 : 0,
     hostSessionId: 's-1',
+    winnerSessionId: '',
     maxPlayers: 8,
     arenaSize: 60,
     players,
+    items,
+    projectiles: new Map(),
     messages: [
       {
         id: 'sys-1',
@@ -52,13 +132,6 @@ function createMockRoom(): MockRoomBundle {
         senderName: 'System',
         text: 'Alden joined the lobby.',
         timestamp: 1700000000000,
-      },
-      {
-        id: 'msg-1',
-        senderSessionId: 's-2',
-        senderName: 'Rowan',
-        text: 'Ready when you are!',
-        timestamp: 1700000005000,
       },
     ],
   };
@@ -93,8 +166,61 @@ function SeedRoom({ room }: { room: Room }) {
 }
 
 describe('GameRoomPage', () => {
-  it('renders 3D arena scene, HUD overlay, chat, controls, and leave flow', async () => {
-    const { room, send, leave } = createMockRoom();
+  beforeEach(() => {
+    vi.clearAllMocks();
+  });
+
+  it('renders the waiting lobby with ready-up status and chat before match starts', async () => {
+    const { room, send } = createMockRoom('lobby', true);
+
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <GameSessionProvider>
+          <SeedRoom room={room} />
+          <MemoryRouter initialEntries={['/game/room-1']}>
+            <Routes>
+              <Route path="/game/:roomId" element={<GameRoomPage />} />
+            </Routes>
+          </MemoryRouter>
+        </GameSessionProvider>
+      </ChakraProvider>
+    );
+
+    expect(await screen.findByText('Waiting Room')).toBeTruthy();
+    expect(screen.queryByTestId('arena-scene')).toBeNull();
+    expect(screen.getByText(/Game assets preloaded \(7\/7\)/i)).toBeTruthy();
+
+    fireEvent.click(screen.getByRole('button', { name: /start match/i }));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.START_MATCH);
+  });
+
+  it('mounts the 3D arena with a countdown overlay and blocks input during countdown', async () => {
+    const { room, send } = createMockRoom('countdown', true);
+
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <GameSessionProvider>
+          <SeedRoom room={room} />
+          <MemoryRouter initialEntries={['/game/room-1']}>
+            <Routes>
+              <Route path="/game/:roomId" element={<GameRoomPage />} />
+            </Routes>
+          </MemoryRouter>
+        </GameSessionProvider>
+      </ChakraProvider>
+    );
+
+    expect(await screen.findByTestId('arena-scene')).toBeTruthy();
+    expect(screen.getByTestId('match-countdown').textContent).toContain('3');
+
+    send.mockClear();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+    expect(send).not.toHaveBeenCalled();
+  });
+
+  it('renders 3D arena, inventory gear/backpack, attack controls, and leave flow during match', async () => {
+    const { room, send, leave } = createMockRoom('playing', true);
 
     render(
       <ChakraProvider value={defaultSystem}>
@@ -112,15 +238,28 @@ describe('GameRoomPage', () => {
 
     const scene = await screen.findByTestId('arena-scene');
     expect(scene.getAttribute('data-player-count')).toBe('2');
+    expect(scene.getAttribute('data-item-count')).toBe('1');
+    expect(screen.getByText('HP 100 / 100')).toBeTruthy();
 
-    expect(screen.getByText('Iron Barrow')).toBeTruthy();
-    expect(screen.getByText('2 / 8 Players')).toBeTruthy();
-    expect(screen.getByText('Alden (Host)')).toBeTruthy();
-    expect(screen.getAllByText('Rowan')).toHaveLength(2);
-    expect(screen.getByText('Alden joined the lobby.')).toBeTruthy();
-    expect(screen.getByText('Ready when you are!')).toBeTruthy();
+    // Attack key triggers ATTACK start/release while match active & inventory closed
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.ATTACK, { phase: 'start' });
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.ATTACK, { phase: 'release' });
 
-    // Movement key outside chat input sends player_input
+    // Nearby pickup prompt shows and pressing E sends PICKUP_ITEM
+    expect(screen.getByTestId('pickup-prompt')).toBeTruthy();
+    expect(screen.getByText(/\[E\] Pick up Bow/i)).toBeTruthy();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.PICKUP_ITEM, {
+      itemId: 'item-1',
+    });
+
+    // Open Inventory panel -> movement & attacks KEEP working!
+    fireEvent.click(screen.getByRole('button', { name: /inventory \(1\)/i }));
+    expect(await screen.findByTestId('inventory-drawer')).toBeTruthy();
+
+    send.mockClear();
     window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
     expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.PLAYER_INPUT, {
       forward: true,
@@ -128,26 +267,93 @@ describe('GameRoomPage', () => {
       left: false,
       right: false,
       jump: false,
+      cameraYaw: DEFAULT_ISOMETRIC_CAMERA_YAW,
     });
-    send.mockClear();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.ATTACK, { phase: 'start' });
 
-    // Typing inside chat input must NOT emit player_input
-    const chatInput = screen.getByLabelText(/chat message/i);
-    fireEvent.keyDown(chatInput, { code: 'KeyW' });
-    fireEvent.keyDown(chatInput, { code: 'Space' });
-    expect(send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByTestId('inventory-item-inv-sword'));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.EQUIP_FROM_INVENTORY, {
+      itemId: 'inv-sword',
+    });
 
-    fireEvent.change(chatInput, { target: { value: 'Let us begin!' } });
-    fireEvent.click(screen.getByRole('button', { name: /^send$/i }));
-    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.CHAT, 'Let us begin!');
+    fireEvent.click(screen.getByRole('button', { name: /Drop Sword/i }));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.DROP_ITEM, {
+      source: 'inventory',
+      itemId: 'inv-sword',
+    });
 
-    fireEvent.click(screen.getByRole('button', { name: /start match/i }));
-    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.START_MATCH);
-
-    fireEvent.click(screen.getByRole('button', { name: /leave lobby/i }));
+    // Close inventory and leave match
+    fireEvent.click(screen.getByRole('button', { name: /Close \[I\]/i }));
+    fireEvent.click(screen.getByRole('button', { name: /leave match/i }));
     await waitFor(() => {
       expect(leave).toHaveBeenCalledTimes(1);
       expect(screen.getByText('Back at Lobbies')).toBeTruthy();
+    });
+  });
+
+  it('prompts [E] Loot near a fallen player, opens the loot panel, loots clothes, and closes on E/Escape', async () => {
+    const { room, send } = createMockRoom('playing', true);
+    const mutableState = room.state as {
+      players: Map<string, Record<string, unknown>>;
+      items: Map<string, Record<string, unknown>>;
+    };
+    mutableState.items.clear();
+    const deadPlayer = mutableState.players.get('s-2');
+    if (deadPlayer) {
+      deadPlayer.isAlive = false;
+      deadPlayer.health = 0;
+      deadPlayer.x = 5;
+      deadPlayer.z = 2.5;
+    }
+
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <GameSessionProvider>
+          <SeedRoom room={room} />
+          <MemoryRouter initialEntries={['/game/room-1']}>
+            <Routes>
+              <Route path="/game/:roomId" element={<GameRoomPage />} />
+            </Routes>
+          </MemoryRouter>
+        </GameSessionProvider>
+      </ChakraProvider>
+    );
+
+    expect(await screen.findByTestId('loot-prompt')).toBeTruthy();
+    expect(screen.getByTestId('loot-prompt').textContent).toContain('[E] Loot Rowan (5)');
+
+    // Press E to open loot drawer
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+    });
+    expect(await screen.findByTestId('loot-player-drawer')).toBeTruthy();
+
+    // Click Shirt to loot base clothes from the fallen player
+    fireEvent.click(screen.getByTestId('loot-item-equipped-shirt'));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.LOOT_PLAYER, {
+      targetSessionId: 's-2',
+      source: 'equipped',
+      slot: 'shirt',
+      autoEquip: true,
+    });
+
+    // Press E again to close drawer
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('loot-player-drawer')).toBeNull();
+    });
+
+    // Re-open with prompt button and close with Escape
+    fireEvent.click(screen.getByTestId('loot-prompt'));
+    expect(await screen.findByTestId('loot-player-drawer')).toBeTruthy();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
+    });
+    await waitFor(() => {
+      expect(screen.queryByTestId('loot-player-drawer')).toBeNull();
     });
   });
 });

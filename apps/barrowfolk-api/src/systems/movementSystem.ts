@@ -21,6 +21,11 @@ export interface SpawnPosition {
   rotationY: number;
 }
 
+export interface StepMovementOptions {
+  lockAction?: boolean;
+  moveSpeedMultiplier?: number;
+}
+
 export const EMPTY_PLAYER_INPUT: Readonly<PlayerInputPayload> = {
   forward: false,
   backward: false,
@@ -29,19 +34,33 @@ export const EMPTY_PLAYER_INPUT: Readonly<PlayerInputPayload> = {
   jump: false,
 };
 
+export function normalizeYaw(yaw: number): number {
+  return Math.atan2(Math.sin(yaw), Math.cos(yaw));
+}
+
 export function sanitizePlayerInput(payload: unknown): PlayerInputPayload {
   if (typeof payload !== 'object' || payload === null) {
     return { ...EMPTY_PLAYER_INPUT };
   }
 
   const raw = payload as Partial<Record<keyof PlayerInputPayload, unknown>>;
-  return {
+  const sanitized: PlayerInputPayload = {
     forward: Boolean(raw.forward),
     backward: Boolean(raw.backward),
     left: Boolean(raw.left),
     right: Boolean(raw.right),
     jump: Boolean(raw.jump),
   };
+
+  if (typeof raw.aimRotationY === 'number' && Number.isFinite(raw.aimRotationY)) {
+    sanitized.aimRotationY = normalizeYaw(raw.aimRotationY);
+  }
+
+  if (typeof raw.cameraYaw === 'number' && Number.isFinite(raw.cameraYaw)) {
+    sanitized.cameraYaw = normalizeYaw(raw.cameraYaw);
+  }
+
+  return sanitized;
 }
 
 export function computeSpawnPosition(index: number, arenaSize: number): SpawnPosition {
@@ -67,41 +86,60 @@ export function stepPlayerMovement(
   player: MovablePlayer,
   input: PlayerInputPayload,
   dtSeconds: number,
-  arenaSize: number
+  arenaSize: number,
+  options: boolean | StepMovementOptions = false
 ): void {
   if (!player.isAlive || dtSeconds <= 0) return;
 
-  let dx = (input.right ? 1 : 0) - (input.left ? 1 : 0);
-  let dz = (input.backward ? 1 : 0) - (input.forward ? 1 : 0);
+  const lockAction = typeof options === 'boolean' ? options : Boolean(options.lockAction);
+  const moveSpeedMultiplier =
+    typeof options === 'boolean' ? 1 : (options.moveSpeedMultiplier ?? 1);
 
-  if (dx !== 0 && dz !== 0) {
-    const length = Math.hypot(dx, dz);
-    dx /= length;
-    dz /= length;
+  const strafe = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const forward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
+  const camYaw =
+    typeof input.cameraYaw === 'number' && Number.isFinite(input.cameraYaw)
+      ? input.cameraYaw
+      : 0;
+
+  // Rotate WASD input relative to the isometric camera yaw (exact match to world axes at camYaw = 0).
+  let dx = strafe * Math.cos(camYaw) - forward * Math.sin(camYaw);
+  let dz = -strafe * Math.sin(camYaw) - forward * Math.cos(camYaw);
+
+  const inputLength = Math.hypot(dx, dz);
+  if (inputLength > 0) {
+    dx /= inputLength;
+    dz /= inputLength;
   }
 
   const halfBound = Math.max(0, arenaSize / 2 - MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT);
-  const isMoving = dx !== 0 || dz !== 0;
+  const isMoving = inputLength > 0;
+  const effectiveSpeed = MOVEMENT_CONSTANTS.MOVE_SPEED * Math.max(0, moveSpeedMultiplier);
+  const hasAimYaw =
+    typeof input.aimRotationY === 'number' && Number.isFinite(input.aimRotationY);
+
+  if (hasAimYaw) {
+    player.rotationY = input.aimRotationY as number;
+  }
 
   if (isMoving) {
-    player.x = clamp(
-      player.x + dx * MOVEMENT_CONSTANTS.MOVE_SPEED * dtSeconds,
-      -halfBound,
-      halfBound
-    );
-    player.z = clamp(
-      player.z + dz * MOVEMENT_CONSTANTS.MOVE_SPEED * dtSeconds,
-      -halfBound,
-      halfBound
-    );
-    player.rotationY = Math.atan2(dx, dz);
-    player.action = 'run';
-  } else {
+    // When no cursor aim is provided, face the movement direction.
+    if (!hasAimYaw) {
+      player.rotationY = Math.atan2(dx, dz);
+    }
+    if (effectiveSpeed > 0) {
+      player.x = clamp(player.x + dx * effectiveSpeed * dtSeconds, -halfBound, halfBound);
+      player.z = clamp(player.z + dz * effectiveSpeed * dtSeconds, -halfBound, halfBound);
+    }
+    if (!lockAction) {
+      player.action = 'run';
+    }
+  } else if (!lockAction) {
     player.action = 'idle';
   }
 
   const isGrounded = player.y <= 0.001;
-  if (input.jump && isGrounded) {
+  if (input.jump && isGrounded && moveSpeedMultiplier > 0) {
     player.vy = MOVEMENT_CONSTANTS.JUMP_VELOCITY;
   }
 

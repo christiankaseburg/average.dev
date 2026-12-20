@@ -1,7 +1,9 @@
+import { useNavigate } from 'react-router-dom';
 import { useLobbyBrowser } from '../../hooks/useLobbyBrowser';
 import { LobbyView } from './LobbyView';
 
 export function LobbyPage() {
+  const navigate = useNavigate();
   const {
     playerName,
     lobbyName,
@@ -37,6 +39,7 @@ export function LobbyPage() {
         void joinLobby(roomId);
       }}
       onRefresh={refreshLobbies}
+      onOpenCustomization={() => navigate('/customize')}
     />
   );
 }

@@ -1,16 +1,19 @@
 import { useEffect, useRef } from 'react';
-import type { PlayerInputPayload } from '@average.dev/barrowfolk-shared';
+import type { PlayerInputPayload, WeaponType } from '@average.dev/barrowfolk-shared';
 
+// Arrow keys are reserved for Isometric camera rotation (Left/Right) and zoom (Up/Down).
 const KEY_TO_ACTION: Readonly<Record<string, keyof PlayerInputPayload>> = {
   KeyW: 'forward',
-  ArrowUp: 'forward',
   KeyS: 'backward',
-  ArrowDown: 'backward',
   KeyA: 'left',
-  ArrowLeft: 'left',
   KeyD: 'right',
-  ArrowRight: 'right',
   Space: 'jump',
+};
+
+const KEY_TO_WEAPON: Readonly<Record<string, WeaponType>> = {
+  Digit1: 'unarmed',
+  Digit2: 'sword',
+  Digit3: 'bow',
 };
 
 const EMPTY_INPUT: PlayerInputPayload = {
@@ -30,16 +33,46 @@ function isEditableTarget(target: EventTarget | null): boolean {
   return target.isContentEditable;
 }
 
+export interface PlayerControlCallbacks {
+  onAttack?: (phase: 'start' | 'release') => void;
+  onSelectWeapon?: (weapon: WeaponType) => void;
+  onPickup?: () => void;
+  onEscape?: () => void;
+  onToggleInventory?: () => void;
+  pickupEnabled?: boolean;
+  inventoryToggleEnabled?: boolean;
+}
+
 export function usePlayerControls(
   enabled: boolean,
-  onInputChange: (input: PlayerInputPayload) => void
+  onInputChange: (input: PlayerInputPayload) => void,
+  callbacks: PlayerControlCallbacks = {}
 ): void {
   const inputRef = useRef<PlayerInputPayload>({ ...EMPTY_INPUT });
-  const callbackRef = useRef(onInputChange);
-  callbackRef.current = onInputChange;
+  const attackHeldRef = useRef(false);
+  const inputCallbackRef = useRef(onInputChange);
+  const attackCallbackRef = useRef(callbacks.onAttack);
+  const weaponCallbackRef = useRef(callbacks.onSelectWeapon);
+  const pickupCallbackRef = useRef(callbacks.onPickup);
+  const escapeCallbackRef = useRef(callbacks.onEscape);
+  const inventoryCallbackRef = useRef(callbacks.onToggleInventory);
+  const pickupEnabled = callbacks.pickupEnabled ?? enabled;
+  const inventoryEnabled = Boolean(callbacks.inventoryToggleEnabled);
+
+  inputCallbackRef.current = onInputChange;
+  attackCallbackRef.current = callbacks.onAttack;
+  weaponCallbackRef.current = callbacks.onSelectWeapon;
+  pickupCallbackRef.current = callbacks.onPickup;
+  escapeCallbackRef.current = callbacks.onEscape;
+  inventoryCallbackRef.current = callbacks.onToggleInventory;
 
   useEffect(() => {
     const resetAndEmit = (): void => {
+      if (attackHeldRef.current) {
+        attackHeldRef.current = false;
+        attackCallbackRef.current?.('release');
+      }
+
       const current = inputRef.current;
       const hadActive =
         current.forward ||
@@ -51,16 +84,57 @@ export function usePlayerControls(
       if (!hadActive) return;
 
       inputRef.current = { ...EMPTY_INPUT };
-      callbackRef.current({ ...EMPTY_INPUT });
+      inputCallbackRef.current({ ...EMPTY_INPUT });
     };
 
     if (!enabled) {
       resetAndEmit();
-      return;
     }
 
     const handleKey = (event: KeyboardEvent, pressed: boolean): void => {
       if (isEditableTarget(event.target)) return;
+
+      if (
+        inventoryEnabled &&
+        pressed &&
+        !event.repeat &&
+        (event.code === 'KeyI' || event.code === 'Tab')
+      ) {
+        event.preventDefault();
+        inventoryCallbackRef.current?.();
+        return;
+      }
+
+      if (pressed && !event.repeat && event.code === 'Escape') {
+        escapeCallbackRef.current?.();
+        return;
+      }
+
+      if (pickupEnabled && pressed && !event.repeat && event.code === 'KeyE') {
+        pickupCallbackRef.current?.();
+        return;
+      }
+
+      if (!enabled) return;
+
+      if (pressed && !event.repeat) {
+        const weapon = KEY_TO_WEAPON[event.code];
+        if (weapon) {
+          weaponCallbackRef.current?.(weapon);
+          return;
+        }
+      }
+
+      if (event.code === 'KeyF' || event.code === 'KeyJ') {
+        if (pressed && !event.repeat && !attackHeldRef.current) {
+          attackHeldRef.current = true;
+          attackCallbackRef.current?.('start');
+        } else if (!pressed && attackHeldRef.current) {
+          attackHeldRef.current = false;
+          attackCallbackRef.current?.('release');
+        }
+        return;
+      }
 
       const field = KEY_TO_ACTION[event.code];
       if (!field) return;
@@ -75,7 +149,7 @@ export function usePlayerControls(
         ...inputRef.current,
         [field]: pressed,
       };
-      callbackRef.current({ ...inputRef.current });
+      inputCallbackRef.current({ ...inputRef.current });
     };
 
     const handleKeyDown = (event: KeyboardEvent): void => handleKey(event, true);
@@ -91,5 +165,5 @@ export function usePlayerControls(
       window.removeEventListener('blur', resetAndEmit);
       resetAndEmit();
     };
-  }, [enabled]);
+  }, [enabled, inventoryEnabled, pickupEnabled]);
 }
