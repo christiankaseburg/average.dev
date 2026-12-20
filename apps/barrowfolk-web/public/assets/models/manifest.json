@@ -1,0 +1,116 @@
+{
+  "generatedAt": "2026-12-20T21:51:07.806Z",
+  "pipelineDefaults": {
+    "maxTextureSize": 1024,
+    "webpQuality": 88,
+    "meshoptLevel": "medium",
+    "resampleTolerance": 0.0001
+  },
+  "characterBundle": {
+    "outputFile": "Character.glb",
+    "sourceFileCount": 8,
+    "sourceTotalBytes": 122037976,
+    "outputBytes": 1025032,
+    "savingsPercent": 99.16,
+    "meshCount": 18,
+    "baseCharacterBounds": {
+      "minY": -0.0218,
+      "maxY": 1.7494
+    },
+    "browDrawHandLQuat": [
+      0.0926,
+      -0.3447,
+      0.0101,
+      0.9341
+    ],
+    "animations": [
+      {
+        "name": "Idle",
+        "channels": 219
+      },
+      {
+        "name": "Run",
+        "channels": 219
+      },
+      {
+        "name": "Punch",
+        "channels": 219
+      },
+      {
+        "name": "Sword",
+        "channels": 219
+      },
+      {
+        "name": "Brow_Draw",
+        "channels": 219
+      },
+      {
+        "name": "Bow_Release",
+        "channels": 219
+      },
+      {
+        "name": "Death",
+        "channels": 219
+      }
+    ],
+    "textures": [
+      {
+        "name": "Outfit 1_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 44054
+      },
+      {
+        "name": "Outfit 1_Metallic-Outfit 1_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 16692
+      },
+      {
+        "name": "Bow_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 28072
+      },
+      {
+        "name": "Bow_Metallic-Bow_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 16896
+      },
+      {
+        "name": "Base Char_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 53956
+      },
+      {
+        "name": "Hair_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 10012
+      },
+      {
+        "name": "Sword_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 21940
+      },
+      {
+        "name": "Sword_Metallic-Sword_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 17056
+      }
+    ]
+  },
+  "standaloneModels": []
+}

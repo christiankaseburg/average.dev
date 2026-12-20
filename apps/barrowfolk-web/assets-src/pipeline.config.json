@@ -1,0 +1,37 @@
+{
+  "outputDir": "apps/barrowfolk-web/public/assets/models",
+  "sourceDir": "apps/barrowfolk-web/assets-src/models",
+  "defaults": {
+    "maxTextureSize": 1024,
+    "webpQuality": 88,
+    "meshoptLevel": "medium",
+    "resampleTolerance": 0.0001
+  },
+  "characterBundle": {
+    "outputFile": "Character.glb",
+    "sizeBudgetKb": 3000,
+    "baseRigFile": "Brow_Draw.glb",
+    "meshImports": [
+      {
+        "file": "BaseCharacter.glb",
+        "meshNodeName": "Base Character",
+        "replaceExisting": true
+      },
+      {
+        "file": "Sword.glb",
+        "meshNodeName": "Sword",
+        "replaceExisting": false
+      }
+    ],
+    "animations": [
+      { "file": "Idle.glb", "clipName": "Idle" },
+      { "file": "Run.glb", "clipName": "Run" },
+      { "file": "Punch.glb", "clipName": "Punch" },
+      { "file": "Sword.glb", "clipName": "Sword" },
+      { "file": "Brow_Draw.glb", "clipName": "Brow_Draw" },
+      { "file": "Brow_Release.glb", "clipName": "Bow_Release" },
+      { "file": "Death.glb", "clipName": "Death" }
+    ]
+  },
+  "standaloneModels": []
+}

@@ -14,22 +14,21 @@ import {
   type WeaponType,
 } from '@average.dev/barrowfolk-shared';
 
-export const BASE_CHARACTER_MODEL_URL = '/assets/models/BaseCharacter.glb';
+export const CHARACTER_MODEL_URL = '/assets/models/Character.glb';
+
+export const BASE_CHARACTER_MODEL_URL = CHARACTER_MODEL_URL;
 
 export const MODEL_URLS: Readonly<Record<PlayerAction, string>> = {
-  idle: '/assets/models/Idle.glb',
-  run: '/assets/models/Run.glb',
-  punch: '/assets/models/Punch.glb',
-  sword: '/assets/models/Sword.glb',
-  bow_draw: '/assets/models/Brow_Draw.glb',
-  bow_release: '/assets/models/Brow_Release.glb',
-  death: '/assets/models/Death.glb',
+  idle: CHARACTER_MODEL_URL,
+  run: CHARACTER_MODEL_URL,
+  punch: CHARACTER_MODEL_URL,
+  sword: CHARACTER_MODEL_URL,
+  bow_draw: CHARACTER_MODEL_URL,
+  bow_release: CHARACTER_MODEL_URL,
+  death: CHARACTER_MODEL_URL,
 };
 
-export const ALL_MODEL_URLS: readonly string[] = [
-  BASE_CHARACTER_MODEL_URL,
-  ...Object.values(MODEL_URLS),
-];
+export const ALL_MODEL_URLS: readonly string[] = [CHARACTER_MODEL_URL];
 
 /**
  * Exact clip names inside the Blender GLB exports.
@@ -372,8 +371,12 @@ export function extractStaticItemGroup(
       seenNormalized.add(canonical);
 
       // Plain static Mesh renders at rest geometry without skinning bones.
+      // Copy local transform so quantized meshes retain exact proportions/orientation.
       const staticMesh = new THREE.Mesh(obj.geometry, obj.material);
       staticMesh.name = obj.name;
+      staticMesh.position.copy(obj.position);
+      staticMesh.quaternion.copy(obj.quaternion);
+      staticMesh.scale.copy(obj.scale);
       staticMesh.castShadow = true;
       staticMesh.receiveShadow = true;
       inner.add(staticMesh);
@@ -381,7 +384,9 @@ export function extractStaticItemGroup(
   };
 
   collectFrom(swordScene);
-  collectFrom(browDrawScene);
+  if (browDrawScene !== swordScene) {
+    collectFrom(browDrawScene);
+  }
 
   const wrapper = new THREE.Group();
   wrapper.add(inner);
@@ -429,6 +434,9 @@ export function extractOrientedArrowGroup(
   const src = sourceMesh as THREE.Mesh;
   const staticArrow = new THREE.Mesh(src.geometry, src.material);
   staticArrow.name = src.name;
+  staticArrow.position.copy(src.position);
+  staticArrow.quaternion.copy(src.quaternion);
+  staticArrow.scale.copy(src.scale);
   staticArrow.castShadow = true;
   staticArrow.receiveShadow = true;
 
@@ -493,14 +501,14 @@ export function createMatchedSkeleton(
 }
 
 /**
- * Builds a single skinned character rig containing BOTH the bow/arrow meshes
- * (from Brow_Draw.glb) AND the sword mesh (from Sword.glb) bound to the exact
- * same cloned skeleton. Uses sanitizeNodeName-aware lookups and name-based
- * bone remapping so every GLB mesh aligns cleanly.
+ * Builds a single skinned character rig with cloned per-instance materials so
+ * color tinting never leaks across players. Supports the unified optimized
+ * `Character.glb` (passing one scene) as well as legacy separate Sword /
+ * BaseCharacter scenes when distinct objects are supplied.
  */
 export function buildUnifiedCharacterRig(
   browDrawScene: THREE.Object3D,
-  swordScene: THREE.Object3D,
+  swordScene?: THREE.Object3D,
   baseCharacterScene?: THREE.Object3D
 ): UnifiedCharacterRig {
   const root = cloneSkinned(browDrawScene);
@@ -562,7 +570,13 @@ export function buildUnifiedCharacterRig(
     }
   }
 
-  if (rigNode && targetSkeleton && !findMeshInMap(meshByName, 'Sword')) {
+  if (
+    rigNode &&
+    targetSkeleton &&
+    swordScene &&
+    swordScene !== browDrawScene &&
+    !findMeshInMap(meshByName, 'Sword')
+  ) {
     let swordSource: THREE.SkinnedMesh | null = null;
     swordScene.traverse((obj) => {
       if (
@@ -595,7 +609,12 @@ export function buildUnifiedCharacterRig(
 
   // Replace the masked Base Character mesh with the full-body unmasked mesh
   // bound by bone name to the exact same live skeleton (keeping Brow_Draw's original animations intact).
-  if (rigNode && targetSkeleton && baseCharacterScene) {
+  if (
+    rigNode &&
+    targetSkeleton &&
+    baseCharacterScene &&
+    baseCharacterScene !== browDrawScene
+  ) {
     let baseSource: THREE.SkinnedMesh | null = null;
     baseCharacterScene.traverse((obj) => {
       if (

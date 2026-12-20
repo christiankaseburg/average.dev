@@ -21,7 +21,7 @@ describe('useAssetPreloader', () => {
     vi.restoreAllMocks();
   });
 
-  it('fetches and preloads all 7 character GLB assets to 100%', async () => {
+  it('fetches and preloads unified Character GLB assets with Meshopt enabled', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -37,10 +37,43 @@ describe('useAssetPreloader', () => {
     });
 
     const total = ALL_MODEL_URLS.length;
+    expect(total).toBe(1);
     expect(result.current.loadedCount).toBe(total);
     expect(result.current.totalCount).toBe(total);
     expect(result.current.progressPercent).toBe(100);
     expect(mockPreload).toHaveBeenCalledTimes(total);
+    expect(mockPreload).toHaveBeenCalledWith(ALL_MODEL_URLS[0], false, true);
+  });
+
+  it('tracks streaming byte progress when ReadableStream and Content-Length are provided', async () => {
+    const chunks = [new Uint8Array(50), new Uint8Array(50)];
+    let index = 0;
+
+    vi.stubGlobal(
+      'fetch',
+      vi.fn().mockResolvedValue({
+        ok: true,
+        headers: { get: (key: string) => (key === 'content-length' ? '100' : null) },
+        body: {
+          getReader: () => ({
+            read: async () => {
+              if (index < chunks.length) {
+                return { done: false, value: chunks[index++] };
+              }
+              return { done: true, value: undefined };
+            },
+          }),
+        },
+      })
+    );
+
+    const { result } = renderHook(() => useAssetPreloader(true));
+
+    await waitFor(() => {
+      expect(result.current.status).toBe('ready');
+    });
+    expect(result.current.progressPercent).toBe(100);
+    expect(mockPreload).toHaveBeenCalledWith(ALL_MODEL_URLS[0], false, true);
   });
 
   it('reports an error when an asset download fails', async () => {

@@ -5,8 +5,7 @@ import type { PlayerAction } from '@average.dev/barrowfolk-shared';
 import {
   ACTION_CLIP_NAME,
   ALL_MODEL_URLS,
-  BASE_CHARACTER_MODEL_URL,
-  MODEL_URLS,
+  CHARACTER_MODEL_URL,
 } from './characterAssets';
 
 export interface CharacterAssets {
@@ -20,42 +19,38 @@ function pickClip(
   animations: THREE.AnimationClip[],
   expectedName: string
 ): THREE.AnimationClip | undefined {
-  return (
-    animations.find((clip) => clip.name === expectedName) ?? animations[0]
-  );
+  const exact = animations.find((clip) => clip.name === expectedName);
+  if (exact) return exact;
+  const lowered = expectedName.toLowerCase();
+  return animations.find((clip) => clip.name.toLowerCase() === lowered);
 }
 
 export function useCharacterAssets(): CharacterAssets {
-  const baseCharacter = useGLTF(BASE_CHARACTER_MODEL_URL);
-  const idle = useGLTF(MODEL_URLS.idle);
-  const run = useGLTF(MODEL_URLS.run);
-  const punch = useGLTF(MODEL_URLS.punch);
-  const sword = useGLTF(MODEL_URLS.sword);
-  const bowDraw = useGLTF(MODEL_URLS.bow_draw);
-  const bowRelease = useGLTF(MODEL_URLS.bow_release);
-  const death = useGLTF(MODEL_URLS.death);
+  // useDraco = false skips initializing an unused external CDN Draco decoder;
+  // useMeshopt = true enables the bundled MeshoptDecoder for compressed Character.glb.
+  const characterGltf = useGLTF(CHARACTER_MODEL_URL, false, true);
 
   return useMemo<CharacterAssets>(
     () => ({
-      browDrawScene: bowDraw.scene,
-      swordScene: sword.scene,
-      baseCharacterScene: baseCharacter.scene,
+      browDrawScene: characterGltf.scene,
+      swordScene: characterGltf.scene,
+      baseCharacterScene: characterGltf.scene,
       clipsByAction: {
-        idle: pickClip(idle.animations, ACTION_CLIP_NAME.idle),
-        run: pickClip(run.animations, ACTION_CLIP_NAME.run),
-        punch: pickClip(punch.animations, ACTION_CLIP_NAME.punch),
-        sword: pickClip(sword.animations, ACTION_CLIP_NAME.sword),
-        bow_draw: pickClip(bowDraw.animations, ACTION_CLIP_NAME.bow_draw),
-        bow_release: pickClip(bowRelease.animations, ACTION_CLIP_NAME.bow_release),
-        death: pickClip(death.animations, ACTION_CLIP_NAME.death),
+        idle: pickClip(characterGltf.animations, ACTION_CLIP_NAME.idle),
+        run: pickClip(characterGltf.animations, ACTION_CLIP_NAME.run),
+        punch: pickClip(characterGltf.animations, ACTION_CLIP_NAME.punch),
+        sword: pickClip(characterGltf.animations, ACTION_CLIP_NAME.sword),
+        bow_draw: pickClip(characterGltf.animations, ACTION_CLIP_NAME.bow_draw),
+        bow_release: pickClip(characterGltf.animations, ACTION_CLIP_NAME.bow_release),
+        death: pickClip(characterGltf.animations, ACTION_CLIP_NAME.death),
       },
     }),
-    [baseCharacter, idle, run, punch, sword, bowDraw, bowRelease, death]
+    [characterGltf]
   );
 }
 
 export function preloadCharacterAssets(): void {
   for (const url of ALL_MODEL_URLS) {
-    useGLTF.preload(url);
+    useGLTF.preload(url, false, true);
   }
 }

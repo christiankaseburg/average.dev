@@ -14,7 +14,7 @@ export interface AssetPreloadState {
 
 type AssetPreloadAction =
   | { type: 'RESET'; totalCount: number }
-  | { type: 'ASSET_LOADED'; loadedCount: number; totalCount: number }
+  | { type: 'PROGRESS'; loadedCount: number; totalCount: number; progressPercent: number }
   | { type: 'ALL_LOADED'; totalCount: number }
   | { type: 'FAILED'; error: string };
 
@@ -59,16 +59,13 @@ function reducer(
         progressPercent: 0,
         error: null,
       };
-    case 'ASSET_LOADED':
+    case 'PROGRESS':
       return {
         ...state,
         status: 'loading',
         loadedCount: action.loadedCount,
         totalCount: action.totalCount,
-        progressPercent:
-          action.totalCount > 0
-            ? Math.round((action.loadedCount / action.totalCount) * 100)
-            : 100,
+        progressPercent: Math.max(0, Math.min(100, action.progressPercent)),
       };
     case 'ALL_LOADED':
       return {
@@ -93,6 +90,30 @@ export function resetAssetPreloaderCache(): void {
   preloadedUrls.clear();
 }
 
+async function consumeResponseWithProgress(
+  response: Response,
+  onFraction: (fraction: number) => void
+): Promise<void> {
+  const rawLength = response.headers?.get('content-length');
+  const totalBytes = rawLength ? Number(rawLength) : 0;
+  const reader = response.body?.getReader?.();
+
+  if (!reader || !Number.isFinite(totalBytes) || totalBytes <= 0) {
+    await response.arrayBuffer();
+    onFraction(1);
+    return;
+  }
+
+  let receivedBytes = 0;
+  while (true) {
+    const { done, value } = await reader.read();
+    if (done) break;
+    receivedBytes += value.byteLength;
+    onFraction(Math.min(1, receivedBytes / totalBytes));
+  }
+  onFraction(1);
+}
+
 export interface UseAssetPreloaderResult extends AssetPreloadState {
   retry: () => void;
 }
@@ -108,7 +129,13 @@ export function useAssetPreloader(enabled: boolean): UseAssetPreloaderResult {
       return;
     }
 
-    dispatch({ type: 'ASSET_LOADED', loadedCount: preloadedUrls.size, totalCount });
+    dispatch({
+      type: 'PROGRESS',
+      loadedCount: preloadedUrls.size,
+      totalCount,
+      progressPercent:
+        totalCount > 0 ? Math.round((preloadedUrls.size / totalCount) * 100) : 100,
+    });
 
     try {
       for (const url of ASSET_URLS) {
@@ -118,15 +145,28 @@ export function useAssetPreloader(enabled: boolean): UseAssetPreloaderResult {
           if (!response.ok) {
             throw new Error(`Failed to preload ${url} (${response.status})`);
           }
-          await response.arrayBuffer();
-          useGLTF.preload(url);
+          const completedBefore = preloadedUrls.size;
+          await consumeResponseWithProgress(response, (fraction) => {
+            if (signal.aborted) return;
+            const pct = Math.round(((completedBefore + fraction) / totalCount) * 100);
+            dispatch({
+              type: 'PROGRESS',
+              loadedCount: completedBefore,
+              totalCount,
+              progressPercent: pct,
+            });
+          });
+          // Match useCharacterAssets cache key: (url, useDraco=false, useMeshopt=true).
+          useGLTF.preload(url, false, true);
           preloadedUrls.add(url);
         }
         if (!signal.aborted) {
           dispatch({
-            type: 'ASSET_LOADED',
+            type: 'PROGRESS',
             loadedCount: preloadedUrls.size,
             totalCount,
+            progressPercent:
+              totalCount > 0 ? Math.round((preloadedUrls.size / totalCount) * 100) : 100,
           });
         }
       }
