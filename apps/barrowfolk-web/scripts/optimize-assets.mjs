@@ -44,7 +44,7 @@ function normalizeQuat(q) {
   return [q[0] / len, q[1] / len, q[2] / len, q[3] / len];
 }
 
-const EXPECTED_BROW_DRAW_HAND_L_QUAT = normalizeQuat([0.093, -0.345, 0.01, 0.934]);
+const EXPECTED_BOW_DRAW_HAND_L_QUAT = normalizeQuat([0.093, -0.345, 0.01, 0.934]);
 
 function formatBytes(bytes) {
   if (bytes >= 1_000_000) return `${(bytes / 1_000_000).toFixed(2)} MB`;
@@ -279,9 +279,12 @@ function copyAnimation(
   targetDoc,
   sourceAnim,
   targetBoneByName,
-  accessorCache
+  accessorCache,
+  clipNameOverride
 ) {
-  const targetAnim = targetDoc.createAnimation(sourceAnim.getName());
+  const targetAnim = targetDoc.createAnimation(
+    clipNameOverride ?? sourceAnim.getName()
+  );
   const samplerMap = new Map();
 
   for (const srcSampler of sourceAnim.listSamplers()) {
@@ -419,11 +422,11 @@ async function runOptimizationPipeline(doc, defaults) {
   const { maxTextureSize, webpQuality, meshoptLevel, resampleTolerance } =
     defaults;
 
-  // Tag Outfit 1_Fixed materials with distinct metadata/alphaCutoff so dedup()
-  // keeps fixed-color metal plates separate from tintable Outfit 1 cloth while
+  // Tag Outfit 1_Fixed and Hero_Loincloth materials with distinct metadata/alphaCutoff so dedup()
+  // keeps fixed-color metal plates and silk loincloth separate from tintable cloth/skin while
   // still deduplicating and WebP-compressing their shared textures.
   for (const mat of doc.getRoot().listMaterials()) {
-    if (/outfit[\s_]+1[\s_]+fixed/i.test(mat.getName())) {
+    if (/outfit[\s_]+1[\s_]+fixed|hero[\s_]+loincloth/i.test(mat.getName())) {
       const existingExtras = mat.getExtras() ?? {};
       mat.setExtras({ ...existingExtras, fixedColor: true });
       mat.setAlphaCutoff(0.5001);
@@ -461,8 +464,7 @@ async function runOptimizationPipeline(doc, defaults) {
     });
 }
 
-async function buildAndVerifyCharacterBundle(io, config) {
-  const bundle = config.characterBundle;
+async function buildAndVerifyCharacterBundle(io, config, bundle) {
   const defaults = config.defaults;
   const sourceDir = path.resolve(REPO_ROOT, config.sourceDir);
   const outputDir = path.resolve(REPO_ROOT, config.outputDir);
@@ -473,6 +475,8 @@ async function buildAndVerifyCharacterBundle(io, config) {
     bundle.baseRigFile,
     ...bundle.meshImports.map((m) => m.file),
     ...bundle.animations.map((a) => a.file),
+    ...(bundle.extraBonesFrom ? [bundle.extraBonesFrom.file] : []),
+    ...(bundle.extraAnimChannelsFrom ? [bundle.extraAnimChannelsFrom.file] : []),
   ]);
   let sourceTotalBytes = 0;
   for (const file of sourceFiles) {
@@ -516,12 +520,65 @@ async function buildAndVerifyCharacterBundle(io, config) {
     return doc;
   };
 
-  // Record original Brow_Draw hand.L end quaternion before optimization.
-  const originalHandLQuat = getHandLEndQuaternion(targetDoc, 'Brow_Draw');
+  // Rename base-rig clip(s) (e.g. "Brow_Draw" -> "Bow_Draw") before recording checksums.
+  const baseRigBowDrawSpec = bundle.animations.find(
+    (a) => a.file === bundle.baseRigFile && a.clipName === 'Bow_Draw'
+  );
+  if (baseRigBowDrawSpec) {
+    const sourceName = baseRigBowDrawSpec.sourceClipName ?? baseRigBowDrawSpec.clipName;
+    const baseAnim =
+      targetRoot.listAnimations().find((a) => a.getName() === sourceName) ??
+      targetRoot.listAnimations().find((a) => a.getName() === baseRigBowDrawSpec.clipName);
+    if (!baseAnim) {
+      throw new Error(
+        `Base rig "${bundle.baseRigFile}" is missing animation "${sourceName}".`
+      );
+    }
+    baseAnim.setName(baseRigBowDrawSpec.clipName);
+  }
+
+  // Record original Bow_Draw hand.L end quaternion before optimization.
+  const originalHandLQuat = getHandLEndQuaternion(targetDoc, 'Bow_Draw');
 
   const textureCache = new Map();
   const materialCache = new Map();
   const accessorCache = new Map();
+
+  // Attach any extra bone nodes (e.g. loincloth_front/back, helm_socket, cape_upper/lower)
+  // in parent-before-child order so mesh imports can bind cleanly against them.
+  if (bundle.extraBonesFrom) {
+    const boneSrcDoc = await loadSourceDoc(bundle.extraBonesFrom.file);
+    const srcBoneByName = new Map();
+    for (const skin of boneSrcDoc.getRoot().listSkins()) {
+      for (const joint of skin.listJoints()) {
+        srcBoneByName.set(joint.getName(), joint);
+      }
+    }
+    for (const boneSpec of bundle.extraBonesFrom.bones) {
+      if (targetBoneByName.has(boneSpec.name)) continue;
+      const srcBone =
+        srcBoneByName.get(boneSpec.name) ??
+        boneSrcDoc.getRoot().listNodes().find((n) => n.getName() === boneSpec.name);
+      if (!srcBone) {
+        throw new Error(
+          `Extra bone "${boneSpec.name}" not found in "${bundle.extraBonesFrom.file}".`
+        );
+      }
+      const parentBone = targetBoneByName.get(boneSpec.parent);
+      if (!parentBone) {
+        throw new Error(
+          `Parent bone "${boneSpec.parent}" for extra bone "${boneSpec.name}" missing from base rig.`
+        );
+      }
+      const newBoneNode = targetDoc
+        .createNode(boneSpec.name)
+        .setTranslation(srcBone.getTranslation())
+        .setRotation(srcBone.getRotation())
+        .setScale(srcBone.getScale());
+      parentBone.addChild(newBoneNode);
+      targetBoneByName.set(boneSpec.name, newBoneNode);
+    }
+  }
 
   for (const nodeName of bundle.removeMeshNodes ?? []) {
     const existingNode = findNodeWithMesh(targetRoot, nodeName);
@@ -598,23 +655,100 @@ async function buildAndVerifyCharacterBundle(io, config) {
   for (const animSpec of bundle.animations) {
     if (animSpec.file === bundle.baseRigFile) continue;
     const srcDoc = await loadSourceDoc(animSpec.file);
+    const lookupName = animSpec.sourceClipName ?? animSpec.clipName;
     const srcAnim =
       srcDoc
         .getRoot()
         .listAnimations()
-        .find((a) => a.getName() === animSpec.clipName) ??
+        .find((a) => a.getName() === lookupName) ??
       srcDoc.getRoot().listAnimations()[0];
     if (!srcAnim) {
       throw new Error(
-        `Animation clip "${animSpec.clipName}" not found in "${animSpec.file}".`
+        `Animation clip "${lookupName}" not found in "${animSpec.file}".`
       );
     }
-    copyAnimation(targetDoc, srcAnim, targetBoneByName, accessorCache);
+    copyAnimation(
+      targetDoc,
+      srcAnim,
+      targetBoneByName,
+      accessorCache,
+      animSpec.clipName
+    );
+  }
+
+  // Merge extra secondary-motion animation channels (e.g. loincloth_*, cape_*) into matching clips.
+  if (bundle.extraAnimChannelsFrom) {
+    const chSrcDoc = await loadSourceDoc(bundle.extraAnimChannelsFrom.file);
+    const wantedBones = new Set(bundle.extraAnimChannelsFrom.bones);
+    for (const clipName of bundle.extraAnimChannelsFrom.clips) {
+      const targetAnim = targetRoot
+        .listAnimations()
+        .find((a) => a.getName() === clipName);
+      const srcAnim = chSrcDoc
+        .getRoot()
+        .listAnimations()
+        .find((a) => a.getName() === clipName);
+      if (!targetAnim) {
+        throw new Error(
+          `extraAnimChannelsFrom: target clip "${clipName}" missing from ${bundle.outputFile}.`
+        );
+      }
+      if (!srcAnim) {
+        throw new Error(
+          `extraAnimChannelsFrom: source clip "${clipName}" missing from "${bundle.extraAnimChannelsFrom.file}".`
+        );
+      }
+
+      const samplerMap = new Map();
+      let addedChannels = 0;
+      for (const srcChannel of srcAnim.listChannels()) {
+        const srcTarget = srcChannel.getTargetNode();
+        const srcSampler = srcChannel.getSampler();
+        if (!srcTarget || !srcSampler) continue;
+        const boneName = srcTarget.getName();
+        if (!wantedBones.has(boneName)) continue;
+        const dstBone = targetBoneByName.get(boneName);
+        if (!dstBone) {
+          throw new Error(
+            `extraAnimChannelsFrom: bone "${boneName}" missing from target skeleton.`
+          );
+        }
+        let dstSampler = samplerMap.get(srcSampler);
+        if (!dstSampler) {
+          dstSampler = targetDoc
+            .createAnimationSampler()
+            .setInterpolation(srcSampler.getInterpolation());
+          const srcInput = srcSampler.getInput();
+          if (srcInput) {
+            dstSampler.setInput(copyAccessor(targetDoc, srcInput, accessorCache));
+          }
+          const srcOutput = srcSampler.getOutput();
+          if (srcOutput) {
+            dstSampler.setOutput(copyAccessor(targetDoc, srcOutput, accessorCache));
+          }
+          targetAnim.addSampler(dstSampler);
+          samplerMap.set(srcSampler, dstSampler);
+        }
+        const dstChannel = targetDoc
+          .createAnimationChannel()
+          .setTargetNode(dstBone)
+          .setTargetPath(srcChannel.getTargetPath())
+          .setSampler(dstSampler);
+        targetAnim.addChannel(dstChannel);
+        addedChannels += 1;
+      }
+      if (addedChannels === 0) {
+        throw new Error(
+          `extraAnimChannelsFrom: added 0 channels for clip "${clipName}" from "${bundle.extraAnimChannelsFrom.file}".`
+        );
+      }
+    }
   }
 
   await runOptimizationPipeline(targetDoc, defaults);
 
   const outputPath = path.join(outputDir, bundle.outputFile);
+  await fs.mkdir(path.dirname(outputPath), { recursive: true });
   await io.write(outputPath, targetDoc);
 
   // Post-build verification: re-read from disk (decodes Meshopt + reads actual written bytes).
@@ -628,7 +762,8 @@ async function buildAndVerifyCharacterBundle(io, config) {
       .filter((n) => n.getMesh() !== null)
       .map((n) => n.getName())
   );
-  const missingMeshes = REQUIRED_CHARACTER_MESHES.filter(
+  const expectedMeshes = bundle.requiredMeshes ?? REQUIRED_CHARACTER_MESHES;
+  const missingMeshes = expectedMeshes.filter(
     (name) => !meshNodeNames.has(name)
   );
   if (missingMeshes.length > 0) {
@@ -646,7 +781,15 @@ async function buildAndVerifyCharacterBundle(io, config) {
     );
   }
 
-  for (const skinnedName of ['Body Armor', 'Legs Armor', 'Quiver', 'default_arrow', 'Hatchet', 'Pickaxe']) {
+  const expectedSkinnedMeshes = [
+    'Body Armor',
+    'Legs Armor',
+    'Quiver',
+    'default_arrow',
+    'Hatchet',
+    'Pickaxe',
+  ].filter((name) => expectedMeshes.includes(name));
+  for (const skinnedName of expectedSkinnedMeshes) {
     const node = findNodeWithMesh(verifiedRoot, skinnedName);
     if (!node || !node.getSkin()) {
       throw new Error(
@@ -656,7 +799,10 @@ async function buildAndVerifyCharacterBundle(io, config) {
   }
 
   // Verify combined armor meshes preserve two distinct material primitives (Outfit 1 + Outfit 1_Fixed).
-  for (const armorNodeName of ['Body Armor', 'Legs Armor']) {
+  const expectedCombinedArmor = ['Body Armor', 'Legs Armor'].filter((name) =>
+    expectedMeshes.includes(name)
+  );
+  for (const armorNodeName of expectedCombinedArmor) {
     const armorNode = findNodeWithMesh(verifiedRoot, armorNodeName);
     if (!armorNode) {
       throw new Error(
@@ -679,6 +825,40 @@ async function buildAndVerifyCharacterBundle(io, config) {
     }
   }
 
+  if (bundle.verifyHeroLoincloth) {
+    const baseNode = findNodeWithMesh(verifiedRoot, 'Base Character');
+    const prims = baseNode?.getMesh()?.listPrimitives() ?? [];
+    const matNames = prims.map((p) => p.getMaterial()?.getName() ?? '');
+    const distinctMats = new Set(matNames.filter(Boolean));
+    if (prims.length < 2 || distinctMats.size < 2) {
+      throw new Error(
+        `Verification failed: "Base Character" expected >=2 primitives with distinct materials (Hero_Skin + Hero_Loincloth), got prims=${prims.length}, mats=[${matNames.join(', ')}].`
+      );
+    }
+    if (!matNames.some((n) => /hero[\s_]+loincloth/i.test(n))) {
+      throw new Error(
+        `Verification failed: "Base Character" missing "Hero_Loincloth" material, got [${matNames.join(', ')}].`
+      );
+    }
+  }
+
+  if (bundle.extraBonesFrom) {
+    const verifiedJointNames = new Set();
+    for (const skin of verifiedRoot.listSkins()) {
+      for (const joint of skin.listJoints()) {
+        verifiedJointNames.add(joint.getName());
+      }
+    }
+    const missingExtraBones = bundle.extraBonesFrom.bones
+      .map((b) => b.name)
+      .filter((name) => !verifiedJointNames.has(name));
+    if (missingExtraBones.length > 0) {
+      throw new Error(
+        `Verification failed: missing extra skeleton bones in ${bundle.outputFile}: ${missingExtraBones.join(', ')}`
+      );
+    }
+  }
+
   const verifiedAnims = verifiedRoot.listAnimations();
   const animSummary = [];
   for (const animSpec of bundle.animations) {
@@ -694,7 +874,46 @@ async function buildAndVerifyCharacterBundle(io, config) {
         `Verification failed: animation "${animSpec.clipName}" has 0 channels.`
       );
     }
-    animSummary.push({ name: anim.getName(), channels });
+    let durationSec = 0;
+    for (const sampler of anim.listSamplers()) {
+      const inp = sampler.getInput();
+      if (inp && inp.getCount() > 0) {
+        const maxTime = inp.getMax([])[0] ?? 0;
+        if (maxTime > durationSec) durationSec = maxTime;
+      }
+    }
+    if (
+      (animSpec.clipName === 'Chop' || animSpec.clipName === 'Mine') &&
+      (durationSec < 0.4 || durationSec > 1.5)
+    ) {
+      throw new Error(
+        `Verification failed: animation "${animSpec.clipName}" duration ${durationSec.toFixed(3)}s is outside [0.40, 1.50]s (check Blender fps / fps_base).`
+      );
+    }
+    animSummary.push({
+      name: anim.getName(),
+      channels,
+      durationSec: Number(durationSec.toFixed(3)),
+    });
+  }
+
+  if (bundle.extraAnimChannelsFrom) {
+    for (const clipName of bundle.extraAnimChannelsFrom.clips) {
+      const anim = verifiedAnims.find((a) => a.getName() === clipName);
+      const targetedBones = new Set(
+        (anim?.listChannels() ?? [])
+          .map((c) => c.getTargetNode()?.getName())
+          .filter(Boolean)
+      );
+      const missingTrackBones = bundle.extraAnimChannelsFrom.bones.filter(
+        (bn) => !targetedBones.has(bn)
+      );
+      if (missingTrackBones.length > 0) {
+        throw new Error(
+          `Verification failed: clip "${clipName}" in ${bundle.outputFile} missing animation channels for bones: ${missingTrackBones.join(', ')}`
+        );
+      }
+    }
   }
 
   const bounds = getBaseCharacterBounds(verifiedDoc);
@@ -704,22 +923,22 @@ async function buildAndVerifyCharacterBundle(io, config) {
     );
   }
 
-  const verifiedHandLQuat = getHandLEndQuaternion(verifiedDoc, 'Brow_Draw');
+  const verifiedHandLQuat = getHandLEndQuaternion(verifiedDoc, 'Bow_Draw');
   if (!verifiedHandLQuat) {
     throw new Error(
-      'Verification failed: missing hand.L rotation track in Brow_Draw.'
+      'Verification failed: missing hand.L rotation track in Bow_Draw.'
     );
   }
 
-  const refQuat = normalizeQuat(originalHandLQuat ?? EXPECTED_BROW_DRAW_HAND_L_QUAT);
+  const refQuat = normalizeQuat(originalHandLQuat ?? EXPECTED_BOW_DRAW_HAND_L_QUAT);
   const actualNorm = normalizeQuat(verifiedHandLQuat);
   const dotVsRef = Math.abs(quaternionDot(actualNorm, refQuat));
   const dotVsExpected = Math.abs(
-    quaternionDot(actualNorm, EXPECTED_BROW_DRAW_HAND_L_QUAT)
+    quaternionDot(actualNorm, EXPECTED_BOW_DRAW_HAND_L_QUAT)
   );
   if (dotVsRef <= 0.995 || dotVsExpected <= 0.995) {
     throw new Error(
-      `Verification failed: Brow_Draw hand.L end quaternion drifted (actual=[${verifiedHandLQuat
+      `Verification failed: Bow_Draw hand.L end quaternion drifted (actual=[${verifiedHandLQuat
         .map((n) => n.toFixed(3))
         .join(', ')}], dotVsRef=${dotVsRef.toFixed(4)}, dotVsExpected=${dotVsExpected.toFixed(4)}).`
     );
@@ -779,7 +998,7 @@ async function buildAndVerifyCharacterBundle(io, config) {
       minY: Number(bounds.minY.toFixed(4)),
       maxY: Number(bounds.maxY.toFixed(4)),
     },
-    browDrawHandLQuat: verifiedHandLQuat.map((n) => Number(n.toFixed(4))),
+    bowDrawHandLQuat: verifiedHandLQuat.map((n) => Number(n.toFixed(4))),
     animations: animSummary,
     textures: textureSummary,
   };
@@ -910,17 +1129,19 @@ async function optimizeStandaloneModels(io, config) {
   return results;
 }
 
-async function mirrorToProductionDir(config, characterResult, standaloneResults, manifestPath) {
+async function mirrorToProductionDir(config, characterResults, standaloneResults, manifestPath) {
   if (!config.productionDir) return;
   const outputDir = path.resolve(REPO_ROOT, config.outputDir);
   const productionDir = path.resolve(REPO_ROOT, config.productionDir);
   if (productionDir === outputDir) return;
 
   await fs.mkdir(productionDir, { recursive: true });
-  await copyFileWithDir(
-    path.join(outputDir, characterResult.outputFile),
-    path.join(productionDir, characterResult.outputFile)
-  );
+  for (const result of characterResults) {
+    await copyFileWithDir(
+      path.join(outputDir, result.outputFile),
+      path.join(productionDir, result.outputFile)
+    );
+  }
   for (const item of standaloneResults) {
     await copyFileWithDir(
       path.join(outputDir, item.outputFile),
@@ -943,13 +1164,21 @@ async function main() {
       'meshopt.encoder': MeshoptEncoder,
     });
 
-  const characterResult = await buildAndVerifyCharacterBundle(io, config);
+  const characterResult = await buildAndVerifyCharacterBundle(
+    io,
+    config,
+    config.characterBundle
+  );
+  const greekHeroicResult = config.greekHeroicBundle
+    ? await buildAndVerifyCharacterBundle(io, config, config.greekHeroicBundle)
+    : null;
   const standaloneResults = await optimizeStandaloneModels(io, config);
 
   const manifest = {
     generatedAt: new Date().toISOString(),
     pipelineDefaults: config.defaults,
     characterBundle: characterResult,
+    ...(greekHeroicResult ? { greekHeroicBundle: greekHeroicResult } : {}),
     standaloneModels: standaloneResults,
   };
 
@@ -959,30 +1188,39 @@ async function main() {
     'manifest.json'
   );
   await fs.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  await mirrorToProductionDir(config, characterResult, standaloneResults, manifestPath);
+  await mirrorToProductionDir(
+    config,
+    [characterResult, ...(greekHeroicResult ? [greekHeroicResult] : [])],
+    standaloneResults,
+    manifestPath
+  );
 
   console.log('\n=== Barrowfolk Asset Optimization Complete ===');
-  console.log(
-    `Character bundle: ${characterResult.outputFile} (${characterResult.sourceFileCount} source GLBs merged)`
-  );
-  console.log(
-    `  Size: ${formatBytes(characterResult.sourceTotalBytes)} -> ${formatBytes(characterResult.outputBytes)} (${characterResult.savingsPercent}% saved)`
-  );
-  console.log(`  Meshes verified: ${characterResult.meshCount}`);
-  console.log(
-    `  Animations verified: ${characterResult.animations.map((a) => `${a.name}(${a.channels})`).join(', ')}`
-  );
-  console.log(
-    `  Base Character Y bounds: [${characterResult.baseCharacterBounds.minY}, ${characterResult.baseCharacterBounds.maxY}]`
-  );
-  console.log(
-    `  Brow_Draw hand.L end quat: [${characterResult.browDrawHandLQuat.join(', ')}]`
-  );
-  console.log('  Textures:');
-  for (const tex of characterResult.textures) {
+  for (const bundleRes of [characterResult, ...(greekHeroicResult ? [greekHeroicResult] : [])]) {
     console.log(
-      `    - ${tex.name}: ${tex.width}x${tex.height} ${tex.mimeType} (${formatBytes(tex.bytes)})`
+      `Character bundle: ${bundleRes.outputFile} (${bundleRes.sourceFileCount} source GLBs merged)`
     );
+    console.log(
+      `  Size: ${formatBytes(bundleRes.sourceTotalBytes)} -> ${formatBytes(bundleRes.outputBytes)} (${bundleRes.savingsPercent}% saved)`
+    );
+    console.log(`  Meshes verified: ${bundleRes.meshCount}`);
+    console.log(
+      `  Animations verified: ${bundleRes.animations
+        .map((a) => `${a.name}(${a.channels}${typeof a.durationSec === 'number' ? `, ${a.durationSec.toFixed(2)}s` : ''})`)
+        .join(', ')}`
+    );
+    console.log(
+      `  Base Character Y bounds: [${bundleRes.baseCharacterBounds.minY}, ${bundleRes.baseCharacterBounds.maxY}]`
+    );
+    console.log(
+      `  Bow_Draw hand.L end quat: [${bundleRes.bowDrawHandLQuat.join(', ')}]`
+    );
+    console.log('  Textures:');
+    for (const tex of bundleRes.textures) {
+      console.log(
+        `    - ${tex.name}: ${tex.width}x${tex.height} ${tex.mimeType} (${formatBytes(tex.bytes)})`
+      );
+    }
   }
   if (standaloneResults.length > 0) {
     console.log('Standalone models:');

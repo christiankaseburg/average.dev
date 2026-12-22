@@ -25,10 +25,12 @@ function pickClip(
   return animations.find((clip) => clip.name.toLowerCase() === lowered);
 }
 
-export function useCharacterAssets(): CharacterAssets {
+export function useCharacterAssets(
+  modelUrl: string = CHARACTER_MODEL_URL
+): CharacterAssets {
   // useDraco = false skips initializing an unused external CDN Draco decoder;
-  // useMeshopt = true enables the bundled MeshoptDecoder for compressed Character.glb.
-  const characterGltf = useGLTF(CHARACTER_MODEL_URL, false, true);
+  // useMeshopt = true enables the bundled MeshoptDecoder for compressed Character GLBs.
+  const characterGltf = useGLTF(modelUrl, false, true);
 
   return useMemo<CharacterAssets>(
     () => ({

@@ -28,6 +28,7 @@ import {
   type WeaponType,
 } from '@average.dev/barrowfolk-shared';
 import type { BuildableRenderMode } from '../../components/arena/builder/BuildableVisual';
+import { isSlotRenderedForVariant } from '../../components/arena/character/characterAssets';
 import {
   THUMBNAIL_ITEM_ENTRIES,
   type ThumbnailDisplayProfile,
@@ -801,19 +802,36 @@ export function DevStudioView(props: DevStudioViewProps) {
                   Equipment Slots
                 </Text>
                 <HStack gap={1.5} flexWrap="wrap">
-                  {ALL_EQUIPMENT_SLOTS.map((slot) => (
-                    <Button
-                      key={slot}
-                      size="xs"
-                      {...(props.playerEquipment[slot]
-                        ? PRIMARY_BUTTON_STYLES
-                        : SECONDARY_BUTTON_STYLES)}
-                      onClick={() => props.onTogglePlayerEquipment(slot)}
-                    >
-                      {EQUIPMENT_SLOT_META[slot].label}
-                    </Button>
-                  ))}
+                  {ALL_EQUIPMENT_SLOTS.map((slot) => {
+                    const isLegacyHidden = !isSlotRenderedForVariant(
+                      slot,
+                      activePlayerRig.variant
+                    );
+                    return (
+                      <Button
+                        key={slot}
+                        size="xs"
+                        opacity={isLegacyHidden ? 0.55 : 1}
+                        title={
+                          isLegacyHidden
+                            ? 'Legacy mesh hidden on Greek Heroic'
+                            : undefined
+                        }
+                        {...(props.playerEquipment[slot]
+                          ? PRIMARY_BUTTON_STYLES
+                          : SECONDARY_BUTTON_STYLES)}
+                        onClick={() => props.onTogglePlayerEquipment(slot)}
+                      >
+                        {EQUIPMENT_SLOT_META[slot].label}
+                      </Button>
+                    );
+                  })}
                 </HStack>
+                {activePlayerRig.variant === 'greek_heroic' && (
+                  <Text fontSize="2xs" color={UI_TEXT.muted} mt={1.5}>
+                    Legacy clothing &amp; armor meshes are hidden on Greek Heroic; weapons, quiver, helm, and cape slots remain active.
+                  </Text>
+                )}
               </Box>
             </Stack>
             ) : (

@@ -106,6 +106,8 @@ export function extractEquipmentLoadout(
 ): EquipmentLoadout {
   return {
     quiver: Boolean(eq?.quiver),
+    helm: Boolean(eq?.helm),
+    cape: Boolean(eq?.cape),
     bodyArmor: Boolean(eq?.bodyArmor),
     legArmor: Boolean(eq?.legArmor),
     shirt: Boolean(eq?.shirt),

@@ -19,6 +19,8 @@ import {
 
 export class EquipmentState extends Schema {
   @type('boolean') quiver = false;
+  @type('boolean') helm = false;
+  @type('boolean') cape = false;
   @type('boolean') bodyArmor = false;
   @type('boolean') legArmor = false;
   @type('boolean') shirt = true;
@@ -29,6 +31,8 @@ export class EquipmentState extends Schema {
   applyDefaults(): void {
     const defaults = createDefaultLoadout();
     this.quiver = defaults.quiver;
+    this.helm = defaults.helm;
+    this.cape = defaults.cape;
     this.bodyArmor = defaults.bodyArmor;
     this.legArmor = defaults.legArmor;
     this.shirt = defaults.shirt;

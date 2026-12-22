@@ -259,9 +259,99 @@
       { "file": "Run.glb", "clipName": "Run" },
       { "file": "Punch.glb", "clipName": "Punch" },
       { "file": "Sword.glb", "clipName": "Sword" },
-      { "file": "Chop.glb", "clipName": "Chop" },
-      { "file": "Mine.glb", "clipName": "Mine" },
-      { "file": "Brow_Draw.glb", "clipName": "Brow_Draw" },
+      { "file": "GreekHeroicChop.glb", "clipName": "Chop" },
+      { "file": "GreekHeroicMine.glb", "clipName": "Mine" },
+      { "file": "Brow_Draw.glb", "clipName": "Bow_Draw", "sourceClipName": "Brow_Draw" },
+      { "file": "Brow_Release.glb", "clipName": "Bow_Release" },
+      { "file": "Death.glb", "clipName": "Death" }
+    ]
+  },
+  "greekHeroicBundle": {
+    "outputFile": "character/GreekHeroicBaseCharacter.glb",
+    "sizeBudgetKb": 3000,
+    "baseRigFile": "Brow_Draw.glb",
+    "verifyHeroLoincloth": true,
+    "requiredMeshes": [
+      "Base Character",
+      "Quiver",
+      "Sword",
+      "Bow",
+      "default_arrow",
+      "Hatchet",
+      "Pickaxe"
+    ],
+    "removeMeshNodes": [
+      "Hair",
+      "Shirt",
+      "Pants",
+      "Shoes",
+      "Belt",
+      "Hood",
+      "Shoulder Armor",
+      "Arm Armor",
+      "Arm Guard",
+      "Knee Guard",
+      "Shin Cloth",
+      "Shin Cloth 2",
+      "Arrow Box",
+      "Arrow1",
+      "Arrow3.001"
+    ],
+    "extraBonesFrom": {
+      "file": "GreekHeroicBaseCharacter.glb",
+      "bones": [
+        { "name": "loincloth_front", "parent": "spine" },
+        { "name": "loincloth_back", "parent": "spine" },
+        { "name": "helm_socket", "parent": "spine.005" },
+        { "name": "cape_upper", "parent": "spine.003" },
+        { "name": "cape_lower", "parent": "cape_upper" }
+      ]
+    },
+    "extraAnimChannelsFrom": {
+      "file": "GreekHeroicBaseCharacter.glb",
+      "clips": ["Idle", "Run"],
+      "bones": ["loincloth_front", "loincloth_back", "cape_upper", "cape_lower"]
+    },
+    "meshImports": [
+      {
+        "file": "GreekHeroicBaseCharacter.glb",
+        "meshNodeName": "Base Character",
+        "replaceExisting": true
+      },
+      {
+        "file": "Sword.glb",
+        "meshNodeName": "Sword",
+        "replaceExisting": false
+      },
+      {
+        "file": "CombinedGear.glb",
+        "meshNodeName": "Quiver",
+        "replaceExisting": true
+      },
+      {
+        "file": "CombinedGear.glb",
+        "meshNodeName": "default_arrow",
+        "replaceExisting": true
+      },
+      {
+        "file": "GreekHeroicTools.glb",
+        "meshNodeName": "Hatchet",
+        "replaceExisting": true
+      },
+      {
+        "file": "GreekHeroicTools.glb",
+        "meshNodeName": "Pickaxe",
+        "replaceExisting": true
+      }
+    ],
+    "animations": [
+      { "file": "Idle.glb", "clipName": "Idle" },
+      { "file": "Run.glb", "clipName": "Run" },
+      { "file": "Punch.glb", "clipName": "Punch" },
+      { "file": "Sword.glb", "clipName": "Sword" },
+      { "file": "GreekHeroicChop.glb", "clipName": "Chop" },
+      { "file": "GreekHeroicMine.glb", "clipName": "Mine" },
+      { "file": "Brow_Draw.glb", "clipName": "Bow_Draw", "sourceClipName": "Brow_Draw" },
       { "file": "Brow_Release.glb", "clipName": "Bow_Release" },
       { "file": "Death.glb", "clipName": "Death" }
     ]
@@ -403,14 +493,6 @@
       "maxTextureSize": 512,
       "webpQuality": 85,
       "sizeBudgetKb": 350,
-      "quantizePosition": true
-    },
-    {
-      "file": "character/GreekHeroicBaseCharacter.glb",
-      "outputFile": "character/GreekHeroicBaseCharacter.glb",
-      "maxTextureSize": 1024,
-      "webpQuality": 85,
-      "sizeBudgetKb": 500,
       "quantizePosition": true
     }
   ]

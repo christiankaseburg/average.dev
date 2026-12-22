@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T04:59:18.256Z",
+  "generatedAt": "2026-12-22T05:54:20.249Z",
   "pipelineDefaults": {
     "maxTextureSize": 1024,
     "webpQuality": 88,
@@ -9,15 +9,15 @@
   "characterBundle": {
     "outputFile": "Character.glb",
     "sourceFileCount": 12,
-    "sourceTotalBytes": 127125756,
-    "outputBytes": 1178536,
+    "sourceTotalBytes": 127291656,
+    "outputBytes": 1187472,
     "savingsPercent": 99.07,
     "meshCount": 14,
     "baseCharacterBounds": {
       "minY": -0.0218,
       "maxY": 1.7494
     },
-    "browDrawHandLQuat": [
+    "bowDrawHandLQuat": [
       0.0926,
       -0.3447,
       0.0101,
@@ -26,39 +26,48 @@
     "animations": [
       {
         "name": "Idle",
-        "channels": 219
+        "channels": 219,
+        "durationSec": 2.267
       },
       {
         "name": "Run",
-        "channels": 219
+        "channels": 219,
+        "durationSec": 0.633
       },
       {
         "name": "Punch",
-        "channels": 219
+        "channels": 219,
+        "durationSec": 1.9
       },
       {
         "name": "Sword",
-        "channels": 219
+        "channels": 219,
+        "durationSec": 1.567
       },
       {
         "name": "Chop",
-        "channels": 219
+        "channels": 219,
+        "durationSec": 0.7
       },
       {
         "name": "Mine",
-        "channels": 219
+        "channels": 219,
+        "durationSec": 0.8
       },
       {
-        "name": "Brow_Draw",
-        "channels": 219
+        "name": "Bow_Draw",
+        "channels": 219,
+        "durationSec": 2.167
       },
       {
         "name": "Bow_Release",
-        "channels": 219
+        "channels": 219,
+        "durationSec": 2.167
       },
       {
         "name": "Death",
-        "channels": 219
+        "channels": 219,
+        "durationSec": 2
       }
     ],
     "textures": [
@@ -124,6 +133,115 @@
         "width": 1024,
         "height": 1024,
         "bytes": 16692
+      },
+      {
+        "name": "Bow_Metallic-Bow_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 16896
+      }
+    ]
+  },
+  "greekHeroicBundle": {
+    "outputFile": "character/GreekHeroicBaseCharacter.glb",
+    "sourceFileCount": 12,
+    "sourceTotalBytes": 120191916,
+    "outputBytes": 868712,
+    "savingsPercent": 99.28,
+    "meshCount": 7,
+    "baseCharacterBounds": {
+      "minY": 0,
+      "maxY": 1.7722
+    },
+    "bowDrawHandLQuat": [
+      0.0926,
+      -0.3447,
+      0.0101,
+      0.9341
+    ],
+    "animations": [
+      {
+        "name": "Idle",
+        "channels": 231,
+        "durationSec": 2.267
+      },
+      {
+        "name": "Run",
+        "channels": 231,
+        "durationSec": 0.633
+      },
+      {
+        "name": "Punch",
+        "channels": 219,
+        "durationSec": 1.9
+      },
+      {
+        "name": "Sword",
+        "channels": 219,
+        "durationSec": 1.567
+      },
+      {
+        "name": "Chop",
+        "channels": 234,
+        "durationSec": 0.7
+      },
+      {
+        "name": "Mine",
+        "channels": 234,
+        "durationSec": 0.8
+      },
+      {
+        "name": "Bow_Draw",
+        "channels": 219,
+        "durationSec": 2.167
+      },
+      {
+        "name": "Bow_Release",
+        "channels": 219,
+        "durationSec": 2.167
+      },
+      {
+        "name": "Death",
+        "channels": 219,
+        "durationSec": 2
+      }
+    ],
+    "textures": [
+      {
+        "name": "Bow_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 28072
+      },
+      {
+        "name": "Bow_Metallic-Bow_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 16896
+      },
+      {
+        "name": "Image_0",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 54398
+      },
+      {
+        "name": "Sword_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 21940
+      },
+      {
+        "name": "Sword_Metallic-Sword_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 17056
       },
       {
         "name": "Bow_Metallic-Bow_Roughness",
@@ -535,23 +653,6 @@
           "width": 512,
           "height": 512,
           "bytes": 20742
-        }
-      ]
-    },
-    {
-      "outputFile": "character/GreekHeroicBaseCharacter.glb",
-      "meshCount": 1,
-      "triangleCount": 1470,
-      "sourceBytes": 3703612,
-      "outputBytes": 69956,
-      "savingsPercent": 98.11,
-      "textures": [
-        {
-          "name": "Image_0",
-          "mimeType": "image/webp",
-          "width": 1024,
-          "height": 1024,
-          "bytes": 45616
         }
       ]
     }

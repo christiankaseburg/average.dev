@@ -36,7 +36,8 @@ export function ModelPickupVisual({ item, color, index }: ModelPickupVisualProps
     group.position.y = 0.4 + Math.sin(t * 2.2) * 0.1;
   });
 
-  if (meshNames.length === 0) {
+  const hasExtractedMeshes = (modelGroup.children[0]?.children.length ?? 0) > 0;
+  if (meshNames.length === 0 || !hasExtractedMeshes) {
     return <OrbPickupVisual item={item} color={color} index={index} />;
   }
 

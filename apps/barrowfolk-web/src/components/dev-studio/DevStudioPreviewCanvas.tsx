@@ -17,6 +17,7 @@ import * as THREE from 'three';
 import {
   SURVIVAL_MAP_CONSTANTS,
   SURVIVAL_MAP_LAYOUT,
+  createDefaultLoadout,
   type BuildableDefinition,
   type EquipmentLoadout,
   type NpcAction,
@@ -38,9 +39,12 @@ import {
   type BuildableRenderMode,
 } from '../arena/builder/BuildableVisual';
 import {
+  ACTIVE_CHARACTER_VARIANT,
+  CHARACTER_MODEL_URL,
   buildUnifiedCharacterRig,
   applyCharacterAppearance,
   extractStaticItemGroup,
+  type CharacterModelVariant,
 } from '../arena/character/characterAssets';
 import {
   THUMBNAIL_BASE_PADDING,
@@ -186,18 +190,22 @@ function PreviewItemMesh({
 }
 
 function StudioPlayerRig({
+  modelUrl = CHARACTER_MODEL_URL,
+  variant = ACTIVE_CHARACTER_VARIANT,
   action,
   weapon,
   equipment,
   onReady,
 }: {
+  modelUrl?: string;
+  variant?: CharacterModelVariant;
   action: PlayerAction;
   weapon: WeaponType;
   equipment: EquipmentLoadout;
   onReady?: () => void;
 }) {
   const { browDrawScene, swordScene, baseCharacterScene, clipsByAction } =
-    useCharacterAssets();
+    useCharacterAssets(modelUrl);
 
   useEffect(() => {
     onReady?.();
@@ -220,8 +228,8 @@ function StudioPlayerRig({
   }, [rig]);
 
   useEffect(() => {
-    applyCharacterAppearance(rig.meshByName, equipment, weapon, action, true);
-  }, [rig, equipment, weapon, action]);
+    applyCharacterAppearance(rig.meshByName, equipment, weapon, action, true, variant);
+  }, [rig, equipment, weapon, action, variant]);
 
   useEffect(() => {
     const mixer = mixerRef.current;
@@ -590,6 +598,9 @@ export function DevStudioPreviewCanvas(props: DevStudioPreviewCanvasProps) {
             <Suspense fallback={null}>
               {activePlayerRig.rigged ? (
                 <StudioPlayerRig
+                  key={activePlayerRig.id}
+                  modelUrl={activePlayerRig.modelUrl}
+                  variant={activePlayerRig.variant}
                   action={props.playerAction}
                   weapon={props.playerWeapon}
                   equipment={props.playerEquipment}
@@ -680,15 +691,7 @@ export function DevStudioPreviewCanvas(props: DevStudioPreviewCanvasProps) {
                     <StudioPlayerRig
                       action="idle"
                       weapon="sword"
-                      equipment={{
-                        quiver: false,
-                        bodyArmor: false,
-                        legArmor: false,
-                        shirt: true,
-                        pants: true,
-                        shoes: true,
-                        belt: true,
-                      }}
+                      equipment={createDefaultLoadout()}
                     />
                   </Suspense>
                 </group>

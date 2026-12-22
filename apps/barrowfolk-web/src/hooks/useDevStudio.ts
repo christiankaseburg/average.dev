@@ -3,6 +3,7 @@ import {
   BUILDABLE_DEFINITIONS,
   DEFAULT_EQUIPMENT_LOADOUT,
   NPC_DEFINITIONS,
+  createEmptyLoadout,
   type BuildableDefinition,
   type EquipmentLoadout,
   type EquipmentSlot,
@@ -13,6 +14,12 @@ import {
   type WeaponType,
 } from '@average.dev/barrowfolk-shared';
 import type { BuildableRenderMode } from '../components/arena/builder/BuildableVisual';
+import {
+  ACTIVE_CHARACTER_VARIANT,
+  GREEK_HEROIC_CHARACTER_MODEL_URL,
+  LEGACY_CHARACTER_MODEL_URL,
+  type CharacterModelVariant,
+} from '../components/arena/character/characterAssets';
 import {
   THUMBNAIL_ITEM_ENTRIES,
   formatAllProfilesExport,
@@ -27,6 +34,7 @@ export type ItemStudioExportMode = 'selected' | 'all';
 
 export interface DevStudioPlayerRigEntry {
   id: DevStudioPlayerRigId;
+  variant: CharacterModelVariant;
   label: string;
   badge: string;
   rigged: boolean;
@@ -36,22 +44,24 @@ export interface DevStudioPlayerRigEntry {
 
 export const DEV_STUDIO_PLAYER_RIGS: readonly DevStudioPlayerRigEntry[] = [
   {
-    id: 'character_bundle',
-    label: 'Character.glb',
-    badge: '1.77m',
+    id: 'greek_heroic_base',
+    variant: 'greek_heroic',
+    label: 'Greek Heroic Base',
+    badge: 'Active',
     rigged: true,
-    modelUrl: '/assets/models/Character.glb',
+    modelUrl: GREEK_HEROIC_CHARACTER_MODEL_URL,
     description:
-      'Master rigged hero bundle with modular armor/weapon meshes and 9 animation clips.',
+      'Active 1.77m Greek heroic character with silk loincloth motion, helm/cape slot bones, Greek-fitted Hatchet & 2H Pickaxe, and 9 animation clips (legacy armor/clothing hidden).',
   },
   {
-    id: 'greek_heroic_base',
-    label: 'Greek Heroic Base',
-    badge: '1.77m',
-    rigged: false,
-    modelUrl: '/assets/models/character/GreekHeroicBaseCharacter.glb',
+    id: 'character_bundle',
+    variant: 'legacy',
+    label: 'Character.glb (Legacy)',
+    badge: 'Legacy',
+    rigged: true,
+    modelUrl: LEGACY_CHARACTER_MODEL_URL,
     description:
-      'New unrigged static Greek heroic base character mesh normalized to 1.77m.',
+      'Legacy rigged hero bundle with original armor/clothing meshes and all 9 animation clips.',
   },
 ];
 export type DevStudioMapAssetId =
@@ -368,8 +378,11 @@ export function useDevStudio(): UseDevStudioResult {
   const [exportMode, setExportMode] = useState<ItemStudioExportMode>('selected');
 
   // Player state
-  const [selectedPlayerRigId, setSelectedPlayerRigId] =
-    useState<DevStudioPlayerRigId>('character_bundle');
+  const [selectedPlayerRigId, setSelectedPlayerRigId] = useState<DevStudioPlayerRigId>(
+    ACTIVE_CHARACTER_VARIANT === 'greek_heroic'
+      ? 'greek_heroic_base'
+      : 'character_bundle'
+  );
   const [selectedPlayerAction, setSelectedPlayerAction] = useState<PlayerAction>('idle');
   const [playerWeapon, setPlayerWeapon] = useState<WeaponType>('sword');
   const [playerEquipment, setPlayerEquipment] = useState<EquipmentLoadout>({
@@ -517,15 +530,7 @@ export function useDevStudio(): UseDevStudioResult {
   const applyPlayerPreset = useCallback((preset: 'base' | 'starter' | 'full'): void => {
     if (preset === 'base') {
       setPlayerWeapon('unarmed');
-      setPlayerEquipment({
-        quiver: false,
-        bodyArmor: false,
-        legArmor: false,
-        shirt: false,
-        pants: false,
-        shoes: false,
-        belt: false,
-      });
+      setPlayerEquipment(createEmptyLoadout());
       return;
     }
     if (preset === 'starter') {
@@ -536,6 +541,8 @@ export function useDevStudio(): UseDevStudioResult {
     setPlayerWeapon('bow');
     setPlayerEquipment({
       quiver: true,
+      helm: true,
+      cape: true,
       bodyArmor: true,
       legArmor: true,
       shirt: true,

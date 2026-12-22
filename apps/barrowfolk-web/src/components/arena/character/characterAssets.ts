@@ -10,13 +10,57 @@ import {
   type ArenaItemSnapshot,
   type CharacterColorScheme,
   type EquipmentLoadout,
+  type EquipmentSlot,
   type PlayerAction,
   type WeaponType,
 } from '@average.dev/barrowfolk-shared';
 
-export const CHARACTER_MODEL_URL = '/assets/models/Character.glb';
+export type CharacterModelVariant = 'legacy' | 'greek_heroic';
+
+export const LEGACY_CHARACTER_MODEL_URL = '/assets/models/Character.glb';
+export const GREEK_HEROIC_CHARACTER_MODEL_URL =
+  '/assets/models/character/GreekHeroicBaseCharacter.glb';
+
+/**
+ * Central switch controlling which character model bundle powers the live game,
+ * customization screen, and default Dev Studio rig.
+ */
+export const ACTIVE_CHARACTER_VARIANT: CharacterModelVariant = 'greek_heroic';
+
+export function getCharacterModelUrl(
+  variant: CharacterModelVariant = ACTIVE_CHARACTER_VARIANT
+): string {
+  return variant === 'greek_heroic'
+    ? GREEK_HEROIC_CHARACTER_MODEL_URL
+    : LEGACY_CHARACTER_MODEL_URL;
+}
+
+export const CHARACTER_MODEL_URL = getCharacterModelUrl(ACTIVE_CHARACTER_VARIANT);
 
 export const BASE_CHARACTER_MODEL_URL = CHARACTER_MODEL_URL;
+
+/**
+ * Slots whose current meshes belong exclusively to the legacy character body and
+ * must not render when `greek_heroic` character mode is active.
+ */
+export const LEGACY_ONLY_EQUIPMENT_SLOTS: ReadonlySet<EquipmentSlot> = new Set([
+  'bodyArmor',
+  'legArmor',
+  'shirt',
+  'pants',
+  'shoes',
+  'belt',
+]);
+
+export function isSlotRenderedForVariant(
+  slot: EquipmentSlot,
+  variant: CharacterModelVariant = ACTIVE_CHARACTER_VARIANT
+): boolean {
+  if (variant === 'greek_heroic') {
+    return !LEGACY_ONLY_EQUIPMENT_SLOTS.has(slot);
+  }
+  return true;
+}
 
 export const MODEL_URLS: Readonly<Record<PlayerAction, string>> = {
   idle: CHARACTER_MODEL_URL,
@@ -33,9 +77,7 @@ export const MODEL_URLS: Readonly<Record<PlayerAction, string>> = {
 export const ALL_MODEL_URLS: readonly string[] = [CHARACTER_MODEL_URL];
 
 /**
- * Exact clip names inside the Blender GLB exports.
- * Note: Brow_Draw.glb exports clip name "Brow_Draw", while
- * Brow_Release.glb exports clip name "Bow_Release".
+ * Exact clip names inside the optimized GLB character bundles.
  */
 export const ACTION_CLIP_NAME: Readonly<Record<PlayerAction, string>> = {
   idle: 'Idle',
@@ -44,7 +86,7 @@ export const ACTION_CLIP_NAME: Readonly<Record<PlayerAction, string>> = {
   sword: 'Sword',
   chop: 'Chop',
   mine: 'Mine',
-  bow_draw: 'Brow_Draw',
+  bow_draw: 'Bow_Draw',
   bow_release: 'Bow_Release',
   death: 'Death',
 };
@@ -199,7 +241,7 @@ function cloneMeshMaterial(
 }
 
 function isFixedColorMaterial(mat: THREE.Material): boolean {
-  return /outfit[\s_]+1[\s_]+fixed/i.test(mat.name);
+  return /outfit[\s_]+1[\s_]+fixed|hero[\s_]+loincloth/i.test(mat.name);
 }
 
 function isMultiPrimitiveMeshGroup(obj: THREE.Object3D): boolean {
@@ -219,8 +261,8 @@ function tintMesh(
   const isDefault = hexColor.toLowerCase() === DEFAULT_COLOR_HEX;
 
   for (const mat of materials) {
-    // Keep metal plate primitives (Shoulder Armor, Arm Armor, Knee Guard) at their original color.
-    if (useGrayscaleTint && isFixedColorMaterial(mat)) {
+    // Keep fixed-color primitives (metal armor plates and Hero_Loincloth) untinted.
+    if (isFixedColorMaterial(mat)) {
       continue;
     }
     if (useGrayscaleTint && mat instanceof THREE.MeshStandardMaterial) {
@@ -371,7 +413,8 @@ export function getClipTimeScale(action: PlayerAction, clipDurationSec: number):
 }
 
 export function getItemMeshNames(
-  item: Pick<ArenaItemSnapshot, 'kind' | 'weapon' | 'slot'>
+  item: Pick<ArenaItemSnapshot, 'kind' | 'weapon' | 'slot'>,
+  variant: CharacterModelVariant = ACTIVE_CHARACTER_VARIANT
 ): readonly string[] {
   if (item.kind === 'weapon' && item.weapon) {
     // Ground Bow pickups render only the Bow mesh (excluding the nocked default_arrow).
@@ -381,6 +424,9 @@ export function getItemMeshNames(
     return WEAPON_MESH_MAP[item.weapon];
   }
   if (item.kind === 'armor' && item.slot) {
+    if (!isSlotRenderedForVariant(item.slot, variant)) {
+      return [];
+    }
     return EQUIPMENT_MESH_MAP[item.slot];
   }
   return [];
@@ -737,7 +783,8 @@ export function applyCharacterAppearance(
   equipment: EquipmentLoadout,
   weapon: WeaponType,
   action: PlayerAction = 'idle',
-  showReleaseArrow = false
+  showReleaseArrow = false,
+  variant: CharacterModelVariant = ACTIVE_CHARACTER_VARIANT
 ): void {
   for (const name of ALWAYS_VISIBLE_MESHES) {
     const mesh = findMeshInMap(meshByName, name);
@@ -745,7 +792,8 @@ export function applyCharacterAppearance(
   }
 
   for (const slot of ALL_EQUIPMENT_SLOTS) {
-    const isVisible = Boolean(equipment[slot]);
+    const isVisible =
+      Boolean(equipment[slot]) && isSlotRenderedForVariant(slot, variant);
     for (const meshName of EQUIPMENT_MESH_MAP[slot]) {
       const mesh = findMeshInMap(meshByName, meshName);
       if (mesh) mesh.visible = isVisible;

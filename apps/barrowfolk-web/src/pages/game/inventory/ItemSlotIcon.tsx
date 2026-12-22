@@ -136,6 +136,31 @@ function renderIconPath(iconKey: ItemIconKey, color: string) {
           <path d="M9.5 13h5" strokeWidth={1.5} />
         </>
       );
+    case 'helm':
+      return (
+        <>
+          <path
+            d="M5 13a7 7 0 0 1 14 0v5l-3 2v-5H8v5l-3-2v-5z"
+            fill={color}
+            fillOpacity={0.2}
+          />
+          <path d="M12 2.5v3.5" strokeWidth={2.2} />
+          <path d="M8.5 3.5c1.2-.8 5.8-.8 7 0" strokeWidth={1.8} />
+          <path d="M5 13h14" strokeWidth={1.3} />
+        </>
+      );
+    case 'cape':
+      return (
+        <>
+          <path
+            d="M8 4h8l3 16-4-2-3 2-3-2-4 2L8 4z"
+            fill={color}
+            fillOpacity={0.2}
+          />
+          <path d="M9 4c1 1.6 5 1.6 6 0" strokeWidth={1.5} />
+          <path d="M12 7v11" strokeWidth={1.2} strokeOpacity={0.55} />
+        </>
+      );
     case 'bodyArmor':
       return (
         <>

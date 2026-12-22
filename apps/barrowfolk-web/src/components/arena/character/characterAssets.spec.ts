@@ -5,7 +5,10 @@ import {
   createDefaultLoadout,
 } from '@average.dev/barrowfolk-shared';
 import {
+  ACTIVE_CHARACTER_VARIANT,
   BOW_AIM_YAW_OFFSET,
+  CHARACTER_MODEL_URL,
+  GREEK_HEROIC_CHARACTER_MODEL_URL,
   applyCharacterAppearance,
   applyCharacterColors,
   createMatchedSkeleton,
@@ -15,6 +18,7 @@ import {
   getClipStartTime,
   getClipTimeScale,
   getItemMeshNames,
+  isSlotRenderedForVariant,
   normalizeMeshName,
   normalizePixelsToGrayscaleTint,
   resolveCanonicalMeshName,
@@ -66,7 +70,7 @@ describe('characterAssets', () => {
     equipment.bodyArmor = true;
     equipment.quiver = true;
 
-    applyCharacterAppearance(meshMap, equipment, 'sword', 'sword');
+    applyCharacterAppearance(meshMap, equipment, 'sword', 'sword', false, 'legacy');
 
     expect(meshMap.get('Base_Character')?.visible).toBe(true);
     expect(meshMap.get('Hair')?.visible).toBe(true);
@@ -78,7 +82,7 @@ describe('characterAssets', () => {
     expect(meshMap.get('Bow_1')?.visible).toBe(false);
     expect(meshMap.get('default_arrow')?.visible).toBe(false);
 
-    applyCharacterAppearance(meshMap, equipment, 'unarmed', 'idle');
+    applyCharacterAppearance(meshMap, equipment, 'unarmed', 'idle', false, 'legacy');
     expect(meshMap.get('Sword')?.visible).toBe(false);
     expect(meshMap.get('Bow_1')?.visible).toBe(false);
     expect(meshMap.get('Quiver')?.visible).toBe(true);
@@ -177,9 +181,13 @@ describe('characterAssets', () => {
     expect(getItemMeshNames({ kind: 'weapon', weapon: 'hatchet' })).toEqual(['Hatchet']);
     expect(getItemMeshNames({ kind: 'weapon', weapon: 'pickaxe' })).toEqual(['Pickaxe']);
     expect(getItemMeshNames({ kind: 'weapon', weapon: 'bow' })).toEqual(['Bow']);
-    expect(getItemMeshNames({ kind: 'armor', slot: 'quiver' })).toEqual(['Quiver']);
-    expect(getItemMeshNames({ kind: 'armor', slot: 'bodyArmor' })).toEqual(['Body Armor']);
-    expect(getItemMeshNames({ kind: 'armor', slot: 'legArmor' })).toEqual(['Legs Armor']);
+    expect(getItemMeshNames({ kind: 'armor', slot: 'quiver' }, 'legacy')).toEqual(['Quiver']);
+    expect(getItemMeshNames({ kind: 'armor', slot: 'bodyArmor' }, 'legacy')).toEqual(['Body Armor']);
+    expect(getItemMeshNames({ kind: 'armor', slot: 'legArmor' }, 'legacy')).toEqual(['Legs Armor']);
+    expect(getItemMeshNames({ kind: 'armor', slot: 'bodyArmor' }, 'greek_heroic')).toEqual([]);
+    expect(getItemMeshNames({ kind: 'armor', slot: 'legArmor' }, 'greek_heroic')).toEqual([]);
+    expect(getItemMeshNames({ kind: 'armor', slot: 'shirt' }, 'greek_heroic')).toEqual([]);
+    expect(getItemMeshNames({ kind: 'armor', slot: 'quiver' }, 'greek_heroic')).toEqual(['Quiver']);
     expect(getThumbnailDisplayProfile('sword').rotation[1]).toBeCloseTo(1.57);
     expect(getThumbnailDisplayProfile('bow').rotation[0]).toBeCloseTo(1.68);
     expect(getThumbnailDisplayProfile('bodyArmor').zoom).toBeCloseTo(1.02);
@@ -408,5 +416,81 @@ describe('characterAssets', () => {
     expect(getAppearanceKey(equipment, 'sword', 'mine')).toBe(
       getAppearanceKey(equipment, 'pickaxe', 'mine')
     );
+  });
+
+  it('tints Hero_Skin on Base Character while keeping Hero_Loincloth untinted', () => {
+    const skinMat = new THREE.MeshStandardMaterial({ name: 'Hero_Skin', color: '#ffffff' });
+    const loinclothMat = new THREE.MeshStandardMaterial({
+      name: 'Hero_Loincloth',
+      color: '#ffffff',
+    });
+    const heroMesh = new THREE.Mesh(new THREE.BoxGeometry(), [skinMat, loinclothMat]);
+    const meshMap = new Map<string, THREE.Object3D>([['Base_Character', heroMesh]]);
+
+    const colors = createDefaultCharacterColors();
+    colors.skin = '#a4734d';
+    applyCharacterColors(meshMap, colors);
+
+    expect(skinMat.color.getHexString()).toBe('a4734d');
+    expect(loinclothMat.color.getHexString()).toBe('ffffff');
+  });
+
+  it('handles missing Hair and toggles helm, cape, bow, quiver, and default_arrow cleanly', () => {
+    const meshMap = createSanitizedMeshMap();
+    meshMap.delete('Hair');
+    meshMap.set('Helm', { visible: false });
+    meshMap.set('Cape', { visible: false });
+
+    const equipment = createDefaultLoadout();
+    equipment.helm = true;
+    equipment.cape = true;
+    equipment.quiver = true;
+
+    applyCharacterAppearance(meshMap, equipment, 'bow', 'bow_draw');
+
+    expect(meshMap.get('Base_Character')?.visible).toBe(true);
+    expect(meshMap.get('Helm')?.visible).toBe(true);
+    expect(meshMap.get('Cape')?.visible).toBe(true);
+    expect(meshMap.get('Bow_1')?.visible).toBe(true);
+    expect(meshMap.get('Quiver')?.visible).toBe(true);
+    expect(meshMap.get('default_arrow')?.visible).toBe(true);
+  });
+
+  it('defaults to greek_heroic variant and hides legacy clothing & armor meshes', () => {
+    expect(ACTIVE_CHARACTER_VARIANT).toBe('greek_heroic');
+    expect(CHARACTER_MODEL_URL).toBe(GREEK_HEROIC_CHARACTER_MODEL_URL);
+    expect(isSlotRenderedForVariant('bodyArmor', 'greek_heroic')).toBe(false);
+    expect(isSlotRenderedForVariant('legArmor', 'greek_heroic')).toBe(false);
+    expect(isSlotRenderedForVariant('shirt', 'greek_heroic')).toBe(false);
+    expect(isSlotRenderedForVariant('pants', 'greek_heroic')).toBe(false);
+    expect(isSlotRenderedForVariant('shoes', 'greek_heroic')).toBe(false);
+    expect(isSlotRenderedForVariant('belt', 'greek_heroic')).toBe(false);
+    expect(isSlotRenderedForVariant('quiver', 'greek_heroic')).toBe(true);
+    expect(isSlotRenderedForVariant('helm', 'greek_heroic')).toBe(true);
+    expect(isSlotRenderedForVariant('cape', 'greek_heroic')).toBe(true);
+
+    const meshMap = createSanitizedMeshMap();
+    meshMap.set('Helm', { visible: false });
+    meshMap.set('Cape', { visible: false });
+
+    const equipment = createDefaultLoadout();
+    equipment.bodyArmor = true;
+    equipment.legArmor = true;
+    equipment.quiver = true;
+    equipment.helm = true;
+    equipment.cape = true;
+
+    applyCharacterAppearance(meshMap, equipment, 'sword', 'sword', false, 'greek_heroic');
+
+    expect(meshMap.get('Shirt')?.visible).toBe(false);
+    expect(meshMap.get('Pants')?.visible).toBe(false);
+    expect(meshMap.get('Shoes')?.visible).toBe(false);
+    expect(meshMap.get('Belt')?.visible).toBe(false);
+    expect(meshMap.get('Body_Armor')?.visible).toBe(false);
+    expect(meshMap.get('Legs_Armor')?.visible).toBe(false);
+    expect(meshMap.get('Quiver')?.visible).toBe(true);
+    expect(meshMap.get('Helm')?.visible).toBe(true);
+    expect(meshMap.get('Cape')?.visible).toBe(true);
+    expect(meshMap.get('Sword')?.visible).toBe(true);
   });
 });

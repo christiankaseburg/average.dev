@@ -76,6 +76,8 @@ export type PlayerAction =
 
 export type EquipmentSlot =
   | 'quiver'
+  | 'helm'
+  | 'cape'
   | 'bodyArmor'
   | 'legArmor'
   | 'shirt'
@@ -98,6 +100,8 @@ export const DEFAULT_CHARACTER_COLORS: Readonly<CharacterColorScheme> = {
   skin: DEFAULT_COLOR_HEX,
   slots: {
     quiver: DEFAULT_COLOR_HEX,
+    helm: DEFAULT_COLOR_HEX,
+    cape: DEFAULT_COLOR_HEX,
     bodyArmor: DEFAULT_COLOR_HEX,
     legArmor: DEFAULT_COLOR_HEX,
     shirt: DEFAULT_COLOR_HEX,
@@ -116,6 +120,8 @@ export function createDefaultCharacterColors(): CharacterColorScheme {
 
 export const DEFAULT_EQUIPMENT_LOADOUT: Readonly<EquipmentLoadout> = {
   quiver: false,
+  helm: false,
+  cape: false,
   bodyArmor: false,
   legArmor: false,
   shirt: true,

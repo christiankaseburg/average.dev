@@ -75,16 +75,16 @@ describe('DevStudioPage', () => {
       </ChakraProvider>
     );
 
-    // Player filter
+    // Player filter defaults to greek_heroic_base (active variant)
     fireEvent.click(screen.getByTestId('studio-filter-player'));
     expect(screen.getByTestId('mock-studio-preview').textContent).toContain('player|');
-    expect(screen.getByTestId('mock-studio-preview').textContent).toContain('character_bundle');
+    expect(screen.getByTestId('mock-studio-preview').textContent).toContain('greek_heroic_base');
     expect(screen.getByText('Animation & Gear')).toBeTruthy();
 
-    fireEvent.click(screen.getByTestId('studio-player-rig-greek_heroic_base'));
-    expect(screen.getByTestId('mock-studio-preview').textContent).toContain('greek_heroic_base');
-    expect(screen.getByTestId('studio-player-static-info')).toBeTruthy();
     fireEvent.click(screen.getByTestId('studio-player-rig-character_bundle'));
+    expect(screen.getByTestId('mock-studio-preview').textContent).toContain('character_bundle');
+    expect(screen.getByText('Animation & Gear')).toBeTruthy();
+    fireEvent.click(screen.getByTestId('studio-player-rig-greek_heroic_base'));
 
     // NPC filter
     fireEvent.click(screen.getByTestId('studio-filter-npc'));

@@ -35,6 +35,8 @@ describe('equipmentRegistry', () => {
     expect(loadout.shoes).toBe(true);
     expect(loadout.belt).toBe(true);
     expect(loadout.quiver).toBe(false);
+    expect(loadout.helm).toBe(false);
+    expect(loadout.cape).toBe(false);
     expect(loadout.bodyArmor).toBe(false);
     expect(loadout.legArmor).toBe(false);
 
@@ -48,9 +50,13 @@ describe('equipmentRegistry', () => {
     expect(Object.keys(EQUIPMENT_MESH_MAP).sort()).toEqual([...expectedSlots].sort());
     expect(Object.keys(EQUIPMENT_SLOT_META).sort()).toEqual([...expectedSlots].sort());
     expect(EQUIPMENT_MESH_MAP.quiver).toEqual(['Quiver']);
+    expect(EQUIPMENT_MESH_MAP.helm).toEqual(['Helm']);
+    expect(EQUIPMENT_MESH_MAP.cape).toEqual(['Cape']);
     expect(EQUIPMENT_MESH_MAP.bodyArmor).toEqual(['Body Armor']);
     expect(EQUIPMENT_MESH_MAP.legArmor).toEqual(['Legs Armor']);
     expect(EQUIPMENT_SLOT_META.quiver.isArmor).toBe(false);
+    expect(EQUIPMENT_SLOT_META.helm.isArmor).toBe(true);
+    expect(EQUIPMENT_SLOT_META.cape.isArmor).toBe(true);
     expect(EQUIPMENT_SLOT_META.bodyArmor.isArmor).toBe(true);
     expect(EQUIPMENT_SLOT_META.legArmor.isArmor).toBe(true);
     for (const slot of expectedSlots) {
@@ -93,6 +99,7 @@ describe('equipmentRegistry', () => {
     for (const slot of ALL_EQUIPMENT_SLOTS) {
       expect(ids).toContain(slot);
     }
+    expect(GEAR_SLOT_DEFINITIONS.find((d) => d.id === 'cape')?.category).toBe('armor');
   });
 
   it('requires an equipped quiver to use the bow', () => {
@@ -120,13 +127,15 @@ describe('equipmentRegistry', () => {
     for (const slot of ARMOR_SLOTS) {
       base[slot] = true;
     }
-    expect(ARMOR_SLOTS).toEqual(['bodyArmor', 'legArmor']);
-    expect(computeDamageReduction(base)).toBeCloseTo(0.36);
+    expect(ARMOR_SLOTS).toEqual(['helm', 'bodyArmor', 'legArmor', 'cape']);
+    expect(computeDamageReduction(base)).toBeCloseTo(0.6);
   });
 
   it('allows unequipping all gear slots now that Base Character is full-body and provides empty loadout', () => {
     expect(isRemovableGearSlot('weapon')).toBe(true);
     expect(isRemovableGearSlot('quiver')).toBe(true);
+    expect(isRemovableGearSlot('helm')).toBe(true);
+    expect(isRemovableGearSlot('cape')).toBe(true);
     expect(isRemovableGearSlot('bodyArmor')).toBe(true);
     expect(isRemovableGearSlot('legArmor')).toBe(true);
     for (const slot of ARMOR_SLOTS) {

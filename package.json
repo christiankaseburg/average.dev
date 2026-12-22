@@ -13,6 +13,7 @@
     "assets:barrowfolk:export-staged": "nx run barrowfolk-web:export-staged-assets",
     "assets:barrowfolk:rig-minotaur": "nx run barrowfolk-web:rig-minotaur",
     "assets:barrowfolk:rig-harpy": "nx run barrowfolk-web:rig-harpy",
+    "assets:barrowfolk:rig-greek-heroic": "nx run barrowfolk-web:rig-greek-heroic",
     "assets:barrowfolk": "nx run barrowfolk-web:optimize-assets"
   },
   "dependencies": {

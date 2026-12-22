@@ -279,6 +279,8 @@ function extractEquipment(raw: Partial<EquipmentLoadout> | undefined): Equipment
   if (!raw) return createDefaultLoadout();
   return {
     quiver: Boolean(raw.quiver),
+    helm: Boolean(raw.helm),
+    cape: Boolean(raw.cape),
     bodyArmor: Boolean(raw.bodyArmor),
     legArmor: Boolean(raw.legArmor),
     shirt: Boolean(raw.shirt),

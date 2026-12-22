@@ -412,7 +412,7 @@ export function InventoryPanel({
               <GearSlotGrid
                 label="Armor"
                 definitions={groupedSlots.armor}
-                columns={2}
+                columns={4}
                 thumbnails={thumbnails}
                 isSlotEquipped={isSlotEquipped}
                 getSlotIconKey={getSlotIconKey}

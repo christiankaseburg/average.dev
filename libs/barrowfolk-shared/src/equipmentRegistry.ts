@@ -13,6 +13,8 @@ import {
 
 export const EQUIPMENT_MESH_MAP: Readonly<Record<EquipmentSlot, readonly string[]>> = {
   quiver: ['Quiver'],
+  helm: ['Helm'],
+  cape: ['Cape'],
   bodyArmor: ['Body Armor'],
   legArmor: ['Legs Armor'],
   shirt: ['Shirt'],
@@ -31,8 +33,10 @@ export const WEAPON_MESH_MAP: Readonly<Record<WeaponType, readonly string[]>> = 
 
 export const ALL_EQUIPMENT_SLOTS: readonly EquipmentSlot[] = [
   'quiver',
+  'helm',
   'bodyArmor',
   'legArmor',
+  'cape',
   'shirt',
   'pants',
   'shoes',
@@ -40,8 +44,10 @@ export const ALL_EQUIPMENT_SLOTS: readonly EquipmentSlot[] = [
 ];
 
 export const ARMOR_SLOTS: readonly EquipmentSlot[] = [
+  'helm',
   'bodyArmor',
   'legArmor',
+  'cape',
 ];
 
 export const BASE_CLOTHING_SLOTS: readonly EquipmentSlot[] = [
@@ -71,6 +77,16 @@ export const EQUIPMENT_SLOT_META: Readonly<Record<EquipmentSlot, EquipmentSlotMe
     label: 'Quiver',
     isArmor: false,
     description: 'Back quiver stocked with arrows. Required to draw and fire a bow.',
+  },
+  helm: {
+    label: 'Helm',
+    isArmor: true,
+    description: 'Bronze crested helmet shielding the head in combat.',
+  },
+  cape: {
+    label: 'Cape',
+    isArmor: true,
+    description: 'Woven cloak fastened at the shoulders that flows in motion.',
   },
   bodyArmor: {
     label: 'Body Armor',
@@ -115,8 +131,10 @@ export interface GearSlotDefinition {
 export const GEAR_SLOT_DEFINITIONS: readonly GearSlotDefinition[] = [
   { id: 'weapon', label: 'Weapon', category: 'weapon' },
   { id: 'quiver', label: 'Quiver', category: 'quiver' },
+  { id: 'helm', label: 'Helm', category: 'armor' },
   { id: 'bodyArmor', label: 'Body Armor', category: 'armor' },
   { id: 'legArmor', label: 'Leg Armor', category: 'armor' },
+  { id: 'cape', label: 'Cape', category: 'armor' },
   { id: 'shirt', label: 'Shirt', category: 'clothing' },
   { id: 'pants', label: 'Pants', category: 'clothing' },
   { id: 'belt', label: 'Belt', category: 'clothing' },
@@ -295,6 +313,8 @@ export function createDefaultLoadout(): EquipmentLoadout {
 export function createEmptyLoadout(): EquipmentLoadout {
   return {
     quiver: false,
+    helm: false,
+    cape: false,
     bodyArmor: false,
     legArmor: false,
     shirt: false,
