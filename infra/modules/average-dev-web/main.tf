@@ -12,6 +12,15 @@ resource "aws_s3_bucket_public_access_block" "web" {
   restrict_public_buckets = true
 }
 
+resource "aws_s3_bucket_versioning" "web" {
+  count  = var.enable_versioning ? 1 : 0
+  bucket = aws_s3_bucket.web.id
+
+  versioning_configuration {
+    status = "Enabled"
+  }
+}
+
 resource "aws_cloudfront_origin_access_control" "web" {
   name                              = aws_s3_bucket.web.bucket_regional_domain_name
   description                       = "OAC for ${var.bucket_name}"
@@ -45,6 +54,7 @@ resource "aws_cloudfront_distribution" "web" {
     }
 
     viewer_protocol_policy = "redirect-to-https"
+    compress               = var.compress
     min_ttl                = 0
     default_ttl            = 3600
     max_ttl                = 86400

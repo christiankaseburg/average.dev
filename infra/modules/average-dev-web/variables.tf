@@ -23,3 +23,15 @@ variable "tags" {
   description = "Tags to apply to resources"
   default     = {}
 }
+
+variable "enable_versioning" {
+  type        = bool
+  description = "Enable S3 bucket versioning for deployment safety"
+  default     = false
+}
+
+variable "compress" {
+  type        = bool
+  description = "Enable CloudFront gzip/brotli compression for default cache behavior"
+  default     = true
+}

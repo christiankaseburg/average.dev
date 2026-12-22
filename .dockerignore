@@ -1,0 +1,16 @@
+.git
+node_modules
+apps/*/node_modules
+libs/*/node_modules
+dist
+.nx
+coverage
+infra
+assets
+apps/christmas-party-web/public/assets
+deploy
+.github
+*.log
+.DS_Store
+.env
+.env.*

@@ -12,6 +12,9 @@ deploy/
   home/
     docker-compose.yml   — Home website API + Caddy
     Caddyfile            — Caddy routing rules for home-web
+  christmas-party/
+    docker-compose.yml   — Christmas Party API (from AWS ECR) + Caddy TLS/WebSocket proxy
+    Caddyfile            — Caddy reverse proxy for christmasparty.api.average.dev
 ```
 
 ## Arena Stack

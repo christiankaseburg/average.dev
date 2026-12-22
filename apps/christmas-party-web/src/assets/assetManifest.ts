@@ -16,7 +16,13 @@ export interface AssetManifest {
   assets: Record<string, ManifestEntry>;
 }
 
-const BASE_PATH = '/assets/models/';
+export function resolveModelsBasePath(raw?: string): string {
+  const trimmed: string = raw?.trim() ?? '';
+  if (!trimmed) return '/assets/models/';
+  return trimmed.endsWith('/') ? trimmed : `${trimmed}/`;
+}
+
+const BASE_PATH: string = resolveModelsBasePath(import.meta.env.VITE_MODELS_BASE_URL);
 
 let manifest: AssetManifest | null = null;
 let loadPromise: Promise<AssetManifest | null> | null = null;

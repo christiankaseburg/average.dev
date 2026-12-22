@@ -1,0 +1,3 @@
+christmasparty.api.average.dev {
+    reverse_proxy christmas-party-api:2569
+}

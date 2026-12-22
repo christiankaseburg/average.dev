@@ -1,0 +1,247 @@
+name: Christmas Party Deploy Web
+
+on:
+  workflow_dispatch:
+    inputs:
+      rollback_target:
+        description: "Optional: GitHub Release tag (cp-web-...) or full git SHA to activate without rebuilding"
+        required: false
+        type: string
+        default: ""
+
+permissions:
+  id-token: write
+  contents: write
+
+env:
+  AWS_REGION: us-east-1
+  WEB_BUCKET: christmasparty-average-dev-web
+  WEB_DOMAIN: christmasparty.average.dev
+  API_HOST: christmasparty.api.average.dev
+  MODELS_DIR: assets/christmas_party_assets/production/models
+
+jobs:
+  deploy-web:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-christmas-party
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Rollback to Existing S3 Release
+        if: inputs.rollback_target != ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ROLLBACK_TARGET: ${{ inputs.rollback_target }}
+        run: |
+          set -euo pipefail
+          TARGET_SHA="$ROLLBACK_TARGET"
+          MODELS_HASH=""
+
+          if [[ "$ROLLBACK_TARGET" == cp-web-* ]]; then
+            echo "Resolving GitHub Release: $ROLLBACK_TARGET"
+            RELEASE_JSON=$(gh release view "$ROLLBACK_TARGET" --json body --jq '.body' \
+              | awk '/```json/{flag=1;next}/```/{flag=0}flag')
+            TARGET_SHA=$(printf '%s' "$RELEASE_JSON" | jq -r '.web_sha // empty')
+            MODELS_HASH=$(printf '%s' "$RELEASE_JSON" | jq -r '.models_hash // empty')
+            if [ -z "$TARGET_SHA" ]; then
+              echo "::error::Could not extract web_sha from release $ROLLBACK_TARGET"
+              exit 1
+            fi
+          fi
+
+          if ! [[ "$TARGET_SHA" =~ ^[0-9a-f]{7,40}$ ]]; then
+            echo "::error::Invalid target SHA: $TARGET_SHA"
+            exit 1
+          fi
+
+          echo "Verifying s3://${WEB_BUCKET}/${TARGET_SHA}/index.html exists..."
+          if ! aws s3api head-object --bucket "$WEB_BUCKET" --key "${TARGET_SHA}/index.html" >/dev/null 2>&1; then
+            echo "::error::Release folder s3://${WEB_BUCKET}/${TARGET_SHA}/index.html not found!"
+            exit 1
+          fi
+
+          echo "Pointing root /index.html to ${TARGET_SHA}..."
+          aws s3 cp "s3://${WEB_BUCKET}/${TARGET_SHA}/index.html" "s3://${WEB_BUCKET}/index.html" \
+            --metadata-directive REPLACE \
+            --cache-control "public, max-age=0, must-revalidate" \
+            --content-type "text/html"
+
+          jq -n \
+            --arg component "christmas-party-web" \
+            --arg release_tag "$ROLLBACK_TARGET" \
+            --arg web_sha "$TARGET_SHA" \
+            --arg s3_prefix "/${TARGET_SHA}/" \
+            --arg models_hash "$MODELS_HASH" \
+            --arg models_prefix "${MODELS_HASH:+/assets/models/${MODELS_HASH}/}" \
+            --arg api_host "$API_HOST" \
+            --arg deployed_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            --argjson rollback true \
+            '{
+              component: $component,
+              release_tag: $release_tag,
+              web_sha: $web_sha,
+              s3_prefix: $s3_prefix,
+              models_hash: $models_hash,
+              models_prefix: $models_prefix,
+              api_host: $api_host,
+              deployed_at: $deployed_at,
+              rollback: $rollback
+            }' > release.json
+
+          aws s3 cp release.json "s3://${WEB_BUCKET}/release.json" \
+            --cache-control "public, max-age=0, must-revalidate" \
+            --content-type "application/json"
+
+          DIST_ID=$(aws cloudfront list-distributions \
+            --query "DistributionList.Items[?Aliases.Items!=null && contains(Aliases.Items, '${WEB_DOMAIN}')].Id" \
+            --output text)
+          if [ -n "$DIST_ID" ] && [ "$DIST_ID" != "None" ]; then
+            aws cloudfront create-invalidation \
+              --distribution-id "$DIST_ID" \
+              --paths "/index.html" "/release.json"
+          fi
+
+          {
+            echo "### Christmas Party Web Rolled Back"
+            echo "- **Target**: \`${ROLLBACK_TARGET}\`"
+            echo "- **Active SHA**: \`${TARGET_SHA}\`"
+            echo "- **URL**: https://${WEB_DOMAIN}"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Setup Node.js
+        if: inputs.rollback_target == ''
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "yarn"
+
+      - name: Install Dependencies
+        if: inputs.rollback_target == ''
+        run: yarn install --frozen-lockfile
+
+      - name: Compute 3D Models Hash & Sync If Changed
+        if: inputs.rollback_target == ''
+        id: models
+        run: |
+          set -euo pipefail
+          if [ ! -d "$MODELS_DIR" ]; then
+            echo "::error::Models directory not found: $MODELS_DIR"
+            exit 1
+          fi
+
+          MODELS_HASH=$(find "$MODELS_DIR" -type f | LC_ALL=C sort | xargs sha256sum | sha256sum | awk '{print substr($1,1,16)}')
+          echo "hash=${MODELS_HASH}" >> "$GITHUB_OUTPUT"
+
+          if aws s3api head-object --bucket "$WEB_BUCKET" --key "assets/models/${MODELS_HASH}/manifest.json" >/dev/null 2>&1; then
+            echo "Models unchanged (${MODELS_HASH}) — already present in S3. Skipping upload."
+            echo "uploaded=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "New or changed models detected (${MODELS_HASH}). Uploading to S3..."
+            aws s3 sync "$MODELS_DIR" "s3://${WEB_BUCKET}/assets/models/${MODELS_HASH}/" \
+              --cache-control "public, max-age=31536000, immutable"
+            echo "uploaded=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Build Christmas Party Web
+        if: inputs.rollback_target == ''
+        env:
+          VITE_APP_VERSION: ${{ github.sha }}
+          VITE_MODELS_BASE_URL: /assets/models/${{ steps.models.outputs.hash }}/
+          VITE_API_HOST: ${{ env.API_HOST }}
+          VITE_API_PORT: "443"
+          VITE_API_SECURE: "true"
+        run: yarn nx build christmas-party-web --skip-nx-cache
+
+      - name: Upload Versioned Release & Update Root Entry Point
+        if: inputs.rollback_target == ''
+        id: publish
+        env:
+          MODELS_HASH: ${{ steps.models.outputs.hash }}
+          MODELS_UPLOADED: ${{ steps.models.outputs.uploaded }}
+        run: |
+          set -euo pipefail
+          SHORT_SHA="${GITHUB_SHA:0:7}"
+          RELEASE_TAG="cp-web-$(date -u +%Y%m%d-%H%M%S)-${SHORT_SHA}"
+          echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
+
+          # Upload immutable release folder (excluding models, which live under /assets/models/<hash>/)
+          aws s3 sync dist/apps/christmas-party-web "s3://${WEB_BUCKET}/${GITHUB_SHA}/" \
+            --exclude "assets/models/*" \
+            --cache-control "public, max-age=31536000, immutable"
+
+          # Update root entrypoint pointer (must-revalidate)
+          aws s3 cp dist/apps/christmas-party-web/index.html "s3://${WEB_BUCKET}/index.html" \
+            --cache-control "public, max-age=0, must-revalidate" \
+            --content-type "text/html"
+
+          # Write active release manifest
+          jq -n \
+            --arg component "christmas-party-web" \
+            --arg release_tag "$RELEASE_TAG" \
+            --arg web_sha "$GITHUB_SHA" \
+            --arg s3_prefix "/${GITHUB_SHA}/" \
+            --arg models_hash "$MODELS_HASH" \
+            --arg models_prefix "/assets/models/${MODELS_HASH}/" \
+            --argjson models_uploaded "$MODELS_UPLOADED" \
+            --arg api_host "$API_HOST" \
+            --arg deployed_at "$(date -u +%Y-%m-%dT%H:%M:%SZ)" \
+            '{
+              component: $component,
+              release_tag: $release_tag,
+              web_sha: $web_sha,
+              s3_prefix: $s3_prefix,
+              models_hash: $models_hash,
+              models_prefix: $models_prefix,
+              models_uploaded: $models_uploaded,
+              api_host: $api_host,
+              deployed_at: $deployed_at
+            }' > release.json
+
+          aws s3 cp release.json "s3://${WEB_BUCKET}/release.json" \
+            --cache-control "public, max-age=0, must-revalidate" \
+            --content-type "application/json"
+
+          DIST_ID=$(aws cloudfront list-distributions \
+            --query "DistributionList.Items[?Aliases.Items!=null && contains(Aliases.Items, '${WEB_DOMAIN}')].Id" \
+            --output text)
+          if [ -n "$DIST_ID" ] && [ "$DIST_ID" != "None" ]; then
+            aws cloudfront create-invalidation \
+              --distribution-id "$DIST_ID" \
+              --paths "/index.html" "/release.json"
+          fi
+
+      - name: Create GitHub Release Mapping
+        if: inputs.rollback_target == ''
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.publish.outputs.release_tag }}
+          MODELS_HASH: ${{ steps.models.outputs.hash }}
+          MODELS_UPLOADED: ${{ steps.models.outputs.uploaded }}
+        run: |
+          set -euo pipefail
+          {
+            echo "Christmas Party Web release deployed to https://${WEB_DOMAIN}"
+            echo ""
+            echo '```json'
+            cat release.json
+            echo '```'
+          } > release-notes.md
+
+          gh release create "$RELEASE_TAG" release.json \
+            --target "$GITHUB_SHA" \
+            --title "Christmas Party Web (${RELEASE_TAG})" \
+            --notes-file release-notes.md
+
+          {
+            echo "### Christmas Party Web Deployed"
+            echo "- **Release Tag**: \`${RELEASE_TAG}\`"
+            echo "- **Web SHA / S3 Prefix**: \`/${GITHUB_SHA}/\`"
+            echo "- **Models Hash**: \`${MODELS_HASH}\` (uploaded: \`${MODELS_UPLOADED}\`)"
+            echo "- **URL**: https://${WEB_DOMAIN}"
+          } >> "$GITHUB_STEP_SUMMARY"

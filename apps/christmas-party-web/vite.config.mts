@@ -5,6 +5,7 @@ import react from '@vitejs/plugin-react';
 
 export default defineConfig(() => ({
   root: import.meta.dirname,
+  base: process.env.VITE_APP_VERSION ? `/${process.env.VITE_APP_VERSION}/` : '/',
   cacheDir: '../../node_modules/.vite/apps/christmas-party-web',
   server: {
     port: 4202,

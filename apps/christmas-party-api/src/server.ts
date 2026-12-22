@@ -40,6 +40,7 @@ export function isAllowedCorsOrigin(
 export function createPartyServer(config: AppConfig): PartyServerInstance {
   const startedAtMs = Date.now();
   const app = express();
+  app.set('trust proxy', 1);
 
   app.use(
     cors({

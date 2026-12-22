@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MeshLambertMaterial } from 'three';
-import { setManifestForTests } from './assetManifest';
+import { resolveModelsBasePath, setManifestForTests } from './assetManifest';
 import { disposePlaceholders, getPlaceholderParts, hasPlaceholder } from './placeholders';
 import { getLoadedModel, loadModel, preloadAssets, resetModelCacheForTests } from './useModel';
 
@@ -87,5 +87,19 @@ describe('model loading never blocks the game', () => {
     await vi.advanceTimersByTimeAsync(600);
     await expect(done).resolves.toBeUndefined();
     vi.useRealTimers();
+  });
+});
+
+describe('resolveModelsBasePath', () => {
+  it('defaults to /assets/models/ when unset or blank', () => {
+    expect(resolveModelsBasePath(undefined)).toBe('/assets/models/');
+    expect(resolveModelsBasePath('')).toBe('/assets/models/');
+    expect(resolveModelsBasePath('   ')).toBe('/assets/models/');
+  });
+
+  it('normalizes custom base paths to end with a trailing slash', () => {
+    expect(resolveModelsBasePath('/assets/models/abc123')).toBe('/assets/models/abc123/');
+    expect(resolveModelsBasePath('/assets/models/abc123/')).toBe('/assets/models/abc123/');
+    expect(resolveModelsBasePath('  /custom/models  ')).toBe('/custom/models/');
   });
 });
