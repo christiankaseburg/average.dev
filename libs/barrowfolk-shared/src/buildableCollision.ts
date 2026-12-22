@@ -11,6 +11,12 @@ export interface BlockingCircle {
   radius: number;
 }
 
+export interface ObstacleCircle extends BlockingCircle {
+  height: number;
+  blocksMovement: boolean;
+  blocksProjectiles: boolean;
+}
+
 const EPSILON = 1e-6;
 
 /**
@@ -216,6 +222,152 @@ export function doesSegmentHitStructures(
     if (!hitX) continue;
     const hitZ = slabAxisOverlap(p0.z, p1.z - p0.z, -halfD, halfD, range);
     if (hitZ) return true;
+  }
+
+  return false;
+}
+
+/**
+ * Returns the closest movement-blocking structure intersected by a 2D XZ segment.
+ * Unlike `doesSegmentHitStructures`, this checks `blocksMovement` so low fences
+ * (which allow arrows over them) are still detected by NPC pathing/breaching AI.
+ */
+export function findFirstBlockingStructureOnSegment(
+  x0: number,
+  z0: number,
+  x1: number,
+  z1: number,
+  structures: readonly PlacedStructureSnapshot[],
+  padRadius = 0
+): PlacedStructureSnapshot | null {
+  let closest: PlacedStructureSnapshot | null = null;
+  let closestT = Infinity;
+
+  for (const structure of structures) {
+    const def = getBuildableDefinition(structure.buildableId);
+    if (!def || !def.collision.blocksMovement) continue;
+
+    const collider = getBuildableColliderFootprint(def);
+    const halfW = collider.width / 2 + padRadius;
+    const halfD = collider.depth / 2 + padRadius;
+    const p0 = worldToLocalXZ(x0, z0, structure.x, structure.z, structure.rotationY);
+    const p1 = worldToLocalXZ(x1, z1, structure.x, structure.z, structure.rotationY);
+
+    const range = { tMin: 0, tMax: 1 };
+    const hitX = slabAxisOverlap(p0.x, p1.x - p0.x, -halfW, halfW, range);
+    if (!hitX) continue;
+    const hitZ = slabAxisOverlap(p0.z, p1.z - p0.z, -halfD, halfD, range);
+    if (!hitZ) continue;
+
+    if (range.tMin < closestT) {
+      closestT = range.tMin;
+      closest = structure;
+    }
+  }
+
+  return closest;
+}
+
+/**
+ * Shortest distance in XZ from a point to a structure's oriented bounding box edge.
+ * Returns 0 when the point is inside the footprint.
+ */
+export function distancePointToStructureEdge(
+  x: number,
+  z: number,
+  structure: PlacedStructureSnapshot
+): number {
+  const def = getBuildableDefinition(structure.buildableId);
+  if (!def) return Infinity;
+
+  const collider = getBuildableColliderFootprint(def);
+  const halfW = collider.width / 2;
+  const halfD = collider.depth / 2;
+  const local = worldToLocalXZ(x, z, structure.x, structure.z, structure.rotationY);
+  const clampedX = clamp(local.x, -halfW, halfW);
+  const clampedZ = clamp(local.z, -halfD, halfD);
+  return Math.hypot(local.x - clampedX, local.z - clampedZ);
+}
+
+/**
+ * Resolves a moving circular actor against movement-blocking circular obstacles
+ * (e.g., tree trunks, boulders, ruin pillars).
+ */
+export function resolveCircleVsObstacles(
+  x: number,
+  z: number,
+  radius: number,
+  obstacles: readonly ObstacleCircle[],
+  iterations = 3
+): WorldPoint2D {
+  let curX = x;
+  let curZ = z;
+
+  if (obstacles.length === 0 || radius <= 0) {
+    return { x: curX, z: curZ };
+  }
+
+  for (let pass = 0; pass < iterations; pass += 1) {
+    let pushed = false;
+    for (const obs of obstacles) {
+      if (!obs.blocksMovement || obs.radius <= 0) continue;
+      const dx = curX - obs.x;
+      const dz = curZ - obs.z;
+      const minDist = radius + obs.radius;
+      const distSq = dx * dx + dz * dz;
+      if (distSq >= minDist * minDist - EPSILON) continue;
+
+      if (distSq > EPSILON) {
+        const dist = Math.sqrt(distSq);
+        const push = minDist - dist;
+        curX += (dx / dist) * push;
+        curZ += (dz / dist) * push;
+      } else {
+        curX += minDist;
+      }
+      pushed = true;
+    }
+    if (!pushed) break;
+  }
+
+  return { x: curX, z: curZ };
+}
+
+/**
+ * Checks whether a swept 2D XZ projectile segment at height `y` hits any
+ * projectile-blocking circular obstacle whose height reaches or exceeds `y`.
+ */
+export function doesSegmentHitObstacles(
+  prevX: number,
+  prevZ: number,
+  nextX: number,
+  nextZ: number,
+  y: number,
+  obstacles: readonly ObstacleCircle[],
+  padRadius = 0
+): boolean {
+  const moveX = nextX - prevX;
+  const moveZ = nextZ - prevZ;
+  const segLenSq = moveX * moveX + moveZ * moveZ;
+
+  for (const obs of obstacles) {
+    if (!obs.blocksProjectiles || y > obs.height || obs.radius <= 0) continue;
+    const effectiveRadius = obs.radius + padRadius;
+    const t =
+      segLenSq > EPSILON
+        ? clamp(
+            ((obs.x - prevX) * moveX + (obs.z - prevZ) * moveZ) / segLenSq,
+            0,
+            1
+          )
+        : 0;
+    const closestX = prevX + t * moveX;
+    const closestZ = prevZ + t * moveZ;
+    const dx = obs.x - closestX;
+    const dz = obs.z - closestZ;
+    if (dx * dx + dz * dz <= effectiveRadius * effectiveRadius + EPSILON) {
+      return true;
+    }
   }
 
   return false;

@@ -40,6 +40,8 @@ export function useCharacterAssets(): CharacterAssets {
         run: pickClip(characterGltf.animations, ACTION_CLIP_NAME.run),
         punch: pickClip(characterGltf.animations, ACTION_CLIP_NAME.punch),
         sword: pickClip(characterGltf.animations, ACTION_CLIP_NAME.sword),
+        chop: pickClip(characterGltf.animations, ACTION_CLIP_NAME.chop),
+        mine: pickClip(characterGltf.animations, ACTION_CLIP_NAME.mine),
         bow_draw: pickClip(characterGltf.animations, ACTION_CLIP_NAME.bow_draw),
         bow_release: pickClip(characterGltf.animations, ACTION_CLIP_NAME.bow_release),
         death: pickClip(characterGltf.animations, ACTION_CLIP_NAME.death),

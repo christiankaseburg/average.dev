@@ -1,7 +1,9 @@
 import { useCallback, useEffect, useReducer, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  GAME_CONSTANTS,
+  DEFAULT_GAME_TYPE,
+  getGameModeDefinition,
+  type GameType,
   type LobbySummary,
 } from '@average.dev/barrowfolk-shared';
 import {
@@ -19,6 +21,7 @@ const LOBBY_POLL_INTERVAL_MS = 3000;
 interface LobbyBrowserState {
   lobbies: LobbySummary[];
   lobbyName: string;
+  gameType: GameType;
   maxPlayers: number;
   isLoading: boolean;
   isSubmitting: boolean;
@@ -30,6 +33,7 @@ type LobbyBrowserAction =
   | { type: 'LOAD_SUCCEEDED'; payload: LobbySummary[] }
   | { type: 'LOAD_FAILED'; payload: string }
   | { type: 'LOBBY_NAME_CHANGED'; payload: string }
+  | { type: 'GAME_TYPE_CHANGED'; payload: GameType }
   | { type: 'MAX_PLAYERS_CHANGED'; payload: number }
   | { type: 'SUBMIT_STARTED' }
   | { type: 'SUBMIT_FAILED'; payload: string }
@@ -38,7 +42,8 @@ type LobbyBrowserAction =
 const initialState: LobbyBrowserState = {
   lobbies: [],
   lobbyName: 'Barrow Keep',
-  maxPlayers: GAME_CONSTANTS.MAX_PLAYERS_DEFAULT,
+  gameType: DEFAULT_GAME_TYPE,
+  maxPlayers: getGameModeDefinition(DEFAULT_GAME_TYPE).defaultMaxPlayers,
   isLoading: true,
   isSubmitting: false,
   error: null,
@@ -57,6 +62,12 @@ function lobbyBrowserReducer(
       return { ...state, isLoading: false, error: action.payload };
     case 'LOBBY_NAME_CHANGED':
       return { ...state, lobbyName: action.payload };
+    case 'GAME_TYPE_CHANGED':
+      return {
+        ...state,
+        gameType: action.payload,
+        maxPlayers: getGameModeDefinition(action.payload).defaultMaxPlayers,
+      };
     case 'MAX_PLAYERS_CHANGED':
       return { ...state, maxPlayers: action.payload };
     case 'SUBMIT_STARTED':
@@ -73,6 +84,7 @@ function lobbyBrowserReducer(
 export interface UseLobbyBrowserResult {
   playerName: string;
   lobbyName: string;
+  gameType: GameType;
   maxPlayers: number;
   lobbies: LobbySummary[];
   isLoading: boolean;
@@ -80,6 +92,7 @@ export interface UseLobbyBrowserResult {
   error: string | null;
   setPlayerName: (name: string) => void;
   setLobbyName: (name: string) => void;
+  setGameType: (gameType: GameType) => void;
   setMaxPlayers: (count: number) => void;
   refreshLobbies: () => void;
   hostLobby: () => Promise<void>;
@@ -139,6 +152,10 @@ export function useLobbyBrowser(): UseLobbyBrowserResult {
     dispatch({ type: 'LOBBY_NAME_CHANGED', payload: name });
   }, []);
 
+  const setGameType = useCallback((gameType: GameType) => {
+    dispatch({ type: 'GAME_TYPE_CHANGED', payload: gameType });
+  }, []);
+
   const setMaxPlayers = useCallback((count: number) => {
     dispatch({ type: 'MAX_PLAYERS_CHANGED', payload: count });
   }, []);
@@ -179,6 +196,7 @@ export function useLobbyBrowser(): UseLobbyBrowserResult {
       const room = await createLobby({
         lobbyName: trimmedLobby,
         playerName: trimmedPlayer,
+        gameType: state.gameType,
         maxPlayers: state.maxPlayers,
       });
       sessionDispatch({ type: 'ROOM_JOINED', payload: room });
@@ -195,6 +213,7 @@ export function useLobbyBrowser(): UseLobbyBrowserResult {
     navigate,
     session.playerName,
     sessionDispatch,
+    state.gameType,
     state.lobbyName,
     state.maxPlayers,
   ]);
@@ -231,6 +250,7 @@ export function useLobbyBrowser(): UseLobbyBrowserResult {
   return {
     playerName: session.playerName,
     lobbyName: state.lobbyName,
+    gameType: state.gameType,
     maxPlayers: state.maxPlayers,
     lobbies: state.lobbies,
     isLoading: state.isLoading,
@@ -238,6 +258,7 @@ export function useLobbyBrowser(): UseLobbyBrowserResult {
     error: state.error,
     setPlayerName,
     setLobbyName,
+    setGameType,
     setMaxPlayers,
     refreshLobbies,
     hostLobby,

@@ -7,48 +7,41 @@ import {
   type PlayerAction,
   type PlayerSnapshot,
   type ProjectileKind,
+  type ResourceType,
   type WeaponType,
 } from './types';
 
 export const EQUIPMENT_MESH_MAP: Readonly<Record<EquipmentSlot, readonly string[]>> = {
-  hood: ['Hood'],
+  quiver: ['Quiver'],
+  bodyArmor: ['Body Armor'],
+  legArmor: ['Legs Armor'],
   shirt: ['Shirt'],
   pants: ['Pants'],
   shoes: ['Shoes'],
   belt: ['Belt'],
-  shoulderArmor: ['Shoulder Armor'],
-  armArmor: ['Arm Armor'],
-  armGuard: ['Arm Guard'],
-  kneeGuard: ['Knee Guard'],
-  shinCloth: ['Shin Cloth', 'Shin Cloth 2'],
 };
 
 export const WEAPON_MESH_MAP: Readonly<Record<WeaponType, readonly string[]>> = {
   unarmed: [],
   sword: ['Sword'],
-  bow: ['Bow', 'Arrow Box', 'Arrow1', 'Arrow3.001'],
+  bow: ['Bow', 'default_arrow'],
+  hatchet: ['Hatchet'],
+  pickaxe: ['Pickaxe'],
 };
 
 export const ALL_EQUIPMENT_SLOTS: readonly EquipmentSlot[] = [
-  'hood',
+  'quiver',
+  'bodyArmor',
+  'legArmor',
   'shirt',
   'pants',
   'shoes',
   'belt',
-  'shoulderArmor',
-  'armArmor',
-  'armGuard',
-  'kneeGuard',
-  'shinCloth',
 ];
 
 export const ARMOR_SLOTS: readonly EquipmentSlot[] = [
-  'hood',
-  'shoulderArmor',
-  'armArmor',
-  'armGuard',
-  'kneeGuard',
-  'shinCloth',
+  'bodyArmor',
+  'legArmor',
 ];
 
 export const BASE_CLOTHING_SLOTS: readonly EquipmentSlot[] = [
@@ -74,10 +67,20 @@ export interface EquipmentSlotMeta {
 }
 
 export const EQUIPMENT_SLOT_META: Readonly<Record<EquipmentSlot, EquipmentSlotMeta>> = {
-  hood: {
-    label: 'Hood',
+  quiver: {
+    label: 'Quiver',
+    isArmor: false,
+    description: 'Back quiver stocked with arrows. Required to draw and fire a bow.',
+  },
+  bodyArmor: {
+    label: 'Body Armor',
     isArmor: true,
-    description: 'Sturdy woven hood that shields the head and softens incoming blows.',
+    description: 'Reinforced hood, pauldrons, and arm plates shielding the upper body.',
+  },
+  legArmor: {
+    label: 'Leg Armor',
+    isArmor: true,
+    description: 'Hardened knee guards and wrapped shin plates protecting the legs.',
   },
   shirt: {
     label: 'Shirt',
@@ -99,34 +102,9 @@ export const EQUIPMENT_SLOT_META: Readonly<Record<EquipmentSlot, EquipmentSlotMe
     isArmor: false,
     description: 'Thick strapped belt that keeps gear secured at the waist.',
   },
-  shoulderArmor: {
-    label: 'Shoulder Armor',
-    isArmor: true,
-    description: 'Reinforced pauldrons guarding the shoulders against sweeping strikes.',
-  },
-  armArmor: {
-    label: 'Arm Armor',
-    isArmor: true,
-    description: 'Layered plates protecting the upper arms from melee damage.',
-  },
-  armGuard: {
-    label: 'Arm Guard',
-    isArmor: true,
-    description: 'Riveted bracers that deflect close-range cuts and arrows.',
-  },
-  kneeGuard: {
-    label: 'Knee Guard',
-    isArmor: true,
-    description: 'Hardened knee caps strapped over trousers for extra defense.',
-  },
-  shinCloth: {
-    label: 'Shin Cloth',
-    isArmor: true,
-    description: 'Wrapped shin guards offering agile lower-leg protection.',
-  },
 };
 
-export type GearSlotCategory = 'weapon' | 'armor' | 'clothing';
+export type GearSlotCategory = 'weapon' | 'quiver' | 'armor' | 'clothing';
 
 export interface GearSlotDefinition {
   id: GearSlotId;
@@ -136,12 +114,9 @@ export interface GearSlotDefinition {
 
 export const GEAR_SLOT_DEFINITIONS: readonly GearSlotDefinition[] = [
   { id: 'weapon', label: 'Weapon', category: 'weapon' },
-  { id: 'hood', label: 'Hood', category: 'armor' },
-  { id: 'shoulderArmor', label: 'Shoulders', category: 'armor' },
-  { id: 'armArmor', label: 'Arm Armor', category: 'armor' },
-  { id: 'armGuard', label: 'Arm Guard', category: 'armor' },
-  { id: 'kneeGuard', label: 'Knee Guard', category: 'armor' },
-  { id: 'shinCloth', label: 'Shin Cloth', category: 'armor' },
+  { id: 'quiver', label: 'Quiver', category: 'quiver' },
+  { id: 'bodyArmor', label: 'Body Armor', category: 'armor' },
+  { id: 'legArmor', label: 'Leg Armor', category: 'armor' },
   { id: 'shirt', label: 'Shirt', category: 'clothing' },
   { id: 'pants', label: 'Pants', category: 'clothing' },
   { id: 'belt', label: 'Belt', category: 'clothing' },
@@ -177,6 +152,8 @@ export interface WeaponDefinition {
     release?: PlayerAction;
   };
   projectile?: WeaponProjectileConfig;
+  harvestBonus?: Partial<Record<ResourceType, number>>;
+  requiresQuiver?: boolean;
 }
 
 export const WEAPON_DEFINITIONS: Readonly<Record<WeaponType, WeaponDefinition>> = {
@@ -211,13 +188,14 @@ export const WEAPON_DEFINITIONS: Readonly<Record<WeaponType, WeaponDefinition>> 
   bow: {
     id: 'bow',
     label: 'Bow',
-    description: 'Hold attack to draw the string, release to loose a fast arrow.',
+    description: 'Requires an equipped Quiver. Hold attack to draw, release to loose a fast arrow.',
     attackStyle: 'charged_ranged',
     damage: COMBAT_CONSTANTS.BOW_DAMAGE,
     range: COMBAT_CONSTANTS.BOW_RANGE,
     cooldownMs: COMBAT_CONSTANTS.BOW_COOLDOWN_MS,
     attackDurationMs: COMBAT_CONSTANTS.BOW_MAX_RELEASE_MS,
     moveSpeedMultiplierWhileAttacking: 0,
+    requiresQuiver: true,
     animations: {
       primary: 'bow_release',
       charge: 'bow_draw',
@@ -232,6 +210,40 @@ export const WEAPON_DEFINITIONS: Readonly<Record<WeaponType, WeaponDefinition>> 
       maxRange: COMBAT_CONSTANTS.BOW_RANGE,
       hitRadius: COMBAT_CONSTANTS.BOW_ARROW_HIT_RADIUS,
       spawnHeight: COMBAT_CONSTANTS.BOW_ARROW_SPAWN_HEIGHT,
+    },
+  },
+  hatchet: {
+    id: 'hatchet',
+    label: 'Hatchet',
+    description: 'Hand axe ideal for chopping wood nodes quickly (2x Wood yield).',
+    attackStyle: 'melee',
+    damage: COMBAT_CONSTANTS.HATCHET_DAMAGE,
+    range: COMBAT_CONSTANTS.HATCHET_RANGE,
+    cooldownMs: COMBAT_CONSTANTS.HATCHET_COOLDOWN_MS,
+    attackDurationMs: COMBAT_CONSTANTS.HATCHET_COOLDOWN_MS,
+    moveSpeedMultiplierWhileAttacking: 0,
+    animations: {
+      primary: 'chop',
+    },
+    harvestBonus: {
+      wood: 2,
+    },
+  },
+  pickaxe: {
+    id: 'pickaxe',
+    label: 'Pickaxe',
+    description: 'Iron pickaxe ideal for mining stone boulders quickly (2x Stone yield).',
+    attackStyle: 'melee',
+    damage: COMBAT_CONSTANTS.PICKAXE_DAMAGE,
+    range: COMBAT_CONSTANTS.PICKAXE_RANGE,
+    cooldownMs: COMBAT_CONSTANTS.PICKAXE_COOLDOWN_MS,
+    attackDurationMs: COMBAT_CONSTANTS.PICKAXE_COOLDOWN_MS,
+    moveSpeedMultiplierWhileAttacking: 0,
+    animations: {
+      primary: 'mine',
+    },
+    harvestBonus: {
+      stone: 2,
     },
   },
 };
@@ -262,6 +274,18 @@ export const WEAPON_META: Readonly<Record<WeaponType, WeaponMeta>> = {
     range: WEAPON_DEFINITIONS.bow.range,
     cooldownMs: WEAPON_DEFINITIONS.bow.cooldownMs,
   },
+  hatchet: {
+    label: WEAPON_DEFINITIONS.hatchet.label,
+    damage: WEAPON_DEFINITIONS.hatchet.damage,
+    range: WEAPON_DEFINITIONS.hatchet.range,
+    cooldownMs: WEAPON_DEFINITIONS.hatchet.cooldownMs,
+  },
+  pickaxe: {
+    label: WEAPON_DEFINITIONS.pickaxe.label,
+    damage: WEAPON_DEFINITIONS.pickaxe.damage,
+    range: WEAPON_DEFINITIONS.pickaxe.range,
+    cooldownMs: WEAPON_DEFINITIONS.pickaxe.cooldownMs,
+  },
 };
 
 export function createDefaultLoadout(): EquipmentLoadout {
@@ -270,17 +294,21 @@ export function createDefaultLoadout(): EquipmentLoadout {
 
 export function createEmptyLoadout(): EquipmentLoadout {
   return {
-    hood: false,
+    quiver: false,
+    bodyArmor: false,
+    legArmor: false,
     shirt: false,
     pants: false,
     shoes: false,
     belt: false,
-    shoulderArmor: false,
-    armArmor: false,
-    armGuard: false,
-    kneeGuard: false,
-    shinCloth: false,
   };
+}
+
+export function canUseWeaponWithLoadout(
+  weapon: WeaponType,
+  equipment: Pick<EquipmentLoadout, 'quiver'>
+): boolean {
+  return !WEAPON_DEFINITIONS[weapon].requiresQuiver || Boolean(equipment.quiver);
 }
 
 export function computeDamageReduction(equipment: EquipmentLoadout): number {

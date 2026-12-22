@@ -25,22 +25,18 @@ const CONFIG_PATH = path.resolve(
 const REQUIRED_CHARACTER_MESHES = [
   'Base Character',
   'Hair',
-  'Hood',
+  'Body Armor',
+  'Legs Armor',
+  'Quiver',
   'Shirt',
   'Pants',
   'Shoes',
   'Belt',
-  'Shoulder Armor',
-  'Arm Armor',
-  'Arm Guard',
-  'Knee Guard',
-  'Shin Cloth',
-  'Shin Cloth 2',
   'Sword',
   'Bow',
-  'Arrow Box',
-  'Arrow1',
-  'Arrow3.001',
+  'default_arrow',
+  'Hatchet',
+  'Pickaxe',
 ];
 
 function normalizeQuat(q) {
@@ -423,6 +419,17 @@ async function runOptimizationPipeline(doc, defaults) {
   const { maxTextureSize, webpQuality, meshoptLevel, resampleTolerance } =
     defaults;
 
+  // Tag Outfit 1_Fixed materials with distinct metadata/alphaCutoff so dedup()
+  // keeps fixed-color metal plates separate from tintable Outfit 1 cloth while
+  // still deduplicating and WebP-compressing their shared textures.
+  for (const mat of doc.getRoot().listMaterials()) {
+    if (/outfit[\s_]+1[\s_]+fixed/i.test(mat.getName())) {
+      const existingExtras = mat.getExtras() ?? {};
+      mat.setExtras({ ...existingExtras, fixedColor: true });
+      mat.setAlphaCutoff(0.5001);
+    }
+  }
+
   await doc.transform(
     dedup(),
     prune(),
@@ -433,11 +440,14 @@ async function runOptimizationPipeline(doc, defaults) {
       resize: [maxTextureSize, maxTextureSize],
       quality: webpQuality,
     }),
-    // Preserve exact float32 rest POSITIONs so inverseBindMatrices stay untouched
-    // and static unskinned pickup/thumbnail extraction (Shin Cloth + Shin Cloth 2,
-    // Arrow3.001) keeps exact world proportions, while still compressing with Meshopt.
+    // Preserve exact float32 rest POSITIONs for skinned bundles (Character.glb) so
+    // inverseBindMatrices stay untouched and static unskinned pickup/thumbnail
+    // extraction keeps exact proportions. Static standalone models may opt into
+    // full POSITION quantization for maximum compression.
     reorder({ encoder: MeshoptEncoder }),
-    quantize({ pattern: /^(?!POSITION$).*$/ })
+    defaults.quantizePosition
+      ? quantize()
+      : quantize({ pattern: /^(?!POSITION$).*$/ })
   );
 
   doc
@@ -512,6 +522,20 @@ async function buildAndVerifyCharacterBundle(io, config) {
   const textureCache = new Map();
   const materialCache = new Map();
   const accessorCache = new Map();
+
+  for (const nodeName of bundle.removeMeshNodes ?? []) {
+    const existingNode = findNodeWithMesh(targetRoot, nodeName);
+    if (!existingNode) continue;
+    const parent = existingNode.getParentNode();
+    if (parent) {
+      parent.removeChild(existingNode);
+    } else {
+      for (const scene of targetRoot.listScenes()) {
+        scene.removeChild(existingNode);
+      }
+    }
+    existingNode.dispose();
+  }
 
   for (const meshImport of bundle.meshImports) {
     const srcDoc = await loadSourceDoc(meshImport.file);
@@ -611,6 +635,48 @@ async function buildAndVerifyCharacterBundle(io, config) {
     throw new Error(
       `Verification failed: missing meshes in ${bundle.outputFile}: ${missingMeshes.join(', ')}`
     );
+  }
+
+  const leftoverRemoved = (bundle.removeMeshNodes ?? []).filter((name) =>
+    meshNodeNames.has(name)
+  );
+  if (leftoverRemoved.length > 0) {
+    throw new Error(
+      `Verification failed: removed meshes still present in ${bundle.outputFile}: ${leftoverRemoved.join(', ')}`
+    );
+  }
+
+  for (const skinnedName of ['Body Armor', 'Legs Armor', 'Quiver', 'default_arrow', 'Hatchet', 'Pickaxe']) {
+    const node = findNodeWithMesh(verifiedRoot, skinnedName);
+    if (!node || !node.getSkin()) {
+      throw new Error(
+        `Verification failed: "${skinnedName}" is missing a valid Skin in ${bundle.outputFile}.`
+      );
+    }
+  }
+
+  // Verify combined armor meshes preserve two distinct material primitives (Outfit 1 + Outfit 1_Fixed).
+  for (const armorNodeName of ['Body Armor', 'Legs Armor']) {
+    const armorNode = findNodeWithMesh(verifiedRoot, armorNodeName);
+    if (!armorNode) {
+      throw new Error(
+        `Verification failed: missing combined armor node "${armorNodeName}".`
+      );
+    }
+    const prims = armorNode.getMesh().listPrimitives();
+    const matNames = prims.map((p) => p.getMaterial()?.getName() ?? '');
+    const distinctMats = new Set(matNames.filter(Boolean));
+    if (prims.length < 2 || distinctMats.size < 2) {
+      throw new Error(
+        `Verification failed: "${armorNodeName}" expected >=2 primitives with distinct materials (Outfit 1 + Outfit 1_Fixed), got prims=${prims.length}, mats=[${matNames.join(', ')}].`
+      );
+    }
+    const hasFixed = matNames.some((n) => /outfit[\s_]+1[\s_]+fixed/i.test(n));
+    if (!hasFixed) {
+      throw new Error(
+        `Verification failed: "${armorNodeName}" missing "Outfit 1_Fixed" material, got [${matNames.join(', ')}].`
+      );
+    }
   }
 
   const verifiedAnims = verifiedRoot.listAnimations();
@@ -719,15 +785,38 @@ async function buildAndVerifyCharacterBundle(io, config) {
   };
 }
 
+async function countDocTriangles(doc) {
+  let tris = 0;
+  for (const mesh of doc.getRoot().listMeshes()) {
+    for (const prim of mesh.listPrimitives()) {
+      const indices = prim.getIndices();
+      if (indices) {
+        tris += Math.floor(indices.getCount() / 3);
+      } else {
+        const pos = prim.getAttribute('POSITION');
+        if (pos) tris += Math.floor(pos.getCount() / 3);
+      }
+    }
+  }
+  return tris;
+}
+
+async function copyFileWithDir(srcPath, dstPath) {
+  await fs.mkdir(path.dirname(dstPath), { recursive: true });
+  await fs.copyFile(srcPath, dstPath);
+}
+
 async function optimizeStandaloneModels(io, config) {
   const results = [];
-  const sourceDir = path.resolve(REPO_ROOT, config.sourceDir);
+  const defaultSrcDir = config.stagingDir ?? config.sourceDir;
   const outputDir = path.resolve(REPO_ROOT, config.outputDir);
 
   for (const entry of config.standaloneModels ?? []) {
-    const srcPath = path.join(sourceDir, entry.file);
+    const entrySrcDir = path.resolve(REPO_ROOT, entry.sourceDir ?? defaultSrcDir);
+    const srcPath = path.join(entrySrcDir, entry.file);
     const outFile = entry.outputFile ?? entry.file;
     const outPath = path.join(outputDir, outFile);
+    await fs.mkdir(path.dirname(outPath), { recursive: true });
     const srcStat = await fs.stat(srcPath);
 
     const doc = await io.read(srcPath);
@@ -736,23 +825,109 @@ async function optimizeStandaloneModels(io, config) {
     await io.write(outPath, doc);
 
     const outStat = await fs.stat(outPath);
+    const verifiedDoc = await io.read(outPath);
+    const verifiedRoot = verifiedDoc.getRoot();
+
+    const meshCount = verifiedRoot
+      .listNodes()
+      .filter((n) => n.getMesh() !== null).length;
+    if (meshCount === 0) {
+      throw new Error(`Verification failed: ${outFile} contains 0 mesh nodes.`);
+    }
+
+    const triangleCount = await countDocTriangles(verifiedDoc);
+    const textureSummary = [];
+    for (const tex of verifiedRoot.listTextures()) {
+      const mime = tex.getMimeType();
+      const imgBytes = tex.getImage();
+      if (!imgBytes) {
+        throw new Error(
+          `Verification failed: texture "${tex.getName()}" in ${outFile} has empty bytes.`
+        );
+      }
+      if (mime !== 'image/webp') {
+        throw new Error(
+          `Verification failed: texture "${tex.getName()}" in ${outFile} is "${mime}", expected "image/webp".`
+        );
+      }
+      const meta = await getImageDimensions(imgBytes, mime);
+      if (
+        meta.width > opts.maxTextureSize ||
+        meta.height > opts.maxTextureSize
+      ) {
+        throw new Error(
+          `Verification failed: texture "${tex.getName()}" in ${outFile} is ${meta.width}x${meta.height}, exceeds maxTextureSize ${opts.maxTextureSize}.`
+        );
+      }
+      textureSummary.push({
+        name: tex.getName(),
+        mimeType: mime,
+        width: meta.width,
+        height: meta.height,
+        bytes: imgBytes.byteLength,
+      });
+    }
+
     if (entry.sizeBudgetKb && outStat.size > entry.sizeBudgetKb * 1024) {
       throw new Error(
         `Verification failed: ${outFile} is ${formatBytes(outStat.size)}, exceeds budget of ${entry.sizeBudgetKb} KB.`
       );
     }
 
+    const animSummary = [];
+    const verifiedAnims = verifiedRoot.listAnimations();
+    for (const expectedName of entry.expectedAnimations ?? []) {
+      const anim = verifiedAnims.find((a) => a.getName() === expectedName);
+      if (!anim) {
+        const available = verifiedAnims.map((a) => a.getName()).join(', ');
+        throw new Error(
+          `Verification failed: ${outFile} missing expected animation "${expectedName}" (found: [${available}]).`
+        );
+      }
+      const channels = anim.listChannels().length;
+      if (channels === 0) {
+        throw new Error(
+          `Verification failed: animation "${expectedName}" in ${outFile} has 0 channels.`
+        );
+      }
+      animSummary.push({ name: anim.getName(), channels });
+    }
+
     results.push({
       outputFile: outFile,
+      meshCount,
+      triangleCount,
       sourceBytes: srcStat.size,
       outputBytes: outStat.size,
       savingsPercent: Number(
         (((srcStat.size - outStat.size) / srcStat.size) * 100).toFixed(2)
       ),
+      ...(animSummary.length > 0 ? { animations: animSummary } : {}),
+      textures: textureSummary,
     });
   }
 
   return results;
+}
+
+async function mirrorToProductionDir(config, characterResult, standaloneResults, manifestPath) {
+  if (!config.productionDir) return;
+  const outputDir = path.resolve(REPO_ROOT, config.outputDir);
+  const productionDir = path.resolve(REPO_ROOT, config.productionDir);
+  if (productionDir === outputDir) return;
+
+  await fs.mkdir(productionDir, { recursive: true });
+  await copyFileWithDir(
+    path.join(outputDir, characterResult.outputFile),
+    path.join(productionDir, characterResult.outputFile)
+  );
+  for (const item of standaloneResults) {
+    await copyFileWithDir(
+      path.join(outputDir, item.outputFile),
+      path.join(productionDir, item.outputFile)
+    );
+  }
+  await copyFileWithDir(manifestPath, path.join(productionDir, 'manifest.json'));
 }
 
 async function main() {
@@ -784,6 +959,7 @@ async function main() {
     'manifest.json'
   );
   await fs.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+  await mirrorToProductionDir(config, characterResult, standaloneResults, manifestPath);
 
   console.log('\n=== Barrowfolk Asset Optimization Complete ===');
   console.log(
@@ -811,12 +987,18 @@ async function main() {
   if (standaloneResults.length > 0) {
     console.log('Standalone models:');
     for (const item of standaloneResults) {
+      const animNote = item.animations?.length
+        ? ` | anims: ${item.animations.map((a) => `${a.name}(${a.channels})`).join(', ')}`
+        : '';
       console.log(
-        `  - ${item.outputFile}: ${formatBytes(item.sourceBytes)} -> ${formatBytes(item.outputBytes)} (${item.savingsPercent}% saved)`
+        `  - ${item.outputFile}: ${item.triangleCount.toLocaleString()} tris | ${formatBytes(item.sourceBytes)} -> ${formatBytes(item.outputBytes)} (${item.savingsPercent}% saved)${animNote}`
       );
     }
   }
-  console.log(`  Manifest: ${path.relative(REPO_ROOT, manifestPath)}\n`);
+  console.log(`  Manifest: ${path.relative(REPO_ROOT, manifestPath)}`);
+  if (config.productionDir) {
+    console.log(`  Production mirror: ${config.productionDir}\n`);
+  }
 }
 
 main().catch((err) => {

@@ -1,0 +1,559 @@
+{
+  "generatedAt": "2026-12-22T04:59:18.256Z",
+  "pipelineDefaults": {
+    "maxTextureSize": 1024,
+    "webpQuality": 88,
+    "meshoptLevel": "medium",
+    "resampleTolerance": 0.0001
+  },
+  "characterBundle": {
+    "outputFile": "Character.glb",
+    "sourceFileCount": 12,
+    "sourceTotalBytes": 127125756,
+    "outputBytes": 1178536,
+    "savingsPercent": 99.07,
+    "meshCount": 14,
+    "baseCharacterBounds": {
+      "minY": -0.0218,
+      "maxY": 1.7494
+    },
+    "browDrawHandLQuat": [
+      0.0926,
+      -0.3447,
+      0.0101,
+      0.9341
+    ],
+    "animations": [
+      {
+        "name": "Idle",
+        "channels": 219
+      },
+      {
+        "name": "Run",
+        "channels": 219
+      },
+      {
+        "name": "Punch",
+        "channels": 219
+      },
+      {
+        "name": "Sword",
+        "channels": 219
+      },
+      {
+        "name": "Chop",
+        "channels": 219
+      },
+      {
+        "name": "Mine",
+        "channels": 219
+      },
+      {
+        "name": "Brow_Draw",
+        "channels": 219
+      },
+      {
+        "name": "Bow_Release",
+        "channels": 219
+      },
+      {
+        "name": "Death",
+        "channels": 219
+      }
+    ],
+    "textures": [
+      {
+        "name": "Outfit 1_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 44054
+      },
+      {
+        "name": "Outfit 1_Metallic-Outfit 1_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 16692
+      },
+      {
+        "name": "Bow_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 28072
+      },
+      {
+        "name": "Bow_Metallic-Bow_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 16896
+      },
+      {
+        "name": "Base Char_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 53956
+      },
+      {
+        "name": "Hair_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 10012
+      },
+      {
+        "name": "Sword_Base_color",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 21940
+      },
+      {
+        "name": "Sword_Metallic-Sword_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 17056
+      },
+      {
+        "name": "Outfit 1_Metallic-Outfit 1_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 16692
+      },
+      {
+        "name": "Bow_Metallic-Bow_Roughness",
+        "mimeType": "image/webp",
+        "width": 1024,
+        "height": 1024,
+        "bytes": 16896
+      }
+    ]
+  },
+  "standaloneModels": [
+    {
+      "outputFile": "structures/WoodFence.glb",
+      "meshCount": 1,
+      "triangleCount": 452,
+      "sourceBytes": 4945204,
+      "outputBytes": 41768,
+      "savingsPercent": 99.16,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 29078
+        }
+      ]
+    },
+    {
+      "outputFile": "structures/LimestoneWall.glb",
+      "meshCount": 1,
+      "triangleCount": 1200,
+      "sourceBytes": 36308644,
+      "outputBytes": 133116,
+      "savingsPercent": 99.63,
+      "textures": [
+        {
+          "name": "Image_2",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 4732
+        },
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 72650
+        },
+        {
+          "name": "Image_1",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 20742
+        }
+      ]
+    },
+    {
+      "outputFile": "structures/BallistaTower.glb",
+      "meshCount": 1,
+      "triangleCount": 1486,
+      "sourceBytes": 28485324,
+      "outputBytes": 496348,
+      "savingsPercent": 98.26,
+      "textures": [
+        {
+          "name": "Image_2",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 63420
+        },
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 269552
+        },
+        {
+          "name": "Image_1",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 106392
+        }
+      ]
+    },
+    {
+      "outputFile": "npcs/HarpyCreep.glb",
+      "meshCount": 1,
+      "triangleCount": 1200,
+      "sourceBytes": 26637728,
+      "outputBytes": 430896,
+      "savingsPercent": 98.38,
+      "animations": [
+        {
+          "name": "Idle",
+          "channels": 51
+        },
+        {
+          "name": "Walk",
+          "channels": 51
+        },
+        {
+          "name": "Attack",
+          "channels": 51
+        },
+        {
+          "name": "Hurt",
+          "channels": 51
+        },
+        {
+          "name": "Death",
+          "channels": 51
+        }
+      ],
+      "textures": [
+        {
+          "name": "Image_2",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 24504
+        },
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 188632
+        },
+        {
+          "name": "Image_1",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 70762
+        }
+      ]
+    },
+    {
+      "outputFile": "npcs/MinotaurBoss.glb",
+      "meshCount": 1,
+      "triangleCount": 1500,
+      "sourceBytes": 29218288,
+      "outputBytes": 489248,
+      "savingsPercent": 98.33,
+      "animations": [
+        {
+          "name": "Idle",
+          "channels": 60
+        },
+        {
+          "name": "Walk",
+          "channels": 60
+        },
+        {
+          "name": "Attack",
+          "channels": 60
+        },
+        {
+          "name": "Hurt",
+          "channels": 60
+        },
+        {
+          "name": "Death",
+          "channels": 60
+        }
+      ],
+      "textures": [
+        {
+          "name": "Image_2",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 32504
+        },
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 202012
+        },
+        {
+          "name": "Image_1",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 89064
+        }
+      ]
+    },
+    {
+      "outputFile": "map/TileLimestonePlaza.glb",
+      "meshCount": 1,
+      "triangleCount": 250,
+      "sourceBytes": 4916568,
+      "outputBytes": 24164,
+      "savingsPercent": 99.51,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 10468
+        }
+      ]
+    },
+    {
+      "outputFile": "map/TileCobblePath.glb",
+      "meshCount": 1,
+      "triangleCount": 148,
+      "sourceBytes": 3827416,
+      "outputBytes": 16612,
+      "savingsPercent": 99.57,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 7010
+        }
+      ]
+    },
+    {
+      "outputFile": "map/TileResourceGround.glb",
+      "meshCount": 1,
+      "triangleCount": 78,
+      "sourceBytes": 3605344,
+      "outputBytes": 21176,
+      "savingsPercent": 99.41,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 15022
+        }
+      ]
+    },
+    {
+      "outputFile": "map/TileMeadowGrass.glb",
+      "meshCount": 1,
+      "triangleCount": 79,
+      "sourceBytes": 4329260,
+      "outputBytes": 24416,
+      "savingsPercent": 99.44,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 18176
+        }
+      ]
+    },
+    {
+      "outputFile": "map/OliveTree.glb",
+      "meshCount": 1,
+      "triangleCount": 531,
+      "sourceBytes": 4927268,
+      "outputBytes": 61208,
+      "savingsPercent": 98.76,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 44356
+        }
+      ]
+    },
+    {
+      "outputFile": "map/OliveStump.glb",
+      "meshCount": 1,
+      "triangleCount": 260,
+      "sourceBytes": 5400460,
+      "outputBytes": 31248,
+      "savingsPercent": 99.42,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 23408
+        }
+      ]
+    },
+    {
+      "outputFile": "map/LimestoneBoulder.glb",
+      "meshCount": 1,
+      "triangleCount": 522,
+      "sourceBytes": 5962868,
+      "outputBytes": 49556,
+      "savingsPercent": 99.17,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 38494
+        }
+      ]
+    },
+    {
+      "outputFile": "map/BoulderRubble.glb",
+      "meshCount": 1,
+      "triangleCount": 180,
+      "sourceBytes": 4304208,
+      "outputBytes": 21236,
+      "savingsPercent": 99.51,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 12604
+        }
+      ]
+    },
+    {
+      "outputFile": "map/BorderCliff.glb",
+      "meshCount": 1,
+      "triangleCount": 650,
+      "sourceBytes": 5949692,
+      "outputBytes": 59212,
+      "savingsPercent": 99,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 43822
+        }
+      ]
+    },
+    {
+      "outputFile": "map/BorderCliffCorner.glb",
+      "meshCount": 1,
+      "triangleCount": 650,
+      "sourceBytes": 5949484,
+      "outputBytes": 57776,
+      "savingsPercent": 99.03,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 43822
+        }
+      ]
+    },
+    {
+      "outputFile": "map/RuinPillar.glb",
+      "meshCount": 1,
+      "triangleCount": 438,
+      "sourceBytes": 5459980,
+      "outputBytes": 27348,
+      "savingsPercent": 99.5,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 17786
+        }
+      ]
+    },
+    {
+      "outputFile": "map/WallJunctionPillar.glb",
+      "meshCount": 1,
+      "triangleCount": 350,
+      "sourceBytes": 36256616,
+      "outputBytes": 109564,
+      "savingsPercent": 99.7,
+      "textures": [
+        {
+          "name": "Image_2",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 4732
+        },
+        {
+          "name": "Image_0.001",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 72650
+        },
+        {
+          "name": "Image_1",
+          "mimeType": "image/webp",
+          "width": 512,
+          "height": 512,
+          "bytes": 20742
+        }
+      ]
+    },
+    {
+      "outputFile": "character/GreekHeroicBaseCharacter.glb",
+      "meshCount": 1,
+      "triangleCount": 1470,
+      "sourceBytes": 3703612,
+      "outputBytes": 69956,
+      "savingsPercent": 98.11,
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 45616
+        }
+      ]
+    }
+  ]
+}

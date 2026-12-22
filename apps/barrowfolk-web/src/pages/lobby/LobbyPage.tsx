@@ -7,6 +7,7 @@ export function LobbyPage() {
   const {
     playerName,
     lobbyName,
+    gameType,
     maxPlayers,
     lobbies,
     isLoading,
@@ -14,6 +15,7 @@ export function LobbyPage() {
     error,
     setPlayerName,
     setLobbyName,
+    setGameType,
     setMaxPlayers,
     refreshLobbies,
     hostLobby,
@@ -24,6 +26,7 @@ export function LobbyPage() {
     <LobbyView
       playerName={playerName}
       lobbyName={lobbyName}
+      gameType={gameType}
       maxPlayers={maxPlayers}
       lobbies={lobbies}
       isLoading={isLoading}
@@ -31,6 +34,7 @@ export function LobbyPage() {
       error={error}
       onPlayerNameChange={setPlayerName}
       onLobbyNameChange={setLobbyName}
+      onGameTypeChange={setGameType}
       onMaxPlayersChange={setMaxPlayers}
       onHostLobby={() => {
         void hostLobby();

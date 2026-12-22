@@ -164,4 +164,24 @@ describe('usePlayerControls', () => {
     expect(onBuilderDeleteSelected).toHaveBeenCalledTimes(1);
     expect(onAttack).not.toHaveBeenCalled();
   });
+
+  it('emits onInteractHoldChange on KeyE press, release, and window blur without repeats', () => {
+    const onInputChange = vi.fn();
+    const onInteractHoldChange = vi.fn();
+    renderHook(() =>
+      usePlayerControls(true, onInputChange, { onInteractHoldChange })
+    );
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE', repeat: true }));
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyE' }));
+    window.dispatchEvent(new Event('blur'));
+
+    expect(onInteractHoldChange).toHaveBeenCalledTimes(4);
+    expect(onInteractHoldChange).toHaveBeenNthCalledWith(1, true);
+    expect(onInteractHoldChange).toHaveBeenNthCalledWith(2, false);
+    expect(onInteractHoldChange).toHaveBeenNthCalledWith(3, true);
+    expect(onInteractHoldChange).toHaveBeenNthCalledWith(4, false);
+  });
 });

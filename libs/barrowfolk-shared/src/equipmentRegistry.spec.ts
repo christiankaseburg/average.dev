@@ -10,6 +10,7 @@ import {
   WEAPON_DEFINITIONS,
   WEAPON_MESH_MAP,
   WEAPON_META,
+  canUseWeaponWithLoadout,
   computeDamageReduction,
   countLootableItems,
   createDefaultLoadout,
@@ -33,11 +34,12 @@ describe('equipmentRegistry', () => {
     expect(loadout.pants).toBe(true);
     expect(loadout.shoes).toBe(true);
     expect(loadout.belt).toBe(true);
-    expect(loadout.hood).toBe(false);
-    expect(loadout.shoulderArmor).toBe(false);
+    expect(loadout.quiver).toBe(false);
+    expect(loadout.bodyArmor).toBe(false);
+    expect(loadout.legArmor).toBe(false);
 
-    loadout.hood = true;
-    expect(DEFAULT_EQUIPMENT_LOADOUT.hood).toBe(false);
+    loadout.bodyArmor = true;
+    expect(DEFAULT_EQUIPMENT_LOADOUT.bodyArmor).toBe(false);
   });
 
   it('maps every equipment slot to GLB mesh names and metadata', () => {
@@ -45,7 +47,12 @@ describe('equipmentRegistry', () => {
 
     expect(Object.keys(EQUIPMENT_MESH_MAP).sort()).toEqual([...expectedSlots].sort());
     expect(Object.keys(EQUIPMENT_SLOT_META).sort()).toEqual([...expectedSlots].sort());
-    expect(EQUIPMENT_MESH_MAP.shinCloth).toEqual(['Shin Cloth', 'Shin Cloth 2']);
+    expect(EQUIPMENT_MESH_MAP.quiver).toEqual(['Quiver']);
+    expect(EQUIPMENT_MESH_MAP.bodyArmor).toEqual(['Body Armor']);
+    expect(EQUIPMENT_MESH_MAP.legArmor).toEqual(['Legs Armor']);
+    expect(EQUIPMENT_SLOT_META.quiver.isArmor).toBe(false);
+    expect(EQUIPMENT_SLOT_META.bodyArmor.isArmor).toBe(true);
+    expect(EQUIPMENT_SLOT_META.legArmor.isArmor).toBe(true);
     for (const slot of expectedSlots) {
       expect(EQUIPMENT_MESH_MAP[slot].length).toBeGreaterThan(0);
       expect(EQUIPMENT_SLOT_META[slot].label.length).toBeGreaterThan(0);
@@ -54,7 +61,7 @@ describe('equipmentRegistry', () => {
   });
 
   it('defines weapon animations, combat styles, and projectile configs', () => {
-    const expectedWeapons: WeaponType[] = ['unarmed', 'sword', 'bow'];
+    const expectedWeapons: WeaponType[] = ['unarmed', 'sword', 'bow', 'hatchet', 'pickaxe'];
 
     expect(Object.keys(WEAPON_MESH_MAP).sort()).toEqual([...expectedWeapons].sort());
     expect(Object.keys(WEAPON_META).sort()).toEqual([...expectedWeapons].sort());
@@ -65,9 +72,15 @@ describe('equipmentRegistry', () => {
     expect(WEAPON_DEFINITIONS.sword.attackStyle).toBe('melee');
     expect(WEAPON_DEFINITIONS.sword.animations.primary).toBe('sword');
     expect(WEAPON_DEFINITIONS.bow.attackStyle).toBe('charged_ranged');
+    expect(WEAPON_DEFINITIONS.bow.requiresQuiver).toBe(true);
     expect(WEAPON_DEFINITIONS.bow.animations.charge).toBe('bow_draw');
     expect(WEAPON_DEFINITIONS.bow.animations.release).toBe('bow_release');
     expect(WEAPON_DEFINITIONS.bow.projectile?.kind).toBe('arrow');
+    expect(WEAPON_MESH_MAP.bow).toEqual(['Bow', 'default_arrow']);
+    expect(WEAPON_DEFINITIONS.hatchet.attackStyle).toBe('melee');
+    expect(WEAPON_DEFINITIONS.hatchet.harvestBonus?.wood).toBe(2);
+    expect(WEAPON_DEFINITIONS.pickaxe.attackStyle).toBe('melee');
+    expect(WEAPON_DEFINITIONS.pickaxe.harvestBonus?.stone).toBe(2);
     expect(WEAPON_META.sword.damage).toBe(COMBAT_CONSTANTS.SWORD_DAMAGE);
     for (const weapon of expectedWeapons) {
       expect(WEAPON_DEFINITIONS[weapon].description.length).toBeGreaterThan(0);
@@ -82,27 +95,40 @@ describe('equipmentRegistry', () => {
     }
   });
 
+  it('requires an equipped quiver to use the bow', () => {
+    const eq = createDefaultLoadout();
+    expect(canUseWeaponWithLoadout('sword', eq)).toBe(true);
+    expect(canUseWeaponWithLoadout('unarmed', eq)).toBe(true);
+    expect(canUseWeaponWithLoadout('bow', eq)).toBe(false);
+
+    eq.quiver = true;
+    expect(canUseWeaponWithLoadout('bow', eq)).toBe(true);
+  });
+
   it('computes armor damage reduction from equipped armor slots only', () => {
     const base = createDefaultLoadout();
     expect(computeDamageReduction(base)).toBe(0);
 
-    base.hood = true;
-    base.shoulderArmor = true;
+    base.quiver = true;
+    expect(computeDamageReduction(base)).toBe(0);
+
+    base.bodyArmor = true;
     expect(computeDamageReduction(base)).toBeCloseTo(
-      2 * COMBAT_CONSTANTS.ARMOR_DAMAGE_REDUCTION_PER_PIECE
+      COMBAT_CONSTANTS.ARMOR_DAMAGE_REDUCTION_PER_PIECE
     );
 
     for (const slot of ARMOR_SLOTS) {
       base[slot] = true;
     }
-    expect(computeDamageReduction(base)).toBeCloseTo(
-      ARMOR_SLOTS.length * COMBAT_CONSTANTS.ARMOR_DAMAGE_REDUCTION_PER_PIECE
-    );
+    expect(ARMOR_SLOTS).toEqual(['bodyArmor', 'legArmor']);
+    expect(computeDamageReduction(base)).toBeCloseTo(0.36);
   });
 
   it('allows unequipping all gear slots now that Base Character is full-body and provides empty loadout', () => {
     expect(isRemovableGearSlot('weapon')).toBe(true);
-    expect(isRemovableGearSlot('hood')).toBe(true);
+    expect(isRemovableGearSlot('quiver')).toBe(true);
+    expect(isRemovableGearSlot('bodyArmor')).toBe(true);
+    expect(isRemovableGearSlot('legArmor')).toBe(true);
     for (const slot of ARMOR_SLOTS) {
       expect(isRemovableGearSlot(slot)).toBe(true);
     }
@@ -136,8 +162,8 @@ describe('equipmentRegistry', () => {
     expect(hasLootableGear(starterOnly)).toBe(true);
 
     const fullEq = createDefaultLoadout();
-    fullEq.hood = true;
-    fullEq.shoulderArmor = true;
+    fullEq.bodyArmor = true;
+    fullEq.legArmor = true;
     const gearedPlayer = {
       weapon: 'sword' as const,
       equipment: fullEq,

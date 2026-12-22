@@ -14,9 +14,13 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react';
-import type {
-  ChatMessagePayload,
-  PlayerSnapshot,
+import {
+  GAME_MODE_DEFINITIONS,
+  getGameModeDefinition,
+  type ChatMessagePayload,
+  type GameType,
+  type PlayerSnapshot,
+  type SetGameSettingsPayload,
 } from '@average.dev/barrowfolk-shared';
 import type { AssetPreloadState } from '../../hooks/useAssetPreloader';
 import {
@@ -59,6 +63,7 @@ function formatMessageTime(timestamp: number): string {
 export interface WaitingLobbyViewProps {
   roomId: string;
   lobbyName: string;
+  gameType: GameType;
   maxPlayers: number;
   players: PlayerSnapshot[];
   localPlayer: PlayerSnapshot | null;
@@ -68,6 +73,8 @@ export interface WaitingLobbyViewProps {
   preload: AssetPreloadState;
   onRetryPreload: () => void;
   onToggleReady: () => void;
+  onSetGameSettings: (payload: SetGameSettingsPayload) => void;
+  onKickPlayer: (targetSessionId: string) => void;
   onSendChat: (text: string) => void;
   onStartMatch: () => void;
   onLeave: () => void;
@@ -76,6 +83,7 @@ export interface WaitingLobbyViewProps {
 export function WaitingLobbyView({
   roomId,
   lobbyName,
+  gameType,
   maxPlayers,
   players,
   localPlayer,
@@ -85,6 +93,8 @@ export function WaitingLobbyView({
   preload,
   onRetryPreload,
   onToggleReady,
+  onSetGameSettings,
+  onKickPlayer,
   onSendChat,
   onStartMatch,
   onLeave,
@@ -108,6 +118,9 @@ export function WaitingLobbyView({
   const readyCount = players.filter((p) => p.isReady).length;
   const localReady = Boolean(localPlayer?.isReady);
   const canReadyUp = preload.status === 'ready';
+  const modeDef = getGameModeDefinition(gameType);
+  const isOverCapacity = players.length > maxPlayers;
+  const canStart = allReady && !isOverCapacity && players.length > 0;
 
   return (
     <Box
@@ -156,6 +169,20 @@ export function WaitingLobbyView({
                   >
                     {lobbyName}
                   </Heading>
+                  <Badge
+                    borderWidth="1px"
+                    px={3}
+                    py={1}
+                    borderRadius="full"
+                    {...(gameType === 'zombie_defense'
+                      ? BADGE_STYLES.purple
+                      : gameType === 'playground'
+                        ? BADGE_STYLES.green
+                        : BADGE_STYLES.blue)}
+                    data-testid="waiting-lobby-game-type"
+                  >
+                    {modeDef.label}
+                  </Badge>
                   <Badge {...BADGE_STYLES.green} borderWidth="1px" px={3} py={1} borderRadius="full">
                     Waiting Room
                   </Badge>
@@ -186,7 +213,7 @@ export function WaitingLobbyView({
                 {isHost && (
                   <Button
                     {...PRIMARY_BUTTON_STYLES}
-                    disabled={!allReady}
+                    disabled={!canStart}
                     onClick={onStartMatch}
                   >
                     Start Match
@@ -234,10 +261,78 @@ export function WaitingLobbyView({
                   transition="width 180ms ease"
                 />
               </Box>
-              {isHost && !allReady && (
+              {isOverCapacity && (
+                <Box
+                  mt={3}
+                  p={2.5}
+                  borderRadius="lg"
+                  border="1px solid"
+                  borderColor={UI_BORDER.danger}
+                  bg="#f8dada"
+                  role="alert"
+                  data-testid="over-capacity-warning"
+                >
+                  <Text fontSize="xs" fontWeight="700" color={UI_TEXT.danger}>
+                    Too many players for {modeDef.label} ({players.length} / {maxPlayers}). Wait for players to leave or kick {players.length - maxPlayers} player(s) to start.
+                  </Text>
+                </Box>
+              )}
+              {isHost && !isOverCapacity && !allReady && (
                 <Text fontSize="xs" color={UI_TEXT.accent} mt={2} fontWeight="500">
                   Waiting for all players to finish loading assets and click Ready Up before starting.
                 </Text>
+              )}
+
+              {isHost && (
+                <Flex
+                  mt={4}
+                  pt={4}
+                  borderTop="1px solid"
+                  borderColor={UI_BORDER.subtle}
+                  direction={{ base: 'column', md: 'row' }}
+                  align={{ base: 'flex-start', md: 'center' }}
+                  justify="space-between"
+                  gap={3}
+                >
+                  <HStack gap={2} flexWrap="wrap">
+                    <Text fontSize="xs" fontWeight="700" textTransform="uppercase" color={UI_TEXT.secondary}>
+                      Mode:
+                    </Text>
+                    {GAME_MODE_DEFINITIONS.map((mode) => (
+                      <Button
+                        key={mode.id}
+                        size="xs"
+                        data-testid={`lobby-mode-${mode.id}`}
+                        {...(gameType === mode.id ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
+                        onClick={() =>
+                          onSetGameSettings({
+                            gameType: mode.id,
+                            maxPlayers: Math.min(maxPlayers, mode.maxPlayersCap),
+                          })
+                        }
+                      >
+                        {mode.label}
+                      </Button>
+                    ))}
+                  </HStack>
+
+                  <HStack gap={1.5} flexWrap="wrap">
+                    <Text fontSize="xs" fontWeight="700" textTransform="uppercase" color={UI_TEXT.secondary}>
+                      Size:
+                    </Text>
+                    {modeDef.maxPlayersOptions.map((preset) => (
+                      <Button
+                        key={preset}
+                        size="xs"
+                        data-testid={`lobby-size-${preset}`}
+                        {...(maxPlayers === preset ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
+                        onClick={() => onSetGameSettings({ maxPlayers: preset })}
+                      >
+                        {preset}
+                      </Button>
+                    ))}
+                  </HStack>
+                </Flex>
               )}
             </Box>
           </Box>
@@ -327,9 +422,21 @@ export function WaitingLobbyView({
                           </Stack>
                         </HStack>
 
-                        <Badge size="sm" borderWidth="1px" {...badgeStyle}>
-                          {badgeLabel}
-                        </Badge>
+                        <HStack gap={2} flexShrink={0}>
+                          <Badge size="sm" borderWidth="1px" {...badgeStyle}>
+                            {badgeLabel}
+                          </Badge>
+                          {isHost && !player.isHost && (
+                            <Button
+                              size="2xs"
+                              {...DANGER_BUTTON_STYLES}
+                              data-testid={`kick-player-${player.sessionId}`}
+                              onClick={() => onKickPlayer(player.sessionId)}
+                            >
+                              Kick
+                            </Button>
+                          )}
+                        </HStack>
                       </Flex>
                     );
                   })}

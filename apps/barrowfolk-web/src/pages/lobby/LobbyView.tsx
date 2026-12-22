@@ -13,7 +13,14 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react';
-import type { LobbySummary } from '@average.dev/barrowfolk-shared';
+import {
+  DEFAULT_GAME_TYPE,
+  GAME_MODE_DEFINITIONS,
+  getGameModeDefinition,
+  isValidGameType,
+  type GameType,
+  type LobbySummary,
+} from '@average.dev/barrowfolk-shared';
 import {
   BADGE_STYLES,
   INPUT_STYLES,
@@ -24,11 +31,10 @@ import {
   UI_TEXT,
 } from '../../theme/uiTokens';
 
-const MAX_PLAYER_PRESETS: readonly number[] = [2, 4, 8, 12, 16];
-
 export interface LobbyViewProps {
   playerName: string;
   lobbyName: string;
+  gameType: GameType;
   maxPlayers: number;
   lobbies: LobbySummary[];
   isLoading: boolean;
@@ -36,6 +42,7 @@ export interface LobbyViewProps {
   error: string | null;
   onPlayerNameChange: (name: string) => void;
   onLobbyNameChange: (name: string) => void;
+  onGameTypeChange: (gameType: GameType) => void;
   onMaxPlayersChange: (count: number) => void;
   onHostLobby: () => void;
   onJoinLobby: (roomId: string) => void;
@@ -46,6 +53,7 @@ export interface LobbyViewProps {
 export function LobbyView({
   playerName,
   lobbyName,
+  gameType,
   maxPlayers,
   lobbies,
   isLoading,
@@ -53,6 +61,7 @@ export function LobbyView({
   error,
   onPlayerNameChange,
   onLobbyNameChange,
+  onGameTypeChange,
   onMaxPlayersChange,
   onHostLobby,
   onJoinLobby,
@@ -60,6 +69,7 @@ export function LobbyView({
   onOpenCustomization,
 }: LobbyViewProps) {
   const hasPlayerName = playerName.trim().length > 0;
+  const activeMode = getGameModeDefinition(gameType);
 
   const handleHostSubmit = (event: FormEvent<HTMLFormElement>): void => {
     event.preventDefault();
@@ -94,7 +104,7 @@ export function LobbyView({
               Gather Your Warband
             </Heading>
             <Text fontSize="sm" color={UI_TEXT.secondary}>
-              Choose your fighter name, host a new Battle Royale lobby, or join an open room.
+              Choose your fighter name, pick a game mode to host, or join an open room.
             </Text>
           </Stack>
 
@@ -179,7 +189,7 @@ export function LobbyView({
                 Host a Lobby
               </Heading>
               <Text fontSize="sm" color={UI_TEXT.secondary}>
-                Create a new Battle Royale room and invite others to join.
+                Choose a game mode, adjust lobby size, and invite others to join.
               </Text>
             </Stack>
 
@@ -215,14 +225,53 @@ export function LobbyView({
                 color={UI_TEXT.secondary}
                 mb={2}
               >
-                Max Players
+                Game Type
+              </Text>
+              <Stack gap={2}>
+                {GAME_MODE_DEFINITIONS.map((mode) => {
+                  const selected = gameType === mode.id;
+                  return (
+                    <Button
+                      key={mode.id}
+                      type="button"
+                      size="sm"
+                      w="full"
+                      justifyContent="space-between"
+                      data-testid={`host-mode-${mode.id}`}
+                      {...(selected ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
+                      onClick={() => onGameTypeChange(mode.id)}
+                    >
+                      <span>{mode.label}</span>
+                      <Text as="span" fontSize="2xs" opacity={0.85}>
+                        {mode.maxPlayersOptions[0]}–{mode.maxPlayersOptions[mode.maxPlayersOptions.length - 1]} Players
+                      </Text>
+                    </Button>
+                  );
+                })}
+              </Stack>
+              <Text fontSize="xs" color={UI_TEXT.muted} mt={2}>
+                {activeMode.description}
+              </Text>
+            </Box>
+
+            <Box>
+              <Text
+                fontSize="xs"
+                fontWeight="700"
+                letterSpacing="0.06em"
+                textTransform="uppercase"
+                color={UI_TEXT.secondary}
+                mb={2}
+              >
+                Max Players ({activeMode.label})
               </Text>
               <HStack gap={2} flexWrap="wrap">
-                {MAX_PLAYER_PRESETS.map((preset) => (
+                {activeMode.maxPlayersOptions.map((preset) => (
                   <Button
                     key={preset}
                     type="button"
                     size="sm"
+                    data-testid={`max-players-${preset}`}
                     {...(maxPlayers === preset ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
                     onClick={() => onMaxPlayersChange(preset)}
                   >
@@ -316,7 +365,13 @@ export function LobbyView({
               <Stack gap={3}>
                 {lobbies.map((lobby) => {
                   const isFull = lobby.playerCount >= lobby.maxPlayers;
-                  const isJoinable = lobby.phase === 'lobby' && !isFull;
+                  const modeDef = getGameModeDefinition(
+                    isValidGameType(lobby.gameType) ? lobby.gameType : DEFAULT_GAME_TYPE
+                  );
+                  const isOpenDropIn =
+                    modeDef.allowDropInJoin &&
+                    (lobby.phase === 'playing' || lobby.phase === 'countdown');
+                  const isJoinable = !isFull && (lobby.phase === 'lobby' || isOpenDropIn);
 
                   return (
                     <Flex
@@ -339,9 +394,26 @@ export function LobbyView({
                           <Badge
                             size="sm"
                             borderWidth="1px"
-                            {...(lobby.phase === 'lobby' ? BADGE_STYLES.green : BADGE_STYLES.amber)}
+                            {...(modeDef.id === 'zombie_defense'
+                              ? BADGE_STYLES.purple
+                              : modeDef.id === 'playground'
+                                ? BADGE_STYLES.green
+                                : BADGE_STYLES.blue)}
                           >
-                            {lobby.phase === 'lobby' ? 'Lobby' : 'In Match'}
+                            {modeDef.label}
+                          </Badge>
+                          <Badge
+                            size="sm"
+                            borderWidth="1px"
+                            {...(lobby.phase === 'lobby' || isOpenDropIn
+                              ? BADGE_STYLES.green
+                              : BADGE_STYLES.amber)}
+                          >
+                            {lobby.phase === 'lobby'
+                              ? 'Lobby'
+                              : isOpenDropIn
+                                ? 'Open Sandbox'
+                                : 'In Match'}
                           </Badge>
                         </HStack>
                         <Text fontSize="xs" color={UI_TEXT.secondary}>
@@ -363,7 +435,7 @@ export function LobbyView({
                           disabled={!isJoinable || !hasPlayerName || isSubmitting}
                           onClick={() => onJoinLobby(lobby.roomId)}
                         >
-                          {isFull ? 'Full' : lobby.phase !== 'lobby' ? 'Started' : 'Join'}
+                          {isFull ? 'Full' : isJoinable ? 'Join' : 'Started'}
                         </Button>
                       </HStack>
                     </Flex>

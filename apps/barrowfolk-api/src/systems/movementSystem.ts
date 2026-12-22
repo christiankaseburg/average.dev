@@ -1,6 +1,9 @@
 import {
   MOVEMENT_CONSTANTS,
+  constrainEntityToArenaBox,
+  resolveCircleVsObstacles,
   resolveCircleVsStructures,
+  type ObstacleCircle,
   type PlacedStructureSnapshot,
   type PlayerAction,
   type PlayerInputPayload,
@@ -27,6 +30,8 @@ export interface StepMovementOptions {
   lockAction?: boolean;
   moveSpeedMultiplier?: number;
   structures?: readonly PlacedStructureSnapshot[];
+  obstacles?: readonly ObstacleCircle[];
+  wallInset?: number;
 }
 
 export const EMPTY_PLAYER_INPUT: Readonly<PlayerInputPayload> = {
@@ -81,10 +86,6 @@ export function computeSpawnPosition(index: number, arenaSize: number): SpawnPos
   return { x, y: 0, z, rotationY };
 }
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
-
 export function stepPlayerMovement(
   player: MovablePlayer,
   input: PlayerInputPayload,
@@ -98,7 +99,34 @@ export function stepPlayerMovement(
   const moveSpeedMultiplier =
     typeof options === 'boolean' ? 1 : (options.moveSpeedMultiplier ?? 1);
   const structures = typeof options === 'boolean' ? undefined : options.structures;
+  const obstacles = typeof options === 'boolean' ? undefined : options.obstacles;
+  const wallInset = typeof options === 'boolean' ? 0 : (options.wallInset ?? 0);
   const hasStructures = Boolean(structures && structures.length > 0);
+  const hasObstacles = Boolean(obstacles && obstacles.length > 0);
+  const hasColliders = hasStructures || hasObstacles;
+
+  const resolveCollisions = (): void => {
+    if (hasStructures && structures) {
+      const resolved = resolveCircleVsStructures(
+        player.x,
+        player.z,
+        MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
+        structures
+      );
+      player.x = resolved.x;
+      player.z = resolved.z;
+    }
+    if (hasObstacles && obstacles) {
+      const resolved = resolveCircleVsObstacles(
+        player.x,
+        player.z,
+        MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
+        obstacles
+      );
+      player.x = resolved.x;
+      player.z = resolved.z;
+    }
+  };
 
   const strafe = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const forward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
@@ -117,7 +145,6 @@ export function stepPlayerMovement(
     dz /= inputLength;
   }
 
-  const halfBound = Math.max(0, arenaSize / 2 - MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT);
   const isMoving = inputLength > 0;
   const effectiveSpeed = MOVEMENT_CONSTANTS.MOVE_SPEED * Math.max(0, moveSpeedMultiplier);
   const hasAimYaw =
@@ -137,49 +164,32 @@ export function stepPlayerMovement(
       const totalStepZ = dz * effectiveSpeed * dtSeconds;
       const moveDist = Math.hypot(totalStepX, totalStepZ);
       const steps =
-        hasStructures && moveDist > 0.25 ? Math.max(1, Math.ceil(moveDist / 0.25)) : 1;
+        hasColliders && moveDist > 0.25 ? Math.max(1, Math.ceil(moveDist / 0.25)) : 1;
       const stepX = totalStepX / steps;
       const stepZ = totalStepZ / steps;
 
       for (let i = 0; i < steps; i += 1) {
         player.x += stepX;
         player.z += stepZ;
-        if (hasStructures && structures) {
-          const resolved = resolveCircleVsStructures(
-            player.x,
-            player.z,
-            MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
-            structures
-          );
-          player.x = resolved.x;
-          player.z = resolved.z;
+        if (hasColliders) {
+          resolveCollisions();
         }
-        player.x = clamp(player.x, -halfBound, halfBound);
-        player.z = clamp(player.z, -halfBound, halfBound);
+        constrainEntityToArenaBox(
+          player,
+          arenaSize,
+          MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
+          { wallInset }
+        );
       }
-    } else if (hasStructures && structures) {
-      const resolved = resolveCircleVsStructures(
-        player.x,
-        player.z,
-        MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
-        structures
-      );
-      player.x = clamp(resolved.x, -halfBound, halfBound);
-      player.z = clamp(resolved.z, -halfBound, halfBound);
+    } else if (hasColliders) {
+      resolveCollisions();
     }
     if (!lockAction) {
       player.action = 'run';
     }
   } else {
-    if (hasStructures && structures) {
-      const resolved = resolveCircleVsStructures(
-        player.x,
-        player.z,
-        MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
-        structures
-      );
-      player.x = clamp(resolved.x, -halfBound, halfBound);
-      player.z = clamp(resolved.z, -halfBound, halfBound);
+    if (hasColliders) {
+      resolveCollisions();
     }
     if (!lockAction) {
       player.action = 'idle';
@@ -194,8 +204,12 @@ export function stepPlayerMovement(
   player.vy -= MOVEMENT_CONSTANTS.GRAVITY * dtSeconds;
   player.y += player.vy * dtSeconds;
 
-  if (player.y <= 0) {
-    player.y = 0;
-    player.vy = 0;
-  }
+  // Always enforce the 3D arena containment box at every altitude so players
+  // cannot jump over, vault, or remain outside the perimeter boundary.
+  constrainEntityToArenaBox(
+    player,
+    arenaSize,
+    MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT,
+    { wallInset }
+  );
 }

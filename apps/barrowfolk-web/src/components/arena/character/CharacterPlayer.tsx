@@ -13,7 +13,46 @@ import {
 } from './characterAssets';
 import { useCharacterAssets } from './useCharacterAssets';
 
-const LOOPING_ACTIONS: ReadonlySet<PlayerAction> = new Set(['idle', 'run']);
+const LOOPING_ACTIONS: ReadonlySet<PlayerAction> = new Set([
+  'idle',
+  'run',
+  'chop',
+  'mine',
+]);
+
+const LOCOMOTION_ACTIONS: ReadonlySet<PlayerAction> = new Set(['idle', 'run']);
+const ACTIVE_COMMIT_ACTIONS: ReadonlySet<PlayerAction> = new Set([
+  'chop',
+  'mine',
+  'sword',
+  'punch',
+  'bow_draw',
+]);
+const RECOVERY_ACTIONS: ReadonlySet<PlayerAction> = new Set([
+  'chop',
+  'mine',
+  'sword',
+  'punch',
+  'bow_release',
+]);
+
+function getTransitionFadeDuration(
+  from: PlayerAction | null,
+  to: PlayerAction
+): number {
+  if (from === 'bow_draw' && to === 'bow_release') return 0.04;
+  if (to === 'bow_draw') return 0.08;
+  if (from && LOCOMOTION_ACTIONS.has(from) && LOCOMOTION_ACTIONS.has(to)) {
+    return 0.18;
+  }
+  if (from && LOCOMOTION_ACTIONS.has(from) && ACTIVE_COMMIT_ACTIONS.has(to)) {
+    return 0.11;
+  }
+  if (from && RECOVERY_ACTIONS.has(from) && LOCOMOTION_ACTIONS.has(to)) {
+    return 0.22;
+  }
+  return 0.14;
+}
 
 function lerpAngle(current: number, target: number, factor: number): number {
   let diff = target - current;
@@ -144,12 +183,20 @@ export function CharacterPlayer({
       group.position.x = THREE.MathUtils.lerp(group.position.x, target.x, alpha);
       group.position.y = THREE.MathUtils.lerp(group.position.y, target.y, alpha);
       group.position.z = THREE.MathUtils.lerp(group.position.z, target.z, alpha);
+      const isHarvestingAction =
+        desiredActionName === 'chop' || desiredActionName === 'mine';
       const localAimYaw =
-        isLocal && target.isAlive ? localAimYawRef?.current : null;
+        isLocal && target.isAlive && !isHarvestingAction
+          ? localAimYawRef?.current
+          : null;
       const desiredYaw =
         (typeof localAimYaw === 'number' ? localAimYaw : target.rotationY) + aimOffset;
       const rotAlpha =
-        typeof localAimYaw === 'number' ? Math.min(1, delta * 26) : alpha;
+        typeof localAimYaw === 'number'
+          ? Math.min(1, delta * 26)
+          : isHarvestingAction
+            ? Math.min(1, delta * 14)
+            : alpha;
       group.rotation.y = lerpAngle(group.rotation.y, desiredYaw, rotAlpha);
     }
 
@@ -171,41 +218,51 @@ export function CharacterPlayer({
 
     // Switch or replay animations on action or attackSeq change.
     const actionsMap = actionsMapRef.current;
+    const isActionChanged = desiredActionName !== activeActionNameRef.current;
     const isNewAttack =
       target.attackSeq !== lastAttackSeqRef.current &&
       !LOOPING_ACTIONS.has(desiredActionName);
 
-    if (desiredActionName !== activeActionNameRef.current || isNewAttack) {
-      const prevAction = activeActionNameRef.current
-        ? actionsMap.get(activeActionNameRef.current)
-        : undefined;
+    if (isActionChanged || isNewAttack) {
+      const prevName = activeActionNameRef.current;
+      const prevAction = prevName ? actionsMap.get(prevName) : undefined;
       const nextAction = actionsMap.get(desiredActionName) ?? actionsMap.get('idle');
 
       if (nextAction) {
         const clip = nextAction.getClip();
         const startTime = getClipStartTime(desiredActionName, clip.duration);
         const timeScale = getClipTimeScale(desiredActionName, clip.duration);
-        const fadeSec =
-          desiredActionName === 'bow_release'
-            ? 0.04
-            : desiredActionName === 'bow_draw'
-              ? 0.06
-              : 0.1;
 
-        if (prevAction && prevAction !== nextAction) {
-          prevAction.fadeOut(fadeSec);
+        if (!isActionChanged || prevAction === nextAction) {
+          // Same-clip replay (e.g., repeated sword/punch): reset at full weight
+          // without fading in alone against the bind pose.
+          nextAction.reset();
+          nextAction.time = startTime;
+          nextAction.setEffectiveTimeScale(timeScale).setEffectiveWeight(1).play();
+        } else {
+          const fadeSec = getTransitionFadeDuration(prevName, desiredActionName);
+          for (const [name, action] of actionsMap.entries()) {
+            if (name !== prevName && action !== nextAction) {
+              action.stop();
+            }
+          }
+          if (prevAction) {
+            prevAction.fadeOut(fadeSec);
+          }
+          nextAction.reset();
+          nextAction.time = startTime;
+          nextAction
+            .setEffectiveTimeScale(timeScale)
+            .setEffectiveWeight(1)
+            .fadeIn(fadeSec)
+            .play();
         }
-        nextAction.reset();
-        nextAction.time = startTime;
-        nextAction
-          .setEffectiveTimeScale(timeScale)
-          .setEffectiveWeight(1)
-          .fadeIn(fadeSec)
-          .play();
 
         activeActionNameRef.current = desiredActionName;
         lastAttackSeqRef.current = target.attackSeq;
       }
+    } else if (LOOPING_ACTIONS.has(desiredActionName)) {
+      lastAttackSeqRef.current = target.attackSeq;
     }
   });
 

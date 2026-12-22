@@ -13,7 +13,8 @@ import { InventoryPanel } from './InventoryPanel';
 
 function makePlayer(): PlayerSnapshot {
   const equipment = createDefaultLoadout();
-  equipment.hood = true;
+  equipment.bodyArmor = true;
+  equipment.quiver = true;
   return {
     sessionId: 'p-1',
     name: 'Alden',
@@ -32,6 +33,7 @@ function makePlayer(): PlayerSnapshot {
     assetsLoaded: true,
     kills: 0,
     equipment,
+    resources: { wood: 0, stone: 0 },
     inventory: [
       {
         id: 'inv-bow',
@@ -41,10 +43,10 @@ function makePlayer(): PlayerSnapshot {
         visualType: 'model',
       },
       {
-        id: 'inv-pauldrons',
+        id: 'inv-leg-armor',
         kind: 'armor',
-        label: 'Shoulder Armor',
-        slot: 'shoulderArmor',
+        label: 'Leg Armor',
+        slot: 'legArmor',
         visualType: 'model',
       },
     ],
@@ -108,17 +110,20 @@ describe('InventoryPanel', () => {
     expect(screen.getByText(/Balanced steel blade/i)).toBeTruthy();
     expect(screen.getByText('30')).toBeTruthy();
 
-    // Clicking base outfit (pants) or armor (hood) unequips now that Base Character is full-body
+    // Clicking base outfit (pants), quiver, or armor (bodyArmor) unequips cleanly
     fireEvent.click(screen.getByTestId('gear-slot-pants'));
     expect(onUnequipSlot).toHaveBeenCalledWith('pants');
 
-    fireEvent.click(screen.getByTestId('gear-slot-hood'));
-    expect(onUnequipSlot).toHaveBeenCalledWith('hood');
+    fireEvent.click(screen.getByTestId('gear-slot-quiver'));
+    expect(onUnequipSlot).toHaveBeenCalledWith('quiver');
+
+    fireEvent.click(screen.getByTestId('gear-slot-bodyArmor'));
+    expect(onUnequipSlot).toHaveBeenCalledWith('bodyArmor');
 
     // Hover backpack bow -> tooltip switches to Bow details
     const bowItem = screen.getByTestId('inventory-item-inv-bow');
     fireEvent.mouseEnter(bowItem);
-    expect(screen.getByText(/Hold attack to draw the string/i)).toBeTruthy();
+    expect(screen.getByText(/Requires an equipped Quiver/i)).toBeTruthy();
 
     // Click backpack bow to equip
     fireEvent.click(bowItem);
@@ -136,12 +141,12 @@ describe('InventoryPanel', () => {
     fireEvent.drop(backdrop, {
       dataTransfer: {
         getData: () =>
-          JSON.stringify({ source: 'inventory', itemId: 'inv-pauldrons' }),
+          JSON.stringify({ source: 'inventory', itemId: 'inv-leg-armor' }),
       },
     });
     expect(onDropItem).toHaveBeenCalledWith({
       source: 'inventory',
-      itemId: 'inv-pauldrons',
+      itemId: 'inv-leg-armor',
     });
   });
 });

@@ -15,7 +15,9 @@ export function StandardTemplate() {
   const location = useLocation();
   const navigate = useNavigate();
   const isCustomizeRoute = location.pathname.startsWith('/customize');
-  const isItemStudioRoute = location.pathname.startsWith('/item-studio');
+  const isDevStudioRoute =
+    location.pathname.startsWith('/dev-studio') ||
+    location.pathname.startsWith('/item-studio');
   const badgeStyle =
     status === 'online'
       ? BADGE_STYLES.green
@@ -83,7 +85,7 @@ export function StandardTemplate() {
               <HStack gap={1.5} as="nav" aria-label="Primary navigation">
                 <Button
                   size="xs"
-                  {...(!isCustomizeRoute && !isItemStudioRoute
+                  {...(!isCustomizeRoute && !isDevStudioRoute
                     ? PRIMARY_BUTTON_STYLES
                     : SECONDARY_BUTTON_STYLES)}
                   onClick={() => navigate('/')}
@@ -99,10 +101,10 @@ export function StandardTemplate() {
                 </Button>
                 <Button
                   size="xs"
-                  {...(isItemStudioRoute ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
-                  onClick={() => navigate('/item-studio')}
+                  {...(isDevStudioRoute ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
+                  onClick={() => navigate('/dev-studio')}
                 >
-                  Item Studio
+                  Development Studio
                 </Button>
               </HStack>
 

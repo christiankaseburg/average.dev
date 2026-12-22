@@ -1,27 +1,87 @@
+export type GameType = 'battle_royale' | 'zombie_defense' | 'playground';
+
 export type MatchPhase = 'lobby' | 'countdown' | 'playing' | 'ended';
 
-export type WeaponType = 'unarmed' | 'sword' | 'bow';
+export type WavePhase = 'prep' | 'combat';
+
+export type ResourceType = 'wood' | 'stone';
+
+export type PlayerResources = Record<ResourceType, number>;
+
+export function createEmptyResources(): PlayerResources {
+  return { wood: 0, stone: 0 };
+}
+
+export type WeaponType = 'unarmed' | 'sword' | 'bow' | 'hatchet' | 'pickaxe';
+
+export type NpcType = 'harpy_creep' | 'minotaur_boss';
+
+export type NpcRole = 'creep' | 'boss';
+
+export interface NpcDefinition {
+  id: NpcType;
+  label: string;
+  description: string;
+  role: NpcRole;
+  targetHeight: number;
+  modelUrl: string;
+  baseHealth: number;
+  baseSpeed: number;
+  baseDamage: number;
+  attackRange: number;
+  attackCooldownMs: number;
+  radius: number;
+}
+
+export type NpcAction = 'idle' | 'walking' | 'attacking' | 'hurt' | 'dead';
+
+export type NpcTargetKind = 'none' | 'player' | 'structure';
+
+export interface NpcSnapshot {
+  id: string;
+  npcType: NpcType;
+  label: string;
+  x: number;
+  y: number;
+  z: number;
+  rotationY: number;
+  health: number;
+  maxHealth: number;
+  isAlive: boolean;
+  action: NpcAction;
+  attackSeq: number;
+  targetKind: NpcTargetKind;
+}
+
+export interface ResourceNodeSnapshot {
+  id: string;
+  resourceType: ResourceType;
+  label: string;
+  x: number;
+  z: number;
+  remaining: number;
+  maxAmount: number;
+}
 
 export type PlayerAction =
   | 'idle'
   | 'run'
   | 'punch'
   | 'sword'
+  | 'chop'
+  | 'mine'
   | 'bow_draw'
   | 'bow_release'
   | 'death';
 
 export type EquipmentSlot =
-  | 'hood'
+  | 'quiver'
+  | 'bodyArmor'
+  | 'legArmor'
   | 'shirt'
   | 'pants'
   | 'shoes'
-  | 'belt'
-  | 'shoulderArmor'
-  | 'armArmor'
-  | 'armGuard'
-  | 'kneeGuard'
-  | 'shinCloth';
+  | 'belt';
 
 export type GearSlotId = 'weapon' | EquipmentSlot;
 
@@ -37,16 +97,13 @@ export interface CharacterColorScheme {
 export const DEFAULT_CHARACTER_COLORS: Readonly<CharacterColorScheme> = {
   skin: DEFAULT_COLOR_HEX,
   slots: {
-    hood: DEFAULT_COLOR_HEX,
+    quiver: DEFAULT_COLOR_HEX,
+    bodyArmor: DEFAULT_COLOR_HEX,
+    legArmor: DEFAULT_COLOR_HEX,
     shirt: DEFAULT_COLOR_HEX,
     pants: DEFAULT_COLOR_HEX,
     shoes: DEFAULT_COLOR_HEX,
     belt: DEFAULT_COLOR_HEX,
-    shoulderArmor: DEFAULT_COLOR_HEX,
-    armArmor: DEFAULT_COLOR_HEX,
-    armGuard: DEFAULT_COLOR_HEX,
-    kneeGuard: DEFAULT_COLOR_HEX,
-    shinCloth: DEFAULT_COLOR_HEX,
   },
 };
 
@@ -58,20 +115,18 @@ export function createDefaultCharacterColors(): CharacterColorScheme {
 }
 
 export const DEFAULT_EQUIPMENT_LOADOUT: Readonly<EquipmentLoadout> = {
-  hood: false,
+  quiver: false,
+  bodyArmor: false,
+  legArmor: false,
   shirt: true,
   pants: true,
   shoes: true,
   belt: true,
-  shoulderArmor: false,
-  armArmor: false,
-  armGuard: false,
-  kneeGuard: false,
-  shinCloth: false,
 };
 
 export interface LobbyMetadata {
   lobbyName: string;
+  gameType: GameType;
   phase: MatchPhase;
   hostName: string;
   maxPlayers: number;
@@ -81,6 +136,7 @@ export interface LobbyMetadata {
 export interface LobbySummary {
   roomId: string;
   lobbyName: string;
+  gameType: GameType;
   phase: MatchPhase;
   hostName: string;
   playerCount: number;
@@ -91,7 +147,22 @@ export interface LobbySummary {
 export interface CreateLobbyOptions {
   lobbyName: string;
   playerName: string;
+  gameType?: GameType;
   maxPlayers?: number;
+}
+
+export interface SetGameSettingsPayload {
+  gameType?: GameType;
+  maxPlayers?: number;
+}
+
+export interface KickPlayerPayload {
+  targetSessionId: string;
+}
+
+export interface HarvestResourcePayload {
+  nodeId?: string;
+  phase?: 'start' | 'stop';
 }
 
 export interface JoinLobbyOptions {
@@ -212,6 +283,7 @@ export interface PlayerSnapshot {
   kills: number;
   equipment: EquipmentLoadout;
   inventory: InventoryItem[];
+  resources: PlayerResources;
 }
 
 export interface HealthResponse {
@@ -226,6 +298,7 @@ export interface MatchRecord {
   id: string;
   roomId: string;
   lobbyName: string;
+  gameType?: GameType;
   winnerSessionId: string;
   winnerName: string;
   playerCount: number;
@@ -268,6 +341,8 @@ export interface BuildableDefinition {
   footprint: BuildableFootprint;
   collision: BuildableCollisionConfig;
   snapping: BuildableSnappingConfig;
+  cost?: Partial<PlayerResources>;
+  maxHealth: number;
 }
 
 export interface PlacedStructureSnapshot {
@@ -279,6 +354,8 @@ export interface PlacedStructureSnapshot {
   rotationY: number;
   ownerSessionId: string;
   createdAt: number;
+  health: number;
+  maxHealth: number;
 }
 
 export interface PlaceStructurePayload {
@@ -297,4 +374,29 @@ export interface UpdateStructurePayload {
 
 export interface RemoveStructurePayload {
   id: string;
+}
+
+export interface SpawnPlaygroundNpcPayload {
+  npcType: NpcType;
+  x: number;
+  z: number;
+  rotationY?: number;
+}
+
+export interface SpawnPlaygroundItemPayload {
+  kind: ArenaItemKind;
+  weapon?: WeaponType;
+  slot?: EquipmentSlot;
+  x: number;
+  z: number;
+}
+
+export type PlaygroundQuickAction =
+  | 'replenish_resources'
+  | 'heal_player'
+  | 'clear_npcs'
+  | 'clear_items';
+
+export interface PlaygroundActionPayload {
+  action: PlaygroundQuickAction;
 }

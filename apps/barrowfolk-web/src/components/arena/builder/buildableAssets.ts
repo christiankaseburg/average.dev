@@ -88,132 +88,95 @@ export function createProceduralBuildableGroup(
       break;
     }
 
-    case 'stone_pillar': {
+    case 'limestone_wall': {
       const stoneMat = new THREE.MeshStandardMaterial({
-        color: '#78716c',
+        color: '#d6c7ad',
         roughness: 0.9,
-        metalness: 0.06,
+        metalness: 0.04,
       });
-      const plinth = new THREE.Mesh(
-        new THREE.BoxGeometry(footprint.width, 0.24, footprint.depth),
-        stoneMat
-      );
-      plinth.position.set(0, 0.12, 0);
-      const shaft = new THREE.Mesh(
-        new THREE.BoxGeometry(
-          footprint.width * 0.72,
-          footprint.height - 0.44,
-          footprint.depth * 0.72
-        ),
-        stoneMat
-      );
-      shaft.position.set(0, footprint.height / 2, 0);
-      const cap = new THREE.Mesh(
-        new THREE.BoxGeometry(footprint.width * 0.92, 0.2, footprint.depth * 0.92),
-        stoneMat
-      );
-      cap.position.set(0, footprint.height - 0.1, 0);
-      for (const mesh of [plinth, shaft, cap]) {
-        mesh.castShadow = true;
-        mesh.receiveShadow = true;
-        group.add(mesh);
-      }
-      break;
-    }
-
-    case 'oak_barrel': {
-      const woodMat = new THREE.MeshStandardMaterial({
-        color: '#854d0e',
-        roughness: 0.78,
-        metalness: 0.08,
-      });
-      const bandMat = new THREE.MeshStandardMaterial({
-        color: '#3f3f46',
-        roughness: 0.45,
-        metalness: 0.65,
+      const capMat = new THREE.MeshStandardMaterial({
+        color: '#b8a483',
+        roughness: 0.88,
+        metalness: 0.05,
       });
       const body = new THREE.Mesh(
-        new THREE.CylinderGeometry(
-          footprint.width * 0.44,
-          footprint.width * 0.4,
-          footprint.height,
-          16
+        new THREE.BoxGeometry(
+          footprint.width,
+          footprint.height - 0.18,
+          footprint.depth
         ),
-        woodMat
+        stoneMat
       );
-      body.position.set(0, footprint.height / 2, 0);
+      body.position.set(0, (footprint.height - 0.18) / 2, 0);
       body.castShadow = true;
       body.receiveShadow = true;
       group.add(body);
 
-      const bandGeom = new THREE.CylinderGeometry(
-        footprint.width * 0.46,
-        footprint.width * 0.46,
-        0.08,
-        16
+      const cap = new THREE.Mesh(
+        new THREE.BoxGeometry(footprint.width * 1.01, 0.18, footprint.depth * 1.12),
+        capMat
       );
-      for (const y of [footprint.height * 0.24, footprint.height * 0.76]) {
-        const band = new THREE.Mesh(bandGeom, bandMat);
-        band.position.set(0, y, 0);
-        group.add(band);
-      }
+      cap.position.set(0, footprint.height - 0.09, 0);
+      cap.castShadow = true;
+      cap.receiveShadow = true;
+      group.add(cap);
       break;
     }
 
-    case 'timber_bench': {
-      const woodMat = new THREE.MeshStandardMaterial({
-        color: '#92400e',
-        roughness: 0.84,
-        metalness: 0.05,
+    case 'ballista_tower':
+    default: {
+      const stoneMat = new THREE.MeshStandardMaterial({
+        color: '#cbb99b',
+        roughness: 0.9,
+        metalness: 0.04,
       });
-      const seat = new THREE.Mesh(
-        new THREE.BoxGeometry(footprint.width, 0.12, footprint.depth),
+      const woodMat = new THREE.MeshStandardMaterial({
+        color: '#6b4423',
+        roughness: 0.82,
+        metalness: 0.06,
+      });
+      const baseH = footprint.height * 0.72;
+      const base = new THREE.Mesh(
+        new THREE.BoxGeometry(
+          Math.min(footprint.width, 1.9),
+          baseH,
+          Math.min(footprint.depth, 1.9)
+        ),
+        stoneMat
+      );
+      base.position.set(0, baseH / 2, 0);
+      base.castShadow = true;
+      base.receiveShadow = true;
+      group.add(base);
+
+      const platform = new THREE.Mesh(
+        new THREE.BoxGeometry(
+          Math.min(footprint.width, 2.2),
+          0.22,
+          Math.min(footprint.depth, 2.2)
+        ),
         woodMat
       );
-      seat.position.set(0, footprint.height - 0.06, 0);
-      seat.castShadow = true;
-      seat.receiveShadow = true;
-      group.add(seat);
+      platform.position.set(0, baseH + 0.11, 0);
+      platform.castShadow = true;
+      platform.receiveShadow = true;
+      group.add(platform);
 
-      const legGeom = new THREE.BoxGeometry(0.14, footprint.height - 0.12, footprint.depth * 0.82);
-      const legOffset = footprint.width / 2 - 0.18;
-      for (const x of [-legOffset, legOffset]) {
-        const leg = new THREE.Mesh(legGeom, woodMat);
-        leg.position.set(x, (footprint.height - 0.12) / 2, 0);
-        leg.castShadow = true;
-        leg.receiveShadow = true;
-        group.add(leg);
-      }
-      break;
-    }
-
-    case 'wooden_crate':
-    default: {
-      const crateMat = new THREE.MeshStandardMaterial({
-        color: '#a16207',
-        roughness: 0.82,
-        metalness: 0.05,
-      });
-      const trimMat = new THREE.MeshStandardMaterial({
-        color: '#713f12',
-        roughness: 0.86,
-        metalness: 0.05,
-      });
-      const core = new THREE.Mesh(
-        new THREE.BoxGeometry(footprint.width, footprint.height, footprint.depth),
-        crateMat
+      const bow = new THREE.Mesh(
+        new THREE.BoxGeometry(1.6, 0.16, 0.18),
+        woodMat
       );
-      core.position.set(0, footprint.height / 2, 0);
-      core.castShadow = true;
-      core.receiveShadow = true;
-      group.add(core);
+      bow.position.set(0, baseH + 0.6, 0.35);
+      bow.castShadow = true;
+      group.add(bow);
 
-      const band = new THREE.Mesh(
-        new THREE.BoxGeometry(footprint.width * 1.03, 0.14, footprint.depth * 1.03),
-        trimMat
+      const stock = new THREE.Mesh(
+        new THREE.BoxGeometry(0.18, 0.18, 1.4),
+        woodMat
       );
-      band.position.set(0, footprint.height * 0.5, 0);
-      group.add(band);
+      stock.position.set(0, baseH + 0.6, 0);
+      stock.castShadow = true;
+      group.add(stock);
       break;
     }
   }

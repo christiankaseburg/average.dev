@@ -17,10 +17,14 @@ import {
   WEAPON_DEFINITIONS,
   computeDamageReduction,
   countLootableItems,
+  getGameModeDefinition,
   type ArenaItemSnapshot,
   type ChatMessagePayload,
+  type GameType,
   type MatchPhase,
   type PlayerSnapshot,
+  type ResourceNodeSnapshot,
+  type WavePhase,
 } from '@average.dev/barrowfolk-shared';
 import {
   BADGE_STYLES,
@@ -42,20 +46,34 @@ function formatMessageTime(timestamp: number): string {
   });
 }
 
+function formatTimerSeconds(totalSeconds: number): string {
+  const safe = Math.max(0, Math.floor(totalSeconds));
+  const mins = Math.floor(safe / 60);
+  const secs = safe % 60;
+  return `${mins}:${String(secs).padStart(2, '0')}`;
+}
+
 export interface GameHudOverlayProps {
   roomId: string;
   lobbyName: string;
+  gameType: GameType;
   phase: MatchPhase;
   countdownSeconds: number;
+  waveNumber: number;
+  wavePhase: WavePhase;
+  waveTimerSeconds: number;
+  zombiesRemaining: number;
   winnerSessionId: string;
   maxPlayers: number;
   players: PlayerSnapshot[];
   localPlayer: PlayerSnapshot | null;
   nearbyPickup: ArenaItemSnapshot | null;
   nearbyLootablePlayer: PlayerSnapshot | null;
+  nearbyResourceNode: ResourceNodeSnapshot | null;
   messages: ChatMessagePayload[];
   localSessionId: string;
   isHost: boolean;
+  bowWarning?: string | null;
   isInventoryOpen: boolean;
   isBuilderOpen: boolean;
   isLootOpen: boolean;
@@ -64,6 +82,10 @@ export interface GameHudOverlayProps {
   onToggleBuilder: () => void;
   onOpenLoot: (sessionId: string) => void;
   onPickupItem: (itemId: string) => void;
+  onHarvestResource: (nodeId: string) => void;
+  onHarvestHoldStart?: (nodeId: string) => void;
+  onHarvestHoldStop?: () => void;
+  onStartWaveEarly: () => void;
   onSendChat: (text: string) => void;
   onResetMatch: () => void;
   onLeave: () => void;
@@ -72,17 +94,24 @@ export interface GameHudOverlayProps {
 export function GameHudOverlay({
   roomId,
   lobbyName,
+  gameType,
   phase,
   countdownSeconds,
+  waveNumber,
+  wavePhase,
+  waveTimerSeconds,
+  zombiesRemaining,
   winnerSessionId,
   maxPlayers,
   players,
   localPlayer,
   nearbyPickup,
   nearbyLootablePlayer,
+  nearbyResourceNode,
   messages,
   localSessionId,
   isHost,
+  bowWarning = null,
   isInventoryOpen,
   isBuilderOpen,
   isLootOpen,
@@ -91,6 +120,10 @@ export function GameHudOverlay({
   onToggleBuilder,
   onOpenLoot,
   onPickupItem,
+  onHarvestResource,
+  onHarvestHoldStart,
+  onHarvestHoldStop,
+  onStartWaveEarly,
   onSendChat,
   onResetMatch,
   onLeave,
@@ -125,6 +158,12 @@ export function GameHudOverlay({
     setChatDraft('');
   };
 
+  const isZombieDefense = gameType === 'zombie_defense';
+  const isPlayground = gameType === 'playground';
+  const modeDef = getGameModeDefinition(gameType);
+  const canBuild = modeDef.builderMode !== 'disabled';
+  const isSurvivalMap = modeDef.mapVariant === 'survival';
+  const usesWaves = modeDef.usesWaves;
   const winner = winnerSessionId
     ? players.find((p) => p.sessionId === winnerSessionId)
     : undefined;
@@ -178,6 +217,18 @@ export function GameHudOverlay({
                 borderWidth="1px"
                 borderRadius="full"
                 px={2.5}
+                {...(isZombieDefense
+                  ? BADGE_STYLES.purple
+                  : isPlayground
+                    ? BADGE_STYLES.green
+                    : BADGE_STYLES.blue)}
+              >
+                {modeDef.label}
+              </Badge>
+              <Badge
+                borderWidth="1px"
+                borderRadius="full"
+                px={2.5}
                 {...(phase === 'playing'
                   ? BADGE_STYLES.green
                   : phase === 'countdown'
@@ -223,8 +274,51 @@ export function GameHudOverlay({
           </Stack>
         </Box>
 
+        {usesWaves && phase === 'playing' && (
+          <Box
+            pointerEvents="auto"
+            px={5}
+            py={2.5}
+            borderRadius="xl"
+            border="1px solid"
+            borderColor={wavePhase === 'combat' ? UI_BORDER.danger : UI_BORDER.accent}
+            bg={UI_SURFACE.panel}
+            boxShadow="0 8px 24px rgba(74, 54, 32, 0.22)"
+            data-testid="wave-hud-banner"
+          >
+            <HStack gap={4} flexWrap="wrap" justify="center">
+              <Stack gap={0} align="center">
+                <Text
+                  fontSize="2xs"
+                  fontWeight="700"
+                  letterSpacing="0.1em"
+                  textTransform="uppercase"
+                  color={UI_TEXT.accent}
+                >
+                  Day {Math.max(1, waveNumber)}
+                </Text>
+                <Text fontSize="md" fontWeight="800" color={UI_TEXT.heading}>
+                  {wavePhase === 'prep'
+                    ? `Prep · ${formatTimerSeconds(waveTimerSeconds)}`
+                    : `Wave Active · ${zombiesRemaining} Left`}
+                </Text>
+              </Stack>
+              {isHost && wavePhase === 'prep' && (
+                <Button
+                  size="xs"
+                  data-testid="start-wave-early-btn"
+                  {...PRIMARY_BUTTON_STYLES}
+                  onClick={onStartWaveEarly}
+                >
+                  Start Wave Early
+                </Button>
+              )}
+            </HStack>
+          </Box>
+        )}
+
         <HStack pointerEvents="auto" gap={2} flexWrap="wrap">
-          {phase === 'playing' && (
+          {canBuild && phase === 'playing' && (
             <Button
               size="sm"
               data-testid="toggle-builder-btn"
@@ -324,6 +418,27 @@ export function GameHudOverlay({
         </Flex>
       )}
 
+      {/* Transient Bow/Quiver warning */}
+      {bowWarning && phase === 'playing' && (
+        <Flex justify="center" pointerEvents="none">
+          <Box
+            px={4}
+            py={2}
+            borderRadius="full"
+            border="1px solid"
+            borderColor={UI_BORDER.danger}
+            bg="rgba(155, 44, 44, 0.92)"
+            color="#fffaf0"
+            fontSize="xs"
+            fontWeight="700"
+            boxShadow="0 8px 24px rgba(74, 54, 32, 0.28)"
+            data-testid="bow-quiver-warning"
+          >
+            {bowWarning}
+          </Box>
+        </Flex>
+      )}
+
       {/* Center Status Banner (Winner / Eliminated) */}
       {(phase === 'ended' || (localPlayer && !localPlayer.isAlive)) && (
         <Flex justify="center" pointerEvents="none">
@@ -341,7 +456,11 @@ export function GameHudOverlay({
             {phase === 'ended' ? (
               <Stack gap={2} align="center">
                 <Heading as="h2" size="lg" fontFamily="var(--font-display)" color={UI_TEXT.heading}>
-                  {winner ? `${winner.name} Wins!` : 'Match Over'}
+                  {isZombieDefense
+                    ? `Defeated on Day ${Math.max(1, waveNumber)}`
+                    : winner
+                      ? `${winner.name} Wins!`
+                      : 'Match Over'}
                 </Heading>
                 <Text fontSize="xs" color={UI_TEXT.secondary}>
                   {isHost
@@ -363,11 +482,52 @@ export function GameHudOverlay({
         </Flex>
       )}
 
-      {/* Bottom-Center Pickup / Corpse Loot Prompt */}
+      {/* Bottom-Center Pickup / Corpse Loot / Harvest Prompt */}
       {localPlayer?.isAlive &&
         (phase === 'playing' || phase === 'ended') &&
-        ((phase === 'playing' && nearbyPickup) || (nearbyLootablePlayer && !isLootOpen)) && (
+        ((phase === 'playing' && (nearbyPickup || nearbyResourceNode)) ||
+          (nearbyLootablePlayer && !isLootOpen)) && (
           <Flex justify="center" gap={2} flexWrap="wrap" pointerEvents="none" mb={2}>
+            {phase === 'playing' && nearbyResourceNode && (() => {
+              const isWood = nearbyResourceNode.resourceType === 'wood';
+              const isActiveHarvest =
+                localPlayer.action === (isWood ? 'chop' : 'mine');
+              const promptLabel = isActiveHarvest
+                ? `${isWood ? 'Chopping' : 'Mining'} ${nearbyResourceNode.label} (${nearbyResourceNode.remaining}/${nearbyResourceNode.maxAmount})...`
+                : `[E] Hold to ${isWood ? 'Chop' : 'Mine'} ${nearbyResourceNode.label} (${nearbyResourceNode.remaining}/${nearbyResourceNode.maxAmount})`;
+
+              return (
+                <Button
+                  pointerEvents="auto"
+                  size="sm"
+                  data-testid="harvest-prompt"
+                  {...SUCCESS_BUTTON_STYLES}
+                  boxShadow="0 8px 24px rgba(74, 54, 32, 0.22)"
+                  onPointerDown={() => {
+                    if (onHarvestHoldStart) {
+                      onHarvestHoldStart(nearbyResourceNode.id);
+                    } else {
+                      onHarvestResource(nearbyResourceNode.id);
+                    }
+                  }}
+                  onPointerUp={() => onHarvestHoldStop?.()}
+                  onPointerLeave={() => onHarvestHoldStop?.()}
+                  onPointerCancel={() => onHarvestHoldStop?.()}
+                  onKeyDown={(e) => {
+                    if ((e.key === ' ' || e.key === 'Enter') && !e.repeat) {
+                      onHarvestHoldStart?.(nearbyResourceNode.id);
+                    }
+                  }}
+                  onKeyUp={(e) => {
+                    if (e.key === ' ' || e.key === 'Enter') {
+                      onHarvestHoldStop?.();
+                    }
+                  }}
+                >
+                  {promptLabel}
+                </Button>
+              );
+            })()}
             {nearbyLootablePlayer && !isLootOpen && (
               <Button
                 pointerEvents="auto"
@@ -512,6 +672,16 @@ export function GameHudOverlay({
                   <Badge size="sm" borderWidth="1px" {...BADGE_STYLES.amber}>
                     {WEAPON_DEFINITIONS[localPlayer.weapon].label}
                   </Badge>
+                  {localPlayer.weapon === 'bow' && !localPlayer.equipment.quiver && (
+                    <Badge
+                      size="sm"
+                      borderWidth="1px"
+                      {...BADGE_STYLES.red}
+                      data-testid="no-quiver-badge"
+                    >
+                      No Quiver
+                    </Badge>
+                  )}
                   <Badge size="sm" borderWidth="1px" {...BADGE_STYLES.cyan}>
                     {armorPct}% Armor
                   </Badge>
@@ -520,6 +690,16 @@ export function GameHudOverlay({
                   </Badge>
                 </HStack>
               </HStack>
+              {isSurvivalMap && (
+                <HStack gap={2} fontSize="xs" data-testid="player-resources-bar">
+                  <Badge size="sm" borderWidth="1px" {...BADGE_STYLES.green}>
+                    Wood: {localPlayer.resources.wood}
+                  </Badge>
+                  <Badge size="sm" borderWidth="1px" {...BADGE_STYLES.neutral}>
+                    Stone: {localPlayer.resources.stone}
+                  </Badge>
+                </HStack>
+              )}
               <Box w="full" h="8px" borderRadius="full" bg="rgba(92, 68, 42, 0.2)" overflow="hidden">
                 <Box
                   h="full"
@@ -586,13 +766,17 @@ export function GameHudOverlay({
               </Text>{' '}
               Inventory
             </Text>
-            <Text color={UI_TEXT.muted}>|</Text>
-            <Text>
-              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
-                B
-              </Text>{' '}
-              Builder
-            </Text>
+            {canBuild && (
+              <>
+                <Text color={UI_TEXT.muted}>|</Text>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    B
+                  </Text>{' '}
+                  Builder
+                </Text>
+              </>
+            )}
           </HStack>
         </Box>
       </Flex>

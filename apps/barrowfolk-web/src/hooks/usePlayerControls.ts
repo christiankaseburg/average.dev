@@ -14,6 +14,8 @@ const KEY_TO_WEAPON: Readonly<Record<string, WeaponType>> = {
   Digit1: 'unarmed',
   Digit2: 'sword',
   Digit3: 'bow',
+  Digit4: 'hatchet',
+  Digit5: 'pickaxe',
 };
 
 const EMPTY_INPUT: PlayerInputPayload = {
@@ -37,6 +39,7 @@ export interface PlayerControlCallbacks {
   onAttack?: (phase: 'start' | 'release') => void;
   onSelectWeapon?: (weapon: WeaponType) => void;
   onPickup?: () => void;
+  onInteractHoldChange?: (holding: boolean) => void;
   onEscape?: () => void;
   onToggleInventory?: () => void;
   onToggleBuilder?: () => void;
@@ -56,10 +59,12 @@ export function usePlayerControls(
 ): void {
   const inputRef = useRef<PlayerInputPayload>({ ...EMPTY_INPUT });
   const attackHeldRef = useRef(false);
+  const interactHeldRef = useRef(false);
   const inputCallbackRef = useRef(onInputChange);
   const attackCallbackRef = useRef(callbacks.onAttack);
   const weaponCallbackRef = useRef(callbacks.onSelectWeapon);
   const pickupCallbackRef = useRef(callbacks.onPickup);
+  const interactHoldCallbackRef = useRef(callbacks.onInteractHoldChange);
   const escapeCallbackRef = useRef(callbacks.onEscape);
   const inventoryCallbackRef = useRef(callbacks.onToggleInventory);
   const builderToggleCallbackRef = useRef(callbacks.onToggleBuilder);
@@ -75,6 +80,7 @@ export function usePlayerControls(
   attackCallbackRef.current = callbacks.onAttack;
   weaponCallbackRef.current = callbacks.onSelectWeapon;
   pickupCallbackRef.current = callbacks.onPickup;
+  interactHoldCallbackRef.current = callbacks.onInteractHoldChange;
   escapeCallbackRef.current = callbacks.onEscape;
   inventoryCallbackRef.current = callbacks.onToggleInventory;
   builderToggleCallbackRef.current = callbacks.onToggleBuilder;
@@ -83,11 +89,18 @@ export function usePlayerControls(
   builderDeleteCallbackRef.current = callbacks.onBuilderDeleteSelected;
 
   useEffect(() => {
+    const releaseInteractHold = (): void => {
+      if (!interactHeldRef.current) return;
+      interactHeldRef.current = false;
+      interactHoldCallbackRef.current?.(false);
+    };
+
     const resetAndEmit = (): void => {
       if (attackHeldRef.current) {
         attackHeldRef.current = false;
         attackCallbackRef.current?.('release');
       }
+      releaseInteractHold();
 
       const current = inputRef.current;
       const hadActive =
@@ -105,6 +118,9 @@ export function usePlayerControls(
 
     if (!enabled) {
       resetAndEmit();
+    }
+    if (!pickupEnabled) {
+      releaseInteractHold();
     }
 
     const handleKey = (event: KeyboardEvent, pressed: boolean): void => {
@@ -155,8 +171,16 @@ export function usePlayerControls(
         }
       }
 
-      if (pickupEnabled && pressed && !event.repeat && event.code === 'KeyE') {
-        pickupCallbackRef.current?.();
+      if (event.code === 'KeyE') {
+        if (pickupEnabled && pressed && !event.repeat) {
+          if (!interactHeldRef.current) {
+            interactHeldRef.current = true;
+            interactHoldCallbackRef.current?.(true);
+          }
+          pickupCallbackRef.current?.();
+        } else if (!pressed && interactHeldRef.current) {
+          releaseInteractHold();
+        }
         return;
       }
 
@@ -199,15 +223,22 @@ export function usePlayerControls(
 
     const handleKeyDown = (event: KeyboardEvent): void => handleKey(event, true);
     const handleKeyUp = (event: KeyboardEvent): void => handleKey(event, false);
+    const handleVisibilityChange = (): void => {
+      if (document.hidden) {
+        resetAndEmit();
+      }
+    };
 
     window.addEventListener('keydown', handleKeyDown);
     window.addEventListener('keyup', handleKeyUp);
     window.addEventListener('blur', resetAndEmit);
+    document.addEventListener('visibilitychange', handleVisibilityChange);
 
     return () => {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('keyup', handleKeyUp);
       window.removeEventListener('blur', resetAndEmit);
+      document.removeEventListener('visibilitychange', handleVisibilityChange);
       resetAndEmit();
     };
   }, [enabled, inventoryEnabled, pickupEnabled, builderToggleEnabled, builderActive]);

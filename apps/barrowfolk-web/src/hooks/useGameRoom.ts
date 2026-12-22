@@ -3,10 +3,15 @@ import { useNavigate } from 'react-router-dom';
 import {
   ALL_EQUIPMENT_SLOTS,
   COMBAT_CONSTANTS,
+  DEFAULT_GAME_TYPE,
   GAME_CONSTANTS,
   MESSAGE_TYPES,
+  ZOMBIE_DEFENSE_CONSTANTS,
   createDefaultLoadout,
+  createEmptyResources,
   hasLootableGear,
+  isValidGameType,
+  isValidNpcType,
   type ArenaItemKind,
   type ArenaItemSnapshot,
   type AttackPayload,
@@ -15,20 +20,33 @@ import {
   type EquipLoadoutPayload,
   type EquipmentLoadout,
   type EquipmentSlot,
+  type GameType,
   type GearSlotId,
   type InventoryItem,
   type LootPlayerPayload,
   type MatchPhase,
+  type NpcAction,
+  type NpcSnapshot,
+  type NpcTargetKind,
+  type NpcType,
   type PickupVisualType,
   type PlaceStructurePayload,
   type PlacedStructureSnapshot,
   type PlayerInputPayload,
+  type PlayerResources,
   type PlayerSnapshot,
+  type PlaygroundActionPayload,
   type ProjectileKind,
   type ProjectileSnapshot,
   type RemoveStructurePayload,
+  type ResourceNodeSnapshot,
+  type ResourceType,
+  type SetGameSettingsPayload,
   type SetReadyPayload,
+  type SpawnPlaygroundItemPayload,
+  type SpawnPlaygroundNpcPayload,
   type UpdateStructurePayload,
+  type WavePhase,
   type WeaponType,
 } from '@average.dev/barrowfolk-shared';
 import {
@@ -65,6 +83,33 @@ interface RawPlayerState {
   assetsLoaded?: boolean;
   equipment?: Partial<EquipmentLoadout>;
   inventory?: Iterable<RawInventoryItemState>;
+  resources?: Partial<PlayerResources>;
+}
+
+interface RawResourceNodeState {
+  id?: string;
+  resourceType?: ResourceType;
+  label?: string;
+  x?: number;
+  z?: number;
+  remaining?: number;
+  maxAmount?: number;
+}
+
+interface RawNpcState {
+  id?: string;
+  npcType?: NpcType;
+  label?: string;
+  x?: number;
+  y?: number;
+  z?: number;
+  rotationY?: number;
+  health?: number;
+  maxHealth?: number;
+  isAlive?: boolean;
+  action?: NpcAction;
+  attackSeq?: number;
+  targetKind?: NpcTargetKind;
 }
 
 interface RawArenaItemState {
@@ -97,6 +142,8 @@ interface RawPlacedStructureState {
   rotationY?: number;
   ownerSessionId?: string;
   createdAt?: number;
+  health?: number;
+  maxHealth?: number;
 }
 
 interface RawChatMessageState {
@@ -109,8 +156,13 @@ interface RawChatMessageState {
 
 interface RawBattleRoyaleState {
   lobbyName?: string;
+  gameType?: string;
   phase?: MatchPhase;
   countdownSeconds?: number;
+  waveNumber?: number;
+  wavePhase?: WavePhase;
+  waveTimerSeconds?: number;
+  zombiesRemaining?: number;
   hostSessionId?: string;
   winnerSessionId?: string;
   maxPlayers?: number;
@@ -119,13 +171,20 @@ interface RawBattleRoyaleState {
   items?: Map<string, RawArenaItemState> | Record<string, RawArenaItemState>;
   projectiles?: Map<string, RawProjectileState> | Record<string, RawProjectileState>;
   structures?: Map<string, RawPlacedStructureState> | Record<string, RawPlacedStructureState>;
+  resourceNodes?: Map<string, RawResourceNodeState> | Record<string, RawResourceNodeState>;
+  npcs?: Map<string, RawNpcState> | Record<string, RawNpcState>;
   messages?: Iterable<RawChatMessageState>;
 }
 
 interface RoomSnapshotState {
   lobbyName: string;
+  gameType: GameType;
   phase: MatchPhase;
   countdownSeconds: number;
+  waveNumber: number;
+  wavePhase: WavePhase;
+  waveTimerSeconds: number;
+  zombiesRemaining: number;
   hostSessionId: string;
   winnerSessionId: string;
   maxPlayers: number;
@@ -134,8 +193,11 @@ interface RoomSnapshotState {
   items: ArenaItemSnapshot[];
   nearbyPickup: ArenaItemSnapshot | null;
   nearbyLootablePlayer: PlayerSnapshot | null;
+  nearbyResourceNode: ResourceNodeSnapshot | null;
   projectiles: ProjectileSnapshot[];
   structures: PlacedStructureSnapshot[];
+  resourceNodes: ResourceNodeSnapshot[];
+  npcs: NpcSnapshot[];
   messages: ChatMessagePayload[];
   disconnectedMessage: string | null;
   isRejoining: boolean;
@@ -157,8 +219,13 @@ type RoomSnapshotAction =
 
 const initialSnapshotState: RoomSnapshotState = {
   lobbyName: 'Barrowfolk Arena',
+  gameType: DEFAULT_GAME_TYPE,
   phase: 'lobby',
   countdownSeconds: 0,
+  waveNumber: 0,
+  wavePhase: 'prep',
+  waveTimerSeconds: 0,
+  zombiesRemaining: 0,
   hostSessionId: '',
   winnerSessionId: '',
   maxPlayers: GAME_CONSTANTS.MAX_PLAYERS_DEFAULT,
@@ -167,8 +234,11 @@ const initialSnapshotState: RoomSnapshotState = {
   items: [],
   nearbyPickup: null,
   nearbyLootablePlayer: null,
+  nearbyResourceNode: null,
   projectiles: [],
   structures: [],
+  resourceNodes: [],
+  npcs: [],
   messages: [],
   disconnectedMessage: null,
   isRejoining: false,
@@ -208,16 +278,13 @@ function roomSnapshotReducer(
 function extractEquipment(raw: Partial<EquipmentLoadout> | undefined): EquipmentLoadout {
   if (!raw) return createDefaultLoadout();
   return {
-    hood: Boolean(raw.hood),
+    quiver: Boolean(raw.quiver),
+    bodyArmor: Boolean(raw.bodyArmor),
+    legArmor: Boolean(raw.legArmor),
     shirt: Boolean(raw.shirt),
     pants: Boolean(raw.pants),
     shoes: Boolean(raw.shoes),
     belt: Boolean(raw.belt),
-    shoulderArmor: Boolean(raw.shoulderArmor),
-    armArmor: Boolean(raw.armArmor),
-    armGuard: Boolean(raw.armGuard),
-    kneeGuard: Boolean(raw.kneeGuard),
-    shinCloth: Boolean(raw.shinCloth),
   };
 }
 
@@ -272,6 +339,9 @@ function extractPlayers(rawPlayers: RawBattleRoyaleState['players']): PlayerSnap
       assetsLoaded: Boolean(p.assetsLoaded),
       equipment: extractEquipment(p.equipment),
       inventory: extractInventory(p.inventory),
+      resources: p.resources
+        ? { wood: p.resources.wood ?? 0, stone: p.resources.stone ?? 0 }
+        : createEmptyResources(),
     }))
     .sort((a, b) => {
       if (a.isHost !== b.isHost) return a.isHost ? -1 : 1;
@@ -358,8 +428,83 @@ function extractStructures(
       rotationY: s.rotationY ?? 0,
       ownerSessionId: s.ownerSessionId ?? '',
       createdAt: s.createdAt ?? 0,
+      health: s.health ?? 100,
+      maxHealth: s.maxHealth ?? 100,
     }))
     .sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+}
+
+function extractResourceNodes(
+  rawNodes: RawBattleRoyaleState['resourceNodes']
+): ResourceNodeSnapshot[] {
+  if (!rawNodes) return [];
+  const entries: RawResourceNodeState[] = [];
+  if (typeof (rawNodes as Map<string, RawResourceNodeState>).forEach === 'function') {
+    (rawNodes as Map<string, RawResourceNodeState>).forEach((value) => {
+      if (value) entries.push(value);
+    });
+  } else {
+    for (const value of Object.values(rawNodes)) {
+      if (value) entries.push(value);
+    }
+  }
+  return entries.map((n) => ({
+    id: n.id ?? '',
+    resourceType: n.resourceType === 'stone' ? 'stone' : 'wood',
+    label: n.label ?? (n.resourceType === 'stone' ? 'Stone Boulder' : 'Timber Tree'),
+    x: n.x ?? 0,
+    z: n.z ?? 0,
+    remaining: n.remaining ?? 0,
+    maxAmount: n.maxAmount ?? 0,
+  }));
+}
+
+function extractNpcs(rawNpcs: RawBattleRoyaleState['npcs']): NpcSnapshot[] {
+  if (!rawNpcs) return [];
+  const entries: RawNpcState[] = [];
+  if (typeof (rawNpcs as Map<string, RawNpcState>).forEach === 'function') {
+    (rawNpcs as Map<string, RawNpcState>).forEach((value) => {
+      if (value) entries.push(value);
+    });
+  } else {
+    for (const value of Object.values(rawNpcs)) {
+      if (value) entries.push(value);
+    }
+  }
+  return entries.map((n) => ({
+    id: n.id ?? '',
+    npcType: isValidNpcType(n.npcType) ? n.npcType : 'harpy_creep',
+    label: n.label ?? 'Harpy Creep',
+    x: n.x ?? 0,
+    y: n.y ?? 0,
+    z: n.z ?? 0,
+    rotationY: n.rotationY ?? 0,
+    health: n.health ?? 0,
+    maxHealth: n.maxHealth ?? 1,
+    isAlive: n.isAlive ?? true,
+    action: n.action ?? 'idle',
+    attackSeq: n.attackSeq ?? 0,
+    targetKind: n.targetKind ?? 'none',
+  }));
+}
+
+function findClosestResourceNode(
+  localPlayer: PlayerSnapshot | undefined,
+  nodes: ResourceNodeSnapshot[]
+): ResourceNodeSnapshot | null {
+  if (!localPlayer || !localPlayer.isAlive) return null;
+  let closest: ResourceNodeSnapshot | null = null;
+  let closestDist: number = ZOMBIE_DEFENSE_CONSTANTS.HARVEST_RANGE;
+
+  for (const node of nodes) {
+    if (node.remaining <= 0) continue;
+    const dist = Math.hypot(node.x - localPlayer.x, node.z - localPlayer.z);
+    if (dist <= closestDist) {
+      closest = node;
+      closestDist = dist;
+    }
+  }
+  return closest;
 }
 
 function extractMessages(rawMessages: RawBattleRoyaleState['messages']): ChatMessagePayload[] {
@@ -435,8 +580,13 @@ function findClosestLootablePlayer(
 
 function computeHudSignature(
   lobbyName: string,
+  gameType: GameType,
   phase: MatchPhase,
   countdownSeconds: number,
+  waveNumber: number,
+  wavePhase: WavePhase,
+  waveTimerSeconds: number,
+  zombiesRemaining: number,
   hostSessionId: string,
   winnerSessionId: string,
   maxPlayers: number,
@@ -445,23 +595,28 @@ function computeHudSignature(
   items: ArenaItemSnapshot[],
   nearbyPickupId: string,
   nearbyLootSessionId: string,
+  nearbyResourceId: string,
   projectiles: ProjectileSnapshot[],
   structures: PlacedStructureSnapshot[],
+  resourceNodes: ResourceNodeSnapshot[],
+  npcs: NpcSnapshot[],
   messages: ChatMessagePayload[]
 ): string {
   const rosterSig = players
     .map(
       (p) =>
-        `${p.sessionId}:${p.name}:${p.isHost ? 1 : 0}:${p.isReady ? 1 : 0}:${p.assetsLoaded ? 1 : 0}:${p.health}:${p.isAlive ? 1 : 0}:${p.kills}:${p.weapon}:${computeEquipMask(p.equipment)}:${p.inventory.map((i) => i.id).join('+')}`
+        `${p.sessionId}:${p.name}:${p.isHost ? 1 : 0}:${p.isReady ? 1 : 0}:${p.assetsLoaded ? 1 : 0}:${p.health}:${p.isAlive ? 1 : 0}:${p.kills}:${p.weapon}:${p.resources.wood}/${p.resources.stone}:${computeEquipMask(p.equipment)}:${p.inventory.map((i) => i.id).join('+')}`
     )
     .join(',');
   const itemsSig = items.map((i) => i.id).sort().join(',');
   const projSig = projectiles.map((p) => p.id).sort().join(',');
   const structSig = structures
-    .map((s) => `${s.id}:${s.x.toFixed(2)}:${s.z.toFixed(2)}:${s.rotationY.toFixed(3)}`)
+    .map((s) => `${s.id}:${s.x.toFixed(2)}:${s.z.toFixed(2)}:${s.rotationY.toFixed(3)}:${s.health}`)
     .join(',');
+  const resSig = resourceNodes.map((n) => `${n.id}:${n.remaining}`).join(',');
+  const npcSig = npcs.map((n) => `${n.id}:${n.isAlive ? 1 : 0}`).join(',');
   const lastMsgId = messages.length > 0 ? messages[messages.length - 1].id : '';
-  return `${lobbyName}|${phase}|${countdownSeconds}|${hostSessionId}|${winnerSessionId}|${maxPlayers}|${arenaSize}|${rosterSig}|${itemsSig}|${nearbyPickupId}|${nearbyLootSessionId}|${projSig}|${structSig}|${messages.length}:${lastMsgId}`;
+  return `${lobbyName}|${gameType}|${phase}|${countdownSeconds}|${waveNumber}:${wavePhase}:${waveTimerSeconds}:${zombiesRemaining}|${hostSessionId}|${winnerSessionId}|${maxPlayers}|${arenaSize}|${rosterSig}|${itemsSig}|${nearbyPickupId}|${nearbyLootSessionId}|${nearbyResourceId}|${projSig}|${structSig}|${resSig}|${npcSig}|${messages.length}:${lastMsgId}`;
 }
 
 export interface UseGameRoomResult extends RoomSnapshotState {
@@ -473,9 +628,14 @@ export interface UseGameRoomResult extends RoomSnapshotState {
   savedPlayerName: string;
   playersRef: RefObject<Map<string, PlayerSnapshot>>;
   projectilesRef: RefObject<Map<string, ProjectileSnapshot>>;
+  npcsRef: RefObject<Map<string, NpcSnapshot>>;
   sendChatMessage: (text: string) => void;
   sendPlayerInput: (input: PlayerInputPayload) => void;
   setReadyState: (payload: SetReadyPayload) => void;
+  setGameSettings: (payload: SetGameSettingsPayload) => void;
+  kickPlayer: (targetSessionId: string) => void;
+  startWaveEarly: () => void;
+  harvestResource: (nodeId?: string) => void;
   equipLoadout: (payload: EquipLoadoutPayload) => void;
   equipFromInventory: (itemId: string) => void;
   unequipSlot: (slot: GearSlotId) => void;
@@ -487,6 +647,9 @@ export interface UseGameRoomResult extends RoomSnapshotState {
   updateStructure: (payload: UpdateStructurePayload) => void;
   removeStructure: (payload: RemoveStructurePayload) => void;
   clearStructures: () => void;
+  spawnPlaygroundNpc: (payload: SpawnPlaygroundNpcPayload) => void;
+  spawnPlaygroundItem: (payload: SpawnPlaygroundItemPayload) => void;
+  triggerPlaygroundAction: (payload: PlaygroundActionPayload) => void;
   startMatch: () => void;
   resetMatch: () => void;
   leaveRoom: () => Promise<void>;
@@ -501,6 +664,7 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
   const intentionalLeaveRef = useRef(false);
   const playersRef = useRef<Map<string, PlayerSnapshot>>(new Map());
   const projectilesRef = useRef<Map<string, ProjectileSnapshot>>(new Map());
+  const npcsRef = useRef<Map<string, NpcSnapshot>>(new Map());
   const hudSignatureRef = useRef('');
 
   const roomId = roomIdParam ?? '';
@@ -513,6 +677,7 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
     if (!activeRoom) {
       playersRef.current = new Map();
       projectilesRef.current = new Map();
+      npcsRef.current = new Map();
       hudSignatureRef.current = '';
       return;
     }
@@ -536,15 +701,30 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
       }
       projectilesRef.current = nextProjMap;
 
+      const npcs = extractNpcs(rawState.npcs);
+      const nextNpcMap = new Map<string, NpcSnapshot>();
+      for (const npc of npcs) {
+        nextNpcMap.set(npc.id, npc);
+      }
+      npcsRef.current = nextNpcMap;
+
       const lobbyName = rawState.lobbyName ?? 'Barrowfolk Arena';
+      const gameType: GameType = isValidGameType(rawState.gameType)
+        ? rawState.gameType
+        : DEFAULT_GAME_TYPE;
       const phase = rawState.phase ?? 'lobby';
       const countdownSeconds = rawState.countdownSeconds ?? 0;
+      const waveNumber = rawState.waveNumber ?? 0;
+      const wavePhase: WavePhase = rawState.wavePhase === 'combat' ? 'combat' : 'prep';
+      const waveTimerSeconds = rawState.waveTimerSeconds ?? 0;
+      const zombiesRemaining = rawState.zombiesRemaining ?? 0;
       const hostSessionId = rawState.hostSessionId ?? '';
       const winnerSessionId = rawState.winnerSessionId ?? '';
       const maxPlayers = rawState.maxPlayers ?? GAME_CONSTANTS.MAX_PLAYERS_DEFAULT;
       const arenaSize = rawState.arenaSize ?? GAME_CONSTANTS.ARENA_SIZE;
       const items = extractItems(rawState.items);
       const structures = extractStructures(rawState.structures);
+      const resourceNodes = extractResourceNodes(rawState.resourceNodes);
       const messages = extractMessages(rawState.messages);
       const localSnapshot = nextPlayersMap.get(activeRoom.sessionId);
       const nearbyPickup =
@@ -553,12 +733,19 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
         phase === 'playing' || phase === 'ended'
           ? findClosestLootablePlayer(localSnapshot, players)
           : null;
+      const nearbyResourceNode =
+        phase === 'playing' ? findClosestResourceNode(localSnapshot, resourceNodes) : null;
 
-      // Avoid re-rendering React HUD on position-only 30Hz movement/arrow ticks.
+      // Avoid re-rendering React HUD on position-only 30Hz movement/arrow/NPC ticks.
       const nextSignature = computeHudSignature(
         lobbyName,
+        gameType,
         phase,
         countdownSeconds,
+        waveNumber,
+        wavePhase,
+        waveTimerSeconds,
+        zombiesRemaining,
         hostSessionId,
         winnerSessionId,
         maxPlayers,
@@ -567,8 +754,11 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
         items,
         nearbyPickup?.id ?? '',
         nearbyLootablePlayer?.sessionId ?? '',
+        nearbyResourceNode?.id ?? '',
         projectiles,
         structures,
+        resourceNodes,
+        npcs,
         messages
       );
       if (nextSignature === hudSignatureRef.current) return;
@@ -578,8 +768,13 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
         type: 'STATE_SYNCED',
         payload: {
           lobbyName,
+          gameType,
           phase,
           countdownSeconds,
+          waveNumber,
+          wavePhase,
+          waveTimerSeconds,
+          zombiesRemaining,
           hostSessionId,
           winnerSessionId,
           maxPlayers,
@@ -588,8 +783,11 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
           items,
           nearbyPickup,
           nearbyLootablePlayer,
+          nearbyResourceNode,
           projectiles,
           structures,
+          resourceNodes,
+          npcs,
           messages,
         },
       });
@@ -642,6 +840,38 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
     (payload: SetReadyPayload) => {
       if (!activeRoom) return;
       activeRoom.send(MESSAGE_TYPES.SET_READY, payload);
+    },
+    [activeRoom]
+  );
+
+  const setGameSettings = useCallback(
+    (payload: SetGameSettingsPayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.SET_GAME_SETTINGS, payload);
+    },
+    [activeRoom]
+  );
+
+  const kickPlayer = useCallback(
+    (targetSessionId: string) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.KICK_PLAYER, { targetSessionId });
+    },
+    [activeRoom]
+  );
+
+  const startWaveEarly = useCallback(() => {
+    if (!activeRoom) return;
+    activeRoom.send(MESSAGE_TYPES.START_WAVE_EARLY);
+  }, [activeRoom]);
+
+  const harvestResource = useCallback(
+    (nodeId?: string, phase?: 'start' | 'stop') => {
+      if (!activeRoom) return;
+      const payload: { nodeId?: string; phase?: 'start' | 'stop' } = {};
+      if (nodeId) payload.nodeId = nodeId;
+      if (phase) payload.phase = phase;
+      activeRoom.send(MESSAGE_TYPES.HARVEST_RESOURCE, payload);
     },
     [activeRoom]
   );
@@ -731,6 +961,30 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
     activeRoom.send(MESSAGE_TYPES.CLEAR_STRUCTURES);
   }, [activeRoom]);
 
+  const spawnPlaygroundNpc = useCallback(
+    (payload: SpawnPlaygroundNpcPayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.SPAWN_PLAYGROUND_NPC, payload);
+    },
+    [activeRoom]
+  );
+
+  const spawnPlaygroundItem = useCallback(
+    (payload: SpawnPlaygroundItemPayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.SPAWN_PLAYGROUND_ITEM, payload);
+    },
+    [activeRoom]
+  );
+
+  const triggerPlaygroundAction = useCallback(
+    (payload: PlaygroundActionPayload) => {
+      if (!activeRoom) return;
+      activeRoom.send(MESSAGE_TYPES.PLAYGROUND_ACTION, payload);
+    },
+    [activeRoom]
+  );
+
   const startMatch = useCallback(() => {
     if (!activeRoom) return;
     activeRoom.send(MESSAGE_TYPES.START_MATCH);
@@ -801,9 +1055,14 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
     savedPlayerName: session.playerName,
     playersRef,
     projectilesRef,
+    npcsRef,
     sendChatMessage,
     sendPlayerInput,
     setReadyState,
+    setGameSettings,
+    kickPlayer,
+    startWaveEarly,
+    harvestResource,
     equipLoadout,
     equipFromInventory,
     unequipSlot,
@@ -815,6 +1074,9 @@ export function useGameRoom(roomIdParam: string | undefined): UseGameRoomResult 
     updateStructure,
     removeStructure,
     clearStructures,
+    spawnPlaygroundNpc,
+    spawnPlaygroundItem,
+    triggerPlaygroundAction,
     startMatch,
     resetMatch,
     leaveRoom,

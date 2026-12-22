@@ -4,10 +4,15 @@ import {
   EQUIPMENT_SLOT_META,
   WEAPON_DEFINITIONS,
   computeDamageReduction,
+  doesSegmentHitObstacles,
   doesSegmentHitStructures,
+  getArenaWallInset,
+  isPointInsideArenaBox,
   type ArenaItemSnapshot,
   type EquipmentLoadout,
   type EquipmentSlot,
+  type NpcAction,
+  type ObstacleCircle,
   type PickupVisualType,
   type PlacedStructureSnapshot,
   type PlayerAction,
@@ -53,15 +58,36 @@ export interface ProjectileRuntime {
   distanceTraveled: number;
 }
 
+export interface CombatNpc {
+  id: string;
+  label: string;
+  x: number;
+  z: number;
+  health: number;
+  isAlive: boolean;
+  action: NpcAction;
+  radius: number;
+}
+
+export interface NpcHitResult {
+  npcId: string;
+  label: string;
+  damage: number;
+  eliminated: boolean;
+}
+
 export interface ProjectileStepResult {
   expired: boolean;
   hit: AttackHitResult | null;
+  npcHit?: NpcHitResult | null;
 }
 
 const VALID_WEAPONS: ReadonlySet<string> = new Set<WeaponType>([
   'unarmed',
   'sword',
   'bow',
+  'hatchet',
+  'pickaxe',
 ]);
 
 export function isValidWeaponType(value: unknown): value is WeaponType {
@@ -79,16 +105,13 @@ export function extractEquipmentLoadout(
   eq: Partial<EquipmentLoadout> | undefined
 ): EquipmentLoadout {
   return {
-    hood: Boolean(eq?.hood),
+    quiver: Boolean(eq?.quiver),
+    bodyArmor: Boolean(eq?.bodyArmor),
+    legArmor: Boolean(eq?.legArmor),
     shirt: Boolean(eq?.shirt),
     pants: Boolean(eq?.pants),
     shoes: Boolean(eq?.shoes),
     belt: Boolean(eq?.belt),
-    shoulderArmor: Boolean(eq?.shoulderArmor),
-    armArmor: Boolean(eq?.armArmor),
-    armGuard: Boolean(eq?.armGuard),
-    kneeGuard: Boolean(eq?.kneeGuard),
-    shinCloth: Boolean(eq?.shinCloth),
   };
 }
 
@@ -111,51 +134,59 @@ const ARENA_ITEM_BLUEPRINTS: readonly ItemBlueprint[] = [
   { kind: 'weapon', label: 'Bow', weapon: 'bow', visualType: 'model', angleDeg: 240, radiusRatio: 0.36 },
   {
     kind: 'armor',
-    label: EQUIPMENT_SLOT_META.hood.label,
-    slot: 'hood',
+    label: EQUIPMENT_SLOT_META.quiver.label,
+    slot: 'quiver',
+    visualType: 'model',
+    angleDeg: 120,
+    radiusRatio: 0.29,
+  },
+  {
+    kind: 'armor',
+    label: EQUIPMENT_SLOT_META.quiver.label,
+    slot: 'quiver',
+    visualType: 'model',
+    angleDeg: 300,
+    radiusRatio: 0.29,
+  },
+  {
+    kind: 'armor',
+    label: EQUIPMENT_SLOT_META.quiver.label,
+    slot: 'quiver',
+    visualType: 'model',
+    angleDeg: 255,
+    radiusRatio: 0.34,
+  },
+  {
+    kind: 'armor',
+    label: EQUIPMENT_SLOT_META.bodyArmor.label,
+    slot: 'bodyArmor',
     visualType: 'model',
     angleDeg: 0,
     radiusRatio: 0.3,
   },
   {
     kind: 'armor',
-    label: EQUIPMENT_SLOT_META.shoulderArmor.label,
-    slot: 'shoulderArmor',
+    label: EQUIPMENT_SLOT_META.bodyArmor.label,
+    slot: 'bodyArmor',
+    visualType: 'model',
+    angleDeg: 180,
+    radiusRatio: 0.3,
+  },
+  {
+    kind: 'armor',
+    label: EQUIPMENT_SLOT_META.legArmor.label,
+    slot: 'legArmor',
     visualType: 'model',
     angleDeg: 75,
     radiusRatio: 0.28,
   },
   {
     kind: 'armor',
-    label: EQUIPMENT_SLOT_META.armArmor.label,
-    slot: 'armArmor',
+    label: EQUIPMENT_SLOT_META.legArmor.label,
+    slot: 'legArmor',
     visualType: 'model',
-    angleDeg: 150,
-    radiusRatio: 0.3,
-  },
-  {
-    kind: 'armor',
-    label: EQUIPMENT_SLOT_META.armGuard.label,
-    slot: 'armGuard',
-    visualType: 'model',
-    angleDeg: 210,
+    angleDeg: 215,
     radiusRatio: 0.28,
-  },
-  {
-    kind: 'armor',
-    label: EQUIPMENT_SLOT_META.kneeGuard.label,
-    slot: 'kneeGuard',
-    visualType: 'model',
-    angleDeg: 300,
-    radiusRatio: 0.3,
-  },
-  {
-    kind: 'armor',
-    label: EQUIPMENT_SLOT_META.shinCloth.label,
-    slot: 'shinCloth',
-    visualType: 'model',
-    angleDeg: 335,
-    radiusRatio: 0.26,
   },
 ];
 
@@ -271,6 +302,72 @@ export function resolveAttackHit(
   return applyDamageToTarget(bestTarget, def.damage, attacker);
 }
 
+export function applyDamageToNpc(
+  npc: CombatNpc,
+  baseDamage: number,
+  attacker?: Pick<CombatPlayer, 'kills'>
+): NpcHitResult {
+  const damage = Math.max(1, Math.round(baseDamage));
+  npc.health = Math.max(0, npc.health - damage);
+
+  let eliminated = false;
+  if (npc.health <= 0 && npc.isAlive) {
+    npc.isAlive = false;
+    npc.action = 'dead';
+    if (attacker) {
+      attacker.kills += 1;
+    }
+    eliminated = true;
+  } else if (npc.isAlive) {
+    npc.action = 'hurt';
+  }
+
+  return {
+    npcId: npc.id,
+    label: npc.label,
+    damage,
+    eliminated,
+  };
+}
+
+export function resolveMeleeHitAgainstNpcs(
+  attacker: Pick<CombatPlayer, 'x' | 'z' | 'rotationY' | 'isAlive' | 'kills'>,
+  npcs: CombatNpc[],
+  weapon: WeaponType
+): NpcHitResult | null {
+  if (!attacker.isAlive) return null;
+
+  const def = WEAPON_DEFINITIONS[weapon];
+  if (def.attackStyle === 'charged_ranged') return null;
+
+  const dirX = Math.sin(attacker.rotationY);
+  const dirZ = Math.cos(attacker.rotationY);
+
+  let bestNpc: CombatNpc | null = null;
+  let bestDist = def.range;
+
+  for (const candidate of npcs) {
+    if (!candidate.isAlive) continue;
+    const vx = candidate.x - attacker.x;
+    const vz = candidate.z - attacker.z;
+    const dist = Math.hypot(vx, vz);
+    const effectiveRange = def.range + candidate.radius * 0.5;
+    if (dist > effectiveRange) continue;
+
+    const isPointBlank = dist < 0.85;
+    const dot = dist > 0 ? (vx * dirX + vz * dirZ) / dist : 1;
+    if (!isPointBlank && dot < 0.3) continue;
+
+    if (dist <= bestDist + candidate.radius * 0.5) {
+      bestDist = dist;
+      bestNpc = candidate;
+    }
+  }
+
+  if (!bestNpc) return null;
+  return applyDamageToNpc(bestNpc, def.damage, attacker);
+}
+
 export function createProjectile(
   id: string,
   attacker: Pick<CombatPlayer, 'sessionId' | 'x' | 'z' | 'rotationY'>,
@@ -306,16 +403,27 @@ export function createProjectile(
   };
 }
 
+export interface StepProjectileOptions {
+  allowPlayerHits?: boolean;
+  npcs?: CombatNpc[];
+  obstacles?: readonly ObstacleCircle[];
+}
+
 export function stepProjectile(
   projectile: ProjectileRuntime,
   dtSeconds: number,
   arenaSize: number,
   targets: CombatPlayer[],
-  structures: readonly PlacedStructureSnapshot[] = []
+  structures: readonly PlacedStructureSnapshot[] = [],
+  options: StepProjectileOptions = {}
 ): ProjectileStepResult {
   if (dtSeconds <= 0) {
-    return { expired: false, hit: null };
+    return { expired: false, hit: null, npcHit: null };
   }
+
+  const allowPlayerHits = options.allowPlayerHits ?? true;
+  const npcs = options.npcs ?? [];
+  const obstacles = options.obstacles ?? [];
 
   const prevX = projectile.x;
   const prevZ = projectile.z;
@@ -330,62 +438,109 @@ export function stepProjectile(
 
   // Find earliest swept segment-to-circle hit to prevent tunneling and resolve pillar occlusion.
   let earliestTarget: CombatPlayer | null = null;
+  let earliestNpc: CombatNpc | null = null;
   let earliestT = Infinity;
   let earliestHitX = projectile.x;
   let earliestHitZ = projectile.z;
 
-  for (const candidate of targets) {
-    if (!candidate.isAlive || candidate.sessionId === projectile.ownerSessionId) {
-      continue;
-    }
+  const projectOntoSegment = (cx: number, cz: number): { t: number; x: number; z: number; dist: number } => {
     const t =
       segLenSq > 0
         ? Math.max(
             0,
             Math.min(
               1,
-              ((candidate.x - prevX) * moveX + (candidate.z - prevZ) * moveZ) /
-                segLenSq
+              ((cx - prevX) * moveX + (cz - prevZ) * moveZ) / segLenSq
             )
           )
         : 0;
-    const closestX = prevX + t * moveX;
-    const closestZ = prevZ + t * moveZ;
-    const dist = Math.hypot(candidate.x - closestX, candidate.z - closestZ);
-    if (dist <= projectile.hitRadius && t < earliestT) {
-      earliestT = t;
-      earliestTarget = candidate;
-      earliestHitX = closestX;
-      earliestHitZ = closestZ;
+    const x = prevX + t * moveX;
+    const z = prevZ + t * moveZ;
+    return { t, x, z, dist: Math.hypot(cx - x, cz - z) };
+  };
+
+  if (allowPlayerHits) {
+    for (const candidate of targets) {
+      if (!candidate.isAlive || candidate.sessionId === projectile.ownerSessionId) {
+        continue;
+      }
+      const proj = projectOntoSegment(candidate.x, candidate.z);
+      if (proj.dist <= projectile.hitRadius && proj.t < earliestT) {
+        earliestT = proj.t;
+        earliestTarget = candidate;
+        earliestNpc = null;
+        earliestHitX = proj.x;
+        earliestHitZ = proj.z;
+      }
     }
   }
 
-  if (earliestTarget) {
+  for (const npc of npcs) {
+    if (!npc.isAlive) continue;
+    const proj = projectOntoSegment(npc.x, npc.z);
+    const hitRadius = Math.max(projectile.hitRadius, npc.radius + 0.35);
+    if (proj.dist <= hitRadius && proj.t < earliestT) {
+      earliestT = proj.t;
+      earliestNpc = npc;
+      earliestTarget = null;
+      earliestHitX = proj.x;
+      earliestHitZ = proj.z;
+    }
+  }
+
+  if (earliestTarget || earliestNpc) {
     if (
       structures.length > 0 &&
       doesSegmentHitStructures(prevX, prevZ, earliestHitX, earliestHitZ, projectile.y, structures)
     ) {
-      return { expired: true, hit: null };
+      return { expired: true, hit: null, npcHit: null };
     }
-    return {
-      expired: true,
-      hit: applyDamageToTarget(earliestTarget, projectile.damage, attacker),
-    };
+    if (
+      obstacles.length > 0 &&
+      doesSegmentHitObstacles(prevX, prevZ, earliestHitX, earliestHitZ, projectile.y, obstacles)
+    ) {
+      return { expired: true, hit: null, npcHit: null };
+    }
+    if (earliestNpc) {
+      return {
+        expired: true,
+        hit: null,
+        npcHit: applyDamageToNpc(earliestNpc, projectile.damage, attacker),
+      };
+    }
+    if (earliestTarget) {
+      return {
+        expired: true,
+        hit: applyDamageToTarget(earliestTarget, projectile.damage, attacker),
+        npcHit: null,
+      };
+    }
   }
 
   if (
     structures.length > 0 &&
     doesSegmentHitStructures(prevX, prevZ, projectile.x, projectile.z, projectile.y, structures)
   ) {
-    return { expired: true, hit: null };
+    return { expired: true, hit: null, npcHit: null };
   }
 
-  const halfBound = arenaSize / 2;
-  const outOfBounds =
-    Math.abs(projectile.x) > halfBound || Math.abs(projectile.z) > halfBound;
+  if (
+    obstacles.length > 0 &&
+    doesSegmentHitObstacles(prevX, prevZ, projectile.x, projectile.z, projectile.y, obstacles)
+  ) {
+    return { expired: true, hit: null, npcHit: null };
+  }
+
+  const outOfBounds = !isPointInsideArenaBox(
+    projectile.x,
+    projectile.y,
+    projectile.z,
+    arenaSize,
+    getArenaWallInset(arenaSize)
+  );
   if (outOfBounds || projectile.distanceTraveled >= projectile.maxRange) {
-    return { expired: true, hit: null };
+    return { expired: true, hit: null, npcHit: null };
   }
 
-  return { expired: false, hit: null };
+  return { expired: false, hit: null, npcHit: null };
 }

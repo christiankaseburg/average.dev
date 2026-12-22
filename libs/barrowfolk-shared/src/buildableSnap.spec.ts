@@ -21,13 +21,15 @@ function makePlacedFence(
     rotationY,
     ownerSessionId: 'p-1',
     createdAt: 1000,
+    health: 120,
+    maxHealth: 120,
   };
 }
 
 describe('buildableSnap', () => {
   const fenceDef = getBuildableDefinition('wood_fence');
-  const crateDef = getBuildableDefinition('wooden_crate');
-  if (!fenceDef || !crateDef) {
+  const towerDef = getBuildableDefinition('ballista_tower');
+  if (!fenceDef || !towerDef) {
     throw new Error('Missing expected buildable definitions for tests');
   }
 
@@ -111,42 +113,53 @@ describe('buildableSnap', () => {
     expect(backtrack.isValid).toBe(false);
   });
 
-  it('supports grid snap, free placement, arena clamping, and crate overlap detection', () => {
+  it('supports grid snap, free placement, arena clamping, and tower overlap detection', () => {
     const existing: PlacedStructureSnapshot[] = [
       {
-        id: 'c-1',
-        buildableId: 'wooden_crate',
+        id: 't-1',
+        buildableId: 'ballista_tower',
         x: 4,
         y: 0,
         z: 4,
         rotationY: 0,
         ownerSessionId: 'p-1',
         createdAt: 1000,
+        health: 400,
+        maxHealth: 400,
       },
     ];
 
-    const gridResult = computeBuilderPlacement(crateDef, 1.3, 2.7, 0, existing, 60, {
+    const gridResult = computeBuilderPlacement(towerDef, 1.3, 2.7, 0, existing, 60, {
       gridSize: 2,
       chainSnapEnabled: true,
     });
     expect(gridResult.snapKind).toBe('grid');
     expect(gridResult.x).toBe(2);
     expect(gridResult.z).toBe(2);
-    expect(gridResult.isValid).toBe(true);
+    expect(gridResult.isValid).toBe(false); // overlaps tower at (4,4) with 2.6x2.3 footprint
 
-    const overlapResult = computeBuilderPlacement(crateDef, 4.1, 4.1, 0, existing, 60, {
+    const clearGridResult = computeBuilderPlacement(towerDef, -2.3, 2.1, 0, existing, 60, {
+      gridSize: 2,
+      chainSnapEnabled: true,
+    });
+    expect(clearGridResult.snapKind).toBe('grid');
+    expect(clearGridResult.x).toBe(-2);
+    expect(clearGridResult.z).toBe(2);
+    expect(clearGridResult.isValid).toBe(true);
+
+    const overlapResult = computeBuilderPlacement(towerDef, 4.1, 4.1, 0, existing, 60, {
       gridSize: null,
       chainSnapEnabled: false,
     });
     expect(overlapResult.snapKind).toBe('free');
     expect(overlapResult.isValid).toBe(false);
 
-    const clamped = computeBuilderPlacement(crateDef, 100, -100, 0, existing, 20, {
+    const clamped = computeBuilderPlacement(towerDef, 100, -100, 0, existing, 20, {
       gridSize: null,
       chainSnapEnabled: false,
     });
-    expect(clamped.x).toBeCloseTo(9.4, 3);
-    expect(clamped.z).toBeCloseTo(-9.4, 3);
+    expect(clamped.x).toBeCloseTo(8.7, 3);
+    expect(clamped.z).toBeCloseTo(-8.85, 3);
   });
 
   it('rejects placement when overlapping a blocking actor circle', () => {

@@ -32,21 +32,17 @@ function createSanitizedMeshMap(): Map<string, { visible: boolean }> {
   const rawNames = [
     'Base Character',
     'Hair',
-    'Hood',
+    'Body Armor',
+    'Legs Armor',
+    'Quiver',
     'Shirt',
     'Pants',
     'Shoes',
     'Belt',
-    'Shoulder Armor',
-    'Arm Armor',
-    'Arm Guard',
-    'Knee Guard',
-    'Shin Cloth',
-    'Shin Cloth 2',
     'Sword',
-    'Arrow Box',
-    'Arrow1',
-    'Arrow3.001',
+    'Hatchet',
+    'Pickaxe',
+    'default_arrow',
   ];
   const map = new Map<string, { visible: boolean }>();
   for (const name of rawNames) {
@@ -57,61 +53,64 @@ function createSanitizedMeshMap(): Map<string, { visible: boolean }> {
 }
 
 describe('characterAssets', () => {
-  it('resolves GLTFLoader duplicate suffix Bow_1 while preserving Shin_Cloth_2', () => {
+  it('resolves GLTFLoader duplicate suffix Bow_1 cleanly', () => {
     expect(resolveCanonicalMeshName('Bow_1')).toBe('Bow');
     expect(resolveCanonicalMeshName('Bow')).toBe('Bow');
-    expect(resolveCanonicalMeshName('Shin Cloth 2')).toBe('Shin_Cloth_2');
-    expect(resolveCanonicalMeshName('Shin_Cloth_2')).toBe('Shin_Cloth_2');
+    expect(resolveCanonicalMeshName('Body Armor')).toBe('Body_Armor');
+    expect(resolveCanonicalMeshName('Legs Armor')).toBe('Legs_Armor');
   });
 
-  it('matches Three.js sanitized node names and hides Bow_1 when Sword or Unarmed is equipped', () => {
+  it('matches Three.js sanitized node names and toggles Quiver independently of Bow', () => {
     const meshMap = createSanitizedMeshMap();
     const equipment = createDefaultLoadout();
-    equipment.hood = true;
-    equipment.armArmor = true;
-    equipment.armGuard = true;
-    equipment.shinCloth = true;
+    equipment.bodyArmor = true;
+    equipment.quiver = true;
 
     applyCharacterAppearance(meshMap, equipment, 'sword', 'sword');
 
     expect(meshMap.get('Base_Character')?.visible).toBe(true);
     expect(meshMap.get('Hair')?.visible).toBe(true);
     expect(meshMap.get('Shirt')?.visible).toBe(true);
-    expect(meshMap.get('Hood')?.visible).toBe(true);
-    expect(meshMap.get('Arm_Armor')?.visible).toBe(true);
-    expect(meshMap.get('Arm_Guard')?.visible).toBe(true);
-    expect(meshMap.get('Shin_Cloth')?.visible).toBe(true);
-    expect(meshMap.get('Shin_Cloth_2')?.visible).toBe(true);
-    expect(meshMap.get('Shoulder_Armor')?.visible).toBe(false);
+    expect(meshMap.get('Body_Armor')?.visible).toBe(true);
+    expect(meshMap.get('Legs_Armor')?.visible).toBe(false);
+    expect(meshMap.get('Quiver')?.visible).toBe(true);
     expect(meshMap.get('Sword')?.visible).toBe(true);
     expect(meshMap.get('Bow_1')?.visible).toBe(false);
-    expect(meshMap.get('Arrow_Box')?.visible).toBe(false);
+    expect(meshMap.get('default_arrow')?.visible).toBe(false);
 
     applyCharacterAppearance(meshMap, equipment, 'unarmed', 'idle');
     expect(meshMap.get('Sword')?.visible).toBe(false);
     expect(meshMap.get('Bow_1')?.visible).toBe(false);
+    expect(meshMap.get('Quiver')?.visible).toBe(true);
   });
 
-  it('shows Bow_1 and renders Arrow3001 only during bow_draw to prevent double arrows', () => {
+  it('shows Bow_1 without Quiver and renders default_arrow only when quiver is equipped during bow_draw', () => {
     const meshMap = createSanitizedMeshMap();
     const equipment = createDefaultLoadout();
 
+    // Without quiver: Bow is visible, Quiver and nocked default_arrow stay hidden
     applyCharacterAppearance(meshMap, equipment, 'bow', 'bow_draw');
     expect(meshMap.get('Bow_1')?.visible).toBe(true);
-    expect(meshMap.get('Arrow_Box')?.visible).toBe(true);
-    expect(meshMap.get('Arrow1')?.visible).toBe(true);
-    expect(meshMap.get('Arrow3001')?.visible).toBe(true);
+    expect(meshMap.get('Quiver')?.visible).toBe(false);
+    expect(meshMap.get('default_arrow')?.visible).toBe(false);
+
+    // With quiver: Quiver is visible and default_arrow shows only on bow_draw
+    equipment.quiver = true;
+    applyCharacterAppearance(meshMap, equipment, 'bow', 'bow_draw');
+    expect(meshMap.get('Bow_1')?.visible).toBe(true);
+    expect(meshMap.get('Quiver')?.visible).toBe(true);
+    expect(meshMap.get('default_arrow')?.visible).toBe(true);
 
     applyCharacterAppearance(meshMap, equipment, 'bow', 'bow_release');
     expect(meshMap.get('Bow_1')?.visible).toBe(true);
-    expect(meshMap.get('Arrow3001')?.visible).toBe(false);
+    expect(meshMap.get('default_arrow')?.visible).toBe(false);
 
     // Customization preview passes showReleaseArrow = true to show the arrow exiting.
     applyCharacterAppearance(meshMap, equipment, 'bow', 'bow_release', true);
-    expect(meshMap.get('Arrow3001')?.visible).toBe(true);
+    expect(meshMap.get('default_arrow')?.visible).toBe(true);
 
     applyCharacterAppearance(meshMap, equipment, 'bow', 'idle');
-    expect(meshMap.get('Arrow3001')?.visible).toBe(false);
+    expect(meshMap.get('default_arrow')?.visible).toBe(false);
   });
 
   it('extracts deduplicated Bow_1 mesh when requesting Bow for pickups or thumbnails', () => {
@@ -134,13 +133,40 @@ describe('characterAssets', () => {
     expect(inner.children[0].name).toBe('Bow_1');
   });
 
-  it('produces distinct appearance keys when weapon, armor, or bow draw changes', () => {
+  it('extracts multi-primitive Body_Armor group with all child meshes for pickups and thumbnails', () => {
+    const scene = new THREE.Group();
+    const bodyGroup = new THREE.Group();
+    bodyGroup.name = 'Body_Armor';
+    const clothPrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.4, 0.5, 0.2),
+      new THREE.MeshBasicMaterial({ name: 'Outfit 1' })
+    );
+    clothPrim.name = 'Body_Armor_1';
+    const platePrim = new THREE.Mesh(
+      new THREE.BoxGeometry(0.5, 0.3, 0.25),
+      new THREE.MeshBasicMaterial({ name: 'Outfit 1_Fixed' })
+    );
+    platePrim.name = 'Body_Armor_2';
+    bodyGroup.add(clothPrim, platePrim);
+    scene.add(bodyGroup);
+
+    const group = extractStaticItemGroup(scene, scene, ['Body Armor'], 1.0);
+    const inner = group.children[0];
+    expect(inner).toBeDefined();
+    expect(inner.children.length).toBe(1);
+    const extractedGroup = inner.children[0] as THREE.Group;
+    expect(extractedGroup.name).toBe('Body_Armor');
+    expect(extractedGroup.children.length).toBe(2);
+  });
+
+  it('produces distinct appearance keys when weapon, armor, quiver, or bow draw changes', () => {
     const base = createDefaultLoadout();
+    base.quiver = true;
     expect(getAppearanceKey(base, 'unarmed')).not.toBe(getAppearanceKey(base, 'sword'));
     expect(getAppearanceKey(base, 'bow', 'bow_draw')).not.toBe(
       getAppearanceKey(base, 'bow', 'bow_release')
     );
-    base.hood = true;
+    base.bodyArmor = true;
     expect(getAppearanceKey(base, 'sword')).not.toBe(
       getAppearanceKey(createDefaultLoadout(), 'sword')
     );
@@ -148,14 +174,15 @@ describe('characterAssets', () => {
 
   it('resolves static pickup mesh names, thumbnail profiles, and fluid attack/bow scaling', () => {
     expect(getItemMeshNames({ kind: 'weapon', weapon: 'sword' })).toEqual(['Sword']);
+    expect(getItemMeshNames({ kind: 'weapon', weapon: 'hatchet' })).toEqual(['Hatchet']);
+    expect(getItemMeshNames({ kind: 'weapon', weapon: 'pickaxe' })).toEqual(['Pickaxe']);
     expect(getItemMeshNames({ kind: 'weapon', weapon: 'bow' })).toEqual(['Bow']);
-    expect(getItemMeshNames({ kind: 'armor', slot: 'shinCloth' })).toEqual([
-      'Shin Cloth',
-      'Shin Cloth 2',
-    ]);
+    expect(getItemMeshNames({ kind: 'armor', slot: 'quiver' })).toEqual(['Quiver']);
+    expect(getItemMeshNames({ kind: 'armor', slot: 'bodyArmor' })).toEqual(['Body Armor']);
+    expect(getItemMeshNames({ kind: 'armor', slot: 'legArmor' })).toEqual(['Legs Armor']);
     expect(getThumbnailDisplayProfile('sword').rotation[1]).toBeCloseTo(1.57);
     expect(getThumbnailDisplayProfile('bow').rotation[0]).toBeCloseTo(1.68);
-    expect(getThumbnailDisplayProfile('hood').zoom).toBe(1);
+    expect(getThumbnailDisplayProfile('bodyArmor').zoom).toBeCloseTo(1.02);
     expect(BOW_AIM_YAW_OFFSET).toBeCloseTo(-1.0428);
     expect(formatSingleProfileExport('sword', { rotation: [0.1, 1.5, 0.7], zoom: 1.25 })).toBe(
       'sword: { rotation: [0.1, 1.5, 0.7], zoom: 1.25 },'
@@ -167,6 +194,8 @@ describe('characterAssets', () => {
     expect(getClipStartTime('idle', 2.2)).toBe(0);
     expect(getClipTimeScale('punch', 1.9)).toBeGreaterThan(2);
     expect(getClipTimeScale('sword', 1.567)).toBeGreaterThan(1.5);
+    expect(getClipTimeScale('chop', 0.8)).toBeGreaterThan(1);
+    expect(getClipTimeScale('mine', 0.867)).toBeGreaterThan(1);
     expect(getClipTimeScale('bow_draw', 2.167)).toBeGreaterThan(3);
     expect(getClipTimeScale('bow_release', 2.167)).toBeGreaterThan(2);
     expect(getClipTimeScale('idle', 2.2)).toBe(1);
@@ -210,42 +239,52 @@ describe('characterAssets', () => {
     expect(matched?.boneInverses[2].equals(invSpine)).toBe(true);
   });
 
-  it('tints skin and individual armor and clothing pieces independently', () => {
+  it('tints cloth primitives inside combined armor groups while keeping Outfit 1_Fixed plates untinted', () => {
     const baseMesh = new THREE.Mesh(
       new THREE.BoxGeometry(),
       new THREE.MeshStandardMaterial({ color: '#ffffff' })
     );
-    const hoodMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(),
-      new THREE.MeshStandardMaterial({ color: '#ffffff' })
+    const bodyGroup = new THREE.Group();
+    bodyGroup.name = 'Body_Armor';
+    const bodyClothMat = new THREE.MeshStandardMaterial({ name: 'Outfit 1', color: '#ffffff' });
+    const bodyPlateMat = new THREE.MeshStandardMaterial({ name: 'Outfit 1_Fixed', color: '#d0d5dd' });
+    bodyGroup.add(
+      new THREE.Mesh(new THREE.BoxGeometry(), bodyClothMat),
+      new THREE.Mesh(new THREE.BoxGeometry(), bodyPlateMat)
     );
-    const shoulderMesh = new THREE.Mesh(
-      new THREE.BoxGeometry(),
-      new THREE.MeshStandardMaterial({ color: '#ffffff' })
+    const legsGroup = new THREE.Group();
+    legsGroup.name = 'Legs_Armor';
+    const legClothMat = new THREE.MeshStandardMaterial({ name: 'Outfit 1', color: '#ffffff' });
+    const kneePlateMat = new THREE.MeshStandardMaterial({ name: 'Outfit_1_Fixed', color: '#c4cbd4' });
+    legsGroup.add(
+      new THREE.Mesh(new THREE.BoxGeometry(), legClothMat),
+      new THREE.Mesh(new THREE.BoxGeometry(), kneePlateMat)
     );
     const shirtMesh = new THREE.Mesh(
       new THREE.BoxGeometry(),
       new THREE.MeshStandardMaterial({ color: '#ffffff' })
     );
 
-    const meshMap = new Map<string, THREE.Mesh>([
+    const meshMap = new Map<string, THREE.Object3D>([
       ['Base_Character', baseMesh],
-      ['Hood', hoodMesh],
-      ['Shoulder_Armor', shoulderMesh],
+      ['Body_Armor', bodyGroup],
+      ['Legs_Armor', legsGroup],
       ['Shirt', shirtMesh],
     ]);
 
     const colors = createDefaultCharacterColors();
     colors.skin = '#a4734d';
-    colors.slots.hood = '#7c8594';
-    colors.slots.shoulderArmor = '#b89463';
+    colors.slots.bodyArmor = '#7c8594';
+    colors.slots.legArmor = '#b89463';
     colors.slots.shirt = '#5f7e60';
 
     applyCharacterColors(meshMap, colors);
 
     expect((baseMesh.material as THREE.MeshStandardMaterial).color.getHexString()).toBe('a4734d');
-    expect((hoodMesh.material as THREE.MeshStandardMaterial).color.getHexString()).toBe('7c8594');
-    expect((shoulderMesh.material as THREE.MeshStandardMaterial).color.getHexString()).toBe('b89463');
+    expect(bodyClothMat.color.getHexString()).toBe('7c8594');
+    expect(bodyPlateMat.color.getHexString()).toBe('d0d5dd');
+    expect(legClothMat.color.getHexString()).toBe('b89463');
+    expect(kneePlateMat.color.getHexString()).toBe('c4cbd4');
     expect((shirtMesh.material as THREE.MeshStandardMaterial).color.getHexString()).toBe('5f7e60');
   });
 
@@ -284,34 +323,38 @@ describe('characterAssets', () => {
 
   it('moderates armor metalness when tinted and restores original metalness on reset while leaving skin untouched', () => {
     const skinMat = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 0.8 });
-    const hoodMat = new THREE.MeshStandardMaterial({ color: '#ffffff', metalness: 1.0 });
+    const bodyArmorMat = new THREE.MeshStandardMaterial({
+      name: 'Outfit 1',
+      color: '#ffffff',
+      metalness: 1.0,
+    });
 
     const baseMesh = new THREE.Mesh(new THREE.BoxGeometry(), skinMat);
-    const hoodMesh = new THREE.Mesh(new THREE.BoxGeometry(), hoodMat);
+    const bodyArmorMesh = new THREE.Mesh(new THREE.BoxGeometry(), bodyArmorMat);
 
-    const meshMap = new Map<string, THREE.Mesh>([
+    const meshMap = new Map<string, THREE.Object3D>([
       ['Base_Character', baseMesh],
-      ['Hood', hoodMesh],
+      ['Body_Armor', bodyArmorMesh],
     ]);
 
     const colors = createDefaultCharacterColors();
     colors.skin = '#a4734d';
-    colors.slots.hood = '#7c8594';
+    colors.slots.bodyArmor = '#7c8594';
     applyCharacterColors(meshMap, colors);
 
     expect(skinMat.metalness).toBe(0.8);
-    expect(hoodMat.metalness).toBeLessThanOrEqual(0.35);
-    expect(hoodMat.color.getHexString()).toBe('7c8594');
+    expect(bodyArmorMat.metalness).toBeLessThanOrEqual(0.35);
+    expect(bodyArmorMat.color.getHexString()).toBe('7c8594');
 
     const resetColors = createDefaultCharacterColors();
     applyCharacterColors(meshMap, resetColors);
 
-    expect(hoodMat.metalness).toBe(1.0);
-    expect(hoodMat.color.getHexString()).toBe('ffffff');
+    expect(bodyArmorMat.metalness).toBe(1.0);
+    expect(bodyArmorMat.color.getHexString()).toBe('ffffff');
     expect(skinMat.metalness).toBe(0.8);
   });
 
-  it('extracts and orients Arrow3001 mesh along +Z for flying projectiles', () => {
+  it('extracts and orients default_arrow mesh along +Z for flying projectiles', () => {
     const scene = new THREE.Group();
     const geom = new THREE.BufferGeometry();
     geom.setAttribute(
@@ -319,7 +362,7 @@ describe('characterAssets', () => {
       new THREE.Float32BufferAttribute([0, 0, 0, 0, 1, 0, 0.05, 0.5, 0], 3)
     );
     const arrowMesh = new THREE.Mesh(geom, new THREE.MeshBasicMaterial());
-    arrowMesh.name = 'Arrow3001';
+    arrowMesh.name = 'default_arrow';
     scene.add(arrowMesh);
 
     const arrowGroup = extractOrientedArrowGroup(scene, 0.95);
@@ -328,5 +371,42 @@ describe('characterAssets', () => {
     const size = new THREE.Vector3();
     box.getSize(size);
     expect(size.z).toBeGreaterThan(size.y);
+  });
+
+  it('toggles Hatchet and Pickaxe meshes independently from Sword and Bow', () => {
+    const meshMap = createSanitizedMeshMap();
+    const equipment = createDefaultLoadout();
+
+    applyCharacterAppearance(meshMap, equipment, 'hatchet', 'chop');
+    expect(meshMap.get('Hatchet')?.visible).toBe(true);
+    expect(meshMap.get('Pickaxe')?.visible).toBe(false);
+    expect(meshMap.get('Sword')?.visible).toBe(false);
+    expect(meshMap.get('Bow_1')?.visible).toBe(false);
+
+    applyCharacterAppearance(meshMap, equipment, 'pickaxe', 'mine');
+    expect(meshMap.get('Pickaxe')?.visible).toBe(true);
+    expect(meshMap.get('Hatchet')?.visible).toBe(false);
+    expect(meshMap.get('Sword')?.visible).toBe(false);
+  });
+
+  it('displays Hatchet during chop and Pickaxe during mine even when Sword is equipped', () => {
+    const meshMap = createSanitizedMeshMap();
+    const equipment = createDefaultLoadout();
+
+    applyCharacterAppearance(meshMap, equipment, 'sword', 'chop');
+    expect(meshMap.get('Hatchet')?.visible).toBe(true);
+    expect(meshMap.get('Pickaxe')?.visible).toBe(false);
+    expect(meshMap.get('Sword')?.visible).toBe(false);
+    expect(getAppearanceKey(equipment, 'sword', 'chop')).toBe(
+      getAppearanceKey(equipment, 'hatchet', 'chop')
+    );
+
+    applyCharacterAppearance(meshMap, equipment, 'sword', 'mine');
+    expect(meshMap.get('Pickaxe')?.visible).toBe(true);
+    expect(meshMap.get('Hatchet')?.visible).toBe(false);
+    expect(meshMap.get('Sword')?.visible).toBe(false);
+    expect(getAppearanceKey(equipment, 'sword', 'mine')).toBe(
+      getAppearanceKey(equipment, 'pickaxe', 'mine')
+    );
   });
 });

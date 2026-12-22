@@ -46,20 +46,24 @@ export function resetThumbnailCache(): void {
 export interface ThumbnailItemEntry {
   key: string;
   label: string;
-  category: 'weapon' | 'armor' | 'clothing';
+  category: 'weapon' | 'quiver' | 'armor' | 'clothing';
   meshNames: readonly string[];
 }
 
 export const THUMBNAIL_ITEM_ENTRIES: readonly ThumbnailItemEntry[] = [
   { key: 'sword', label: 'Sword', category: 'weapon', meshNames: WEAPON_MESH_MAP.sword },
-  // Render only the Bow mesh (excluding the back quiver) so the icon fills the frame cleanly.
+  // Render only the Bow mesh (excluding default_arrow) so the icon fills the frame cleanly.
   { key: 'bow', label: 'Bow', category: 'weapon', meshNames: ['Bow'] },
+  { key: 'hatchet', label: 'Hatchet', category: 'weapon', meshNames: WEAPON_MESH_MAP.hatchet },
+  { key: 'pickaxe', label: 'Pickaxe', category: 'weapon', meshNames: WEAPON_MESH_MAP.pickaxe },
   ...ALL_EQUIPMENT_SLOTS.map((slot: EquipmentSlot): ThumbnailItemEntry => {
     const meta = EQUIPMENT_SLOT_META[slot];
+    const category: ThumbnailItemEntry['category'] =
+      slot === 'quiver' ? 'quiver' : meta.isArmor ? 'armor' : 'clothing';
     return {
       key: slot,
       label: meta.label,
-      category: meta.isArmor ? 'armor' : 'clothing',
+      category,
       meshNames: EQUIPMENT_MESH_MAP[slot],
     };
   }),
@@ -86,9 +90,11 @@ export const THUMBNAIL_DISPLAY_PROFILES: Readonly<
 > = {
   sword: { rotation: [0.18, 1.57, 0.79], zoom: 1.03 },
   bow: { rotation: [1.68, 0.36, 1.32], zoom: 1.2 },
-  armArmor: { rotation: [0.42, 0.35, -0.22], zoom: 1.06 },
-  armGuard: { rotation: [0.44, 0.35, -0.24], zoom: 1.06 },
-  shoulderArmor: { rotation: [0.36, 0.32, -0.14], zoom: 1.03 },
+  hatchet: { rotation: [0.18, 1.57, 0.68], zoom: 1.12 },
+  pickaxe: { rotation: [0.18, 1.57, 0.68], zoom: 1.12 },
+  quiver: { rotation: [0.16, 0.32, 0.12], zoom: 1.06 },
+  bodyArmor: { rotation: [0.14, 0.32, 0], zoom: 1.02 },
+  legArmor: { rotation: [0.16, 0.32, 0], zoom: 1.04 },
   belt: { rotation: [0.68, 0.35, 0], zoom: 1.02 },
   shoes: { rotation: [0.38, 0.58, 0], zoom: 1.02 },
 };

@@ -23,6 +23,8 @@ export const MODEL_URLS: Readonly<Record<PlayerAction, string>> = {
   run: CHARACTER_MODEL_URL,
   punch: CHARACTER_MODEL_URL,
   sword: CHARACTER_MODEL_URL,
+  chop: CHARACTER_MODEL_URL,
+  mine: CHARACTER_MODEL_URL,
   bow_draw: CHARACTER_MODEL_URL,
   bow_release: CHARACTER_MODEL_URL,
   death: CHARACTER_MODEL_URL,
@@ -40,6 +42,8 @@ export const ACTION_CLIP_NAME: Readonly<Record<PlayerAction, string>> = {
   run: 'Run',
   punch: 'Punch',
   sword: 'Sword',
+  chop: 'Chop',
+  mine: 'Mine',
   bow_draw: 'Brow_Draw',
   bow_release: 'Bow_Release',
   death: 'Death',
@@ -48,6 +52,8 @@ export const ACTION_CLIP_NAME: Readonly<Record<PlayerAction, string>> = {
 const ACTION_TARGET_DURATION_SEC: Partial<Record<PlayerAction, number>> = {
   punch: WEAPON_DEFINITIONS.unarmed.attackDurationMs / 1000,
   sword: WEAPON_DEFINITIONS.sword.attackDurationMs / 1000,
+  chop: WEAPON_DEFINITIONS.hatchet.attackDurationMs / 1000,
+  mine: WEAPON_DEFINITIONS.pickaxe.attackDurationMs / 1000,
   bow_draw: COMBAT_CONSTANTS.BOW_MAX_CHARGE_MS / 1000,
   bow_release: 0.3,
 };
@@ -68,7 +74,7 @@ const ALWAYS_VISIBLE_MESHES: ReadonlySet<string> = new Set([
 
 // Arrow mesh held in the bow hand during the draw pose.
 // Hidden outside `bow_draw` during live matches so releasing fires only the single live arrow projectile.
-const BOW_DRAWN_ARROW_MESH = 'Arrow3.001';
+const BOW_DRAWN_ARROW_MESH = 'default_arrow';
 
 // In Brow_Draw.glb / Brow_Release.glb, the archer's sideways stance fires at
 // +1.0428 rad (+59.7 deg) relative to character +Z. Adding this offset aligns the
@@ -192,16 +198,31 @@ function cloneMeshMaterial(
   return cloneSingleMaterial(material);
 }
 
+function isFixedColorMaterial(mat: THREE.Material): boolean {
+  return /outfit[\s_]+1[\s_]+fixed/i.test(mat.name);
+}
+
+function isMultiPrimitiveMeshGroup(obj: THREE.Object3D): boolean {
+  return (
+    !(obj instanceof THREE.Mesh) &&
+    obj.children.length > 0 &&
+    obj.children.every((child) => child instanceof THREE.Mesh)
+  );
+}
+
 function tintMesh(
-  mesh: THREE.Mesh | undefined,
+  mesh: THREE.Mesh,
   hexColor: string,
   useGrayscaleTint = false
 ): void {
-  if (!mesh) return;
   const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
   const isDefault = hexColor.toLowerCase() === DEFAULT_COLOR_HEX;
 
   for (const mat of materials) {
+    // Keep metal plate primitives (Shoulder Armor, Arm Armor, Knee Guard) at their original color.
+    if (useGrayscaleTint && isFixedColorMaterial(mat)) {
+      continue;
+    }
     if (useGrayscaleTint && mat instanceof THREE.MeshStandardMaterial) {
       if (!('originalMap' in mat.userData)) {
         mat.userData.originalMap = mat.map ?? null;
@@ -237,32 +258,49 @@ function tintMesh(
   }
 }
 
+function tintObject(
+  obj: THREE.Object3D | undefined,
+  hexColor: string,
+  useGrayscaleTint = false
+): void {
+  if (!obj) return;
+  if (obj instanceof THREE.Mesh) {
+    tintMesh(obj, hexColor, useGrayscaleTint);
+    return;
+  }
+  obj.traverse((child) => {
+    if (child instanceof THREE.Mesh) {
+      tintMesh(child, hexColor, useGrayscaleTint);
+    }
+  });
+}
+
 /**
- * Applies tint colors to cloned per-rig materials for skin and each individual
- * armor/clothing equipment slot.
+ * Applies tint colors to cloned per-rig materials for skin and each
+ * equipment slot while leaving `Outfit 1_Fixed` metal armor plates untinted.
  */
 export function applyCharacterColors(
-  meshByName: ReadonlyMap<string, THREE.Mesh>,
+  meshByName: ReadonlyMap<string, THREE.Object3D>,
   colors: CharacterColorScheme
 ): void {
-  tintMesh(findMeshInMap(meshByName, 'Base Character'), colors.skin, false);
+  tintObject(findMeshInMap(meshByName, 'Base Character'), colors.skin, false);
 
   for (const slot of ALL_EQUIPMENT_SLOTS) {
     const hex = colors.slots[slot] ?? DEFAULT_COLOR_HEX;
     for (const meshName of EQUIPMENT_MESH_MAP[slot]) {
-      tintMesh(findMeshInMap(meshByName, meshName), hex, true);
+      tintObject(findMeshInMap(meshByName, meshName), hex, true);
     }
   }
 }
 
 export interface UnifiedCharacterRig {
   root: THREE.Object3D;
-  meshByName: Map<string, THREE.Mesh>;
+  meshByName: Map<string, THREE.Object3D>;
 }
 
 /**
  * Normalizes glTF node names the exact way Three.js GLTFLoader does
- * (e.g. "Base Character" -> "Base_Character", "Arrow3.001" -> "Arrow3001").
+ * (e.g. "Base Character" -> "Base_Character", "Body Armor" -> "Body_Armor").
  */
 export function normalizeMeshName(name: string): string {
   return THREE.PropertyBinding.sanitizeNodeName(name);
@@ -276,8 +314,7 @@ const KNOWN_MESH_NAMES: ReadonlySet<string> = new Set([
 
 /**
  * Maps GLTFLoader deduplicated node suffixes (e.g. "Bow_1" when a bone already
- * claimed "Bow") back to their canonical known mesh name while preserving
- * legitimately numbered names such as "Shin_Cloth_2".
+ * claimed "Bow") back to their canonical known mesh name.
  */
 export function resolveCanonicalMeshName(rawName: string): string {
   const norm = normalizeMeshName(rawName);
@@ -337,7 +374,7 @@ export function getItemMeshNames(
   item: Pick<ArenaItemSnapshot, 'kind' | 'weapon' | 'slot'>
 ): readonly string[] {
   if (item.kind === 'weapon' && item.weapon) {
-    // Ground Bow pickups render only the Bow mesh so the back quiver doesn't shrink it.
+    // Ground Bow pickups render only the Bow mesh (excluding the nocked default_arrow).
     if (item.weapon === 'bow') {
       return ['Bow'];
     }
@@ -349,9 +386,24 @@ export function getItemMeshNames(
   return [];
 }
 
+function cloneStaticMesh(obj: THREE.Mesh): THREE.Mesh {
+  // Plain static Mesh renders at rest geometry without skinning bones.
+  // Copy local transform so quantized meshes retain exact proportions/orientation.
+  const staticMesh = new THREE.Mesh(obj.geometry, obj.material);
+  staticMesh.name = obj.name;
+  staticMesh.position.copy(obj.position);
+  staticMesh.quaternion.copy(obj.quaternion);
+  staticMesh.scale.copy(obj.scale);
+  staticMesh.castShadow = true;
+  staticMesh.receiveShadow = true;
+  return staticMesh;
+}
+
 /**
  * Extracts a standalone centered static 3D Group for a ground pickup item
  * or offscreen thumbnail directly from the loaded GLB character scenes.
+ * Supports both standalone `THREE.Mesh` nodes and multi-primitive `THREE.Group`
+ * nodes (such as combined `Body_Armor` and `Legs_Armor`).
  */
 export function extractStaticItemGroup(
   browDrawScene: THREE.Object3D,
@@ -365,21 +417,28 @@ export function extractStaticItemGroup(
 
   const collectFrom = (source: THREE.Object3D): void => {
     source.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh)) return;
       const canonical = resolveCanonicalMeshName(obj.name);
       if (!wantedNormalized.has(canonical) || seenNormalized.has(canonical)) return;
-      seenNormalized.add(canonical);
 
-      // Plain static Mesh renders at rest geometry without skinning bones.
-      // Copy local transform so quantized meshes retain exact proportions/orientation.
-      const staticMesh = new THREE.Mesh(obj.geometry, obj.material);
-      staticMesh.name = obj.name;
-      staticMesh.position.copy(obj.position);
-      staticMesh.quaternion.copy(obj.quaternion);
-      staticMesh.scale.copy(obj.scale);
-      staticMesh.castShadow = true;
-      staticMesh.receiveShadow = true;
-      inner.add(staticMesh);
+      if (isMultiPrimitiveMeshGroup(obj)) {
+        seenNormalized.add(canonical);
+        const subGroup = new THREE.Group();
+        subGroup.name = obj.name;
+        subGroup.position.copy(obj.position);
+        subGroup.quaternion.copy(obj.quaternion);
+        subGroup.scale.copy(obj.scale);
+        for (const child of obj.children) {
+          if (child instanceof THREE.Mesh) {
+            subGroup.add(cloneStaticMesh(child));
+          }
+        }
+        inner.add(subGroup);
+        return;
+      }
+
+      if (!(obj instanceof THREE.Mesh)) return;
+      seenNormalized.add(canonical);
+      inner.add(cloneStaticMesh(obj));
     });
   };
 
@@ -412,7 +471,7 @@ export function extractStaticItemGroup(
 }
 
 /**
- * Extracts the real Blender Arrow3.001 mesh centered at origin with its
+ * Extracts the real Blender default_arrow mesh centered at origin with its
  * arrowhead tip rotated to point straight along +Z for flying projectiles.
  */
 export function extractOrientedArrowGroup(
@@ -520,8 +579,18 @@ export function buildUnifiedCharacterRig(
   let rigNode: THREE.Object3D | null = null;
   let baseSkeleton: THREE.Skeleton | null = null;
   let fallbackSkeleton: THREE.Skeleton | null = null;
-  const meshByName = new Map<string, THREE.Mesh>();
+  const meshByName = new Map<string, THREE.Object3D>();
   const rootBoneByName = new Map<string, THREE.Bone>();
+
+  const registerMeshObject = (obj: THREE.Object3D): void => {
+    const normName = normalizeMeshName(obj.name);
+    const canonical = resolveCanonicalMeshName(obj.name);
+    meshByName.set(obj.name, obj);
+    meshByName.set(normName, obj);
+    if (!meshByName.has(canonical)) {
+      meshByName.set(canonical, obj);
+    }
+  };
 
   root.traverse((obj) => {
     const normName = normalizeMeshName(obj.name);
@@ -532,16 +601,16 @@ export function buildUnifiedCharacterRig(
       rootBoneByName.set(obj.name, obj);
       rootBoneByName.set(normName, obj);
     }
+    if (isMultiPrimitiveMeshGroup(obj)) {
+      registerMeshObject(obj);
+    }
     if (obj instanceof THREE.Mesh) {
       obj.castShadow = true;
       obj.receiveShadow = true;
       // Clone material per rig instance so color tinting never leaks across players or GLTF cache.
       obj.material = cloneMeshMaterial(obj.material);
-      const canonical = resolveCanonicalMeshName(obj.name);
-      meshByName.set(obj.name, obj);
-      meshByName.set(normName, obj);
-      if (!meshByName.has(canonical)) {
-        meshByName.set(canonical, obj);
+      if (!obj.parent || !isMultiPrimitiveMeshGroup(obj.parent)) {
+        registerMeshObject(obj);
       }
 
       if (obj instanceof THREE.SkinnedMesh) {
@@ -654,6 +723,15 @@ export function buildUnifiedCharacterRig(
   return { root, meshByName };
 }
 
+export function resolveVisualWeapon(
+  weapon: WeaponType,
+  action: PlayerAction
+): WeaponType {
+  if (action === 'chop') return 'hatchet';
+  if (action === 'mine') return 'pickaxe';
+  return weapon;
+}
+
 export function applyCharacterAppearance(
   meshByName: ReadonlyMap<string, Pick<THREE.Object3D, 'visible'>>,
   equipment: EquipmentLoadout,
@@ -674,9 +752,10 @@ export function applyCharacterAppearance(
     }
   }
 
+  const effectiveWeapon = resolveVisualWeapon(weapon, action);
   const weaponKeys = Object.keys(WEAPON_MESH_MAP) as WeaponType[];
   for (const key of weaponKeys) {
-    const isEquipped = key === weapon;
+    const isEquipped = key === effectiveWeapon;
     for (const meshName of WEAPON_MESH_MAP[key]) {
       const mesh = findMeshInMap(meshByName, meshName);
       if (!mesh) continue;
@@ -684,6 +763,7 @@ export function applyCharacterAppearance(
       if (key === 'bow' && meshName === BOW_DRAWN_ARROW_MESH) {
         mesh.visible =
           isEquipped &&
+          Boolean(equipment.quiver) &&
           (action === 'bow_draw' || (showReleaseArrow && action === 'bow_release'));
       } else {
         mesh.visible = isEquipped;
@@ -701,6 +781,10 @@ export function getAppearanceKey(
   for (const slot of ALL_EQUIPMENT_SLOTS) {
     mask += equipment[slot] ? '1' : '0';
   }
-  const arrowFlag = weapon === 'bow' && action === 'bow_draw' ? 'D' : 'N';
-  return `${weapon}:${arrowFlag}:${mask}`;
+  const effectiveWeapon = resolveVisualWeapon(weapon, action);
+  const arrowFlag =
+    effectiveWeapon === 'bow' && equipment.quiver && action === 'bow_draw'
+      ? 'D'
+      : 'N';
+  return `${effectiveWeapon}:${arrowFlag}:${mask}`;
 }

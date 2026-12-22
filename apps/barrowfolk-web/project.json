@@ -6,6 +6,30 @@
   "tags": ["scope:barrowfolk", "type:app"],
   "// targets": "to see all targets run: nx show project barrowfolk-web --web",
   "targets": {
+    "stage-assets": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "python3 apps/barrowfolk-web/scripts/stage-meshy-assets.py"
+      }
+    },
+    "export-staged-assets": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "python3 apps/barrowfolk-web/scripts/stage-meshy-assets.py --from-staging"
+      }
+    },
+    "rig-minotaur": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "blender --background assets/staging/barrowfolk/npcs/MinotaurBoss.blend --python-exit-code 1 --python apps/barrowfolk-web/scripts/rig-minotaur.py"
+      }
+    },
+    "rig-harpy": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "blender --background assets/staging/barrowfolk/npcs/HarpyCreep.blend --python-exit-code 1 --python apps/barrowfolk-web/scripts/rig-harpy.py"
+      }
+    },
     "optimize-assets": {
       "executor": "nx:run-commands",
       "options": {

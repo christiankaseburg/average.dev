@@ -190,6 +190,8 @@ describe('movementSystem', () => {
       rotationY: 0,
       ownerSessionId: 's-1',
       createdAt: 1000,
+      health: 120,
+      maxHealth: 120,
     };
     const sideFence = {
       id: 'f-2',
@@ -200,6 +202,8 @@ describe('movementSystem', () => {
       rotationY: -Math.PI / 2,
       ownerSessionId: 's-1',
       createdAt: 1001,
+      health: 120,
+      maxHealth: 120,
     };
 
     // Head-on sprint at large dt (0.1s -> 0.8m step) cannot tunnel through the 0.35m fence.
@@ -232,5 +236,55 @@ describe('movementSystem', () => {
     expect(cornerRunner.x).toBeLessThanOrEqual(
       1 - 0.175 - MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT + 1e-3
     );
+  });
+
+  it('prevents players from walking through circular tree and boulder obstacles', () => {
+    const player = makePlayer({ x: 0, z: 2.0 });
+    const tree = {
+      x: 0,
+      z: 0,
+      radius: 0.55,
+      height: 4.2,
+      blocksMovement: true,
+      blocksProjectiles: true,
+    };
+
+    for (let i = 0; i < 10; i += 1) {
+      stepPlayerMovement(player, { ...EMPTY_PLAYER_INPUT, forward: true }, 0.05, 80, {
+        obstacles: [tree],
+      });
+    }
+
+    expect(player.z).toBeGreaterThanOrEqual(
+      tree.radius + MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT - 0.005
+    );
+  });
+
+  it('prevents jumping over or remaining outside the 3D arena containment box', () => {
+    const arenaSize = 80;
+    const wallInset = 0.15;
+    const maxCoord = arenaSize / 2 - MOVEMENT_CONSTANTS.PLAYER_HALF_EXTENT - wallInset;
+    const jumper = makePlayer({ x: maxCoord, z: -maxCoord });
+
+    for (let i = 0; i < 10; i += 1) {
+      stepPlayerMovement(
+        jumper,
+        { ...EMPTY_PLAYER_INPUT, right: true, forward: true, jump: true },
+        0.05,
+        arenaSize,
+        { wallInset }
+      );
+    }
+
+    expect(jumper.y).toBeGreaterThan(0);
+    expect(jumper.x).toBeCloseTo(maxCoord);
+    expect(jumper.z).toBeCloseTo(-maxCoord);
+
+    // Even a stationary player placed outside is pulled back inside immediately.
+    const escaped = makePlayer({ x: 50, y: 12, z: -50, vy: 8 });
+    stepPlayerMovement(escaped, EMPTY_PLAYER_INPUT, 0.05, arenaSize, { wallInset });
+    expect(escaped.x).toBeCloseTo(maxCoord);
+    expect(escaped.z).toBeCloseTo(-maxCoord);
+    expect(escaped.y).toBeLessThanOrEqual(8);
   });
 });

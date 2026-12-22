@@ -1,6 +1,22 @@
 import { useCallback, useEffect, useReducer } from 'react';
 import { useGLTF } from '@react-three/drei';
+import { BUILDABLE_DEFINITIONS } from '@average.dev/barrowfolk-shared';
 import { ALL_MODEL_URLS } from '../components/arena/character/characterAssets';
+import { PUBLISHED_MAP_MODEL_URLS } from '../components/arena/map/mapAssets';
+import { NPC_REGISTRY } from '../components/arena/npc/npcAssets';
+
+export const ALL_PRELOAD_ASSET_URLS: readonly string[] = Array.from(
+  new Set([
+    ...ALL_MODEL_URLS,
+    ...BUILDABLE_DEFINITIONS.map((def) => def.modelUrl).filter(
+      (url): url is string => Boolean(url)
+    ),
+    ...Object.values(NPC_REGISTRY)
+      .map((def) => def.modelUrl)
+      .filter((url): url is string => Boolean(url)),
+    ...PUBLISHED_MAP_MODEL_URLS,
+  ])
+);
 
 export type AssetPreloadStatus = 'loading' | 'ready' | 'error';
 
@@ -18,7 +34,7 @@ type AssetPreloadAction =
   | { type: 'ALL_LOADED'; totalCount: number }
   | { type: 'FAILED'; error: string };
 
-const ASSET_URLS: readonly string[] = ALL_MODEL_URLS;
+const ASSET_URLS: readonly string[] = ALL_PRELOAD_ASSET_URLS;
 const preloadedUrls = new Set<string>();
 
 function areAllUrlsCached(): boolean {

@@ -9,6 +9,10 @@
   ],
   "scripts": {
     "dev:barrowfolk": "nx run-many -t dev -p barrowfolk-api,barrowfolk-web --parallel=2",
+    "assets:barrowfolk:stage": "nx run barrowfolk-web:stage-assets",
+    "assets:barrowfolk:export-staged": "nx run barrowfolk-web:export-staged-assets",
+    "assets:barrowfolk:rig-minotaur": "nx run barrowfolk-web:rig-minotaur",
+    "assets:barrowfolk:rig-harpy": "nx run barrowfolk-web:rig-harpy",
     "assets:barrowfolk": "nx run barrowfolk-web:optimize-assets"
   },
   "dependencies": {

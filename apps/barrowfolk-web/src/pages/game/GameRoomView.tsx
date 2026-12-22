@@ -10,16 +10,23 @@ import {
   Stack,
   Text,
 } from '@chakra-ui/react';
-import type {
-  ArenaItemSnapshot,
-  ChatMessagePayload,
-  DropItemPayload,
-  GearSlotId,
-  LootPlayerPayload,
-  MatchPhase,
-  PlacedStructureSnapshot,
-  PlayerSnapshot,
-  ProjectileSnapshot,
+import {
+  getGameModeDefinition,
+  type ArenaItemSnapshot,
+  type ChatMessagePayload,
+  type DropItemPayload,
+  type GameType,
+  type GearSlotId,
+  type LootPlayerPayload,
+  type MatchPhase,
+  type NpcSnapshot,
+  type PlacedStructureSnapshot,
+  type PlayerSnapshot,
+  type PlaygroundQuickAction,
+  type ProjectileSnapshot,
+  type ResourceNodeSnapshot,
+  type SetGameSettingsPayload,
+  type WavePhase,
 } from '@average.dev/barrowfolk-shared';
 import { ArenaScene } from '../../components/arena/ArenaScene';
 import type { AssetPreloadState } from '../../hooks/useAssetPreloader';
@@ -31,7 +38,7 @@ import {
   UI_SURFACE,
   UI_TEXT,
 } from '../../theme/uiTokens';
-import { BuilderPanel } from './BuilderPanel';
+import { BuilderPanel, type PlaygroundSpawnTarget } from './BuilderPanel';
 import { GameHudOverlay } from './GameHudOverlay';
 import { InventoryPanel } from './InventoryPanel';
 import { LootPlayerPanel } from './LootPlayerPanel';
@@ -40,8 +47,13 @@ import { WaitingLobbyView } from './WaitingLobbyView';
 export interface GameRoomViewProps {
   roomId: string;
   lobbyName: string;
+  gameType: GameType;
   phase: MatchPhase;
   countdownSeconds: number;
+  waveNumber: number;
+  wavePhase: WavePhase;
+  waveTimerSeconds: number;
+  zombiesRemaining: number;
   winnerSessionId: string;
   maxPlayers: number;
   arenaSize: number;
@@ -49,12 +61,16 @@ export interface GameRoomViewProps {
   items: ArenaItemSnapshot[];
   nearbyPickup: ArenaItemSnapshot | null;
   nearbyLootablePlayer: PlayerSnapshot | null;
+  nearbyResourceNode: ResourceNodeSnapshot | null;
   lootingPlayer: PlayerSnapshot | null;
   projectiles: ProjectileSnapshot[];
   structures: PlacedStructureSnapshot[];
+  resourceNodes: ResourceNodeSnapshot[];
+  npcs: NpcSnapshot[];
   localPlayer: PlayerSnapshot | null;
   playersRef: RefObject<Map<string, PlayerSnapshot>>;
   projectilesRef: RefObject<Map<string, ProjectileSnapshot>>;
+  npcsRef: RefObject<Map<string, NpcSnapshot>>;
   localAimYawRef?: RefObject<number | null>;
   cameraYawRef?: RefObject<number>;
   onAimChange?: (yaw: number) => void;
@@ -63,9 +79,11 @@ export interface GameRoomViewProps {
   localSessionId: string;
   isHost: boolean;
   isConnected: boolean;
+  bowWarning?: string | null;
   isInventoryOpen: boolean;
   isBuilderOpen: boolean;
   armedBuildableId: string | null;
+  armedSpawnTarget?: PlaygroundSpawnTarget | null;
   selectedStructureId: string | null;
   movingStructureId: string | null;
   builderGridSize: number | null;
@@ -79,14 +97,23 @@ export interface GameRoomViewProps {
   rejoinError: string | null;
   onRetryPreload: () => void;
   onToggleReady: () => void;
+  onSetGameSettings: (payload: SetGameSettingsPayload) => void;
+  onKickPlayer: (targetSessionId: string) => void;
+  onStartWaveEarly: () => void;
+  onHarvestResource: (nodeId: string) => void;
+  onHarvestHoldStart?: (nodeId: string) => void;
+  onHarvestHoldStop?: () => void;
   onToggleInventory: () => void;
   onToggleBuilder: () => void;
   onSelectBuildable: (buildableId: string | null) => void;
+  onSelectSpawnTarget?: (target: PlaygroundSpawnTarget | null) => void;
+  onTriggerPlaygroundAction?: (action: PlaygroundQuickAction) => void;
   onSetBuilderGridSize: (gridSize: number | null) => void;
   onToggleBuilderChainSnap: () => void;
   onToggleBuilderWireframeAll: () => void;
   onBuilderRotate: (direction: 1 | -1) => void;
   onBuilderConfirmPlace: (x: number, z: number, rotationY: number) => void;
+  onBuilderConfirmSpawn?: (x: number, z: number) => void;
   onBuilderSelectStructure: (structureId: string | null) => void;
   onBuilderStartMoveSelected: () => void;
   onBuilderDeleteSelected: () => void;
@@ -112,8 +139,13 @@ export interface GameRoomViewProps {
 export function GameRoomView({
   roomId,
   lobbyName,
+  gameType,
   phase,
   countdownSeconds,
+  waveNumber,
+  wavePhase,
+  waveTimerSeconds,
+  zombiesRemaining,
   winnerSessionId,
   maxPlayers,
   arenaSize,
@@ -121,12 +153,16 @@ export function GameRoomView({
   items,
   nearbyPickup,
   nearbyLootablePlayer,
+  nearbyResourceNode,
   lootingPlayer,
   projectiles,
   structures,
+  resourceNodes,
+  npcs,
   localPlayer,
   playersRef,
   projectilesRef,
+  npcsRef,
   localAimYawRef,
   cameraYawRef,
   onAimChange,
@@ -135,9 +171,11 @@ export function GameRoomView({
   localSessionId,
   isHost,
   isConnected,
+  bowWarning = null,
   isInventoryOpen,
   isBuilderOpen,
   armedBuildableId,
+  armedSpawnTarget = null,
   selectedStructureId,
   movingStructureId,
   builderGridSize,
@@ -151,14 +189,23 @@ export function GameRoomView({
   rejoinError,
   onRetryPreload,
   onToggleReady,
+  onSetGameSettings,
+  onKickPlayer,
+  onStartWaveEarly,
+  onHarvestResource,
+  onHarvestHoldStart,
+  onHarvestHoldStop,
   onToggleInventory,
   onToggleBuilder,
   onSelectBuildable,
+  onSelectSpawnTarget,
+  onTriggerPlaygroundAction,
   onSetBuilderGridSize,
   onToggleBuilderChainSnap,
   onToggleBuilderWireframeAll,
   onBuilderRotate,
   onBuilderConfirmPlace,
+  onBuilderConfirmSpawn,
   onBuilderSelectStructure,
   onBuilderStartMoveSelected,
   onBuilderDeleteSelected,
@@ -292,6 +339,7 @@ export function GameRoomView({
       <WaitingLobbyView
         roomId={roomId}
         lobbyName={lobbyName}
+        gameType={gameType}
         maxPlayers={maxPlayers}
         players={players}
         localPlayer={localPlayer}
@@ -301,6 +349,8 @@ export function GameRoomView({
         preload={preload}
         onRetryPreload={onRetryPreload}
         onToggleReady={onToggleReady}
+        onSetGameSettings={onSetGameSettings}
+        onKickPlayer={onKickPlayer}
         onSendChat={onSendChat}
         onStartMatch={onStartMatch}
         onLeave={onLeave}
@@ -311,24 +361,31 @@ export function GameRoomView({
   const selectedStructure = selectedStructureId
     ? (structures.find((s) => s.id === selectedStructureId) ?? null)
     : null;
+  const canBuild = getGameModeDefinition(gameType).builderMode !== 'disabled';
 
   return (
     <Box position="relative" w="100vw" h="100vh" overflow="hidden">
       <ArenaScene
         arenaSize={arenaSize}
+        gameType={gameType}
         players={players}
         items={items}
         nearbyItemId={nearbyPickup?.id ?? null}
         nearbyLootSessionId={nearbyLootablePlayer?.sessionId ?? null}
+        nearbyResourceNodeId={nearbyResourceNode?.id ?? null}
         projectiles={projectiles}
         structures={structures}
+        resourceNodes={resourceNodes}
+        npcs={npcs}
         localSessionId={localSessionId}
         playersRef={playersRef}
         projectilesRef={projectilesRef}
+        npcsRef={npcsRef}
         localAimYawRef={localAimYawRef}
         cameraYawRef={cameraYawRef}
-        isBuilderOpen={isBuilderOpen}
+        isBuilderOpen={canBuild && isBuilderOpen}
         armedBuildableId={armedBuildableId}
+        activeSpawnTarget={armedSpawnTarget}
         selectedStructureId={selectedStructureId}
         movingStructureId={movingStructureId}
         builderGridSize={builderGridSize}
@@ -340,23 +397,31 @@ export function GameRoomView({
         onAttackStart={onAttackStart}
         onAttackRelease={onAttackRelease}
         onBuilderConfirmPlace={onBuilderConfirmPlace}
+        onBuilderConfirmSpawn={onBuilderConfirmSpawn}
         onBuilderSelectStructure={onBuilderSelectStructure}
         onBuilderCancelAction={onBuilderCancelAction}
       />
       <GameHudOverlay
         roomId={roomId}
         lobbyName={lobbyName}
+        gameType={gameType}
         phase={phase}
         countdownSeconds={countdownSeconds}
+        waveNumber={waveNumber}
+        wavePhase={wavePhase}
+        waveTimerSeconds={waveTimerSeconds}
+        zombiesRemaining={zombiesRemaining}
         winnerSessionId={winnerSessionId}
         maxPlayers={maxPlayers}
         players={players}
         localPlayer={localPlayer}
         nearbyPickup={nearbyPickup}
         nearbyLootablePlayer={nearbyLootablePlayer}
+        nearbyResourceNode={nearbyResourceNode}
         messages={messages}
         localSessionId={localSessionId}
         isHost={isHost}
+        bowWarning={bowWarning}
         isInventoryOpen={isInventoryOpen}
         isBuilderOpen={isBuilderOpen}
         isLootOpen={Boolean(lootingPlayer)}
@@ -365,6 +430,10 @@ export function GameRoomView({
         onToggleBuilder={onToggleBuilder}
         onOpenLoot={onOpenLoot}
         onPickupItem={onPickupItem}
+        onHarvestResource={onHarvestResource}
+        onHarvestHoldStart={onHarvestHoldStart}
+        onHarvestHoldStop={onHarvestHoldStop}
+        onStartWaveEarly={onStartWaveEarly}
         onSendChat={onSendChat}
         onResetMatch={onResetMatch}
         onLeave={onLeave}
@@ -386,10 +455,15 @@ export function GameRoomView({
           onClose={onToggleInventory}
         />
       )}
-      {isBuilderOpen && (
+      {canBuild && isBuilderOpen && (
         <BuilderPanel
+          gameType={gameType}
+          playerResources={localPlayer?.resources}
           structures={structures}
           armedBuildableId={armedBuildableId}
+          armedSpawnTarget={armedSpawnTarget}
+          npcCount={npcs.filter((n) => n.isAlive).length}
+          groundItemCount={items.length}
           selectedStructure={selectedStructure}
           movingStructureId={movingStructureId}
           gridSize={builderGridSize}
@@ -397,6 +471,8 @@ export function GameRoomView({
           manualRotationY={builderRotationY}
           wireframeAll={builderWireframeAll}
           onSelectBuildable={onSelectBuildable}
+          onSelectSpawnTarget={onSelectSpawnTarget}
+          onTriggerPlaygroundAction={onTriggerPlaygroundAction}
           onSetGridSize={onSetBuilderGridSize}
           onToggleChainSnap={onToggleBuilderChainSnap}
           onToggleWireframeAll={onToggleBuilderWireframeAll}

@@ -12,6 +12,7 @@ const sampleLobbies: LobbySummary[] = [
   {
     roomId: 'room-abc123',
     lobbyName: 'Ash Moor',
+    gameType: 'battle_royale',
     phase: 'lobby',
     hostName: 'Rowan',
     playerCount: 2,
@@ -21,6 +22,7 @@ const sampleLobbies: LobbySummary[] = [
   {
     roomId: 'room-started',
     lobbyName: 'Old Cairn',
+    gameType: 'zombie_defense',
     phase: 'playing',
     hostName: 'Bram',
     playerCount: 4,
@@ -81,9 +83,38 @@ describe('LobbyPage', () => {
       expect(createSpy).toHaveBeenCalledWith({
         lobbyName: 'Iron Barrow',
         playerName: 'Alden',
+        gameType: 'battle_royale',
         maxPlayers: 16,
       });
       expect(screen.getByText('Entered Game Room')).toBeTruthy();
+    });
+  });
+
+  it('updates max player presets when switching to Zombie Defense and sends zombie_defense on host', async () => {
+    vi.spyOn(colyseusClient, 'fetchLobbies').mockResolvedValue([]);
+    const createSpy = vi
+      .spyOn(colyseusClient, 'createLobby')
+      .mockResolvedValue({ roomId: 'zd-room-1', leave: vi.fn() } as unknown as Room);
+
+    renderLobbyPage();
+
+    fireEvent.click(screen.getByTestId('host-mode-zombie_defense'));
+    expect(screen.getByTestId('max-players-1')).toBeTruthy();
+    expect(screen.getByTestId('max-players-4')).toBeTruthy();
+    expect(screen.queryByTestId('max-players-16')).toBeNull();
+
+    fireEvent.click(screen.getByTestId('max-players-3'));
+    fireEvent.change(screen.getByLabelText(/fighter name/i), { target: { value: 'Alden' } });
+    fireEvent.change(screen.getByLabelText(/lobby name/i), { target: { value: 'Last Stand' } });
+    fireEvent.click(screen.getByRole('button', { name: /host lobby/i }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith({
+        lobbyName: 'Last Stand',
+        playerName: 'Alden',
+        gameType: 'zombie_defense',
+        maxPlayers: 3,
+      });
     });
   });
 
@@ -117,6 +148,56 @@ describe('LobbyPage', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Entered Customization')).toBeTruthy();
+    });
+  });
+
+  it('hosts a Playground lobby and allows drop-in joining an active Playground session', async () => {
+    const activePlayground: LobbySummary = {
+      roomId: 'room-pg-open',
+      lobbyName: 'Dev Sandbox',
+      gameType: 'playground',
+      phase: 'playing',
+      hostName: 'Dev',
+      playerCount: 1,
+      maxPlayers: 4,
+      createdAt: 3000,
+    };
+    const activeBr: LobbySummary = {
+      roomId: 'room-br-started',
+      lobbyName: 'Live Match',
+      gameType: 'battle_royale',
+      phase: 'playing',
+      hostName: 'Host',
+      playerCount: 2,
+      maxPlayers: 8,
+      createdAt: 2500,
+    };
+    vi.spyOn(colyseusClient, 'fetchLobbies').mockResolvedValue([activePlayground, activeBr]);
+    const createSpy = vi
+      .spyOn(colyseusClient, 'createLobby')
+      .mockResolvedValue({ roomId: 'pg-new', leave: vi.fn() } as unknown as Room);
+
+    renderLobbyPage();
+
+    expect(await screen.findByText('Dev Sandbox')).toBeTruthy();
+    expect(screen.getByText('Open Sandbox')).toBeTruthy();
+    const joinBtn = screen.getByRole('button', { name: /^join$/i }) as HTMLButtonElement;
+    expect(screen.getByRole('button', { name: /^started$/i })).toBeTruthy();
+
+    fireEvent.change(screen.getByLabelText(/fighter name/i), { target: { value: 'Alden' } });
+    expect(joinBtn.disabled).toBe(false);
+
+    fireEvent.click(screen.getByTestId('host-mode-playground'));
+    fireEvent.change(screen.getByLabelText(/lobby name/i), { target: { value: 'Test Pit' } });
+    fireEvent.click(screen.getByRole('button', { name: /host lobby/i }));
+
+    await waitFor(() => {
+      expect(createSpy).toHaveBeenCalledWith({
+        lobbyName: 'Test Pit',
+        playerName: 'Alden',
+        gameType: 'playground',
+        maxPlayers: 4,
+      });
     });
   });
 });

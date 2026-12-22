@@ -86,19 +86,27 @@ function buildSlotTooltip(
   anchorY: number
 ): TooltipItemInfo {
   const meta = EQUIPMENT_SLOT_META[slot];
+  const isQuiver = slot === 'quiver';
   const mitigationPct = Math.round(
     COMBAT_CONSTANTS.ARMOR_DAMAGE_REDUCTION_PER_PIECE * 100
   );
   return {
     title: meta.label,
-    categoryLabel: meta.isArmor ? 'Armor' : 'Outfit',
-    categoryTone: meta.isArmor ? 'cyan' : 'neutral',
+    categoryLabel: isQuiver ? 'Utility' : meta.isArmor ? 'Armor' : 'Outfit',
+    categoryTone: isQuiver ? 'amber' : meta.isArmor ? 'cyan' : 'neutral',
     description: equipped
       ? meta.description
       : `Empty ${meta.label.toLowerCase()} slot. ${meta.description}`,
     stats: [
       { label: 'Slot', value: meta.label },
-      { label: 'Defense', value: meta.isArmor ? `+${mitigationPct}% Armor` : 'Cosmetic' },
+      {
+        label: isQuiver ? 'Effect' : 'Defense',
+        value: isQuiver
+          ? 'Required for Bow'
+          : meta.isArmor
+            ? `+${mitigationPct}% Armor`
+            : 'Cosmetic',
+      },
     ],
     actionHint,
     anchorY,
@@ -155,6 +163,7 @@ export function InventoryPanel({
 
   const groupedSlots: Record<GearSlotCategory, GearSlotDefinition[]> = {
     weapon: [],
+    quiver: [],
     armor: [],
     clothing: [],
   };
@@ -381,9 +390,29 @@ export function InventoryPanel({
               />
 
               <GearSlotGrid
+                label="Quiver"
+                definitions={groupedSlots.quiver}
+                columns={1}
+                thumbnails={thumbnails}
+                isSlotEquipped={isSlotEquipped}
+                getSlotIconKey={getSlotIconKey}
+                getSlotLabel={(slot) =>
+                  EQUIPMENT_SLOT_META[slot as EquipmentSlot].label
+                }
+                onUnequipSlot={onUnequipSlot}
+                onStartDrag={startDrag}
+                onEndDrag={endDrag}
+                onSlotDrop={handleSlotDrop}
+                onHoverSlot={(slot, event) =>
+                  setTooltip(getSlotHoverInfo(slot, getAnchorY(event)))
+                }
+                onHoverEnd={() => setTooltip(null)}
+              />
+
+              <GearSlotGrid
                 label="Armor"
                 definitions={groupedSlots.armor}
-                columns={3}
+                columns={2}
                 thumbnails={thumbnails}
                 isSlotEquipped={isSlotEquipped}
                 getSlotIconKey={getSlotIconKey}
@@ -604,7 +633,11 @@ function GearSlotGrid({
                 </Text>
                 {columns === 1 && (
                   <Text fontSize="2xs" color={UI_TEXT.secondary}>
-                    {equipped ? 'Equipped — Click to unequip' : 'No weapon equipped'}
+                    {equipped
+                      ? 'Equipped — Click to unequip'
+                      : def.id === 'quiver'
+                        ? 'Required to fire Bow'
+                        : 'No weapon equipped'}
                   </Text>
                 )}
               </Stack>

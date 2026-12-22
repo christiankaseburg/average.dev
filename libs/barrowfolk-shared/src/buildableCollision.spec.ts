@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
+  distancePointToStructureEdge,
+  doesSegmentHitObstacles,
   doesSegmentHitStructures,
   doesStructureOverlapAnyCircle,
+  findFirstBlockingStructureOnSegment,
+  resolveCircleVsObstacles,
   resolveCircleVsStructures,
   worldToLocalXZ,
+  type ObstacleCircle,
 } from './buildableCollision';
 import { getBuildableDefinition } from './buildableRegistry';
 import { rotateLocalXZ } from './buildableSnap';
@@ -25,6 +30,8 @@ function makeStructure(
     rotationY,
     ownerSessionId: 'p-1',
     createdAt: 1000,
+    health: 120,
+    maxHealth: 120,
   };
 }
 
@@ -101,17 +108,63 @@ describe('buildableCollision', () => {
     expect(fence.buildableId).toBe('wood_fence');
   });
 
-  it('blocks projectile segments on stone_pillar but allows arrows past wood_fence', () => {
-    const pillar = makeStructure('p-1', 'stone_pillar', 5, 0, 0);
+  it('blocks projectile segments on limestone_wall but allows arrows past wood_fence', () => {
+    const wall = makeStructure('w-1', 'limestone_wall', 5, 0, 0);
     const fence = makeStructure('f-1', 'wood_fence', 5, 0, 0);
 
-    // Arrow at y = 1.35 hits pillar (height 2.2)
-    expect(doesSegmentHitStructures(0, 0, 10, 0, 1.35, [pillar])).toBe(true);
-    // Arrow above pillar height misses
-    expect(doesSegmentHitStructures(0, 0, 10, 0, 3.0, [pillar])).toBe(false);
-    // Arrow misses pillar laterally
-    expect(doesSegmentHitStructures(0, 2, 10, 2, 1.35, [pillar])).toBe(false);
+    // Arrow at y = 1.35 hits limestone wall (height 2.0)
+    expect(doesSegmentHitStructures(0, 0, 10, 0, 1.35, [wall])).toBe(true);
+    // Arrow above limestone wall height misses
+    expect(doesSegmentHitStructures(0, 0, 10, 0, 3.0, [wall])).toBe(false);
+    // Arrow misses limestone wall laterally
+    expect(doesSegmentHitStructures(0, 2, 10, 2, 1.35, [wall])).toBe(false);
     // Wood fence has blocksProjectiles: false
     expect(doesSegmentHitStructures(0, 0, 10, 0, 1.0, [fence])).toBe(false);
+  });
+
+  it('detects movement-blocking fences for NPC pathing and measures edge distance', () => {
+    const nearFence = makeStructure('f-near', 'wood_fence', 0, 2, 0);
+    const farFence = makeStructure('f-far', 'wood_fence', 0, 5, 0);
+
+    const hit = findFirstBlockingStructureOnSegment(0, 0, 0, 8, [farFence, nearFence]);
+    expect(hit?.id).toBe('f-near');
+
+    const miss = findFirstBlockingStructureOnSegment(5, 0, 5, 8, [farFence, nearFence]);
+    expect(miss).toBeNull();
+
+    // wood_fence depth is 0.35 (halfD = 0.175), so z = 1.0 is 0.825m from z = 2.0 edge.
+    expect(distancePointToStructureEdge(0, 1, nearFence)).toBeCloseTo(0.825, 3);
+    expect(distancePointToStructureEdge(0, 2, nearFence)).toBe(0);
+  });
+
+  it('resolves circular obstacle collisions and height-aware projectile occlusion', () => {
+    const liveTree: ObstacleCircle = {
+      x: 5,
+      z: 0,
+      radius: 0.55,
+      height: 4.2,
+      blocksMovement: true,
+      blocksProjectiles: true,
+    };
+    const stump: ObstacleCircle = {
+      x: 5,
+      z: 0,
+      radius: 0.55,
+      height: 0.6,
+      blocksMovement: true,
+      blocksProjectiles: false,
+    };
+
+    const pushed = resolveCircleVsObstacles(4.7, 0, 0.5, [liveTree]);
+    expect(pushed.x).toBeCloseTo(3.95, 3);
+    expect(pushed.z).toBeCloseTo(0, 3);
+
+    const exactCenter = resolveCircleVsObstacles(5, 0, 0.5, [liveTree]);
+    expect(exactCenter.x).toBeCloseTo(6.05, 3);
+
+    expect(doesSegmentHitObstacles(0, 0, 10, 0, 1.35, [liveTree])).toBe(true);
+    expect(doesSegmentHitObstacles(0, 0, 10, 0, 5.0, [liveTree])).toBe(false);
+    expect(doesSegmentHitObstacles(0, 2, 10, 2, 1.35, [liveTree])).toBe(false);
+    expect(doesSegmentHitObstacles(0, 0, 10, 0, 1.35, [stump])).toBe(false);
   });
 });

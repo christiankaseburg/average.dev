@@ -15,11 +15,23 @@ import {
 import {
   BUILDABLE_DEFINITIONS,
   BUILDER_CONSTANTS,
+  DEFAULT_GAME_TYPE,
+  NPC_DEFINITIONS,
+  canAffordBuildable,
+  createEmptyResources,
   getBuildableDefinition,
+  getGameModeDefinition,
   type BuildableCategory,
   type BuildableDefinition,
+  type EquipmentSlot,
+  type GameType,
+  type NpcType,
   type PlacedStructureSnapshot,
+  type PlayerResources,
+  type PlaygroundQuickAction,
+  type WeaponType,
 } from '@average.dev/barrowfolk-shared';
+
 import {
   BADGE_STYLES,
   DANGER_BUTTON_STYLES,
@@ -30,6 +42,36 @@ import {
   UI_TEXT,
 } from '../../theme/uiTokens';
 import { ItemTooltip, type TooltipItemInfo } from './inventory/ItemTooltip';
+
+export type PlaygroundSpawnTarget =
+  | { kind: 'npc'; npcType: NpcType; label: string }
+  | { kind: 'weapon'; weapon: WeaponType; label: string }
+  | { kind: 'armor'; slot: EquipmentSlot; label: string };
+
+const PLAYGROUND_ITEM_TARGETS: ReadonlyArray<{
+  key: string;
+  target: Exclude<PlaygroundSpawnTarget, { kind: 'npc' }>;
+  badge: string;
+}> = [
+  { key: 'sword', target: { kind: 'weapon', weapon: 'sword', label: 'Sword' }, badge: 'Weapon' },
+  { key: 'bow', target: { kind: 'weapon', weapon: 'bow', label: 'Bow' }, badge: 'Weapon' },
+  { key: 'hatchet', target: { kind: 'weapon', weapon: 'hatchet', label: 'Hatchet' }, badge: 'Tool' },
+  { key: 'pickaxe', target: { kind: 'weapon', weapon: 'pickaxe', label: 'Pickaxe' }, badge: 'Tool' },
+  { key: 'quiver', target: { kind: 'armor', slot: 'quiver', label: 'Quiver' }, badge: 'Gear' },
+  { key: 'bodyArmor', target: { kind: 'armor', slot: 'bodyArmor', label: 'Body Armor' }, badge: 'Armor' },
+  { key: 'legArmor', target: { kind: 'armor', slot: 'legArmor', label: 'Leg Armor' }, badge: 'Armor' },
+];
+
+function isSameSpawnTarget(
+  a: PlaygroundSpawnTarget | null | undefined,
+  b: PlaygroundSpawnTarget
+): boolean {
+  if (!a || a.kind !== b.kind) return false;
+  if (a.kind === 'npc' && b.kind === 'npc') return a.npcType === b.npcType;
+  if (a.kind === 'weapon' && b.kind === 'weapon') return a.weapon === b.weapon;
+  if (a.kind === 'armor' && b.kind === 'armor') return a.slot === b.slot;
+  return false;
+}
 
 function formatDegrees(rad: number): string {
   const deg = Math.round((rad * 180) / Math.PI);
@@ -79,41 +121,32 @@ function BuildableIcon({ buildableId, color }: { buildableId: string; color: str
           <path d="M3.5 9.5h17M3.5 14.5h17" />
         </svg>
       );
-    case 'stone_pillar':
+    case 'limestone_wall':
       return (
         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M7 5h10M8 5v14M16 5v14M6 19h12M10.5 8v8M13.5 8v8" />
+          <rect x="3" y="6" width="18" height="13" rx="1" />
+          <path d="M3 10.5h18M3 15h18M9 6v4.5M15 6v4.5M12 10.5V15M8 15v4M16 15v4" />
         </svg>
       );
-    case 'oak_barrel':
-      return (
-        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <ellipse cx="12" cy="5.5" rx="5.5" ry="2" />
-          <path d="M6.5 5.5c-1.3 4-1.3 9 0 13 0 1.1 2.5 2 5.5 2s5.5-.9 5.5-2c1.3-4 1.3-9 0-13" />
-          <path d="M6 10h12M6 14.5h12" />
-        </svg>
-      );
-    case 'timber_bench':
-      return (
-        <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <path d="M4 11h16v2.5H4z" />
-          <path d="M6.5 13.5V19M17.5 13.5V19M6.5 16h11" />
-        </svg>
-      );
-    case 'wooden_crate':
+    case 'ballista_tower':
     default:
       return (
         <svg width="36" height="36" viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-          <rect x="4.5" y="4.5" width="15" height="15" rx="1.5" />
-          <path d="M4.5 9.5h15M4.5 14.5h15M5 5l14 14" strokeOpacity="0.65" />
+          <path d="M7 20l1.2-9h7.6L17 20M5 20h14" />
+          <path d="M6 11h12M6 8c4-2 8-2 12 0M12 4v7" />
         </svg>
       );
   }
 }
 
 export interface BuilderPanelProps {
+  gameType?: GameType;
+  playerResources?: PlayerResources;
   structures: PlacedStructureSnapshot[];
   armedBuildableId: string | null;
+  armedSpawnTarget?: PlaygroundSpawnTarget | null;
+  npcCount?: number;
+  groundItemCount?: number;
   selectedStructure: PlacedStructureSnapshot | null;
   movingStructureId: string | null;
   gridSize: number | null;
@@ -121,6 +154,8 @@ export interface BuilderPanelProps {
   manualRotationY: number;
   wireframeAll: boolean;
   onSelectBuildable: (buildableId: string | null) => void;
+  onSelectSpawnTarget?: (target: PlaygroundSpawnTarget | null) => void;
+  onTriggerPlaygroundAction?: (action: PlaygroundQuickAction) => void;
   onSetGridSize: (gridSize: number | null) => void;
   onToggleChainSnap: () => void;
   onToggleWireframeAll: () => void;
@@ -132,8 +167,13 @@ export interface BuilderPanelProps {
 }
 
 export function BuilderPanel({
+  gameType = DEFAULT_GAME_TYPE,
+  playerResources = createEmptyResources(),
   structures,
   armedBuildableId,
+  armedSpawnTarget = null,
+  npcCount = 0,
+  groundItemCount = 0,
   selectedStructure,
   movingStructureId,
   gridSize,
@@ -141,6 +181,8 @@ export function BuilderPanel({
   manualRotationY,
   wireframeAll,
   onSelectBuildable,
+  onSelectSpawnTarget,
+  onTriggerPlaygroundAction,
   onSetGridSize,
   onToggleChainSnap,
   onToggleWireframeAll,
@@ -151,6 +193,9 @@ export function BuilderPanel({
   onClose,
 }: BuilderPanelProps) {
   const [tooltip, setTooltip] = useState<TooltipItemInfo | null>(null);
+  const modeDef = getGameModeDefinition(gameType);
+  const isResourceGated = modeDef.builderMode === 'resource_gated';
+  const showPlaygroundTools = modeDef.supportsPlaygroundTools;
 
   const grouped: Record<BuildableCategory, BuildableDefinition[]> = {
     structure: [],
@@ -204,8 +249,16 @@ export function BuilderPanel({
                 >
                   Builder
                 </Heading>
-                <Badge size="xs" borderWidth="1px" {...BADGE_STYLES.amber}>
-                  Dev Mode
+                <Badge
+                  size="xs"
+                  borderWidth="1px"
+                  {...(isResourceGated ? BADGE_STYLES.green : BADGE_STYLES.amber)}
+                >
+                  {isResourceGated
+                    ? 'Supplies Mode'
+                    : showPlaygroundTools
+                      ? 'Dev Sandbox'
+                      : 'Dev Mode'}
                 </Badge>
               </HStack>
               <Text fontSize="2xs" color={UI_TEXT.secondary}>
@@ -217,13 +270,24 @@ export function BuilderPanel({
             </Button>
           </Flex>
 
+          {isResourceGated && (
+            <HStack gap={2} data-testid="builder-resources-summary">
+              <Badge size="sm" borderWidth="1px" {...BADGE_STYLES.green}>
+                Wood: {playerResources.wood}
+              </Badge>
+              <Badge size="sm" borderWidth="1px" {...BADGE_STYLES.neutral}>
+                Stone: {playerResources.stone}
+              </Badge>
+            </HStack>
+          )}
+
           {/* Active Mode Status Banner */}
           <Box
             p={2.5}
             borderRadius="xl"
             border="1px solid"
             borderColor={
-              armedDef || isMoving ? UI_BORDER.accent : UI_BORDER.subtle
+              armedDef || armedSpawnTarget || isMoving ? UI_BORDER.accent : UI_BORDER.subtle
             }
             bg={UI_SURFACE.cardMuted}
           >
@@ -231,17 +295,22 @@ export function BuilderPanel({
               <Text fontSize="xs" fontWeight="700" color={UI_TEXT.primary}>
                 {isMoving && selectedDef
                   ? `Moving: ${selectedDef.label}`
-                  : armedDef
-                    ? `Placing: ${armedDef.label}`
-                    : selectedDef
-                      ? `Selected: ${selectedDef.label}`
-                      : 'Select Mode (Click placed objects)'}
+                  : armedSpawnTarget
+                    ? `Spawning: ${armedSpawnTarget.label}`
+                    : armedDef
+                      ? `Placing: ${armedDef.label}`
+                      : selectedDef
+                        ? `Selected: ${selectedDef.label}`
+                        : 'Select Mode (Click placed objects)'}
               </Text>
-              {(armedDef || isMoving) && (
+              {(armedDef || armedSpawnTarget || isMoving) && (
                 <Button
                   size="2xs"
                   {...SECONDARY_BUTTON_STYLES}
-                  onClick={() => onSelectBuildable(null)}
+                  onClick={() => {
+                    onSelectBuildable(null);
+                    onSelectSpawnTarget?.(null);
+                  }}
                 >
                   Disarm
                 </Button>
@@ -328,7 +397,9 @@ export function BuilderPanel({
           <Separator borderColor={UI_BORDER.subtle} />
 
           {/* Buildable Object Catalog */}
-          {(['structure', 'prop'] as const).map((category) => (
+          {(['structure', 'prop'] as const).map((category) => {
+            if (grouped[category].length === 0) return null;
+            return (
             <Stack key={category} gap={2}>
               <HStack justify="space-between">
                 <Text
@@ -348,10 +419,19 @@ export function BuilderPanel({
               <Grid templateColumns="repeat(3, 1fr)" gap={2}>
                 {grouped[category].map((def) => {
                   const isArmed = armedBuildableId === def.id;
+                  const affordable = !isResourceGated || canAffordBuildable(def, playerResources);
+                  const costLabel = [
+                    def.cost?.wood ? `${def.cost.wood}W` : '',
+                    def.cost?.stone ? `${def.cost.stone}S` : '',
+                  ]
+                    .filter(Boolean)
+                    .join(' ');
                   return (
                     <chakra.button
                       key={def.id}
                       type="button"
+                      disabled={!affordable && !isArmed}
+                      opacity={affordable || isArmed ? 1 : 0.55}
                       display="flex"
                       flexDirection="column"
                       alignItems="center"
@@ -363,11 +443,14 @@ export function BuilderPanel({
                       border={isArmed ? '2px solid' : '1px solid'}
                       borderColor={isArmed ? '#2f5d3a' : UI_BORDER.strong}
                       bg={isArmed ? '#d6ebd9' : UI_SURFACE.slotEquipped}
-                      cursor="pointer"
-                      _hover={{ borderColor: '#2f5d3a', bg: '#efe0be' }}
+                      cursor={affordable || isArmed ? 'pointer' : 'not-allowed'}
+                      _hover={affordable || isArmed ? { borderColor: '#2f5d3a', bg: '#efe0be' } : undefined}
                       transition="border-color 120ms ease, background 120ms ease"
                       data-testid={`buildable-item-${def.id}`}
-                      onClick={() => onSelectBuildable(isArmed ? null : def.id)}
+                      onClick={() => {
+                        if (!affordable && !isArmed) return;
+                        onSelectBuildable(isArmed ? null : def.id);
+                      }}
                       onMouseEnter={(event) =>
                         setTooltip(buildCatalogTooltip(def, isArmed, getAnchorY(event)))
                       }
@@ -399,22 +482,178 @@ export function BuilderPanel({
                       <Badge
                         size="xs"
                         borderWidth="1px"
-                        {...(def.snapping.defaultMode === 'chain'
-                          ? BADGE_STYLES.cyan
-                          : BADGE_STYLES.neutral)}
+                        {...(isResourceGated
+                          ? affordable
+                            ? BADGE_STYLES.green
+                            : BADGE_STYLES.red
+                          : def.snapping.defaultMode === 'chain'
+                            ? BADGE_STYLES.cyan
+                            : BADGE_STYLES.neutral)}
                       >
-                        {def.snapping.defaultMode === 'chain'
-                          ? 'Snap'
-                          : def.snapping.defaultMode === 'grid'
-                            ? 'Grid'
-                            : 'Free'}
+                        {isResourceGated
+                          ? costLabel || 'Free'
+                          : def.snapping.defaultMode === 'chain'
+                            ? 'Snap'
+                            : def.snapping.defaultMode === 'grid'
+                              ? 'Grid'
+                              : 'Free'}
                       </Badge>
                     </chakra.button>
                   );
                 })}
               </Grid>
             </Stack>
-          ))}
+            );
+          })}
+
+          {/* Playground Spawner & Testing Tools */}
+          {showPlaygroundTools && (
+            <>
+              <Separator borderColor={UI_BORDER.subtle} />
+              <Stack gap={2} data-testid="playground-spawner-npcs">
+                <HStack justify="space-between">
+                  <Text
+                    fontSize="xs"
+                    fontWeight="700"
+                    letterSpacing="0.08em"
+                    textTransform="uppercase"
+                    color={UI_TEXT.accent}
+                  >
+                    Spawn NPCs
+                  </Text>
+                  <Badge size="xs" borderWidth="1px" {...BADGE_STYLES.purple}>
+                    {npcCount} active
+                  </Badge>
+                </HStack>
+                <Grid templateColumns="repeat(2, 1fr)" gap={2}>
+                  {NPC_DEFINITIONS.map((def) => {
+                    const target: PlaygroundSpawnTarget = {
+                      kind: 'npc',
+                      npcType: def.id,
+                      label: def.label,
+                    };
+                    const isArmed = isSameSpawnTarget(armedSpawnTarget, target);
+                    return (
+                      <Button
+                        key={def.id}
+                        size="xs"
+                        justifyContent="space-between"
+                        data-testid={`spawn-npc-${def.id}`}
+                        {...(isArmed ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
+                        onClick={() =>
+                          onSelectSpawnTarget?.(isArmed ? null : target)
+                        }
+                      >
+                        <Text as="span" truncate>
+                          {def.label}
+                        </Text>
+                        <Badge
+                          size="xs"
+                          {...(def.role === 'boss' ? BADGE_STYLES.red : BADGE_STYLES.green)}
+                        >
+                          {def.role}
+                        </Badge>
+                      </Button>
+                    );
+                  })}
+                </Grid>
+              </Stack>
+
+              <Stack gap={2} data-testid="playground-spawner-items">
+                <HStack justify="space-between">
+                  <Text
+                    fontSize="xs"
+                    fontWeight="700"
+                    letterSpacing="0.08em"
+                    textTransform="uppercase"
+                    color={UI_TEXT.accent}
+                  >
+                    Spawn Gear &amp; Weapons
+                  </Text>
+                  <Badge size="xs" borderWidth="1px" {...BADGE_STYLES.amber}>
+                    {groundItemCount} on map
+                  </Badge>
+                </HStack>
+                <Grid templateColumns="repeat(2, 1fr)" gap={1.5}>
+                  {PLAYGROUND_ITEM_TARGETS.map((entry) => {
+                    const isArmed = isSameSpawnTarget(
+                      armedSpawnTarget,
+                      entry.target
+                    );
+                    return (
+                      <Button
+                        key={entry.key}
+                        size="xs"
+                        justifyContent="space-between"
+                        data-testid={`spawn-item-${entry.key}`}
+                        {...(isArmed ? PRIMARY_BUTTON_STYLES : SECONDARY_BUTTON_STYLES)}
+                        onClick={() =>
+                          onSelectSpawnTarget?.(isArmed ? null : entry.target)
+                        }
+                      >
+                        <Text as="span" truncate>
+                          {entry.target.label}
+                        </Text>
+                        <Badge size="xs" {...BADGE_STYLES.neutral}>
+                          {entry.badge}
+                        </Badge>
+                      </Button>
+                    );
+                  })}
+                </Grid>
+              </Stack>
+
+              <Stack gap={2} data-testid="playground-controls">
+                <Text
+                  fontSize="xs"
+                  fontWeight="700"
+                  letterSpacing="0.08em"
+                  textTransform="uppercase"
+                  color={UI_TEXT.accent}
+                >
+                  Playground Controls
+                </Text>
+                <Grid templateColumns="repeat(2, 1fr)" gap={1.5}>
+                  <Button
+                    size="xs"
+                    data-testid="playground-action-replenish_resources"
+                    {...SECONDARY_BUTTON_STYLES}
+                    onClick={() =>
+                      onTriggerPlaygroundAction?.('replenish_resources')
+                    }
+                  >
+                    Replenish Nodes
+                  </Button>
+                  <Button
+                    size="xs"
+                    data-testid="playground-action-heal_player"
+                    {...SECONDARY_BUTTON_STYLES}
+                    onClick={() => onTriggerPlaygroundAction?.('heal_player')}
+                  >
+                    Heal Self
+                  </Button>
+                  <Button
+                    size="xs"
+                    data-testid="playground-action-clear_npcs"
+                    {...DANGER_BUTTON_STYLES}
+                    disabled={npcCount === 0}
+                    onClick={() => onTriggerPlaygroundAction?.('clear_npcs')}
+                  >
+                    Clear NPCs ({npcCount})
+                  </Button>
+                  <Button
+                    size="xs"
+                    data-testid="playground-action-clear_items"
+                    {...DANGER_BUTTON_STYLES}
+                    disabled={groundItemCount === 0}
+                    onClick={() => onTriggerPlaygroundAction?.('clear_items')}
+                  >
+                    Clear Items ({groundItemCount})
+                  </Button>
+                </Grid>
+              </Stack>
+            </>
+          )}
 
           {/* Selected Placed Object Inspector */}
           {selectedStructure && selectedDef && (
@@ -444,6 +683,11 @@ export function BuilderPanel({
                     </Text>
                     <Text>Rot: {formatDegrees(selectedStructure.rotationY)}</Text>
                   </HStack>
+                  {isResourceGated && (
+                    <Text fontSize="xs" fontWeight="700" color={UI_TEXT.primary}>
+                      HP: {selectedStructure.health} / {selectedStructure.maxHealth}
+                    </Text>
+                  )}
 
                   <Grid templateColumns="repeat(3, 1fr)" gap={1.5}>
                     <Button
@@ -480,14 +724,16 @@ export function BuilderPanel({
             <Text fontSize="xs" fontWeight="600" color={UI_TEXT.secondary}>
               Placed Objects: {structures.length}
             </Text>
-            <Button
-              size="xs"
-              {...DANGER_BUTTON_STYLES}
-              disabled={structures.length === 0}
-              onClick={onClearAll}
-            >
-              Clear All
-            </Button>
+            {!isResourceGated && (
+              <Button
+                size="xs"
+                {...DANGER_BUTTON_STYLES}
+                disabled={structures.length === 0}
+                onClick={onClearAll}
+              >
+                Clear All
+              </Button>
+            )}
           </HStack>
         </Stack>
       </Box>

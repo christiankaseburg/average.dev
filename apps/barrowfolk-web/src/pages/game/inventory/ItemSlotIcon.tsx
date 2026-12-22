@@ -80,6 +80,28 @@ function renderIconPath(iconKey: ItemIconKey, color: string) {
           <path d="M16.5 9.8 19.5 12l-3 2.2" />
         </>
       );
+    case 'hatchet':
+      return (
+        <>
+          <path d="M6 19 15 10" strokeWidth={2.2} />
+          <path
+            d="M12.5 5.5c2.8-.6 5.5.8 6.5 3.5-2 .6-3.8 1.8-5 3.5l-2.8-2.8c1-1.3 1.5-2.8 1.3-4.2z"
+            fill={color}
+            fillOpacity={0.22}
+          />
+        </>
+      );
+    case 'pickaxe':
+      return (
+        <>
+          <path d="M6 19 14.5 10.5" strokeWidth={2.2} />
+          <path
+            d="M9 5.5c3.8-.8 7.5 1 9.5 4.5-.8.8-2 .9-3.2.5-1.5-1.7-3.4-2.8-5.8-3.2-.6-.6-.8-1.2-.5-1.8z"
+            fill={color}
+            fillOpacity={0.22}
+          />
+        </>
+      );
     case 'unarmed':
       // Crossed medieval sword + bow emblem representing the weapon slot.
       return (
@@ -105,52 +127,30 @@ function renderIconPath(iconKey: ItemIconKey, color: string) {
           <circle cx="6.2" cy="17.8" r="1.15" fill={color} stroke="none" />
         </>
       );
-    case 'hood':
+    case 'quiver':
       return (
         <>
-          <path d="M5 19c0-5 2-12 7-14 5 2 7 9 7 14l-3.5-2.5L12 18l-3.5-1.5L5 19z" />
-          <path d="M9.2 12.2c.8-1.8 4.8-1.8 5.6 0-.4 2-1.4 3.3-2.8 3.3s-2.4-1.3-2.8-3.3z" fill={color} fillOpacity={0.2} />
+          <path d="M9 8h6l-1 13h-4L9 8z" fill={color} fillOpacity={0.2} />
+          <path d="M10 8V4m2 4V3m2 5V4" strokeWidth={1.6} />
+          <path d="M8.5 4.5 10 3l1.5 1.5M12.5 4.5 14 3l1.5 1.5" strokeWidth={1.3} />
+          <path d="M9.5 13h5" strokeWidth={1.5} />
         </>
       );
-    case 'shoulderArmor':
+    case 'bodyArmor':
       return (
         <>
-          <path d="M3.5 13c0-3.5 2.5-6 6-6 2 0 3 1.5 2.5 4-.5 2.5-3.2 4.5-6.5 4.5-1.2 0-2-1-2-2.5z" fill={color} fillOpacity={0.2} />
-          <path d="M20.5 13c0-3.5-2.5-6-6-6-2 0-3 1.5-2.5 4 .5 2.5 3.2 4.5 6.5 4.5 1.2 0 2-1 2-2.5z" fill={color} fillOpacity={0.2} />
-          <path d="M9.5 7h5" />
+          <path d="M7 5l5-2 5 2 3 3.5-2.5 3L16 10.5V19H8v-8.5L6.5 11.5 4 8.5 7 5z" fill={color} fillOpacity={0.2} />
+          <path d="M9.5 7.5c.8-1.3 4.2-1.3 5 0" />
+          <path d="M8 13h8" />
         </>
       );
-    case 'armArmor':
+    case 'legArmor':
       return (
         <>
-          <path d="M8 5h8l1.5 6-2 8h-7l-2-8L8 5z" fill={color} fillOpacity={0.18} />
-          <path d="M7.5 11h9" />
-          <path d="M8.5 15h7" />
-        </>
-      );
-    case 'armGuard':
-      return (
-        <>
-          <path d="M7 6h10l-1.2 12H8.2L7 6z" fill={color} fillOpacity={0.2} />
-          <path d="M7.5 10h9" />
-          <path d="M8 14h8" />
-          <circle cx="12" cy="12" r="1.2" fill={color} stroke="none" />
-        </>
-      );
-    case 'kneeGuard':
-      return (
-        <>
-          <path d="M7 7c0-2 2.2-3 5-3s5 1 5 3v6c0 3.5-2.2 6.5-5 7-2.8-.5-5-3.5-5-7V7z" fill={color} fillOpacity={0.2} />
-          <path d="M8 11h8" />
-        </>
-      );
-    case 'shinCloth':
-      return (
-        <>
-          <path d="M8 4h8v16H8z" fill={color} fillOpacity={0.15} />
-          <path d="M8 7l8 3" />
-          <path d="M8 12l8 3" />
-          <path d="M8 17l8 2" />
+          <path d="M7 4h4.5l.5 7-1 9H6.5L7 4z" fill={color} fillOpacity={0.2} />
+          <path d="M17 4h-4.5L12 11l1 9h4.5L17 4z" fill={color} fillOpacity={0.2} />
+          <path d="M7 10.5h4.5M12.5 10.5H17" />
+          <path d="M6.8 15h4M13.2 15h4" />
         </>
       );
     case 'shirt':

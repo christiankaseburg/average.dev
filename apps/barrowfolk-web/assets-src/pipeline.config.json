@@ -1,5 +1,7 @@
 {
   "outputDir": "apps/barrowfolk-web/public/assets/models",
+  "productionDir": "assets/production/barrowfolk/models",
+  "stagingDir": "assets/staging/barrowfolk",
   "sourceDir": "apps/barrowfolk-web/assets-src/models",
   "defaults": {
     "maxTextureSize": 1024,
@@ -7,10 +9,209 @@
     "meshoptLevel": "medium",
     "resampleTolerance": 0.0001
   },
+  "meshyStaging": [
+    {
+      "id": "wood_fence",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_wood_fence_20261222_texture.blend",
+      "outputFile": "structures/WoodFence.glb",
+      "targetTris": 500,
+      "targetWidth": 2.0,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "limestone_wall",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/Meshy_AI_Modular_Limestone_Wall_20261221_image-to-3d-texture.blend",
+      "outputFile": "structures/LimestoneWall.glb",
+      "targetTris": 1200,
+      "targetWidth": 2.0,
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "ballista_tower",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/Meshy_AI_Greek_Ballista_Tower_20261221_image-to-3d-texture.blend",
+      "outputFile": "structures/BallistaTower.glb",
+      "targetTris": 1500,
+      "targetHeight": 3.6,
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "harpy_creep",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/Meshy_AI_Greek_Harpy_Creep_20261221_image-to-3d-texture.blend",
+      "outputFile": "npcs/HarpyCreep.glb",
+      "targetTris": 1200,
+      "targetHeight": 1.8,
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "minotaur_boss",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/Meshy_AI_Greek_Minotaur_Boss_20261221_image-to-3d-texture.blend",
+      "outputFile": "npcs/MinotaurBoss.glb",
+      "targetTris": 1500,
+      "targetHeight": 2.8,
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "tile_limestone_plaza",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_tile_limestone_plaza_20261221_texture.blend",
+      "outputFile": "map/TileLimestonePlaza.glb",
+      "targetTris": 250,
+      "targetWidth": 2.0,
+      "targetDepth": 2.0,
+      "targetHeight": 0.12,
+      "groundAlign": "top",
+      "rotationZDeg": 0,
+      "flatShading": true
+    },
+    {
+      "id": "tile_cobble_path",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_tile_cobble_path_20261221_texture.blend",
+      "outputFile": "map/TileCobblePath.glb",
+      "targetTris": 250,
+      "targetWidth": 2.0,
+      "targetDepth": 2.0,
+      "targetHeight": 0.12,
+      "groundAlign": "top",
+      "rotationZDeg": 0,
+      "flatShading": true
+    },
+    {
+      "id": "tile_resource_ground",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_tile_resource_ground_20261221_texture.blend",
+      "outputFile": "map/TileResourceGround.glb",
+      "targetTris": 250,
+      "targetWidth": 2.0,
+      "targetDepth": 2.0,
+      "targetHeight": 0.12,
+      "groundAlign": "top",
+      "rotationZDeg": 0,
+      "flatShading": true
+    },
+    {
+      "id": "tile_meadow_grass",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_tile_meadow_grass_20261221_texture.blend",
+      "outputFile": "map/TileMeadowGrass.glb",
+      "targetTris": 200,
+      "targetWidth": 2.0,
+      "targetDepth": 2.0,
+      "targetHeight": 0.12,
+      "groundAlign": "top",
+      "rotationZDeg": 0,
+      "flatShading": true
+    },
+    {
+      "id": "olive_tree",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_olive_tree_20261221_texture.blend",
+      "outputFile": "map/OliveTree.glb",
+      "targetTris": 700,
+      "targetHeight": 4.2,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "olive_stump",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_olive_stump_20261221_texture.blend",
+      "outputFile": "map/OliveStump.glb",
+      "targetTris": 300,
+      "targetHeight": 0.6,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "limestone_boulder",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_limestone_boulder_20261221_texture.blend",
+      "outputFile": "map/LimestoneBoulder.glb",
+      "targetTris": 550,
+      "targetHeight": 1.45,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "boulder_rubble",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_boulder_rubble_20261221_texture.blend",
+      "outputFile": "map/BoulderRubble.glb",
+      "targetTris": 300,
+      "targetHeight": 0.35,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "border_cliff",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_border_cliff_20261221_texture.blend",
+      "outputFile": "map/BorderCliff.glb",
+      "targetTris": 650,
+      "targetWidth": 4.0,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "ruin_pillar",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_ruin_pillar_20261221_texture.blend",
+      "outputFile": "map/RuinPillar.glb",
+      "targetTris": 500,
+      "targetHeight": 3.0,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
+      "id": "wall_junction_pillar",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_wall_junction_pillar_20261221_texture.blend",
+      "outputFile": "map/WallJunctionPillar.glb",
+      "targetTris": 350,
+      "targetWidth": 0.52,
+      "targetDepth": 0.52,
+      "targetHeight": 2.04,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false,
+      "materialMatch": {
+        "sourceBlend": "assets/staging/barrowfolk/structures/LimestoneWall.blend",
+        "corniceZ": 1.60,
+        "capZ": 1.74,
+        "stoneUvRect": [0.658, 0.285, 0.735, 0.385],
+        "corniceUvRect": [0.505, 0.690, 0.560, 0.745],
+        "capUvRect": [0.628, 0.565, 0.684, 0.622],
+        "splitAngleDeg": 38
+      }
+    },
+    {
+      "id": "greek_heroic_base_character",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_greek_heroic_base_character_20261222_texture.blend",
+      "outputFile": "character/GreekHeroicBaseCharacter.glb",
+      "targetTris": 1500,
+      "targetHeight": 1.77,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false
+    }
+  ],
   "characterBundle": {
     "outputFile": "Character.glb",
     "sizeBudgetKb": 3000,
     "baseRigFile": "Brow_Draw.glb",
+    "removeMeshNodes": [
+      "Hood",
+      "Shoulder Armor",
+      "Arm Armor",
+      "Arm Guard",
+      "Knee Guard",
+      "Shin Cloth",
+      "Shin Cloth 2",
+      "Arrow Box",
+      "Arrow1",
+      "Arrow3.001"
+    ],
     "meshImports": [
       {
         "file": "BaseCharacter.glb",
@@ -21,6 +222,36 @@
         "file": "Sword.glb",
         "meshNodeName": "Sword",
         "replaceExisting": false
+      },
+      {
+        "file": "CombinedGear.glb",
+        "meshNodeName": "Body Armor",
+        "replaceExisting": true
+      },
+      {
+        "file": "CombinedGear.glb",
+        "meshNodeName": "Legs Armor",
+        "replaceExisting": true
+      },
+      {
+        "file": "CombinedGear.glb",
+        "meshNodeName": "Quiver",
+        "replaceExisting": true
+      },
+      {
+        "file": "CombinedGear.glb",
+        "meshNodeName": "default_arrow",
+        "replaceExisting": true
+      },
+      {
+        "file": "Tools.glb",
+        "meshNodeName": "Hatchet",
+        "replaceExisting": true
+      },
+      {
+        "file": "Tools.glb",
+        "meshNodeName": "Pickaxe",
+        "replaceExisting": true
       }
     ],
     "animations": [
@@ -28,10 +259,159 @@
       { "file": "Run.glb", "clipName": "Run" },
       { "file": "Punch.glb", "clipName": "Punch" },
       { "file": "Sword.glb", "clipName": "Sword" },
+      { "file": "Chop.glb", "clipName": "Chop" },
+      { "file": "Mine.glb", "clipName": "Mine" },
       { "file": "Brow_Draw.glb", "clipName": "Brow_Draw" },
       { "file": "Brow_Release.glb", "clipName": "Bow_Release" },
       { "file": "Death.glb", "clipName": "Death" }
     ]
   },
-  "standaloneModels": []
+  "standaloneModels": [
+    {
+      "file": "structures/WoodFence.glb",
+      "outputFile": "structures/WoodFence.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "structures/LimestoneWall.glb",
+      "outputFile": "structures/LimestoneWall.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 450,
+      "quantizePosition": true
+    },
+    {
+      "file": "structures/BallistaTower.glb",
+      "outputFile": "structures/BallistaTower.glb",
+      "maxTextureSize": 1024,
+      "webpQuality": 85,
+      "sizeBudgetKb": 600,
+      "quantizePosition": true
+    },
+    {
+      "file": "npcs/HarpyCreep.glb",
+      "outputFile": "npcs/HarpyCreep.glb",
+      "maxTextureSize": 1024,
+      "webpQuality": 85,
+      "sizeBudgetKb": 550,
+      "quantizePosition": false,
+      "expectedAnimations": ["Idle", "Walk", "Attack", "Hurt", "Death"]
+    },
+    {
+      "file": "npcs/MinotaurBoss.glb",
+      "outputFile": "npcs/MinotaurBoss.glb",
+      "maxTextureSize": 1024,
+      "webpQuality": 85,
+      "sizeBudgetKb": 600,
+      "quantizePosition": false,
+      "expectedAnimations": ["Idle", "Walk", "Attack", "Hurt", "Death"]
+    },
+    {
+      "file": "map/TileLimestonePlaza.glb",
+      "outputFile": "map/TileLimestonePlaza.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/TileCobblePath.glb",
+      "outputFile": "map/TileCobblePath.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/TileResourceGround.glb",
+      "outputFile": "map/TileResourceGround.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/TileMeadowGrass.glb",
+      "outputFile": "map/TileMeadowGrass.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/OliveTree.glb",
+      "outputFile": "map/OliveTree.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/OliveStump.glb",
+      "outputFile": "map/OliveStump.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/LimestoneBoulder.glb",
+      "outputFile": "map/LimestoneBoulder.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/BoulderRubble.glb",
+      "outputFile": "map/BoulderRubble.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/BorderCliff.glb",
+      "outputFile": "map/BorderCliff.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/BorderCliffCorner.glb",
+      "outputFile": "map/BorderCliffCorner.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/RuinPillar.glb",
+      "outputFile": "map/RuinPillar.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "map/WallJunctionPillar.glb",
+      "outputFile": "map/WallJunctionPillar.glb",
+      "maxTextureSize": 512,
+      "webpQuality": 85,
+      "sizeBudgetKb": 350,
+      "quantizePosition": true
+    },
+    {
+      "file": "character/GreekHeroicBaseCharacter.glb",
+      "outputFile": "character/GreekHeroicBaseCharacter.glb",
+      "maxTextureSize": 1024,
+      "webpQuality": 85,
+      "sizeBudgetKb": 500,
+      "quantizePosition": true
+    }
+  ]
 }

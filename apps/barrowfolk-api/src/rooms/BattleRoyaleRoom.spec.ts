@@ -1,11 +1,11 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Client } from 'colyseus';
-import { MESSAGE_TYPES } from '@average.dev/barrowfolk-shared';
+import { MESSAGE_TYPES, type GameType } from '@average.dev/barrowfolk-shared';
 import { BattleRoyaleRoom } from './BattleRoyaleRoom';
 
 type MessageHandler = (client: Client, payload?: unknown) => void;
 
-function createRoomHarness() {
+function createRoomHarness(gameType?: GameType) {
   const room = new BattleRoyaleRoom();
   const handlers = new Map<string, MessageHandler>();
 
@@ -25,7 +25,7 @@ function createRoomHarness() {
     return () => handlers.delete(type);
   }) as unknown as BattleRoyaleRoom['onMessage']);
 
-  room.onCreate({ lobbyName: '  Iron Barrow  ', maxPlayers: 8 });
+  room.onCreate({ lobbyName: '  Iron Barrow  ', maxPlayers: 8, gameType });
 
   return {
     room,
@@ -252,6 +252,7 @@ describe('BattleRoyaleRoom', () => {
       p1.z = 0;
       p1.rotationY = 0;
       p1.weapon = 'bow';
+      p1.equipment.quiver = true;
       p2.x = 0;
       p2.z = 8;
       p2.health = 26;
@@ -297,7 +298,7 @@ describe('BattleRoyaleRoom', () => {
     expect(player).toBeDefined();
     if (!player) return;
 
-    player.equipment.hood = true;
+    player.equipment.bodyArmor = true;
     player.weapon = 'sword';
     const itemsBefore = room.state.items.size;
 
@@ -315,10 +316,10 @@ describe('BattleRoyaleRoom', () => {
     expect(room.state.items.size).toBe(itemsBefore + 1);
 
     // Armor and weapon slots remain removable
-    handlers.get(MESSAGE_TYPES.UNEQUIP_SLOT)?.(client, { slot: 'hood' });
-    expect(player.equipment.hood).toBe(false);
+    handlers.get(MESSAGE_TYPES.UNEQUIP_SLOT)?.(client, { slot: 'bodyArmor' });
+    expect(player.equipment.bodyArmor).toBe(false);
     expect(player.inventory.length).toBe(2);
-    expect(player.inventory[1].slot).toBe('hood');
+    expect(player.inventory[1].slot).toBe('bodyArmor');
 
     handlers.get(MESSAGE_TYPES.DROP_ITEM)?.(client, {
       source: 'equipped',
@@ -326,6 +327,51 @@ describe('BattleRoyaleRoom', () => {
     });
     expect(player.weapon).toBe('unarmed');
     expect(room.state.items.size).toBe(itemsBefore + 2);
+  });
+
+  it('blocks bow draw and release when no quiver is equipped and cancels charge if quiver is removed mid-draw', () => {
+    const { room, handlers, tick } = createRoomHarness();
+    const host = makeClient('session-1');
+    room.onJoin(host, { playerName: 'Alden' });
+    readyAllAndStart(handlers, [host], host, tick);
+
+    const p1 = room.state.players.get('session-1');
+    expect(p1).toBeDefined();
+    if (!p1) return;
+
+    p1.weapon = 'bow';
+    p1.equipment.quiver = false;
+
+    handlers.get(MESSAGE_TYPES.ATTACK)?.(host, { phase: 'start' });
+    expect(p1.action).toBe('idle');
+    expect(room.state.projectiles.size).toBe(0);
+
+    handlers.get(MESSAGE_TYPES.ATTACK)?.(host, { phase: 'release' });
+    expect(room.state.projectiles.size).toBe(0);
+
+    // Equip quiver -> draw begins -> unequip mid-draw -> release spawns no projectile
+    p1.equipment.quiver = true;
+    handlers.get(MESSAGE_TYPES.ATTACK)?.(host, { phase: 'start' });
+    expect(p1.action).toBe('bow_draw');
+
+    handlers.get(MESSAGE_TYPES.UNEQUIP_SLOT)?.(host, { slot: 'quiver' });
+    expect(p1.equipment.quiver).toBe(false);
+    expect(p1.action).toBe('idle');
+
+    handlers.get(MESSAGE_TYPES.ATTACK)?.(host, { phase: 'release' });
+    expect(room.state.projectiles.size).toBe(0);
+
+    // Equip quiver -> draw begins -> drop mid-draw -> release spawns no projectile
+    p1.equipment.quiver = true;
+    handlers.get(MESSAGE_TYPES.ATTACK)?.(host, { phase: 'start' });
+    expect(p1.action).toBe('bow_draw');
+
+    handlers.get(MESSAGE_TYPES.DROP_ITEM)?.(host, { source: 'equipped', slot: 'quiver' });
+    expect(p1.equipment.quiver).toBe(false);
+    expect(p1.action).toBe('idle');
+
+    handlers.get(MESSAGE_TYPES.ATTACK)?.(host, { phase: 'release' });
+    expect(room.state.projectiles.size).toBe(0);
   });
 
   it('fires bow projectiles toward aimRotationY provided on attack release', () => {
@@ -339,6 +385,7 @@ describe('BattleRoyaleRoom', () => {
     const p1 = room.state.players.get('session-1');
     if (p1) {
       p1.weapon = 'bow';
+      p1.equipment.quiver = true;
       p1.rotationY = 0; // facing +Z initially
     }
 
@@ -370,12 +417,12 @@ describe('BattleRoyaleRoom', () => {
     p1.x = 0;
     p1.z = 0;
     p1.weapon = 'unarmed';
-    p1.equipment.hood = false;
+    p1.equipment.bodyArmor = false;
     p1.equipment.shirt = false;
     p2.x = 1.2;
     p2.z = 0;
     p2.weapon = 'sword';
-    p2.equipment.hood = true;
+    p2.equipment.bodyArmor = true;
     p2.equipment.shirt = true;
     p2.equipment.pants = true;
     p2.equipment.shoes = true;
@@ -386,8 +433,8 @@ describe('BattleRoyaleRoom', () => {
     const invItem = p2.inventory;
     expect(lootBow).toBe(0);
     // Give victim a backpack item by unequipping a temporary armor piece.
-    p2.equipment.shoulderArmor = true;
-    handlers.get(MESSAGE_TYPES.UNEQUIP_SLOT)?.(victim, { slot: 'shoulderArmor' });
+    p2.equipment.legArmor = true;
+    handlers.get(MESSAGE_TYPES.UNEQUIP_SLOT)?.(victim, { slot: 'legArmor' });
     expect(invItem.length).toBe(1);
     const backpackId = invItem[0].id;
 
@@ -446,15 +493,15 @@ describe('BattleRoyaleRoom', () => {
     expect(p1.equipment.shirt).toBe(true);
     expect(p2.equipment.shirt).toBe(false);
 
-    // Auto-equip empty hood slot
+    // Auto-equip empty bodyArmor slot
     handlers.get(MESSAGE_TYPES.LOOT_PLAYER)?.(host, {
       targetSessionId: 'session-2',
       source: 'equipped',
-      slot: 'hood',
+      slot: 'bodyArmor',
       autoEquip: true,
     });
-    expect(p1.equipment.hood).toBe(true);
-    expect(p2.equipment.hood).toBe(false);
+    expect(p1.equipment.bodyArmor).toBe(true);
+    expect(p2.equipment.bodyArmor).toBe(false);
 
     // Occupied clothing slots (pants, shoes, belt) move into looter's backpack and strip victim bare
     for (const slot of ['pants', 'shoes', 'belt'] as const) {
@@ -479,7 +526,7 @@ describe('BattleRoyaleRoom', () => {
       'pants',
       'shoes',
       'belt',
-      'shoulderArmor',
+      'legArmor',
     ]);
   });
 
@@ -501,8 +548,8 @@ describe('BattleRoyaleRoom', () => {
     p2.z = 0;
     p2.isAlive = false;
     p2.action = 'death';
-    p2.equipment.hood = false;
-    p1.equipment.hood = false;
+    p2.equipment.bodyArmor = false;
+    p1.equipment.bodyArmor = false;
     p2.equipment.pants = true;
     p1.equipment.pants = true;
 
@@ -524,20 +571,20 @@ describe('BattleRoyaleRoom', () => {
     expect(p1.inventory.length).toBe(12);
 
     // Empty slot with autoEquip still succeeds even when backpack is full
-    p2.equipment.hood = true;
+    p2.equipment.bodyArmor = true;
     handlers.get(MESSAGE_TYPES.LOOT_PLAYER)?.(host, {
       targetSessionId: 'session-2',
       source: 'equipped',
-      slot: 'hood',
+      slot: 'bodyArmor',
       autoEquip: true,
     });
-    expect(p1.equipment.hood).toBe(true);
-    expect(p2.equipment.hood).toBe(false);
+    expect(p1.equipment.bodyArmor).toBe(true);
+    expect(p2.equipment.bodyArmor).toBe(false);
     expect(p1.inventory.length).toBe(12);
   });
 
-  it('places, updates, removes, and clears builder structures during active play', () => {
-    const { room, handlers, tick } = createRoomHarness();
+  it('places, updates, removes, and clears builder structures during active Playground play', () => {
+    const { room, handlers, tick } = createRoomHarness('playground');
     const host = makeClient('session-1');
     room.onJoin(host, { playerName: 'Alden' });
     readyAllAndStart(handlers, [host], host, tick);
@@ -576,9 +623,9 @@ describe('BattleRoyaleRoom', () => {
     expect(room.state.structures.get(placed.id)?.z).toBeCloseTo(6, 3);
     expect(room.state.structures.get(placed.id)?.rotationY).toBeCloseTo(0, 3);
 
-    // Place a second prop and delete the first
+    // Place a second structure and delete the first
     handlers.get(MESSAGE_TYPES.PLACE_STRUCTURE)?.(host, {
-      buildableId: 'wooden_crate',
+      buildableId: 'ballista_tower',
       x: 0,
       z: 0,
       rotationY: 0,
@@ -594,8 +641,23 @@ describe('BattleRoyaleRoom', () => {
     expect(room.state.structures.size).toBe(0);
   });
 
+  it('rejects builder placement commands in battle_royale mode', () => {
+    const { room, handlers, tick } = createRoomHarness('battle_royale');
+    const host = makeClient('session-1');
+    room.onJoin(host, { playerName: 'Alden' });
+    readyAllAndStart(handlers, [host], host, tick);
+
+    handlers.get(MESSAGE_TYPES.PLACE_STRUCTURE)?.(host, {
+      buildableId: 'wood_fence',
+      x: 2,
+      z: 4,
+      rotationY: 0,
+    });
+    expect(room.state.structures.size).toBe(0);
+  });
+
   it('blocks player movement through placed fences and rejects overlapping/player-blocking placements', () => {
-    const { room, handlers, tick } = createRoomHarness();
+    const { room, handlers, tick } = createRoomHarness('playground');
     const host = makeClient('session-1');
     room.onJoin(host, { playerName: 'Alden' });
     readyAllAndStart(handlers, [host], host, tick);
@@ -647,5 +709,331 @@ describe('BattleRoyaleRoom', () => {
     }
 
     expect(p1.z).toBeGreaterThanOrEqual(0.67);
+  });
+});
+
+describe('Multi-Game-Type & Zombie Defense', () => {
+  function createCustomRoomHarness(options: {
+    lobbyName?: string;
+    gameType?: GameType;
+    maxPlayers?: number;
+  }) {
+    const room = new BattleRoyaleRoom();
+    const handlers = new Map<string, MessageHandler>();
+    const setMetadata = vi.fn().mockResolvedValue(undefined);
+    const lock = vi.fn().mockResolvedValue(undefined);
+    const unlock = vi.fn().mockResolvedValue(undefined);
+    let simulationCallback: ((deltaTimeMs: number) => void) | null = null;
+
+    vi.spyOn(room, 'setMetadata').mockImplementation(setMetadata);
+    vi.spyOn(room, 'lock').mockImplementation(lock);
+    vi.spyOn(room, 'unlock').mockImplementation(unlock);
+    vi.spyOn(room, 'setSimulationInterval').mockImplementation((cb) => {
+      simulationCallback = cb;
+    });
+    vi.spyOn(room, 'onMessage').mockImplementation(((type: string, callback: MessageHandler) => {
+      handlers.set(type, callback);
+      return () => handlers.delete(type);
+    }) as unknown as BattleRoyaleRoom['onMessage']);
+
+    room.onCreate(options);
+    return {
+      room,
+      handlers,
+      setMetadata,
+      tick: (deltaTimeMs: number) => simulationCallback?.(deltaTimeMs),
+    };
+  }
+
+  it('clamps zombie_defense maxPlayers to 4 and supports host switching modes and kicking over-capacity players', () => {
+    const { room, handlers } = createCustomRoomHarness({
+      lobbyName: 'Keep',
+      gameType: 'battle_royale',
+      maxPlayers: 8,
+    });
+    const host = makeClient('s-1');
+    const guests = [makeClient('s-2'), makeClient('s-3'), makeClient('s-4'), makeClient('s-5')];
+    room.onJoin(host, { playerName: 'Host' });
+    guests.forEach((g, i) => room.onJoin(g, { playerName: `Guest${i}` }));
+
+    for (const c of [host, ...guests]) {
+      handlers.get(MESSAGE_TYPES.SET_READY)?.(c, { assetsLoaded: true, isReady: true });
+    }
+
+    // Host switches to zombie_defense -> clamps cap to 4, keeps 5 connected, blocks start.
+    handlers.get(MESSAGE_TYPES.SET_GAME_SETTINGS)?.(host, {
+      gameType: 'zombie_defense',
+      maxPlayers: 16,
+    });
+    expect(room.state.gameType).toBe('zombie_defense');
+    expect(room.state.maxPlayers).toBe(4);
+    expect(room.maxClients).toBe(4);
+    expect(room.state.players.size).toBe(5);
+
+    handlers.get(MESSAGE_TYPES.START_MATCH)?.(host);
+    expect(room.state.phase).toBe('lobby');
+
+    // Non-host cannot kick or change settings.
+    handlers.get(MESSAGE_TYPES.KICK_PLAYER)?.(guests[0], { targetSessionId: 's-5' });
+    expect(room.state.players.size).toBe(5);
+
+    // Host kicks one player -> now 4 / 4, match can start.
+    handlers.get(MESSAGE_TYPES.KICK_PLAYER)?.(host, { targetSessionId: 's-5' });
+    expect(room.state.players.size).toBe(4);
+
+    handlers.get(MESSAGE_TYPES.START_MATCH)?.(host);
+    expect(room.state.phase).toBe('countdown');
+  });
+
+  it('supports solo zombie defense loop: harvest, resource-gated build, fast spawn, wave clear, and defeat', () => {
+    const { room, handlers, tick } = createCustomRoomHarness({
+      lobbyName: 'Solo Keep',
+      gameType: 'zombie_defense',
+      maxPlayers: 1,
+    });
+    const host = makeClient('solo-1');
+    room.onJoin(host, { playerName: 'Alden' });
+    readyAllAndStart(handlers, [host], host, tick);
+
+    const player = room.state.players.get('solo-1');
+    expect(player).toBeDefined();
+    if (!player) return;
+
+    expect(room.state.phase).toBe('playing');
+    expect(room.state.waveNumber).toBe(1);
+    expect(room.state.wavePhase).toBe('prep');
+    expect(player.weapon).toBe('sword');
+    expect(player.inventory.some((i) => i.weapon === 'hatchet')).toBe(true);
+    expect(player.inventory.some((i) => i.weapon === 'pickaxe')).toBe(true);
+    expect(player.inventory.some((i) => i.weapon === 'bow')).toBe(true);
+    expect(player.inventory.some((i) => i.slot === 'quiver')).toBe(true);
+    expect(room.state.resourceNodes.size).toBeGreaterThan(0);
+
+    // Cannot build wood_fence without 2 wood
+    handlers.get(MESSAGE_TYPES.PLACE_STRUCTURE)?.(host, {
+      buildableId: 'wood_fence',
+      x: 4,
+      z: 4,
+      rotationY: 0,
+    });
+    expect(room.state.structures.size).toBe(0);
+
+    // Move next to a wood node, equip hatchet (2x wood yield), and harvest via message
+    const woodNode = Array.from(room.state.resourceNodes.values()).find(
+      (n) => n.resourceType === 'wood'
+    );
+    expect(woodNode).toBeDefined();
+    if (!woodNode) return;
+    player.x = woodNode.x;
+    player.z = woodNode.z + 1;
+    handlers.get(MESSAGE_TYPES.EQUIP_LOADOUT)?.(host, { weapon: 'hatchet' });
+    handlers.get(MESSAGE_TYPES.HARVEST_RESOURCE)?.(host, { nodeId: woodNode.id });
+    expect(player.resources.wood).toBe(2);
+
+    // Now placing wood_fence succeeds and deducts 2 wood
+    handlers.get(MESSAGE_TYPES.PLACE_STRUCTURE)?.(host, {
+      buildableId: 'wood_fence',
+      x: 4,
+      z: 4,
+      rotationY: 0,
+    });
+    expect(room.state.structures.size).toBe(1);
+    expect(player.resources.wood).toBe(0);
+    const placed = Array.from(room.state.structures.values())[0];
+    expect(placed.health).toBe(120);
+    expect(placed.maxHealth).toBe(120);
+
+    // Removing during prep refunds 100% wood
+    handlers.get(MESSAGE_TYPES.REMOVE_STRUCTURE)?.(host, { id: placed.id });
+    expect(room.state.structures.size).toBe(0);
+    expect(player.resources.wood).toBe(2);
+
+    // Fast spawn triggers combat wave immediately
+    handlers.get(MESSAGE_TYPES.START_WAVE_EARLY)?.(host);
+    expect(room.state.wavePhase).toBe('combat');
+    expect(room.state.npcs.size).toBe(4);
+    expect(room.state.zombiesRemaining).toBe(4);
+
+    // Defeat all zombies via melee -> advances to Day 2 prep phase
+    handlers.get(MESSAGE_TYPES.EQUIP_LOADOUT)?.(host, { weapon: 'sword' });
+    for (const npc of Array.from(room.state.npcs.values())) {
+      npc.health = 1;
+      const runtimeNpc = (room as unknown as { activeNpcs: Map<string, { health: number; isAlive: boolean }> }).activeNpcs.get(npc.id);
+      if (runtimeNpc) {
+        runtimeNpc.health = 1;
+        runtimeNpc.isAlive = false;
+      }
+    }
+    tick(100);
+    expect(room.state.waveNumber).toBe(2);
+    expect(room.state.wavePhase).toBe('prep');
+
+    // Start Day 2 wave and let all players die -> match ends
+    handlers.get(MESSAGE_TYPES.START_WAVE_EARLY)?.(host);
+    player.isAlive = false;
+    player.health = 0;
+    tick(100);
+    expect(room.state.phase).toBe('ended');
+  });
+
+  it('keeps playground unlocked for drop-in players, spawns NPCs/items, replenishes nodes, and auto-revives', () => {
+    const { room, handlers, lock, tick } = createRoomHarness('playground');
+    const host = makeClient('s-1');
+    room.onJoin(host, { playerName: 'DevHost' });
+    readyAllAndStart(handlers, [host], host, tick);
+
+    expect(room.state.phase).toBe('playing');
+    expect(room.state.arenaSize).toBe(80);
+    expect(room.state.resourceNodes.size).toBe(24);
+    expect(lock).not.toHaveBeenCalled();
+
+    // Drop in a second player mid-session
+    const dropIn = makeClient('s-2');
+    room.onJoin(dropIn, { playerName: 'DevGuest' });
+    const p2 = room.state.players.get('s-2');
+    expect(p2).toBeDefined();
+    expect(p2?.isAlive).toBe(true);
+    expect(p2?.weapon).toBe('sword');
+    expect(p2?.inventory.length).toBeGreaterThanOrEqual(4);
+
+    // Spawn test NPCs and gear
+    handlers.get(MESSAGE_TYPES.SPAWN_PLAYGROUND_NPC)?.(host, {
+      npcType: 'minotaur_boss',
+      x: 4,
+      z: 4,
+    });
+    expect(room.state.npcs.size).toBe(1);
+    expect(Array.from(room.state.npcs.values())[0].npcType).toBe('minotaur_boss');
+
+    handlers.get(MESSAGE_TYPES.SPAWN_PLAYGROUND_ITEM)?.(host, {
+      kind: 'weapon',
+      weapon: 'bow',
+      x: -2,
+      z: 2,
+    });
+    expect(room.state.items.size).toBe(1);
+
+    // Deplete a resource node and replenish via Playground action
+    const firstNode = Array.from(room.state.resourceNodes.values())[0];
+    firstNode.remaining = 0;
+    handlers.get(MESSAGE_TYPES.PLAYGROUND_ACTION)?.(host, {
+      action: 'replenish_resources',
+    });
+    expect(firstNode.remaining).toBe(firstNode.maxAmount);
+
+    // Clear NPCs and items
+    handlers.get(MESSAGE_TYPES.PLAYGROUND_ACTION)?.(host, {
+      action: 'clear_npcs',
+    });
+    handlers.get(MESSAGE_TYPES.PLAYGROUND_ACTION)?.(host, {
+      action: 'clear_items',
+    });
+    expect(room.state.npcs.size).toBe(0);
+    expect(room.state.items.size).toBe(0);
+
+    // Eliminating a player does not end Playground and auto-revives
+    const p1 = room.state.players.get('s-1');
+    expect(p1).toBeDefined();
+    if (!p1) return;
+    p1.isAlive = false;
+    p1.health = 0;
+    tick(100);
+    expect(room.state.phase).toBe('playing');
+
+    handlers.get(MESSAGE_TYPES.PLAYGROUND_ACTION)?.(host, {
+      action: 'heal_player',
+    });
+    expect(p1.isAlive).toBe(true);
+    expect(p1.health).toBe(p1.maxHealth);
+  });
+
+  it('supports continuous Hold [E] harvesting across ticks, cancels on stop or movement, and ends on depletion', () => {
+    vi.useFakeTimers();
+    try {
+      vi.setSystemTime(new Date('2026-01-01T00:00:00.000Z'));
+      const { room, handlers, tick } = createRoomHarness('zombie_defense');
+      const host = makeClient('s-1');
+      room.onJoin(host, { playerName: 'Gatherer' });
+      readyAllAndStart(handlers, [host], host, tick);
+
+      const player = room.state.players.get('s-1');
+      const woodNode = Array.from(room.state.resourceNodes.values()).find(
+        (n) => n.resourceType === 'wood'
+      );
+      expect(player).toBeDefined();
+      expect(woodNode).toBeDefined();
+      if (!player || !woodNode) return;
+
+      player.x = woodNode.x;
+      player.z = woodNode.z + 1;
+      handlers.get(MESSAGE_TYPES.EQUIP_LOADOUT)?.(host, { weapon: 'hatchet' });
+
+      // Start holding E -> immediate first strike (+2 wood) and keeps action in 'chop'
+      handlers.get(MESSAGE_TYPES.HARVEST_RESOURCE)?.(host, {
+        nodeId: woodNode.id,
+        phase: 'start',
+      });
+      expect(player.resources.wood).toBe(2);
+      expect(player.action).toBe('chop');
+
+      // Advance one full harvest cycle (650ms) -> second strike (+2 wood)
+      vi.advanceTimersByTime(660);
+      tick(33);
+      expect(player.resources.wood).toBe(4);
+      expect(player.action).toBe('chop');
+
+      // Releasing E stops further strikes after current cycle
+      handlers.get(MESSAGE_TYPES.HARVEST_RESOURCE)?.(host, { phase: 'stop' });
+      vi.advanceTimersByTime(700);
+      tick(33);
+      expect(player.resources.wood).toBe(4);
+
+      // Start holding E again and verify movement cancels immediately
+      woodNode.remaining = woodNode.maxAmount;
+      handlers.get(MESSAGE_TYPES.HARVEST_RESOURCE)?.(host, {
+        nodeId: woodNode.id,
+        phase: 'start',
+      });
+      expect(player.resources.wood).toBe(6);
+      handlers.get(MESSAGE_TYPES.PLAYER_INPUT)?.(host, {
+        forward: true,
+        backward: false,
+        left: false,
+        right: false,
+        jump: false,
+      });
+      vi.advanceTimersByTime(100);
+      tick(33);
+      expect(player.action).not.toBe('chop');
+      vi.advanceTimersByTime(700);
+      tick(33);
+      expect(player.resources.wood).toBe(6);
+
+      // Start holding E on a nearly depleted stone node -> stops automatically when remaining reaches 0
+      const stoneNode = Array.from(room.state.resourceNodes.values()).find(
+        (n) => n.resourceType === 'stone'
+      );
+      expect(stoneNode).toBeDefined();
+      if (!stoneNode) return;
+      handlers.get(MESSAGE_TYPES.PLAYER_INPUT)?.(host, {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        jump: false,
+      });
+      player.x = stoneNode.x;
+      player.z = stoneNode.z + 1;
+      stoneNode.remaining = 2;
+      handlers.get(MESSAGE_TYPES.EQUIP_LOADOUT)?.(host, { weapon: 'pickaxe' });
+      handlers.get(MESSAGE_TYPES.HARVEST_RESOURCE)?.(host, {
+        nodeId: stoneNode.id,
+        phase: 'start',
+      });
+      expect(stoneNode.remaining).toBe(0);
+      expect(player.resources.stone).toBe(2);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

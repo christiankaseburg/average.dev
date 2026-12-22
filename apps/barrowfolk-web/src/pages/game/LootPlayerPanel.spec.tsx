@@ -30,6 +30,7 @@ function makePlayer(overrides: Partial<PlayerSnapshot> = {}): PlayerSnapshot {
     kills: 0,
     equipment: createDefaultLoadout(),
     inventory: [],
+    resources: { wood: 0, stone: 0 },
     ...overrides,
   };
 }
@@ -51,7 +52,8 @@ describe('LootPlayerPanel', () => {
       equipment: createEmptyLoadout(),
     });
     const victimEq = createDefaultLoadout();
-    victimEq.hood = true;
+    victimEq.quiver = true;
+    victimEq.bodyArmor = true;
     const victim = makePlayer({
       sessionId: 's-2',
       name: 'Rowan',
@@ -82,6 +84,7 @@ describe('LootPlayerPanel', () => {
     );
 
     expect(screen.getByText('Loot · Rowan')).toBeTruthy();
+    expect(screen.getByTestId('loot-item-equipped-quiver')).toBeTruthy();
     expect(screen.getByText('Clothes')).toBeTruthy();
     expect(screen.getByText('Armor')).toBeTruthy();
 
@@ -111,8 +114,8 @@ describe('LootPlayerPanel', () => {
 
     onLootPlayer.mockClear();
     fireEvent.click(screen.getByRole('button', { name: 'Loot All' }));
-    // 1 weapon + 1 hood + 4 clothes + 1 backpack bow = 7 loot actions
-    expect(onLootPlayer).toHaveBeenCalledTimes(7);
+    // 1 weapon + 1 quiver + 1 bodyArmor + 4 clothes + 1 backpack bow = 8 loot actions
+    expect(onLootPlayer).toHaveBeenCalledTimes(8);
 
     fireEvent.click(screen.getByRole('button', { name: /Close \[E\]/i }));
     expect(onClose).toHaveBeenCalledTimes(1);
@@ -131,12 +134,12 @@ describe('LootPlayerPanel', () => {
     const looter = makePlayer({
       sessionId: 's-1',
       weapon: 'sword',
-      equipment: createDefaultLoadout(), // hood empty, shirt/pants/shoes/belt occupied
+      equipment: createDefaultLoadout(), // bodyArmor empty, shirt/pants/shoes/belt occupied
       inventory: fullInventory,
     });
 
     const victimEq = createDefaultLoadout();
-    victimEq.hood = true;
+    victimEq.bodyArmor = true;
     const victim = makePlayer({
       sessionId: 's-2',
       name: 'Rowan',
@@ -158,15 +161,15 @@ describe('LootPlayerPanel', () => {
     );
 
     const shirtBtn = screen.getByTestId('loot-item-equipped-shirt') as HTMLButtonElement;
-    const hoodBtn = screen.getByTestId('loot-item-equipped-hood') as HTMLButtonElement;
+    const bodyArmorBtn = screen.getByTestId('loot-item-equipped-bodyArmor') as HTMLButtonElement;
     expect(shirtBtn.disabled).toBe(true);
-    expect(hoodBtn.disabled).toBe(false);
+    expect(bodyArmorBtn.disabled).toBe(false);
 
-    fireEvent.click(hoodBtn);
+    fireEvent.click(bodyArmorBtn);
     expect(onLootPlayer).toHaveBeenCalledWith({
       targetSessionId: 's-2',
       source: 'equipped',
-      slot: 'hood',
+      slot: 'bodyArmor',
       autoEquip: true,
     });
   });

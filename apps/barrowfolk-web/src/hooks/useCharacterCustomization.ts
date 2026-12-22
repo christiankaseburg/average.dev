@@ -33,12 +33,14 @@ export const CUSTOMIZATION_ANIMATIONS: readonly CustomizationAnimationOption[] =
   { action: 'run', label: 'Run' },
   { action: 'punch', label: 'Punch' },
   { action: 'sword', label: 'Sword' },
+  { action: 'chop', label: 'Chop' },
+  { action: 'mine', label: 'Mine' },
   { action: 'bow_draw', label: 'Bow Draw' },
   { action: 'bow_release', label: 'Bow Release' },
   { action: 'death', label: 'Death' },
 ];
 
-const WEAPON_OPTIONS: readonly WeaponType[] = ['unarmed', 'sword', 'bow'];
+const WEAPON_OPTIONS: readonly WeaponType[] = ['unarmed', 'sword', 'bow', 'hatchet', 'pickaxe'];
 
 export function getSlotOptions(slot: GearSlotId): readonly SlotOption[] {
   if (slot === 'weapon') {

@@ -35,10 +35,12 @@ describe('CustomizationPage', () => {
     );
 
     expect(screen.getByTestId('custom-slot-value-weapon').textContent).toBe('Unarmed');
-    expect(screen.getByTestId('custom-slot-value-hood').textContent).toBe('None');
+    expect(screen.getByTestId('custom-slot-value-quiver').textContent).toBe('None');
+    expect(screen.getByTestId('custom-slot-value-bodyArmor').textContent).toBe('None');
+    expect(screen.getByTestId('custom-slot-value-legArmor').textContent).toBe('None');
     expect(screen.getByTestId('custom-slot-value-pants').textContent).toBe('None');
 
-    // Cycle weapon forward: Unarmed -> Sword -> Bow -> Unarmed
+    // Cycle weapon forward: Unarmed -> Sword -> Bow -> Hatchet -> Pickaxe -> Unarmed
     const nextWeapon = screen.getByRole('button', { name: 'Next Weapon' });
     const prevWeapon = screen.getByRole('button', { name: 'Previous Weapon' });
 
@@ -47,17 +49,26 @@ describe('CustomizationPage', () => {
     fireEvent.click(nextWeapon);
     expect(screen.getByTestId('custom-slot-value-weapon').textContent).toBe('Bow');
     fireEvent.click(nextWeapon);
+    expect(screen.getByTestId('custom-slot-value-weapon').textContent).toBe('Hatchet');
+    fireEvent.click(nextWeapon);
+    expect(screen.getByTestId('custom-slot-value-weapon').textContent).toBe('Pickaxe');
+    fireEvent.click(nextWeapon);
     expect(screen.getByTestId('custom-slot-value-weapon').textContent).toBe('Unarmed');
 
-    // Cycle weapon backward: Unarmed -> Bow
+    // Cycle weapon backward: Unarmed -> Pickaxe
     fireEvent.click(prevWeapon);
-    expect(screen.getByTestId('custom-slot-value-weapon').textContent).toBe('Bow');
+    expect(screen.getByTestId('custom-slot-value-weapon').textContent).toBe('Pickaxe');
 
-    // Toggle Hood and Pants on and off
-    fireEvent.click(screen.getByRole('button', { name: 'Next Hood' }));
-    expect(screen.getByTestId('custom-slot-value-hood').textContent).toBe('Hood');
-    fireEvent.click(screen.getByRole('button', { name: 'Next Hood' }));
-    expect(screen.getByTestId('custom-slot-value-hood').textContent).toBe('None');
+    // Toggle Quiver, Body Armor, and Pants on and off
+    fireEvent.click(screen.getByRole('button', { name: 'Next Quiver' }));
+    expect(screen.getByTestId('custom-slot-value-quiver').textContent).toBe('Quiver');
+    fireEvent.click(screen.getByRole('button', { name: 'Next Quiver' }));
+    expect(screen.getByTestId('custom-slot-value-quiver').textContent).toBe('None');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Next Body Armor' }));
+    expect(screen.getByTestId('custom-slot-value-bodyArmor').textContent).toBe('Body Armor');
+    fireEvent.click(screen.getByRole('button', { name: 'Next Body Armor' }));
+    expect(screen.getByTestId('custom-slot-value-bodyArmor').textContent).toBe('None');
 
     fireEvent.click(screen.getByRole('button', { name: 'Next Pants' }));
     expect(screen.getByTestId('custom-slot-value-pants').textContent).toBe('Pants');
@@ -96,10 +107,12 @@ describe('CustomizationPage', () => {
     // Presets
     fireEvent.click(screen.getByRole('button', { name: 'Starter Outfit' }));
     expect(screen.getByTestId('custom-slot-value-shirt').textContent).toBe('Shirt');
-    expect(screen.getByTestId('custom-slot-value-hood').textContent).toBe('None');
+    expect(screen.getByTestId('custom-slot-value-bodyArmor').textContent).toBe('None');
 
     fireEvent.click(screen.getByRole('button', { name: 'Full Gear' }));
-    expect(screen.getByTestId('custom-slot-value-hood').textContent).toBe('Hood');
+    expect(screen.getByTestId('custom-slot-value-quiver').textContent).toBe('Quiver');
+    expect(screen.getByTestId('custom-slot-value-bodyArmor').textContent).toBe('Body Armor');
+    expect(screen.getByTestId('custom-slot-value-legArmor').textContent).toBe('Leg Armor');
     expect(screen.getByTestId('custom-slot-value-weapon').textContent).toBe('Sword');
 
     fireEvent.click(screen.getByRole('button', { name: 'Base Character' }));
@@ -128,33 +141,33 @@ describe('CustomizationPage', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset Skin color' }));
     expect(latestPreviewProps.current?.colors.skin).toBe('#ffffff');
 
-    // Individual armor & clothing colors
-    fireEvent.click(screen.getByRole('button', { name: 'Hood color Iron' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Shoulders color Bronze' }));
+    // Consolidated armor & clothing colors
+    fireEvent.click(screen.getByRole('button', { name: 'Body Armor color Iron' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Leg Armor color Bronze' }));
     fireEvent.click(screen.getByRole('button', { name: 'Shirt color Forest' }));
 
-    expect(latestPreviewProps.current?.colors.slots.hood).toBe('#7c8594');
-    expect(latestPreviewProps.current?.colors.slots.shoulderArmor).toBe('#b89463');
+    expect(latestPreviewProps.current?.colors.slots.bodyArmor).toBe('#7c8594');
+    expect(latestPreviewProps.current?.colors.slots.legArmor).toBe('#b89463');
     expect(latestPreviewProps.current?.colors.slots.shirt).toBe('#5f7e60');
 
-    // Resetting Hood resets only Hood
-    fireEvent.click(screen.getByRole('button', { name: 'Reset Hood color' }));
-    expect(latestPreviewProps.current?.colors.slots.hood).toBe('#ffffff');
-    expect(latestPreviewProps.current?.colors.slots.shoulderArmor).toBe('#b89463');
+    // Resetting Body Armor resets only Body Armor
+    fireEvent.click(screen.getByRole('button', { name: 'Reset Body Armor color' }));
+    expect(latestPreviewProps.current?.colors.slots.bodyArmor).toBe('#ffffff');
+    expect(latestPreviewProps.current?.colors.slots.legArmor).toBe('#b89463');
 
     // Throttled custom color slider commits the leading drag immediately, then coalesces trailing drags
-    const hoodPicker = screen.getByLabelText('Custom Hood color');
-    fireEvent.change(hoodPicker, { target: { value: '#111111' } });
-    expect(latestPreviewProps.current?.colors.slots.hood).toBe('#111111');
+    const bodyPicker = screen.getByLabelText('Custom Body Armor color');
+    fireEvent.change(bodyPicker, { target: { value: '#111111' } });
+    expect(latestPreviewProps.current?.colors.slots.bodyArmor).toBe('#111111');
 
-    fireEvent.change(hoodPicker, { target: { value: '#222222' } });
-    fireEvent.change(hoodPicker, { target: { value: '#334455' } });
-    expect(latestPreviewProps.current?.colors.slots.hood).toBe('#111111');
+    fireEvent.change(bodyPicker, { target: { value: '#222222' } });
+    fireEvent.change(bodyPicker, { target: { value: '#334455' } });
+    expect(latestPreviewProps.current?.colors.slots.bodyArmor).toBe('#111111');
 
     act(() => {
       vi.advanceTimersByTime(60);
     });
-    expect(latestPreviewProps.current?.colors.slots.hood).toBe('#334455');
+    expect(latestPreviewProps.current?.colors.slots.bodyArmor).toBe('#334455');
 
     // Reset All Colors restores defaults across skin + all slots
     fireEvent.click(screen.getByRole('button', { name: 'Reset All Colors' }));

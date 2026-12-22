@@ -2,14 +2,18 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   BUILDER_CONSTANTS,
+  canUseWeaponWithLoadout,
+  getGameModeDefinition,
   normalizeBuilderAngle,
   type PlayerInputPayload,
+  type PlaygroundQuickAction,
   type WeaponType,
 } from '@average.dev/barrowfolk-shared';
 import { DEFAULT_ISOMETRIC_CAMERA_YAW } from '../../components/arena/FollowCamera';
 import { useAssetPreloader } from '../../hooks/useAssetPreloader';
 import { useGameRoom } from '../../hooks/useGameRoom';
 import { usePlayerControls } from '../../hooks/usePlayerControls';
+import type { PlaygroundSpawnTarget } from './BuilderPanel';
 import { GameRoomView } from './GameRoomView';
 
 const EMPTY_KEYS: PlayerInputPayload = {
@@ -27,6 +31,7 @@ export function GameRoomPage() {
   const [isInventoryOpen, setIsInventoryOpen] = useState(false);
   const [isBuilderOpen, setIsBuilderOpen] = useState(false);
   const [armedBuildableId, setArmedBuildableId] = useState<string | null>(null);
+  const [armedSpawnTarget, setArmedSpawnTarget] = useState<PlaygroundSpawnTarget | null>(null);
   const [selectedStructureId, setSelectedStructureId] = useState<string | null>(null);
   const [movingStructureId, setMovingStructureId] = useState<string | null>(null);
   const [builderGridSize, setBuilderGridSize] = useState<number | null>(
@@ -36,12 +41,17 @@ export function GameRoomPage() {
   const [builderRotationY, setBuilderRotationY] = useState(0);
   const [builderWireframeAll, setBuilderWireframeAll] = useState(false);
   const [lootingSessionId, setLootingSessionId] = useState<string | null>(null);
+  const [bowWarning, setBowWarning] = useState<string | null>(null);
+  const bowWarningTimerRef = useRef<number | null>(null);
+  const harvestHoldingRef = useRef(false);
   const localAimYawRef = useRef<number | null>(null);
   const cameraYawRef = useRef<number>(DEFAULT_ISOMETRIC_CAMERA_YAW);
   const latestKeysRef = useRef<PlayerInputPayload>({ ...EMPTY_KEYS });
 
   // Inform server as soon as assets finish preloading while in lobby.
-  const { setReadyState, isConnected, phase, localPlayer } = room;
+  const { setReadyState, isConnected, phase, localPlayer, gameType } = room;
+  const modeDef = getGameModeDefinition(gameType);
+  const canBuild = modeDef.builderMode !== 'disabled';
   const localAssetsLoaded = Boolean(localPlayer?.assetsLoaded);
 
   useEffect(() => {
@@ -56,13 +66,14 @@ export function GameRoomPage() {
       setIsInventoryOpen(false);
       setLootingSessionId(null);
     }
-    if (phase !== 'playing' || !room.localPlayer?.isAlive) {
+    if (phase !== 'playing' || !room.localPlayer?.isAlive || !canBuild) {
       setIsBuilderOpen(false);
       setArmedBuildableId(null);
+      setArmedSpawnTarget(null);
       setSelectedStructureId(null);
       setMovingStructureId(null);
     }
-  }, [phase, room.localPlayer?.isAlive]);
+  }, [phase, room.localPlayer?.isAlive, canBuild]);
 
   useEffect(() => {
     if (!selectedStructureId) return;
@@ -106,25 +117,77 @@ export function GameRoomPage() {
   }, []);
 
   const handleToggleBuilder = useCallback(() => {
+    if (!canBuild) return;
     setIsBuilderOpen((prev) => {
       const next = !prev;
       if (next) {
         setIsInventoryOpen(false);
       } else {
         setArmedBuildableId(null);
+        setArmedSpawnTarget(null);
         setMovingStructureId(null);
       }
       return next;
     });
-  }, []);
+  }, [canBuild]);
 
   const handleSelectBuildable = useCallback((buildableId: string | null) => {
     setArmedBuildableId(buildableId);
     setMovingStructureId(null);
     if (buildableId !== null) {
+      setArmedSpawnTarget(null);
       setSelectedStructureId(null);
     }
   }, []);
+
+  const handleSelectSpawnTarget = useCallback(
+    (target: PlaygroundSpawnTarget | null) => {
+      setArmedSpawnTarget(target);
+      if (target !== null) {
+        setArmedBuildableId(null);
+        setMovingStructureId(null);
+        setSelectedStructureId(null);
+      }
+    },
+    []
+  );
+
+  const handleBuilderConfirmSpawn = useCallback(
+    (x: number, z: number) => {
+      if (!armedSpawnTarget) return;
+      if (armedSpawnTarget.kind === 'npc') {
+        room.spawnPlaygroundNpc({
+          npcType: armedSpawnTarget.npcType,
+          x,
+          z,
+        });
+        return;
+      }
+      if (armedSpawnTarget.kind === 'weapon') {
+        room.spawnPlaygroundItem({
+          kind: 'weapon',
+          weapon: armedSpawnTarget.weapon,
+          x,
+          z,
+        });
+        return;
+      }
+      room.spawnPlaygroundItem({
+        kind: 'armor',
+        slot: armedSpawnTarget.slot,
+        x,
+        z,
+      });
+    },
+    [armedSpawnTarget, room]
+  );
+
+  const handleTriggerPlaygroundAction = useCallback(
+    (action: PlaygroundQuickAction) => {
+      room.triggerPlaygroundAction({ action });
+    },
+    [room]
+  );
 
   const handleBuilderRotate = useCallback(
     (direction: 1 | -1) => {
@@ -203,6 +266,10 @@ export function GameRoomPage() {
       setMovingStructureId(null);
       return;
     }
+    if (armedSpawnTarget) {
+      setArmedSpawnTarget(null);
+      return;
+    }
     if (armedBuildableId) {
       setArmedBuildableId(null);
       return;
@@ -212,7 +279,7 @@ export function GameRoomPage() {
       return;
     }
     setIsBuilderOpen(false);
-  }, [movingStructureId, armedBuildableId, selectedStructureId]);
+  }, [movingStructureId, armedSpawnTarget, armedBuildableId, selectedStructureId]);
 
   const handlePlayerInput = useCallback(
     (input: PlayerInputPayload) => {
@@ -256,8 +323,43 @@ export function GameRoomPage() {
     [isInMatch, room]
   );
 
+  useEffect(() => {
+    if (!localPlayer) return;
+    if (canUseWeaponWithLoadout(localPlayer.weapon, localPlayer.equipment)) {
+      setBowWarning(null);
+      if (bowWarningTimerRef.current !== null) {
+        window.clearTimeout(bowWarningTimerRef.current);
+        bowWarningTimerRef.current = null;
+      }
+    }
+  }, [localPlayer]);
+
+  useEffect(() => {
+    return () => {
+      if (bowWarningTimerRef.current !== null) {
+        window.clearTimeout(bowWarningTimerRef.current);
+      }
+    };
+  }, []);
+
   const handleAttackPhase = useCallback(
     (attackPhase: 'start' | 'release') => {
+      const local = room.localPlayer;
+      if (
+        attackPhase === 'start' &&
+        local &&
+        !canUseWeaponWithLoadout(local.weapon, local.equipment)
+      ) {
+        setBowWarning('Equip a Quiver to fire the Bow!');
+        if (bowWarningTimerRef.current !== null) {
+          window.clearTimeout(bowWarningTimerRef.current);
+        }
+        bowWarningTimerRef.current = window.setTimeout(() => {
+          setBowWarning(null);
+          bowWarningTimerRef.current = null;
+        }, 2400);
+        return;
+      }
       const aimRotationY = localAimYawRef.current ?? undefined;
       room.sendAttack({ phase: attackPhase, aimRotationY });
     },
@@ -278,6 +380,55 @@ export function GameRoomPage() {
   const handleOpenLoot = useCallback((sessionId: string) => {
     setLootingSessionId(sessionId);
   }, []);
+
+  const handleHarvestHoldStart = useCallback(
+    (nodeId: string) => {
+      harvestHoldingRef.current = true;
+      room.harvestResource(nodeId, 'start');
+    },
+    [room]
+  );
+
+  const handleHarvestHoldStop = useCallback(() => {
+    if (!harvestHoldingRef.current) return;
+    harvestHoldingRef.current = false;
+    room.harvestResource(undefined, 'stop');
+  }, [room]);
+
+  useEffect(() => {
+    if (!harvestHoldingRef.current) return;
+    if (
+      !room.isConnected ||
+      room.phase !== 'playing' ||
+      !room.localPlayer?.isAlive ||
+      !room.nearbyResourceNode
+    ) {
+      harvestHoldingRef.current = false;
+      room.harvestResource(undefined, 'stop');
+    }
+  }, [room]);
+
+  const handleInteractHoldChange = useCallback(
+    (holding: boolean) => {
+      if (!holding) {
+        handleHarvestHoldStop();
+        return;
+      }
+      if (lootingSessionId !== null) return;
+      if (room.nearbyLootablePlayer || room.nearbyPickup) return;
+      if (room.phase !== 'playing' || !room.nearbyResourceNode) return;
+      handleHarvestHoldStart(room.nearbyResourceNode.id);
+    },
+    [
+      lootingSessionId,
+      room.nearbyLootablePlayer,
+      room.nearbyPickup,
+      room.phase,
+      room.nearbyResourceNode,
+      handleHarvestHoldStart,
+      handleHarvestHoldStop,
+    ]
+  );
 
   const handleInteract = useCallback(() => {
     if (lootingSessionId !== null) {
@@ -330,6 +481,7 @@ export function GameRoomPage() {
     onAttack: handleAttackPhase,
     onSelectWeapon: handleSelectWeapon,
     onPickup: handleInteract,
+    onInteractHoldChange: handleInteractHoldChange,
     onEscape: handleEscape,
     onToggleInventory: handleToggleInventory,
     onToggleBuilder: handleToggleBuilder,
@@ -338,16 +490,21 @@ export function GameRoomPage() {
     onBuilderDeleteSelected: handleBuilderDeleteSelected,
     pickupEnabled: canLootInCurrentPhase,
     inventoryToggleEnabled: isInMatch,
-    builderToggleEnabled: isInMatch,
-    builderActive: isInMatch && isBuilderOpen,
+    builderToggleEnabled: isInMatch && canBuild,
+    builderActive: isInMatch && canBuild && isBuilderOpen,
   });
 
   return (
     <GameRoomView
       roomId={room.roomId}
       lobbyName={room.lobbyName}
+      gameType={room.gameType}
       phase={room.phase}
       countdownSeconds={room.countdownSeconds}
+      waveNumber={room.waveNumber}
+      wavePhase={room.wavePhase}
+      waveTimerSeconds={room.waveTimerSeconds}
+      zombiesRemaining={room.zombiesRemaining}
       winnerSessionId={room.winnerSessionId}
       maxPlayers={room.maxPlayers}
       arenaSize={room.arenaSize}
@@ -355,12 +512,16 @@ export function GameRoomPage() {
       items={room.items}
       nearbyPickup={room.nearbyPickup}
       nearbyLootablePlayer={room.nearbyLootablePlayer}
+      nearbyResourceNode={room.nearbyResourceNode}
       lootingPlayer={lootingPlayer}
       projectiles={room.projectiles}
       structures={room.structures}
+      resourceNodes={room.resourceNodes}
+      npcs={room.npcs}
       localPlayer={room.localPlayer}
       playersRef={room.playersRef}
       projectilesRef={room.projectilesRef}
+      npcsRef={room.npcsRef}
       localAimYawRef={localAimYawRef}
       cameraYawRef={cameraYawRef}
       onAimChange={handleAimChange}
@@ -369,9 +530,11 @@ export function GameRoomPage() {
       localSessionId={room.localSessionId}
       isHost={room.isHost}
       isConnected={room.isConnected}
+      bowWarning={bowWarning}
       isInventoryOpen={isInventoryOpen}
       isBuilderOpen={isBuilderOpen}
       armedBuildableId={armedBuildableId}
+      armedSpawnTarget={armedSpawnTarget}
       selectedStructureId={selectedStructureId}
       movingStructureId={movingStructureId}
       builderGridSize={builderGridSize}
@@ -385,14 +548,23 @@ export function GameRoomPage() {
       rejoinError={room.rejoinError}
       onRetryPreload={preload.retry}
       onToggleReady={handleToggleReady}
+      onSetGameSettings={room.setGameSettings}
+      onKickPlayer={room.kickPlayer}
+      onStartWaveEarly={room.startWaveEarly}
+      onHarvestResource={(nodeId) => room.harvestResource(nodeId)}
+      onHarvestHoldStart={handleHarvestHoldStart}
+      onHarvestHoldStop={handleHarvestHoldStop}
       onToggleInventory={handleToggleInventory}
       onToggleBuilder={handleToggleBuilder}
       onSelectBuildable={handleSelectBuildable}
+      onSelectSpawnTarget={handleSelectSpawnTarget}
+      onTriggerPlaygroundAction={handleTriggerPlaygroundAction}
       onSetBuilderGridSize={setBuilderGridSize}
       onToggleBuilderChainSnap={() => setBuilderChainSnapEnabled((prev) => !prev)}
       onToggleBuilderWireframeAll={() => setBuilderWireframeAll((prev) => !prev)}
       onBuilderRotate={handleBuilderRotate}
       onBuilderConfirmPlace={handleBuilderConfirmPlace}
+      onBuilderConfirmSpawn={handleBuilderConfirmSpawn}
       onBuilderSelectStructure={handleBuilderSelectStructure}
       onBuilderStartMoveSelected={handleBuilderStartMoveSelected}
       onBuilderDeleteSelected={handleBuilderDeleteSelected}

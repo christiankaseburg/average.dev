@@ -1,7 +1,7 @@
 import { renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ALL_MODEL_URLS } from '../components/arena/character/characterAssets';
 import {
+  ALL_PRELOAD_ASSET_URLS,
   resetAssetPreloaderCache,
   useAssetPreloader,
 } from './useAssetPreloader';
@@ -21,7 +21,7 @@ describe('useAssetPreloader', () => {
     vi.restoreAllMocks();
   });
 
-  it('fetches and preloads unified Character GLB assets with Meshopt enabled', async () => {
+  it('fetches and preloads Character, buildable, and NPC GLB assets with Meshopt enabled', async () => {
     vi.stubGlobal(
       'fetch',
       vi.fn().mockResolvedValue({
@@ -36,13 +36,15 @@ describe('useAssetPreloader', () => {
       expect(result.current.status).toBe('ready');
     });
 
-    const total = ALL_MODEL_URLS.length;
-    expect(total).toBe(1);
+    const total = ALL_PRELOAD_ASSET_URLS.length;
+    expect(total).toBe(18);
     expect(result.current.loadedCount).toBe(total);
     expect(result.current.totalCount).toBe(total);
     expect(result.current.progressPercent).toBe(100);
     expect(mockPreload).toHaveBeenCalledTimes(total);
-    expect(mockPreload).toHaveBeenCalledWith(ALL_MODEL_URLS[0], false, true);
+    for (const url of ALL_PRELOAD_ASSET_URLS) {
+      expect(mockPreload).toHaveBeenCalledWith(url, false, true);
+    }
   });
 
   it('tracks streaming byte progress when ReadableStream and Content-Length are provided', async () => {
@@ -73,7 +75,7 @@ describe('useAssetPreloader', () => {
       expect(result.current.status).toBe('ready');
     });
     expect(result.current.progressPercent).toBe(100);
-    expect(mockPreload).toHaveBeenCalledWith(ALL_MODEL_URLS[0], false, true);
+    expect(mockPreload).toHaveBeenCalledWith(ALL_PRELOAD_ASSET_URLS[0], false, true);
   });
 
   it('reports an error when an asset download fails', async () => {

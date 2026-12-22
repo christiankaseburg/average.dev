@@ -5,7 +5,9 @@ import { Server, matchMaker } from 'colyseus';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import {
+  DEFAULT_GAME_TYPE,
   ROOM_NAMES,
+  isValidGameType,
   type HealthResponse,
   type LobbyMetadata,
   type LobbySummary,
@@ -91,6 +93,7 @@ export function createBarrowfolkServer(config: AppConfig): BarrowfolkServerInsta
           return {
             roomId: room.roomId,
             lobbyName: meta.lobbyName ?? 'Barrowfolk Arena',
+            gameType: isValidGameType(meta.gameType) ? meta.gameType : DEFAULT_GAME_TYPE,
             phase: meta.phase ?? 'lobby',
             hostName: meta.hostName ?? 'Open',
             playerCount: room.clients,

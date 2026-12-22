@@ -78,3 +78,7 @@ apps/barrowfolk-api/data/
 *.db
 *.sqlite
 *.sqlite3
+
+# Barrowfolk raw development and intermediate staging 3D assets
+assets/development/
+assets/staging/

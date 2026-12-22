@@ -67,6 +67,7 @@ describe('colyseusClient', () => {
       {
         roomId: 'room-1',
         lobbyName: 'Barrow Keep',
+        gameType: 'battle_royale',
         phase: 'lobby',
         hostName: 'Alden',
         playerCount: 1,

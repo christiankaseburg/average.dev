@@ -106,6 +106,7 @@ export function CustomizationView({
 }: CustomizationViewProps) {
   const groupedSlots: Record<GearSlotCategory, GearSlotDefinition[]> = {
     weapon: [],
+    quiver: [],
     armor: [],
     clothing: [],
   };
@@ -316,6 +317,20 @@ export function CustomizationView({
               <SlotCyclerGroup
                 title="Weapon"
                 definitions={groupedSlots.weapon}
+                weapon={weapon}
+                equipment={equipment}
+                colors={colors}
+                thumbnails={thumbnails}
+                getSlotOptions={getSlotOptions}
+                getSlotSelectionIndex={getSlotSelectionIndex}
+                onCycleSlot={onCycleSlot}
+                onSlotColorChange={onSlotColorChange}
+                onResetSlotColor={onResetSlotColor}
+              />
+
+              <SlotCyclerGroup
+                title="Quiver"
+                definitions={groupedSlots.quiver}
                 weapon={weapon}
                 equipment={equipment}
                 colors={colors}

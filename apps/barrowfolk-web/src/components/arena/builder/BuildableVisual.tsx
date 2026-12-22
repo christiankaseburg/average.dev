@@ -16,6 +16,8 @@ export interface BuildableVisualProps {
   definition: BuildableDefinition;
   renderMode: BuildableRenderMode;
   wireframeColor?: string;
+  onReady?: () => void;
+  loadingFallback?: ReactNode;
 }
 
 class ModelErrorBoundary extends Component<
@@ -130,12 +132,17 @@ function GltfBuildableVisual({
   definition,
   renderMode,
   wireframeColor,
-}: VisualInnerProps & { modelUrl: string }) {
+  onReady,
+}: VisualInnerProps & { modelUrl: string; onReady?: () => void }) {
   const gltf = useGLTF(modelUrl, false, true);
   const normalizedGroup = useMemo(
     () => normalizeBuildableScene(gltf.scene, definition.footprint),
     [gltf.scene, definition.footprint]
   );
+
+  useEffect(() => {
+    onReady?.();
+  }, [onReady]);
 
   return (
     <BuildableRenderNode
@@ -152,11 +159,16 @@ function ProceduralBuildableVisual({
   definition,
   renderMode,
   wireframeColor,
-}: VisualInnerProps) {
+  onReady,
+}: VisualInnerProps & { onReady?: () => void }) {
   const proceduralGroup = useMemo(
     () => createProceduralBuildableGroup(definition.id, definition.footprint),
     [definition.id, definition.footprint]
   );
+
+  useEffect(() => {
+    onReady?.();
+  }, [onReady]);
 
   return (
     <BuildableRenderNode
@@ -173,12 +185,15 @@ export function BuildableVisual({
   definition,
   renderMode,
   wireframeColor = '#22c55e',
+  onReady,
+  loadingFallback,
 }: BuildableVisualProps) {
   const fallback = (
     <ProceduralBuildableVisual
       definition={definition}
       renderMode={renderMode}
       wireframeColor={wireframeColor}
+      onReady={onReady}
     />
   );
 
@@ -188,12 +203,13 @@ export function BuildableVisual({
 
   return (
     <ModelErrorBoundary fallback={fallback}>
-      <Suspense fallback={fallback}>
+      <Suspense fallback={loadingFallback !== undefined ? loadingFallback : fallback}>
         <GltfBuildableVisual
           modelUrl={definition.modelUrl}
           definition={definition}
           renderMode={renderMode}
           wireframeColor={wireframeColor}
+          onReady={onReady}
         />
       </Suspense>
     </ModelErrorBoundary>

@@ -77,17 +77,25 @@ function buildEquipmentTooltip(
   actionHint: string
 ): Omit<TooltipItemInfo, 'anchorY'> {
   const meta = EQUIPMENT_SLOT_META[slot];
+  const isQuiver = slot === 'quiver';
   const mitigationPct = Math.round(
     COMBAT_CONSTANTS.ARMOR_DAMAGE_REDUCTION_PER_PIECE * 100
   );
   return {
     title: meta.label,
-    categoryLabel: meta.isArmor ? 'Armor' : 'Clothes',
-    categoryTone: meta.isArmor ? 'cyan' : 'neutral',
+    categoryLabel: isQuiver ? 'Utility' : meta.isArmor ? 'Armor' : 'Clothes',
+    categoryTone: isQuiver ? 'amber' : meta.isArmor ? 'cyan' : 'neutral',
     description: meta.description,
     stats: [
       { label: 'Slot', value: meta.label },
-      { label: 'Defense', value: meta.isArmor ? `+${mitigationPct}% Armor` : 'Outfit' },
+      {
+        label: isQuiver ? 'Effect' : 'Defense',
+        value: isQuiver
+          ? 'Required for Bow'
+          : meta.isArmor
+            ? `+${mitigationPct}% Armor`
+            : 'Outfit',
+      },
     ],
     actionHint,
   };
@@ -141,6 +149,7 @@ export function LootPlayerPanel({
     });
   }
 
+  const quiverEntries: LootableEntry[] = [];
   const armorEntries: LootableEntry[] = [];
   const clothingEntries: LootableEntry[] = [];
 
@@ -171,7 +180,9 @@ export function LootPlayerPanel({
       ),
     };
 
-    if (def.category === 'armor') {
+    if (def.category === 'quiver') {
+      quiverEntries.push(entry);
+    } else if (def.category === 'armor') {
       armorEntries.push(entry);
     } else {
       clothingEntries.push(entry);
@@ -224,6 +235,7 @@ export function LootPlayerPanel({
 
   const orderedEntries = [
     ...weaponEntries,
+    ...quiverEntries,
     ...armorEntries,
     ...clothingEntries,
     ...backpackEntries,
@@ -392,11 +404,26 @@ export function LootPlayerPanel({
                 />
               )}
 
+              {quiverEntries.length > 0 && (
+                <LootSection
+                  title="Quiver"
+                  entries={quiverEntries}
+                  columns={1}
+                  thumbnails={thumbnails}
+                  backpackFull={backpackFull}
+                  onLootPlayer={onLootPlayer}
+                  onHover={(entry, event) =>
+                    setTooltip({ ...entry.tooltip, anchorY: getAnchorY(event) })
+                  }
+                  onHoverEnd={() => setTooltip(null)}
+                />
+              )}
+
               {armorEntries.length > 0 && (
                 <LootSection
                   title="Armor"
                   entries={armorEntries}
-                  columns={3}
+                  columns={2}
                   thumbnails={thumbnails}
                   backpackFull={backpackFull}
                   onLootPlayer={onLootPlayer}
