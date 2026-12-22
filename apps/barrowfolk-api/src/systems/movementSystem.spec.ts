@@ -287,4 +287,95 @@ describe('movementSystem', () => {
     expect(escaped.z).toBeCloseTo(-maxCoord);
     expect(escaped.y).toBeLessThanOrEqual(8);
   });
+
+  it('sanitizes analog moveX/moveZ and finite moveTargetX/moveTargetZ fields', () => {
+    expect(
+      sanitizePlayerInput({
+        moveX: 2.5,
+        moveZ: -1.8,
+        moveTargetX: 12,
+        moveTargetZ: -6,
+      })
+    ).toEqual({
+      ...EMPTY_PLAYER_INPUT,
+      moveX: 1,
+      moveZ: -1,
+      moveTargetX: 12,
+      moveTargetZ: -6,
+    });
+
+    const malformed = sanitizePlayerInput({
+      moveX: Number.NaN,
+      moveZ: Infinity,
+      moveTargetX: 4,
+      moveTargetZ: Number.NaN,
+    });
+    expect(malformed.moveX).toBeUndefined();
+    expect(malformed.moveZ).toBeUndefined();
+    expect(malformed.moveTargetX).toBeUndefined();
+    expect(malformed.moveTargetZ).toBeUndefined();
+  });
+
+  it('moves proportionally with analog joystick input relative to cameraYaw', () => {
+    const player = makePlayer();
+    const dt = 0.5;
+    const expectedFull = MOVEMENT_CONSTANTS.MOVE_SPEED * dt;
+
+    // Half-forward stick deflection at cameraYaw = 0 moves along -Z at half speed.
+    stepPlayerMovement(
+      player,
+      { ...EMPTY_PLAYER_INPUT, moveX: 0, moveZ: 0.5, cameraYaw: 0 },
+      dt,
+      60
+    );
+    expect(player.x).toBeCloseTo(0);
+    expect(player.z).toBeCloseTo(-expectedFull * 0.5);
+    expect(player.action).toBe('run');
+
+    // Oversized diagonal stick vector clamps magnitude to 1 and respects cameraYaw = PI/2.
+    const rotated = makePlayer();
+    stepPlayerMovement(
+      rotated,
+      { ...EMPTY_PLAYER_INPUT, moveX: 0, moveZ: 1, cameraYaw: Math.PI / 2 },
+      dt,
+      60
+    );
+    expect(rotated.x).toBeCloseTo(-expectedFull);
+    expect(rotated.z).toBeCloseTo(0);
+  });
+
+  it('moves toward click-to-move target without overshoot and lets WASD override', () => {
+    const player = makePlayer({ x: 0, z: 0 });
+
+    // Target 1m ahead: a 0.5s tick at 8 m/s would travel 4m, so it must clamp at exactly 1m.
+    stepPlayerMovement(
+      player,
+      { ...EMPTY_PLAYER_INPUT, moveTargetX: 1, moveTargetZ: 0 },
+      0.5,
+      60
+    );
+    expect(player.x).toBeCloseTo(1);
+    expect(player.z).toBeCloseTo(0);
+    expect(player.action).toBe('run');
+
+    // Next tick within arrival radius (0.25m) stops moving and sets idle.
+    stepPlayerMovement(
+      player,
+      { ...EMPTY_PLAYER_INPUT, moveTargetX: 1, moveTargetZ: 0 },
+      0.1,
+      60
+    );
+    expect(player.x).toBeCloseTo(1);
+    expect(player.action).toBe('idle');
+
+    // WASD always overrides an active click-to-move target.
+    const overridePlayer = makePlayer({ x: 0, z: 0 });
+    stepPlayerMovement(
+      overridePlayer,
+      { ...EMPTY_PLAYER_INPUT, left: true, moveTargetX: 10, moveTargetZ: 0 },
+      0.5,
+      60
+    );
+    expect(overridePlayer.x).toBeCloseTo(-MOVEMENT_CONSTANTS.MOVE_SPEED * 0.5);
+  });
 });

@@ -181,6 +181,12 @@ export interface PlayerInputPayload {
   left: boolean;
   right: boolean;
   jump: boolean;
+  /** Optional camera-relative analog movement (-1..1) for touch joysticks. */
+  moveX?: number;
+  moveZ?: number;
+  /** Optional world-space destination for 3/4 ARPG click-to-move. */
+  moveTargetX?: number;
+  moveTargetZ?: number;
   aimRotationY?: number;
   cameraYaw?: number;
 }

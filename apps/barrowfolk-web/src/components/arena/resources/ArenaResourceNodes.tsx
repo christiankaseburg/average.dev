@@ -4,6 +4,10 @@ import {
   SURVIVAL_MAP_CONSTANTS,
   type ResourceNodeSnapshot,
 } from '@average.dev/barrowfolk-shared';
+import {
+  DEFAULT_CAMERA_PERSPECTIVE,
+  type CameraPerspective,
+} from '../camera/perspectiveConfig';
 import { InstancedMapAssetBatch } from '../map/InstancedMapAssetBatch';
 import type { MapInstanceTransform } from '../map/mapAssets';
 import { ResourceTransformFx, type ResourceFxEvent } from './ResourceTransformFx';
@@ -11,6 +15,8 @@ import { ResourceTransformFx, type ResourceFxEvent } from './ResourceTransformFx
 export interface ArenaResourceNodesProps {
   nodes: ResourceNodeSnapshot[];
   nearbyNodeId?: string | null;
+  pendingNodeId?: string | null;
+  perspective?: CameraPerspective;
   previewTransformSeq?: number;
 }
 
@@ -31,6 +37,8 @@ function deterministicNodeYaw(id: string, x: number, z: number): number {
 export function ArenaResourceNodes({
   nodes,
   nearbyNodeId = null,
+  pendingNodeId = null,
+  perspective = DEFAULT_CAMERA_PERSPECTIVE,
   previewTransformSeq = 0,
 }: ArenaResourceNodesProps) {
   const prevRemainingRef = useRef<Map<string, number>>(new Map());
@@ -100,12 +108,13 @@ export function ArenaResourceNodes({
     ]);
   }, [previewTransformSeq, nodes]);
 
-  const { liveWood, depletedWood, liveStone, depletedStone, nearbyNode } = useMemo(() => {
+  const { liveWood, depletedWood, liveStone, depletedStone, nearbyNode, pendingNode } = useMemo(() => {
     const liveW: MapInstanceTransform[] = [];
     const depletedW: MapInstanceTransform[] = [];
     const liveS: MapInstanceTransform[] = [];
     const depletedS: MapInstanceTransform[] = [];
     let nearby: ResourceNodeSnapshot | null = null;
+    let pending: ResourceNodeSnapshot | null = null;
 
     for (const node of nodes) {
       const transform: MapInstanceTransform = {
@@ -124,6 +133,9 @@ export function ArenaResourceNodes({
       if (!depleted && nearbyNodeId === node.id) {
         nearby = node;
       }
+      if (!depleted && pendingNodeId === node.id) {
+        pending = node;
+      }
     }
 
     return {
@@ -132,8 +144,9 @@ export function ArenaResourceNodes({
       liveStone: liveS,
       depletedStone: depletedS,
       nearbyNode: nearby,
+      pendingNode: pending,
     };
-  }, [nodes, nearbyNodeId]);
+  }, [nodes, nearbyNodeId, pendingNodeId]);
 
   if (nodes.length === 0 && fxEvents.length === 0) return null;
 
@@ -164,6 +177,23 @@ export function ArenaResourceNodes({
       />
 
       <ResourceTransformFx events={fxEvents} onComplete={handleFxComplete} />
+
+      {pendingNode && pendingNode.id !== nearbyNode?.id && (
+        <mesh
+          position={[pendingNode.x, 0.045, pendingNode.z]}
+          rotation={[-Math.PI / 2, 0, 0]}
+          raycast={() => null}
+        >
+          <ringGeometry
+            args={[
+              pendingNode.resourceType === 'wood' ? 0.9 : 1.15,
+              pendingNode.resourceType === 'wood' ? 1.15 : 1.4,
+              24,
+            ]}
+          />
+          <meshBasicMaterial color="#f59e0b" transparent opacity={0.9} depthWrite={false} />
+        </mesh>
+      )}
 
       {nearbyNode && (
         <group position={[nearbyNode.x, 0, nearbyNode.z]}>
@@ -201,7 +231,11 @@ export function ArenaResourceNodes({
                 whiteSpace: 'nowrap',
               }}
             >
-              [E] {nearbyNode.resourceType === 'wood' ? 'Chop' : 'Mine'} {nearbyNode.label} ({nearbyNode.remaining}/{nearbyNode.maxAmount})
+              {perspective === 'ots'
+                ? `[LMB / E] Hold to ${nearbyNode.resourceType === 'wood' ? 'Chop' : 'Mine'} ${nearbyNode.label} (${nearbyNode.remaining}/${nearbyNode.maxAmount})`
+                : perspective === 'arpg'
+                  ? `[Click / RMB / E] ${nearbyNode.resourceType === 'wood' ? 'Chop' : 'Mine'} ${nearbyNode.label} (${nearbyNode.remaining}/${nearbyNode.maxAmount})`
+                  : `[E] ${nearbyNode.resourceType === 'wood' ? 'Chop' : 'Mine'} ${nearbyNode.label} (${nearbyNode.remaining}/${nearbyNode.maxAmount})`}
             </div>
           </Html>
         </group>

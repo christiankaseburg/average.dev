@@ -46,10 +46,15 @@ export interface PlayerControlCallbacks {
   onBuilderRotate?: (direction: 1 | -1) => void;
   onBuilderCycleGrid?: () => void;
   onBuilderDeleteSelected?: () => void;
+  onCyclePerspective?: () => void;
+  onSwapShoulder?: () => void;
+  onMovementKeyStart?: () => void;
   pickupEnabled?: boolean;
   inventoryToggleEnabled?: boolean;
   builderToggleEnabled?: boolean;
   builderActive?: boolean;
+  perspectiveToggleEnabled?: boolean;
+  otsActive?: boolean;
 }
 
 export function usePlayerControls(
@@ -71,10 +76,15 @@ export function usePlayerControls(
   const builderRotateCallbackRef = useRef(callbacks.onBuilderRotate);
   const builderCycleGridCallbackRef = useRef(callbacks.onBuilderCycleGrid);
   const builderDeleteCallbackRef = useRef(callbacks.onBuilderDeleteSelected);
+  const cyclePerspectiveCallbackRef = useRef(callbacks.onCyclePerspective);
+  const swapShoulderCallbackRef = useRef(callbacks.onSwapShoulder);
+  const movementKeyStartCallbackRef = useRef(callbacks.onMovementKeyStart);
   const pickupEnabled = callbacks.pickupEnabled ?? enabled;
   const inventoryEnabled = Boolean(callbacks.inventoryToggleEnabled);
   const builderToggleEnabled = Boolean(callbacks.builderToggleEnabled);
   const builderActive = Boolean(callbacks.builderActive);
+  const perspectiveToggleEnabled = callbacks.perspectiveToggleEnabled ?? enabled;
+  const otsActive = Boolean(callbacks.otsActive);
 
   inputCallbackRef.current = onInputChange;
   attackCallbackRef.current = callbacks.onAttack;
@@ -87,6 +97,9 @@ export function usePlayerControls(
   builderRotateCallbackRef.current = callbacks.onBuilderRotate;
   builderCycleGridCallbackRef.current = callbacks.onBuilderCycleGrid;
   builderDeleteCallbackRef.current = callbacks.onBuilderDeleteSelected;
+  cyclePerspectiveCallbackRef.current = callbacks.onCyclePerspective;
+  swapShoulderCallbackRef.current = callbacks.onSwapShoulder;
+  movementKeyStartCallbackRef.current = callbacks.onMovementKeyStart;
 
   useEffect(() => {
     const releaseInteractHold = (): void => {
@@ -153,6 +166,30 @@ export function usePlayerControls(
         return;
       }
 
+      if (
+        perspectiveToggleEnabled &&
+        pressed &&
+        !event.repeat &&
+        event.code === 'KeyV'
+      ) {
+        event.preventDefault();
+        cyclePerspectiveCallbackRef.current?.();
+        return;
+      }
+
+      if (
+        enabled &&
+        otsActive &&
+        !builderActive &&
+        pressed &&
+        !event.repeat &&
+        event.code === 'KeyQ'
+      ) {
+        event.preventDefault();
+        swapShoulderCallbackRef.current?.();
+        return;
+      }
+
       if (builderActive && pressed && !event.repeat) {
         if (event.code === 'KeyR') {
           event.preventDefault();
@@ -212,6 +249,10 @@ export function usePlayerControls(
         event.preventDefault();
       }
 
+      if (pressed && field !== 'jump') {
+        movementKeyStartCallbackRef.current?.();
+      }
+
       if (inputRef.current[field] === pressed) return;
 
       inputRef.current = {
@@ -241,5 +282,13 @@ export function usePlayerControls(
       document.removeEventListener('visibilitychange', handleVisibilityChange);
       resetAndEmit();
     };
-  }, [enabled, inventoryEnabled, pickupEnabled, builderToggleEnabled, builderActive]);
+  }, [
+    enabled,
+    inventoryEnabled,
+    pickupEnabled,
+    builderToggleEnabled,
+    builderActive,
+    perspectiveToggleEnabled,
+    otsActive,
+  ]);
 }

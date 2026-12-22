@@ -21,10 +21,16 @@ vi.mock('../../components/arena/ArenaScene', () => ({
     players,
     items,
     structures = [],
+    resourceNodes = [],
+    perspective = 'isometric',
+    otsShoulderSide = 1,
+    moveTarget = null,
+    pendingHarvestNodeId = null,
     isBuilderOpen = false,
     armedBuildableId = null,
     activeSpawnTarget = null,
     selectedStructureId = null,
+    onClickResourceNode,
     onBuilderConfirmPlace,
     onBuilderConfirmSpawn,
     onBuilderSelectStructure,
@@ -32,10 +38,32 @@ vi.mock('../../components/arena/ArenaScene', () => ({
     players: Array<{ sessionId: string }>;
     items: Array<{ id: string }>;
     structures?: Array<{ id: string }>;
+    resourceNodes?: Array<{
+      id: string;
+      resourceType: 'wood' | 'stone';
+      label: string;
+      x: number;
+      z: number;
+      remaining: number;
+      maxAmount: number;
+    }>;
+    perspective?: string;
+    otsShoulderSide?: number;
+    moveTarget?: { x: number; z: number } | null;
+    pendingHarvestNodeId?: string | null;
     isBuilderOpen?: boolean;
     armedBuildableId?: string | null;
     activeSpawnTarget?: { kind: string; label: string } | null;
     selectedStructureId?: string | null;
+    onClickResourceNode?: (node: {
+      id: string;
+      resourceType: 'wood' | 'stone';
+      label: string;
+      x: number;
+      z: number;
+      remaining: number;
+      maxAmount: number;
+    }) => void;
     onBuilderConfirmPlace?: (x: number, z: number, rotationY: number) => void;
     onBuilderConfirmSpawn?: (x: number, z: number) => void;
     onBuilderSelectStructure?: (id: string | null) => void;
@@ -45,6 +73,10 @@ vi.mock('../../components/arena/ArenaScene', () => ({
       data-player-count={players.length}
       data-item-count={items.length}
       data-structure-count={structures.length}
+      data-perspective={perspective}
+      data-ots-shoulder={String(otsShoulderSide)}
+      data-move-target={moveTarget ? `${moveTarget.x},${moveTarget.z}` : ''}
+      data-pending-harvest={pendingHarvestNodeId ?? ''}
       data-builder-open={String(isBuilderOpen)}
       data-armed-buildable={armedBuildableId ?? ''}
       data-armed-spawn={activeSpawnTarget?.label ?? ''}
@@ -58,7 +90,21 @@ vi.mock('../../components/arena/ArenaScene', () => ({
           onBuilderSelectStructure?.(structures[0].id);
         }
       }}
-    />
+    >
+      {resourceNodes.map((node) => (
+        <button
+          key={node.id}
+          type="button"
+          data-testid={`mock-resource-${node.id}`}
+          onClick={(e) => {
+            e.stopPropagation();
+            onClickResourceNode?.(node);
+          }}
+        >
+          {node.label}
+        </button>
+      ))}
+    </div>
   ),
 }));
 
@@ -199,6 +245,7 @@ function SeedRoom({ room }: { room: Room }) {
 describe('GameRoomPage', () => {
   beforeEach(() => {
     vi.clearAllMocks();
+    window.localStorage.clear();
   });
 
   it('renders the waiting lobby with ready-up status and chat before match starts', async () => {
@@ -608,6 +655,287 @@ describe('GameRoomPage', () => {
     });
 
     window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyE' }));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.HARVEST_RESOURCE, {
+      phase: 'stop',
+    });
+  });
+
+  it('switches camera perspectives via HUD pill and KeyV, persists preference, renders OTS crosshair, and swaps shoulder on KeyQ', async () => {
+    const { room } = createMockRoom('playing', true);
+
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <GameSessionProvider>
+          <SeedRoom room={room} />
+          <MemoryRouter initialEntries={['/game/room-1']}>
+            <Routes>
+              <Route path="/game/:roomId" element={<GameRoomPage />} />
+            </Routes>
+          </MemoryRouter>
+        </GameSessionProvider>
+      </ChakraProvider>
+    );
+
+    const scene = await screen.findByTestId('arena-scene');
+    expect(scene.getAttribute('data-perspective')).toBe('isometric');
+    expect(screen.queryByTestId('ots-crosshair')).toBeNull();
+    expect(screen.getByTestId('controls-hint-bar').textContent).toContain('Mid-Drag');
+
+    // Switch to 3/4 ARPG via HUD pill
+    fireEvent.click(screen.getByTestId('perspective-btn-arpg'));
+    expect(scene.getAttribute('data-perspective')).toBe('arpg');
+    expect(screen.getByTestId('controls-hint-bar').textContent).toContain('RMB / Shift+LMB');
+    expect(window.localStorage.getItem('barrowfolk_camera_perspective')).toBe('arpg');
+
+    // Cycle to OTS via KeyV
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' }));
+    });
+    expect(scene.getAttribute('data-perspective')).toBe('ots');
+    expect(screen.getByTestId('ots-crosshair')).toBeTruthy();
+    expect(screen.getByTestId('controls-hint-bar').textContent).toContain('Shoulder');
+    expect(window.localStorage.getItem('barrowfolk_camera_perspective')).toBe('ots');
+
+    // Toggle shoulder side in OTS via KeyQ
+    expect(scene.getAttribute('data-ots-shoulder')).toBe('1');
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
+    });
+    expect(scene.getAttribute('data-ots-shoulder')).toBe('-1');
+
+    // Cycle back to Isometric via KeyV
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' }));
+    });
+    expect(scene.getAttribute('data-perspective')).toBe('isometric');
+    expect(screen.queryByTestId('ots-crosshair')).toBeNull();
+  });
+
+  it('supports hold-attack repeating harvest in OTS and prioritizes combat/bow attacks', async () => {
+    const { room, send } = createMockRoom('playing', true);
+    let emitState: ((s: typeof room.state) => void) | null = null;
+    const origOnStateChange = room.onStateChange;
+    room.onStateChange = Object.assign(
+      (cb: (s: typeof room.state) => void) => {
+        emitState = cb;
+        origOnStateChange(cb);
+      },
+      { remove: vi.fn() }
+    );
+
+    const mutableState = room.state as {
+      gameType?: string;
+      waveNumber?: number;
+      wavePhase?: string;
+      waveTimerSeconds?: number;
+      zombiesRemaining?: number;
+      players: Map<string, Record<string, unknown>>;
+      npcs?: Map<string, Record<string, unknown>>;
+      resourceNodes?: Map<string, Record<string, unknown>>;
+    };
+    mutableState.gameType = 'zombie_defense';
+    mutableState.waveNumber = 1;
+    mutableState.wavePhase = 'prep';
+    mutableState.waveTimerSeconds = 30;
+    mutableState.zombiesRemaining = 0;
+    mutableState.npcs = new Map();
+    mutableState.resourceNodes = new Map([
+      [
+        'tree-1',
+        {
+          id: 'tree-1',
+          resourceType: 'wood',
+          label: 'Timber Tree',
+          x: 4,
+          z: 3.5,
+          remaining: 6,
+          maxAmount: 6,
+        },
+      ],
+    ]);
+    const local = mutableState.players.get('s-1');
+    if (local) {
+      local.weapon = 'hatchet';
+    }
+
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <GameSessionProvider>
+          <SeedRoom room={room} />
+          <MemoryRouter initialEntries={['/game/room-1']}>
+            <Routes>
+              <Route path="/game/:roomId" element={<GameRoomPage />} />
+            </Routes>
+          </MemoryRouter>
+        </GameSessionProvider>
+      </ChakraProvider>
+    );
+
+    await screen.findByTestId('arena-scene');
+    fireEvent.click(screen.getByTestId('perspective-btn-ots'));
+    expect(screen.getByTestId('harvest-prompt').textContent).toContain('[LMB / E] Hold to Chop');
+
+    // Holding and releasing attack near a tree starts/stops repeating harvest in OTS.
+    send.mockClear();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+    });
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.HARVEST_RESOURCE, {
+      nodeId: 'tree-1',
+      phase: 'start',
+    });
+    expect(send).not.toHaveBeenCalledWith(MESSAGE_TYPES.ATTACK, expect.anything());
+
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keyup', { code: 'KeyF' }));
+    });
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.HARVEST_RESOURCE, {
+      phase: 'stop',
+    });
+
+    // When an alive NPC enters melee range, attack prioritizes combat over harvesting.
+    mutableState.npcs.set('npc-1', {
+      id: 'npc-1',
+      npcType: 'harpy_creep',
+      label: 'Harpy',
+      x: 4.5,
+      y: 0,
+      z: 2.5,
+      rotationY: 0,
+      health: 50,
+      maxHealth: 50,
+      isAlive: true,
+      action: 'idle',
+      attackSeq: 0,
+      targetKind: 'none',
+    });
+    act(() => {
+      emitState?.(room.state);
+    });
+    send.mockClear();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyF' }));
+    });
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.ATTACK, { phase: 'start' });
+    expect(send).not.toHaveBeenCalledWith(
+      MESSAGE_TYPES.HARVEST_RESOURCE,
+      expect.objectContaining({ phase: 'start' })
+    );
+  });
+
+  it('supports 3/4 ARPG click-to-harvest (immediate & walk-to-node) and WASD cancellation', async () => {
+    const { room, send } = createMockRoom('playing', true);
+    let emitState: ((s: typeof room.state) => void) | null = null;
+    const origOnStateChange = room.onStateChange;
+    room.onStateChange = Object.assign(
+      (cb: (s: typeof room.state) => void) => {
+        emitState = cb;
+        origOnStateChange(cb);
+      },
+      { remove: vi.fn() }
+    );
+
+    const mutableState = room.state as {
+      gameType?: string;
+      waveNumber?: number;
+      wavePhase?: string;
+      waveTimerSeconds?: number;
+      zombiesRemaining?: number;
+      players: Map<string, Record<string, unknown>>;
+      resourceNodes?: Map<string, Record<string, unknown>>;
+    };
+    mutableState.gameType = 'zombie_defense';
+    mutableState.waveNumber = 1;
+    mutableState.wavePhase = 'prep';
+    mutableState.waveTimerSeconds = 30;
+    mutableState.zombiesRemaining = 0;
+    mutableState.resourceNodes = new Map([
+      [
+        'near-tree',
+        {
+          id: 'near-tree',
+          resourceType: 'wood',
+          label: 'Near Tree',
+          x: 4,
+          z: 3.5,
+          remaining: 6,
+          maxAmount: 6,
+        },
+      ],
+      [
+        'far-rock',
+        {
+          id: 'far-rock',
+          resourceType: 'stone',
+          label: 'Far Boulder',
+          x: 12,
+          z: 2.5,
+          remaining: 6,
+          maxAmount: 6,
+        },
+      ],
+    ]);
+
+    render(
+      <ChakraProvider value={defaultSystem}>
+        <GameSessionProvider>
+          <SeedRoom room={room} />
+          <MemoryRouter initialEntries={['/game/room-1']}>
+            <Routes>
+              <Route path="/game/:roomId" element={<GameRoomPage />} />
+            </Routes>
+          </MemoryRouter>
+        </GameSessionProvider>
+      </ChakraProvider>
+    );
+
+    const scene = await screen.findByTestId('arena-scene');
+    fireEvent.click(screen.getByTestId('perspective-btn-arpg'));
+    expect(screen.getByTestId('harvest-prompt').textContent).toContain('[Click / E]');
+
+    // Clicking a nearby tree starts repeating harvest immediately.
+    send.mockClear();
+    fireEvent.click(screen.getByTestId('mock-resource-near-tree'));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.HARVEST_RESOURCE, {
+      nodeId: 'near-tree',
+      phase: 'start',
+    });
+
+    // Clicking a distant boulder stops prior harvest, sets moveTarget, and auto-starts on arrival.
+    send.mockClear();
+    fireEvent.click(screen.getByTestId('mock-resource-far-rock'));
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.HARVEST_RESOURCE, {
+      phase: 'stop',
+    });
+    expect(scene.getAttribute('data-pending-harvest')).toBe('far-rock');
+    expect(scene.getAttribute('data-move-target')).not.toBe('');
+
+    // Simulate player walking into harvest range of the boulder.
+    send.mockClear();
+    const local = mutableState.players.get('s-1');
+    if (local) {
+      local.x = 10.2;
+      local.z = 2.5;
+    }
+    act(() => {
+      emitState?.(room.state);
+    });
+    expect(scene.getAttribute('data-pending-harvest')).toBe('');
+    expect(scene.getAttribute('data-move-target')).toBe('');
+    const callOrder = send.mock.calls.map((c) => c[0]);
+    expect(callOrder.indexOf(MESSAGE_TYPES.PLAYER_INPUT)).toBeLessThan(
+      callOrder.indexOf(MESSAGE_TYPES.HARVEST_RESOURCE)
+    );
+    expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.HARVEST_RESOURCE, {
+      nodeId: 'far-rock',
+      phase: 'start',
+    });
+
+    // Pressing WASD cancels active repeating harvest.
+    send.mockClear();
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    });
     expect(send).toHaveBeenCalledWith(MESSAGE_TYPES.HARVEST_RESOURCE, {
       phase: 'stop',
     });

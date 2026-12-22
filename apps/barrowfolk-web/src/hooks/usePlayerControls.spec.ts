@@ -184,4 +184,36 @@ describe('usePlayerControls', () => {
     expect(onInteractHoldChange).toHaveBeenNthCalledWith(3, true);
     expect(onInteractHoldChange).toHaveBeenNthCalledWith(4, false);
   });
+
+  it('cycles perspective on KeyV, swaps shoulder on KeyQ only in OTS, and signals WASD start', () => {
+    const onInputChange = vi.fn();
+    const onCyclePerspective = vi.fn();
+    const onSwapShoulder = vi.fn();
+    const onMovementKeyStart = vi.fn();
+
+    const { rerender } = renderHook(
+      ({ otsActive }: { otsActive: boolean }) =>
+        usePlayerControls(true, onInputChange, {
+          onCyclePerspective,
+          onSwapShoulder,
+          onMovementKeyStart,
+          otsActive,
+        }),
+      { initialProps: { otsActive: false } }
+    );
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyV', repeat: true }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
+    expect(onCyclePerspective).toHaveBeenCalledTimes(1);
+    expect(onSwapShoulder).not.toHaveBeenCalled();
+
+    rerender({ otsActive: true });
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyQ' }));
+    expect(onSwapShoulder).toHaveBeenCalledTimes(1);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyW' }));
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+    expect(onMovementKeyStart).toHaveBeenCalledTimes(1);
+  });
 });

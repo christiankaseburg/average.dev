@@ -73,6 +73,7 @@ export interface CharacterPlayerProps {
   isNearbyLootTarget?: boolean;
   playersRef: RefObject<Map<string, PlayerSnapshot>>;
   localAimYawRef?: RefObject<number | null>;
+  hideLocalNameplate?: boolean;
 }
 
 export function CharacterPlayer({
@@ -87,6 +88,7 @@ export function CharacterPlayer({
   isNearbyLootTarget = false,
   playersRef,
   localAimYawRef,
+  hideLocalNameplate = false,
 }: CharacterPlayerProps) {
   const { browDrawScene, swordScene, baseCharacterScene, clipsByAction } =
     useCharacterAssets();
@@ -325,6 +327,7 @@ export function CharacterPlayer({
         </group>
       )}
 
+      {!(isLocal && hideLocalNameplate && isAlive) && (
       <Html position={[0, !isAlive ? 1.5 : 2.2, 0]} center distanceFactor={14} style={{ pointerEvents: 'none' }}>
         <div
           style={{
@@ -391,6 +394,7 @@ export function CharacterPlayer({
           )}
         </div>
       </Html>
+      )}
     </group>
   );
 }

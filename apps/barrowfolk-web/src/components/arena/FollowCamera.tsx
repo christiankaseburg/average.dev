@@ -1,19 +1,39 @@
 import { useEffect, useRef, type RefObject } from 'react';
 import { useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import type { PlayerSnapshot } from '@average.dev/barrowfolk-shared';
+import type {
+  PlacedStructureSnapshot,
+  PlayerSnapshot,
+} from '@average.dev/barrowfolk-shared';
+import { computeOrbitCameraPose, computeOtsCameraPose } from './camera/cameraMath';
+import {
+  ARPG_CAMERA_PARAMS,
+  DEFAULT_CAMERA_PERSPECTIVE,
+  DEFAULT_ISOMETRIC_CAMERA_YAW,
+  DEFAULT_ISOMETRIC_DISTANCE,
+  ISOMETRIC_ELEVATION_RAD,
+  MAX_ISOMETRIC_DISTANCE,
+  MIN_ISOMETRIC_DISTANCE,
+  OTS_CAMERA_PARAMS,
+  PERSPECTIVE_CONFIG,
+  type CameraPerspective,
+} from './camera/perspectiveConfig';
 
-export const DEFAULT_ISOMETRIC_CAMERA_YAW = Math.PI / 4;
-export const DEFAULT_ISOMETRIC_DISTANCE = 22;
-export const MIN_ISOMETRIC_DISTANCE = 11;
-export const MAX_ISOMETRIC_DISTANCE = 36;
-export const ISOMETRIC_ELEVATION_RAD = 0.91; // ~52 deg top-down isometric pitch
+export {
+  DEFAULT_ISOMETRIC_CAMERA_YAW,
+  DEFAULT_ISOMETRIC_DISTANCE,
+  MIN_ISOMETRIC_DISTANCE,
+  MAX_ISOMETRIC_DISTANCE,
+  ISOMETRIC_ELEVATION_RAD,
+};
 
 const FOCUS_HEIGHT = 0.6;
 const ROTATE_DRAG_SENSITIVITY = 0.0075;
 const ROTATE_KEY_SPEED_RAD = 1.9;
 const ZOOM_WHEEL_SENSITIVITY = 0.015;
 const ZOOM_KEY_SPEED = 14;
+const OTS_LOOK_YAW_SENSITIVITY = 0.0024;
+const OTS_LOOK_PITCH_SENSITIVITY = 0.0022;
 const YAW_SYNC_INTERVAL_MS = 50;
 const YAW_SYNC_MIN_DELTA = 0.02;
 
@@ -38,34 +58,62 @@ function normalizeAngle(rad: number): number {
   return Math.atan2(Math.sin(rad), Math.cos(rad));
 }
 
+export interface TouchLookDelta {
+  dx: number;
+  dy: number;
+}
+
 export interface FollowCameraProps {
   localSessionId: string;
   playersRef: RefObject<Map<string, PlayerSnapshot>>;
+  perspective?: CameraPerspective;
+  otsShoulderSide?: 1 | -1;
+  isAdsActive?: boolean;
+  pointerLockEnabled?: boolean;
+  arenaSize?: number;
+  structures?: readonly PlacedStructureSnapshot[];
   cameraYawRef?: RefObject<number>;
+  touchLookDeltaRef?: RefObject<TouchLookDelta>;
   onCameraYawChange?: (yaw: number) => void;
+  onPointerLockChange?: (locked: boolean) => void;
 }
 
 /**
- * Isometric top-down shooter camera centered on the local player.
- * - Scroll wheel or ArrowUp / ArrowDown: zoom in/out around the player.
- * - Hold middle mouse button + drag, or ArrowLeft / ArrowRight: orbit left/right.
+ * Multi-perspective camera following the local player:
+ * - isometric: 52° top-down with middle-drag / ArrowLeft-Right orbit and zoom.
+ * - arpg: locked 3/4 PoE2-style angle with scroll zoom.
+ * - ots: over-the-shoulder with Pointer Lock mouse look, ADS zoom, and wall pullback.
  */
 export function FollowCamera({
   localSessionId,
   playersRef,
+  perspective = DEFAULT_CAMERA_PERSPECTIVE,
+  otsShoulderSide = 1,
+  isAdsActive = false,
+  pointerLockEnabled = false,
+  arenaSize = 60,
+  structures = [],
   cameraYawRef,
+  touchLookDeltaRef,
   onCameraYawChange,
+  onPointerLockChange,
 }: FollowCameraProps) {
   const { gl } = useThree();
   const targetRef = useRef(new THREE.Vector3(0, FOCUS_HEIGHT, 0));
   const desiredPosRef = useRef(new THREE.Vector3(14, 18, 14));
   const desiredLookRef = useRef(new THREE.Vector3(0, FOCUS_HEIGHT, 0));
   const snappedRef = useRef(false);
+  const prevPerspectiveRef = useRef<CameraPerspective>(perspective);
 
   const currentYawRef = useRef(DEFAULT_ISOMETRIC_CAMERA_YAW);
   const targetYawRef = useRef(DEFAULT_ISOMETRIC_CAMERA_YAW);
-  const currentDistRef = useRef(DEFAULT_ISOMETRIC_DISTANCE);
-  const targetDistRef = useRef(DEFAULT_ISOMETRIC_DISTANCE);
+  const currentIsoDistRef = useRef(DEFAULT_ISOMETRIC_DISTANCE);
+  const targetIsoDistRef = useRef(DEFAULT_ISOMETRIC_DISTANCE);
+  const currentArpgDistRef = useRef<number>(ARPG_CAMERA_PARAMS.defaultDistance);
+  const targetArpgDistRef = useRef<number>(ARPG_CAMERA_PARAMS.defaultDistance);
+  const currentOtsPitchRef = useRef<number>(OTS_CAMERA_PARAMS.defaultPitchRad);
+  const targetOtsPitchRef = useRef<number>(OTS_CAMERA_PARAMS.defaultPitchRad);
+  const currentOtsDistRef = useRef<number>(OTS_CAMERA_PARAMS.defaultDistance);
 
   const draggingRef = useRef(false);
   const lastDragXRef = useRef(0);
@@ -79,20 +127,67 @@ export function FollowCamera({
   const lastSyncedYawRef = useRef(DEFAULT_ISOMETRIC_CAMERA_YAW);
   const lastSyncedAtRef = useRef(0);
   const onYawChangeRef = useRef(onCameraYawChange);
+  const onPointerLockChangeRef = useRef(onPointerLockChange);
+  const perspectiveRef = useRef<CameraPerspective>(perspective);
+  const structuresRef = useRef<readonly PlacedStructureSnapshot[]>(structures);
   onYawChangeRef.current = onCameraYawChange;
+  onPointerLockChangeRef.current = onPointerLockChange;
+  perspectiveRef.current = perspective;
+  structuresRef.current = structures;
+
+  useEffect(() => {
+    const prev = prevPerspectiveRef.current;
+    if (prev !== perspective) {
+      draggingRef.current = false;
+      if (perspective === 'arpg') {
+        targetYawRef.current = ARPG_CAMERA_PARAMS.lockedYaw;
+      } else if (perspective === 'ots') {
+        const localPlayer = playersRef.current?.get(localSessionId);
+        if (localPlayer) {
+          // Align camera behind player's facing direction (fwd = -sin(yaw), -cos(yaw)).
+          targetYawRef.current = normalizeAngle(localPlayer.rotationY + Math.PI);
+        }
+        targetOtsPitchRef.current = OTS_CAMERA_PARAMS.defaultPitchRad;
+      }
+      prevPerspectiveRef.current = perspective;
+    }
+
+    if (
+      (perspective !== 'ots' || !pointerLockEnabled) &&
+      typeof document !== 'undefined' &&
+      document.pointerLockElement === gl.domElement
+    ) {
+      document.exitPointerLock?.();
+    }
+  }, [perspective, pointerLockEnabled, gl, localSessionId, playersRef]);
 
   useEffect(() => {
     const dom = gl.domElement;
 
+    const handlePointerLockChange = (): void => {
+      onPointerLockChangeRef.current?.(document.pointerLockElement === dom);
+    };
+
     const handleMouseDown = (event: MouseEvent): void => {
       if (event.button !== 1) return;
       event.preventDefault();
+      if (perspectiveRef.current !== 'isometric') return;
       draggingRef.current = true;
       lastDragXRef.current = event.clientX;
     };
 
     const handleMouseMove = (event: MouseEvent): void => {
-      if (!draggingRef.current) return;
+      const mode = perspectiveRef.current;
+      if (mode === 'ots' && document.pointerLockElement === dom) {
+        targetYawRef.current -= event.movementX * OTS_LOOK_YAW_SENSITIVITY;
+        targetOtsPitchRef.current = clamp(
+          targetOtsPitchRef.current + event.movementY * OTS_LOOK_PITCH_SENSITIVITY,
+          OTS_CAMERA_PARAMS.minPitchRad,
+          OTS_CAMERA_PARAMS.maxPitchRad
+        );
+        return;
+      }
+      if (mode !== 'isometric' || !draggingRef.current) return;
       const dx = event.clientX - lastDragXRef.current;
       lastDragXRef.current = event.clientX;
       targetYawRef.current -= dx * ROTATE_DRAG_SENSITIVITY;
@@ -109,9 +204,19 @@ export function FollowCamera({
     };
 
     const handleWheel = (event: WheelEvent): void => {
+      const mode = perspectiveRef.current;
+      if (mode === 'ots') return;
       event.preventDefault();
-      targetDistRef.current = clamp(
-        targetDistRef.current + event.deltaY * ZOOM_WHEEL_SENSITIVITY,
+      if (mode === 'arpg') {
+        targetArpgDistRef.current = clamp(
+          targetArpgDistRef.current + event.deltaY * ZOOM_WHEEL_SENSITIVITY,
+          ARPG_CAMERA_PARAMS.minDistance,
+          ARPG_CAMERA_PARAMS.maxDistance
+        );
+        return;
+      }
+      targetIsoDistRef.current = clamp(
+        targetIsoDistRef.current + event.deltaY * ZOOM_WHEEL_SENSITIVITY,
         MIN_ISOMETRIC_DISTANCE,
         MAX_ISOMETRIC_DISTANCE
       );
@@ -148,6 +253,7 @@ export function FollowCamera({
       heldArrowsRef.current = { left: false, right: false, up: false, down: false };
     };
 
+    document.addEventListener('pointerlockchange', handlePointerLockChange);
     dom.addEventListener('mousedown', handleMouseDown);
     dom.addEventListener('auxclick', handleAuxClick);
     dom.addEventListener('wheel', handleWheel, { passive: false });
@@ -158,6 +264,7 @@ export function FollowCamera({
     window.addEventListener('blur', handleBlur);
 
     return () => {
+      document.removeEventListener('pointerlockchange', handlePointerLockChange);
       dom.removeEventListener('mousedown', handleMouseDown);
       dom.removeEventListener('auxclick', handleAuxClick);
       dom.removeEventListener('wheel', handleWheel);
@@ -170,35 +277,103 @@ export function FollowCamera({
   }, [gl]);
 
   useFrame(({ camera }, delta) => {
+    const mode = perspectiveRef.current;
     const arrows = heldArrowsRef.current;
-    if (arrows.left) targetYawRef.current += ROTATE_KEY_SPEED_RAD * delta;
-    if (arrows.right) targetYawRef.current -= ROTATE_KEY_SPEED_RAD * delta;
-    if (arrows.up) {
-      targetDistRef.current = clamp(
-        targetDistRef.current - ZOOM_KEY_SPEED * delta,
-        MIN_ISOMETRIC_DISTANCE,
-        MAX_ISOMETRIC_DISTANCE
-      );
-    }
-    if (arrows.down) {
-      targetDistRef.current = clamp(
-        targetDistRef.current + ZOOM_KEY_SPEED * delta,
-        MIN_ISOMETRIC_DISTANCE,
-        MAX_ISOMETRIC_DISTANCE
-      );
+
+    if (mode === 'isometric') {
+      if (arrows.left) targetYawRef.current += ROTATE_KEY_SPEED_RAD * delta;
+      if (arrows.right) targetYawRef.current -= ROTATE_KEY_SPEED_RAD * delta;
+      if (arrows.up) {
+        targetIsoDistRef.current = clamp(
+          targetIsoDistRef.current - ZOOM_KEY_SPEED * delta,
+          MIN_ISOMETRIC_DISTANCE,
+          MAX_ISOMETRIC_DISTANCE
+        );
+      }
+      if (arrows.down) {
+        targetIsoDistRef.current = clamp(
+          targetIsoDistRef.current + ZOOM_KEY_SPEED * delta,
+          MIN_ISOMETRIC_DISTANCE,
+          MAX_ISOMETRIC_DISTANCE
+        );
+      }
+    } else if (mode === 'arpg') {
+      targetYawRef.current = ARPG_CAMERA_PARAMS.lockedYaw;
+      if (arrows.up) {
+        targetArpgDistRef.current = clamp(
+          targetArpgDistRef.current - ZOOM_KEY_SPEED * delta,
+          ARPG_CAMERA_PARAMS.minDistance,
+          ARPG_CAMERA_PARAMS.maxDistance
+        );
+      }
+      if (arrows.down) {
+        targetArpgDistRef.current = clamp(
+          targetArpgDistRef.current + ZOOM_KEY_SPEED * delta,
+          ARPG_CAMERA_PARAMS.minDistance,
+          ARPG_CAMERA_PARAMS.maxDistance
+        );
+      }
+    } else if (touchLookDeltaRef?.current) {
+      const look = touchLookDeltaRef.current;
+      if (look.dx !== 0 || look.dy !== 0) {
+        targetYawRef.current -= look.dx * OTS_LOOK_YAW_SENSITIVITY * 1.4;
+        targetOtsPitchRef.current = clamp(
+          targetOtsPitchRef.current + look.dy * OTS_LOOK_PITCH_SENSITIVITY * 1.4,
+          OTS_CAMERA_PARAMS.minPitchRad,
+          OTS_CAMERA_PARAMS.maxPitchRad
+        );
+        look.dx = 0;
+        look.dy = 0;
+      }
     }
 
-    const orbitAlpha = Math.min(1, delta * 12);
+    const orbitAlpha = Math.min(1, delta * (mode === 'ots' ? 22 : 12));
     currentYawRef.current = lerpAngle(
       currentYawRef.current,
       targetYawRef.current,
       orbitAlpha
     );
-    currentDistRef.current = THREE.MathUtils.lerp(
-      currentDistRef.current,
-      targetDistRef.current,
+    currentIsoDistRef.current = THREE.MathUtils.lerp(
+      currentIsoDistRef.current,
+      targetIsoDistRef.current,
       orbitAlpha
     );
+    currentArpgDistRef.current = THREE.MathUtils.lerp(
+      currentArpgDistRef.current,
+      targetArpgDistRef.current,
+      orbitAlpha
+    );
+    currentOtsPitchRef.current = THREE.MathUtils.lerp(
+      currentOtsPitchRef.current,
+      targetOtsPitchRef.current,
+      orbitAlpha
+    );
+    const desiredOtsDist = isAdsActive
+      ? OTS_CAMERA_PARAMS.adsDistance
+      : OTS_CAMERA_PARAMS.defaultDistance;
+    currentOtsDistRef.current = THREE.MathUtils.lerp(
+      currentOtsDistRef.current,
+      desiredOtsDist,
+      Math.min(1, delta * 14)
+    );
+
+    if (camera instanceof THREE.PerspectiveCamera) {
+      const desiredFov =
+        mode === 'ots'
+          ? isAdsActive
+            ? OTS_CAMERA_PARAMS.adsFov
+            : OTS_CAMERA_PARAMS.fov
+          : PERSPECTIVE_CONFIG[mode].fov;
+      const nextFov = THREE.MathUtils.lerp(
+        camera.fov,
+        desiredFov,
+        Math.min(1, delta * 12)
+      );
+      if (Math.abs(camera.fov - nextFov) > 0.01) {
+        camera.fov = nextFov;
+        camera.updateProjectionMatrix();
+      }
+    }
 
     const normalizedYaw = normalizeAngle(currentYawRef.current);
     if (cameraYawRef) {
@@ -223,15 +398,34 @@ export function FollowCamera({
     const py = localPlayer?.y ?? 0;
     const pz = localPlayer?.z ?? 0;
 
-    const horiz = currentDistRef.current * Math.cos(ISOMETRIC_ELEVATION_RAD);
-    const vert = currentDistRef.current * Math.sin(ISOMETRIC_ELEVATION_RAD);
-
-    desiredPosRef.current.set(
-      px + Math.sin(currentYawRef.current) * horiz,
-      py + FOCUS_HEIGHT + vert,
-      pz + Math.cos(currentYawRef.current) * horiz
-    );
-    desiredLookRef.current.set(px, py + FOCUS_HEIGHT, pz);
+    if (mode === 'ots') {
+      const pose = computeOtsCameraPose({
+        px,
+        py,
+        pz,
+        yaw: currentYawRef.current,
+        pitch: currentOtsPitchRef.current,
+        distance: currentOtsDistRef.current,
+        shoulderSide: otsShoulderSide,
+        arenaSize,
+        structures: structuresRef.current,
+      });
+      desiredPosRef.current.set(pose.pos[0], pose.pos[1], pose.pos[2]);
+      desiredLookRef.current.set(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2]);
+    } else {
+      const isArpg = mode === 'arpg';
+      const pose = computeOrbitCameraPose({
+        px,
+        py,
+        pz,
+        yaw: currentYawRef.current,
+        distance: isArpg ? currentArpgDistRef.current : currentIsoDistRef.current,
+        pitch: isArpg ? ARPG_CAMERA_PARAMS.pitchRad : ISOMETRIC_ELEVATION_RAD,
+        focusHeight: FOCUS_HEIGHT,
+      });
+      desiredPosRef.current.set(pose.pos[0], pose.pos[1], pose.pos[2]);
+      desiredLookRef.current.set(pose.lookAt[0], pose.lookAt[1], pose.lookAt[2]);
+    }
 
     if (!snappedRef.current && localPlayer) {
       camera.position.copy(desiredPosRef.current);
@@ -241,7 +435,7 @@ export function FollowCamera({
       return;
     }
 
-    const followAlpha = Math.min(1, delta * 10);
+    const followAlpha = Math.min(1, delta * (mode === 'ots' ? 18 : 10));
     camera.position.lerp(desiredPosRef.current, followAlpha);
     targetRef.current.lerp(desiredLookRef.current, followAlpha);
     camera.lookAt(targetRef.current);

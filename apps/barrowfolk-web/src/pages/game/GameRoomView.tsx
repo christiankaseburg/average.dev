@@ -29,6 +29,13 @@ import {
   type WavePhase,
 } from '@average.dev/barrowfolk-shared';
 import { ArenaScene } from '../../components/arena/ArenaScene';
+import type { TouchLookDelta } from '../../components/arena/FollowCamera';
+import { MobileTouchOverlay } from '../../components/arena/MobileTouchOverlay';
+import type { WorldMoveTarget } from '../../components/arena/MoveTargetMarker';
+import {
+  DEFAULT_CAMERA_PERSPECTIVE,
+  type CameraPerspective,
+} from '../../components/arena/camera/perspectiveConfig';
 import type { AssetPreloadState } from '../../hooks/useAssetPreloader';
 import {
   INPUT_STYLES,
@@ -42,6 +49,7 @@ import { BuilderPanel, type PlaygroundSpawnTarget } from './BuilderPanel';
 import { GameHudOverlay } from './GameHudOverlay';
 import { InventoryPanel } from './InventoryPanel';
 import { LootPlayerPanel } from './LootPlayerPanel';
+import { OtsCrosshair } from './OtsCrosshair';
 import { WaitingLobbyView } from './WaitingLobbyView';
 
 export interface GameRoomViewProps {
@@ -73,8 +81,28 @@ export interface GameRoomViewProps {
   npcsRef: RefObject<Map<string, NpcSnapshot>>;
   localAimYawRef?: RefObject<number | null>;
   cameraYawRef?: RefObject<number>;
+  perspective?: CameraPerspective;
+  otsShoulderSide?: 1 | -1;
+  isAdsActive?: boolean;
+  pointerLockEnabled?: boolean;
+  isPointerLocked?: boolean;
+  isTouchDevice?: boolean;
+  moveTarget?: WorldMoveTarget | null;
+  pendingHarvestNodeId?: string | null;
+  touchLookDeltaRef?: RefObject<TouchLookDelta>;
+  touchAimYawRef?: RefObject<number | null>;
   onAimChange?: (yaw: number) => void;
   onCameraYawChange?: (yaw: number) => void;
+  onSelectPerspective?: (perspective: CameraPerspective) => void;
+  onPointerLockChange?: (locked: boolean) => void;
+  onAdsChange?: (active: boolean) => void;
+  onSwapShoulder?: () => void;
+  onSetMoveTarget?: (target: WorldMoveTarget) => void;
+  onClickResourceNode?: (node: ResourceNodeSnapshot) => void;
+  onTouchMoveChange?: (moveX: number, moveZ: number) => void;
+  onTouchJumpChange?: (pressed: boolean) => void;
+  onInteractStart?: () => void;
+  onInteractEnd?: () => void;
   messages: ChatMessagePayload[];
   localSessionId: string;
   isHost: boolean;
@@ -165,8 +193,28 @@ export function GameRoomView({
   npcsRef,
   localAimYawRef,
   cameraYawRef,
+  perspective = DEFAULT_CAMERA_PERSPECTIVE,
+  otsShoulderSide = 1,
+  isAdsActive = false,
+  pointerLockEnabled = false,
+  isPointerLocked = false,
+  isTouchDevice = false,
+  moveTarget = null,
+  pendingHarvestNodeId = null,
+  touchLookDeltaRef,
+  touchAimYawRef,
   onAimChange,
   onCameraYawChange,
+  onSelectPerspective,
+  onPointerLockChange,
+  onAdsChange,
+  onSwapShoulder,
+  onSetMoveTarget,
+  onClickResourceNode,
+  onTouchMoveChange,
+  onTouchJumpChange,
+  onInteractStart,
+  onInteractEnd,
   messages,
   localSessionId,
   isHost,
@@ -362,6 +410,17 @@ export function GameRoomView({
     ? (structures.find((s) => s.id === selectedStructureId) ?? null)
     : null;
   const canBuild = getGameModeDefinition(gameType).builderMode !== 'disabled';
+  const isAnyDrawerOpen = isInventoryOpen || (canBuild && isBuilderOpen) || Boolean(lootingPlayer);
+  const hasNearbyInteractable = Boolean(
+    nearbyPickup || nearbyLootablePlayer || nearbyResourceNode
+  );
+  const interactLabel = nearbyLootablePlayer
+    ? 'Loot'
+    : nearbyResourceNode
+      ? nearbyResourceNode.resourceType === 'wood'
+        ? 'Chop'
+        : 'Mine'
+      : 'Pick';
 
   return (
     <Box position="relative" w="100vw" h="100vh" overflow="hidden">
@@ -373,6 +432,7 @@ export function GameRoomView({
         nearbyItemId={nearbyPickup?.id ?? null}
         nearbyLootSessionId={nearbyLootablePlayer?.sessionId ?? null}
         nearbyResourceNodeId={nearbyResourceNode?.id ?? null}
+        pendingHarvestNodeId={pendingHarvestNodeId}
         projectiles={projectiles}
         structures={structures}
         resourceNodes={resourceNodes}
@@ -383,6 +443,14 @@ export function GameRoomView({
         npcsRef={npcsRef}
         localAimYawRef={localAimYawRef}
         cameraYawRef={cameraYawRef}
+        perspective={perspective}
+        otsShoulderSide={otsShoulderSide}
+        isAdsActive={isAdsActive}
+        pointerLockEnabled={pointerLockEnabled}
+        isPointerLocked={isPointerLocked}
+        moveTarget={moveTarget}
+        touchLookDeltaRef={touchLookDeltaRef}
+        touchAimYawRef={touchAimYawRef}
         isBuilderOpen={canBuild && isBuilderOpen}
         armedBuildableId={armedBuildableId}
         activeSpawnTarget={armedSpawnTarget}
@@ -394,6 +462,10 @@ export function GameRoomView({
         builderWireframeAll={builderWireframeAll}
         onAimChange={onAimChange}
         onCameraYawChange={onCameraYawChange}
+        onPointerLockChange={onPointerLockChange}
+        onAdsChange={onAdsChange}
+        onSetMoveTarget={onSetMoveTarget}
+        onClickResourceNode={onClickResourceNode}
         onAttackStart={onAttackStart}
         onAttackRelease={onAttackRelease}
         onBuilderConfirmPlace={onBuilderConfirmPlace}
@@ -401,6 +473,41 @@ export function GameRoomView({
         onBuilderSelectStructure={onBuilderSelectStructure}
         onBuilderCancelAction={onBuilderCancelAction}
       />
+      <OtsCrosshair
+        visible={perspective === 'ots' && phase === 'playing' && Boolean(localPlayer?.isAlive)}
+        isPointerLocked={isPointerLocked}
+        isAdsActive={isAdsActive}
+        isTouchDevice={isTouchDevice}
+        isDrawerOpen={isAnyDrawerOpen}
+      />
+      {isTouchDevice &&
+        phase === 'playing' &&
+        Boolean(localPlayer?.isAlive) &&
+        !isAnyDrawerOpen &&
+        cameraYawRef &&
+        touchAimYawRef &&
+        touchLookDeltaRef &&
+        onTouchMoveChange &&
+        onTouchJumpChange && (
+          <MobileTouchOverlay
+            perspective={perspective}
+            cameraYawRef={cameraYawRef}
+            touchAimYawRef={touchAimYawRef}
+            touchLookDeltaRef={touchLookDeltaRef}
+            isAdsActive={isAdsActive}
+            hasNearbyInteractable={hasNearbyInteractable}
+            interactLabel={interactLabel}
+            onMoveVectorChange={onTouchMoveChange}
+            onJumpChange={onTouchJumpChange}
+            onAttackStart={onAttackStart}
+            onAttackRelease={onAttackRelease}
+            onAimChange={onAimChange}
+            onAdsChange={onAdsChange}
+            onSwapShoulder={onSwapShoulder}
+            onInteractStart={onInteractStart}
+            onInteractEnd={onInteractEnd}
+          />
+        )}
       <GameHudOverlay
         roomId={roomId}
         lobbyName={lobbyName}
@@ -426,6 +533,8 @@ export function GameRoomView({
         isBuilderOpen={isBuilderOpen}
         isLootOpen={Boolean(lootingPlayer)}
         placedStructureCount={structures.length}
+        perspective={perspective}
+        onSelectPerspective={onSelectPerspective}
         onToggleInventory={onToggleInventory}
         onToggleBuilder={onToggleBuilder}
         onOpenLoot={onOpenLoot}

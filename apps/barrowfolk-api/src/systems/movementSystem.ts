@@ -46,6 +46,13 @@ export function normalizeYaw(yaw: number): number {
   return Math.atan2(Math.sin(yaw), Math.cos(yaw));
 }
 
+const ANALOG_DEADZONE = 0.05;
+const CLICK_MOVE_ARRIVAL_RADIUS = 0.25;
+
+function clampUnit(value: number): number {
+  return Math.max(-1, Math.min(1, value));
+}
+
 export function sanitizePlayerInput(payload: unknown): PlayerInputPayload {
   if (typeof payload !== 'object' || payload === null) {
     return { ...EMPTY_PLAYER_INPUT };
@@ -59,6 +66,24 @@ export function sanitizePlayerInput(payload: unknown): PlayerInputPayload {
     right: Boolean(raw.right),
     jump: Boolean(raw.jump),
   };
+
+  if (typeof raw.moveX === 'number' && Number.isFinite(raw.moveX)) {
+    sanitized.moveX = clampUnit(raw.moveX);
+  }
+
+  if (typeof raw.moveZ === 'number' && Number.isFinite(raw.moveZ)) {
+    sanitized.moveZ = clampUnit(raw.moveZ);
+  }
+
+  if (
+    typeof raw.moveTargetX === 'number' &&
+    Number.isFinite(raw.moveTargetX) &&
+    typeof raw.moveTargetZ === 'number' &&
+    Number.isFinite(raw.moveTargetZ)
+  ) {
+    sanitized.moveTargetX = raw.moveTargetX;
+    sanitized.moveTargetZ = raw.moveTargetZ;
+  }
 
   if (typeof raw.aimRotationY === 'number' && Number.isFinite(raw.aimRotationY)) {
     sanitized.aimRotationY = normalizeYaw(raw.aimRotationY);
@@ -130,14 +155,49 @@ export function stepPlayerMovement(
 
   const strafe = (input.right ? 1 : 0) - (input.left ? 1 : 0);
   const forward = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
+  const hasWasd = strafe !== 0 || forward !== 0;
   const camYaw =
     typeof input.cameraYaw === 'number' && Number.isFinite(input.cameraYaw)
       ? input.cameraYaw
       : 0;
 
-  // Rotate WASD input relative to the isometric camera yaw (exact match to world axes at camYaw = 0).
-  let dx = strafe * Math.cos(camYaw) - forward * Math.sin(camYaw);
-  let dz = -strafe * Math.sin(camYaw) - forward * Math.cos(camYaw);
+  let dx = 0;
+  let dz = 0;
+  let speedScale = 1;
+  let maxTravelDist = Infinity;
+
+  if (hasWasd) {
+    // Rotate WASD input relative to the active camera yaw (exact match to world axes at camYaw = 0).
+    dx = strafe * Math.cos(camYaw) - forward * Math.sin(camYaw);
+    dz = -strafe * Math.sin(camYaw) - forward * Math.cos(camYaw);
+  } else {
+    const analogX =
+      typeof input.moveX === 'number' && Number.isFinite(input.moveX) ? clampUnit(input.moveX) : 0;
+    const analogZ =
+      typeof input.moveZ === 'number' && Number.isFinite(input.moveZ) ? clampUnit(input.moveZ) : 0;
+    const analogMag = Math.hypot(analogX, analogZ);
+
+    if (analogMag > ANALOG_DEADZONE) {
+      const clampedMag = Math.min(1, analogMag);
+      dx = analogX * Math.cos(camYaw) - analogZ * Math.sin(camYaw);
+      dz = -analogX * Math.sin(camYaw) - analogZ * Math.cos(camYaw);
+      speedScale = clampedMag;
+    } else if (
+      typeof input.moveTargetX === 'number' &&
+      Number.isFinite(input.moveTargetX) &&
+      typeof input.moveTargetZ === 'number' &&
+      Number.isFinite(input.moveTargetZ)
+    ) {
+      const toX = input.moveTargetX - player.x;
+      const toZ = input.moveTargetZ - player.z;
+      const targetDist = Math.hypot(toX, toZ);
+      if (targetDist > CLICK_MOVE_ARRIVAL_RADIUS) {
+        dx = toX;
+        dz = toZ;
+        maxTravelDist = targetDist;
+      }
+    }
+  }
 
   const inputLength = Math.hypot(dx, dz);
   if (inputLength > 0) {
@@ -146,7 +206,8 @@ export function stepPlayerMovement(
   }
 
   const isMoving = inputLength > 0;
-  const effectiveSpeed = MOVEMENT_CONSTANTS.MOVE_SPEED * Math.max(0, moveSpeedMultiplier);
+  const effectiveSpeed =
+    MOVEMENT_CONSTANTS.MOVE_SPEED * Math.max(0, moveSpeedMultiplier) * speedScale;
   const hasAimYaw =
     typeof input.aimRotationY === 'number' && Number.isFinite(input.aimRotationY);
 
@@ -160,8 +221,9 @@ export function stepPlayerMovement(
       player.rotationY = Math.atan2(dx, dz);
     }
     if (effectiveSpeed > 0) {
-      const totalStepX = dx * effectiveSpeed * dtSeconds;
-      const totalStepZ = dz * effectiveSpeed * dtSeconds;
+      const stepDist = Math.min(effectiveSpeed * dtSeconds, maxTravelDist);
+      const totalStepX = dx * stepDist;
+      const totalStepZ = dz * stepDist;
       const moveDist = Math.hypot(totalStepX, totalStepZ);
       const steps =
         hasColliders && moveDist > 0.25 ? Math.max(1, Math.ceil(moveDist / 0.25)) : 1;

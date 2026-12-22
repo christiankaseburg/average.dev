@@ -446,10 +446,9 @@ export class BattleRoyaleRoom extends Room<{
         this.actionLockUntil.set(player.sessionId, Date.now() + durationMs);
       },
       hasMovementInput: (sessionId: string) => {
+        const player = this.state.players.get(sessionId);
         const input = this.playerInputs.get(sessionId);
-        return Boolean(
-          input && (input.forward || input.backward || input.left || input.right)
-        );
+        return Boolean(player && this.hasActiveMovementInput(player, input));
       },
       extendPlayerActionLock: (
         player: PlayerState,
@@ -584,6 +583,22 @@ export class BattleRoyaleRoom extends Room<{
     }
   }
 
+  private hasActiveMovementInput(
+    player: PlayerState,
+    input: PlayerInputPayload | undefined
+  ): boolean {
+    if (!input) return false;
+    if (input.forward || input.backward || input.left || input.right) return true;
+    if (Math.hypot(input.moveX ?? 0, input.moveZ ?? 0) > 0.05) return true;
+    if (
+      typeof input.moveTargetX === 'number' &&
+      typeof input.moveTargetZ === 'number'
+    ) {
+      return Math.hypot(input.moveTargetX - player.x, input.moveTargetZ - player.z) > 0.25;
+    }
+    return false;
+  }
+
   private stepSimulation(deltaTimeMs: number): void {
     if (this.state.phase === 'countdown') {
       this.countdownRemainingMs -= Math.max(0, deltaTimeMs);
@@ -619,7 +634,7 @@ export class BattleRoyaleRoom extends Room<{
 
     this.state.players.forEach((player, sessionId) => {
       const input = this.playerInputs.get(sessionId) ?? EMPTY_PLAYER_INPUT;
-      const isMoving = input.forward || input.backward || input.left || input.right;
+      const isMoving = this.hasActiveMovementInput(player, input);
       if (isMoving && (player.action === 'chop' || player.action === 'mine')) {
         this.modeHandler.onPlayerActionInterrupt?.(this.getModeContext(), sessionId);
       }

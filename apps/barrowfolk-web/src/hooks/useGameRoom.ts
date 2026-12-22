@@ -637,7 +637,7 @@ export interface UseGameRoomResult extends RoomSnapshotState {
   setGameSettings: (payload: SetGameSettingsPayload) => void;
   kickPlayer: (targetSessionId: string) => void;
   startWaveEarly: () => void;
-  harvestResource: (nodeId?: string) => void;
+  harvestResource: (nodeId?: string, phase?: 'start' | 'stop') => void;
   equipLoadout: (payload: EquipLoadoutPayload) => void;
   equipFromInventory: (itemId: string) => void;
   unequipSlot: (slot: GearSlotId) => void;

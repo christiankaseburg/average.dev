@@ -27,6 +27,10 @@ import {
   type WavePhase,
 } from '@average.dev/barrowfolk-shared';
 import {
+  DEFAULT_CAMERA_PERSPECTIVE,
+  type CameraPerspective,
+} from '../../components/arena/camera/perspectiveConfig';
+import {
   BADGE_STYLES,
   DANGER_BUTTON_STYLES,
   INPUT_STYLES,
@@ -37,6 +41,7 @@ import {
   UI_SURFACE,
   UI_TEXT,
 } from '../../theme/uiTokens';
+import { PerspectiveSwitcher } from './PerspectiveSwitcher';
 
 function formatMessageTime(timestamp: number): string {
   if (!timestamp) return '';
@@ -78,6 +83,8 @@ export interface GameHudOverlayProps {
   isBuilderOpen: boolean;
   isLootOpen: boolean;
   placedStructureCount: number;
+  perspective?: CameraPerspective;
+  onSelectPerspective?: (perspective: CameraPerspective) => void;
   onToggleInventory: () => void;
   onToggleBuilder: () => void;
   onOpenLoot: (sessionId: string) => void;
@@ -116,6 +123,8 @@ export function GameHudOverlay({
   isBuilderOpen,
   isLootOpen,
   placedStructureCount,
+  perspective = DEFAULT_CAMERA_PERSPECTIVE,
+  onSelectPerspective,
   onToggleInventory,
   onToggleBuilder,
   onOpenLoot,
@@ -318,6 +327,12 @@ export function GameHudOverlay({
         )}
 
         <HStack pointerEvents="auto" gap={2} flexWrap="wrap">
+          {onSelectPerspective && (
+            <PerspectiveSwitcher
+              perspective={perspective}
+              onSelectPerspective={onSelectPerspective}
+            />
+          )}
           {canBuild && phase === 'playing' && (
             <Button
               size="sm"
@@ -492,9 +507,15 @@ export function GameHudOverlay({
               const isWood = nearbyResourceNode.resourceType === 'wood';
               const isActiveHarvest =
                 localPlayer.action === (isWood ? 'chop' : 'mine');
+              const actionKeyHint =
+                perspective === 'ots'
+                  ? '[LMB / E]'
+                  : perspective === 'arpg'
+                    ? '[Click / E]'
+                    : '[E]';
               const promptLabel = isActiveHarvest
                 ? `${isWood ? 'Chopping' : 'Mining'} ${nearbyResourceNode.label} (${nearbyResourceNode.remaining}/${nearbyResourceNode.maxAmount})...`
-                : `[E] Hold to ${isWood ? 'Chop' : 'Mine'} ${nearbyResourceNode.label} (${nearbyResourceNode.remaining}/${nearbyResourceNode.maxAmount})`;
+                : `${actionKeyHint} Hold to ${isWood ? 'Chop' : 'Mine'} ${nearbyResourceNode.label} (${nearbyResourceNode.remaining}/${nearbyResourceNode.maxAmount})`;
 
               return (
                 <Button
@@ -712,7 +733,7 @@ export function GameHudOverlay({
           </Box>
         )}
 
-        {/* Bottom-Right: Controls Hint */}
+        {/* Bottom-Right: Perspective-aware Controls Hint */}
         <Box
           pointerEvents="auto"
           px={3.5}
@@ -723,41 +744,106 @@ export function GameHudOverlay({
           bg={UI_SURFACE.panel}
           boxShadow="0 8px 24px rgba(74, 54, 32, 0.2)"
           display={{ base: 'none', lg: 'block' }}
+          data-testid="controls-hint-bar"
         >
           <HStack gap={2.5} fontSize="xs" color={UI_TEXT.primary} flexWrap="wrap">
-            <Text>
-              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
-                WASD
-              </Text>{' '}
-              Move
-            </Text>
-            <Text color={UI_TEXT.muted}>|</Text>
-            <Text>
-              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
-                Mid-Drag / ←→
-              </Text>{' '}
-              Rotate
-            </Text>
-            <Text color={UI_TEXT.muted}>|</Text>
-            <Text>
-              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
-                Scroll / ↑↓
-              </Text>{' '}
-              Zoom
-            </Text>
-            <Text color={UI_TEXT.muted}>|</Text>
-            <Text>
-              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
-                Mouse / F
-              </Text>{' '}
-              Aim &amp; Attack
-            </Text>
+            {perspective === 'arpg' ? (
+              <>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    LMB / WASD
+                  </Text>{' '}
+                  Move
+                </Text>
+                <Text color={UI_TEXT.muted}>|</Text>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    RMB / Shift+LMB
+                  </Text>{' '}
+                  Attack
+                </Text>
+                <Text color={UI_TEXT.muted}>|</Text>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    Scroll
+                  </Text>{' '}
+                  Zoom
+                </Text>
+              </>
+            ) : perspective === 'ots' ? (
+              <>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    WASD
+                  </Text>{' '}
+                  Move
+                </Text>
+                <Text color={UI_TEXT.muted}>|</Text>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    Mouse Look
+                  </Text>{' '}
+                  Aim
+                </Text>
+                <Text color={UI_TEXT.muted}>|</Text>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    LMB / RMB
+                  </Text>{' '}
+                  Attack / ADS
+                </Text>
+                <Text color={UI_TEXT.muted}>|</Text>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    Q
+                  </Text>{' '}
+                  Shoulder
+                </Text>
+              </>
+            ) : (
+              <>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    WASD
+                  </Text>{' '}
+                  Move
+                </Text>
+                <Text color={UI_TEXT.muted}>|</Text>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    Mid-Drag / ←→
+                  </Text>{' '}
+                  Rotate
+                </Text>
+                <Text color={UI_TEXT.muted}>|</Text>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    Scroll / ↑↓
+                  </Text>{' '}
+                  Zoom
+                </Text>
+                <Text color={UI_TEXT.muted}>|</Text>
+                <Text>
+                  <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                    Mouse / F
+                  </Text>{' '}
+                  Aim &amp; Attack
+                </Text>
+              </>
+            )}
             <Text color={UI_TEXT.muted}>|</Text>
             <Text>
               <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
                 E
               </Text>{' '}
-              Pickup / Loot
+              Interact
+            </Text>
+            <Text color={UI_TEXT.muted}>|</Text>
+            <Text>
+              <Text as="span" fontFamily="monospace" fontWeight="700" color={UI_TEXT.accent}>
+                V
+              </Text>{' '}
+              Camera
             </Text>
             <Text color={UI_TEXT.muted}>|</Text>
             <Text>

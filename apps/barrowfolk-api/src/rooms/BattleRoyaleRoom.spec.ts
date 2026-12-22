@@ -1032,6 +1032,66 @@ describe('Multi-Game-Type & Zombie Defense', () => {
       });
       expect(stoneNode.remaining).toBe(0);
       expect(player.resources.stone).toBe(2);
+
+      // Analog joystick and click-to-move inputs also cancel active repeating harvest sessions.
+      woodNode.remaining = woodNode.maxAmount;
+      player.x = woodNode.x;
+      player.z = woodNode.z + 1;
+      handlers.get(MESSAGE_TYPES.EQUIP_LOADOUT)?.(host, { weapon: 'hatchet' });
+      handlers.get(MESSAGE_TYPES.HARVEST_RESOURCE)?.(host, {
+        nodeId: woodNode.id,
+        phase: 'start',
+      });
+      expect(player.action).toBe('chop');
+      const woodAfterStart = player.resources.wood;
+
+      handlers.get(MESSAGE_TYPES.PLAYER_INPUT)?.(host, {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        jump: false,
+        moveX: 0.8,
+        moveZ: 0,
+      });
+      vi.advanceTimersByTime(100);
+      tick(33);
+      expect(player.action).not.toBe('chop');
+      vi.advanceTimersByTime(700);
+      tick(33);
+      expect(player.resources.wood).toBe(woodAfterStart);
+
+      handlers.get(MESSAGE_TYPES.PLAYER_INPUT)?.(host, {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        jump: false,
+      });
+      player.x = woodNode.x;
+      player.z = woodNode.z + 1;
+      handlers.get(MESSAGE_TYPES.HARVEST_RESOURCE)?.(host, {
+        nodeId: woodNode.id,
+        phase: 'start',
+      });
+      expect(player.action).toBe('chop');
+      const woodBeforeClickMove = player.resources.wood;
+
+      handlers.get(MESSAGE_TYPES.PLAYER_INPUT)?.(host, {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        jump: false,
+        moveTargetX: woodNode.x + 10,
+        moveTargetZ: woodNode.z + 10,
+      });
+      vi.advanceTimersByTime(100);
+      tick(33);
+      expect(player.action).not.toBe('chop');
+      vi.advanceTimersByTime(700);
+      tick(33);
+      expect(player.resources.wood).toBe(woodBeforeClickMove);
     } finally {
       vi.useRealTimers();
     }

@@ -1,4 +1,4 @@
-import { useMemo, useRef, type MouseEvent, type PointerEvent, type RefObject, Suspense } from 'react';
+import { useEffect, useMemo, useRef, type MouseEvent, type PointerEvent, type RefObject, Suspense } from 'react';
 import { Html } from '@react-three/drei';
 import { Canvas, useFrame } from '@react-three/fiber';
 import * as THREE from 'three';
@@ -21,7 +21,17 @@ import { ArenaContainmentBox } from './ArenaContainmentBox';
 import { ArenaGround } from './ArenaGround';
 import { ArenaProjectiles } from './ArenaProjectiles';
 import { CursorAimTracker } from './CursorAimTracker';
-import { FollowCamera } from './FollowCamera';
+import { FollowCamera, type TouchLookDelta } from './FollowCamera';
+import {
+  ArpgGroundClickController,
+  MoveTargetMarker,
+  type WorldMoveTarget,
+} from './MoveTargetMarker';
+import {
+  DEFAULT_CAMERA_PERSPECTIVE,
+  PERSPECTIVE_CONFIG,
+  type CameraPerspective,
+} from './camera/perspectiveConfig';
 import { ArenaStructures } from './builder/ArenaStructures';
 import { BuilderPlacementPreview } from './builder/BuilderPlacementPreview';
 import { CharacterPlayer } from './character/CharacterPlayer';
@@ -39,6 +49,7 @@ export interface ArenaSceneProps {
   nearbyItemId: string | null;
   nearbyLootSessionId?: string | null;
   nearbyResourceNodeId?: string | null;
+  pendingHarvestNodeId?: string | null;
   projectiles: ProjectileSnapshot[];
   structures?: PlacedStructureSnapshot[];
   resourceNodes?: ResourceNodeSnapshot[];
@@ -49,6 +60,14 @@ export interface ArenaSceneProps {
   npcsRef?: RefObject<Map<string, NpcSnapshot>>;
   localAimYawRef?: RefObject<number | null>;
   cameraYawRef?: RefObject<number>;
+  perspective?: CameraPerspective;
+  otsShoulderSide?: 1 | -1;
+  isAdsActive?: boolean;
+  pointerLockEnabled?: boolean;
+  isPointerLocked?: boolean;
+  moveTarget?: WorldMoveTarget | null;
+  touchLookDeltaRef?: RefObject<TouchLookDelta>;
+  touchAimYawRef?: RefObject<number | null>;
   isBuilderOpen?: boolean;
   armedBuildableId?: string | null;
   activeSpawnTarget?: PlaygroundSpawnTarget | null;
@@ -60,6 +79,10 @@ export interface ArenaSceneProps {
   builderWireframeAll?: boolean;
   onAimChange?: (yaw: number) => void;
   onCameraYawChange?: (yaw: number) => void;
+  onPointerLockChange?: (locked: boolean) => void;
+  onAdsChange?: (active: boolean) => void;
+  onSetMoveTarget?: (target: WorldMoveTarget) => void;
+  onClickResourceNode?: (node: ResourceNodeSnapshot) => void;
   onAttackStart?: () => void;
   onAttackRelease?: () => void;
   onBuilderConfirmPlace?: (x: number, z: number, rotationY: number) => void;
@@ -143,6 +166,7 @@ export function ArenaScene({
   nearbyItemId,
   nearbyLootSessionId = null,
   nearbyResourceNodeId = null,
+  pendingHarvestNodeId = null,
   projectiles,
   structures = [],
   resourceNodes = [],
@@ -153,6 +177,14 @@ export function ArenaScene({
   npcsRef,
   localAimYawRef,
   cameraYawRef,
+  perspective = DEFAULT_CAMERA_PERSPECTIVE,
+  otsShoulderSide = 1,
+  isAdsActive = false,
+  pointerLockEnabled = false,
+  isPointerLocked = false,
+  moveTarget = null,
+  touchLookDeltaRef,
+  touchAimYawRef,
   isBuilderOpen = false,
   armedBuildableId = null,
   activeSpawnTarget = null,
@@ -164,6 +196,10 @@ export function ArenaScene({
   builderWireframeAll = false,
   onAimChange,
   onCameraYawChange,
+  onPointerLockChange,
+  onAdsChange,
+  onSetMoveTarget,
+  onClickResourceNode,
   onAttackStart,
   onAttackRelease,
   onBuilderConfirmPlace,
@@ -171,6 +207,9 @@ export function ArenaScene({
   onBuilderSelectStructure,
   onBuilderCancelAction,
 }: ArenaSceneProps) {
+  const wrapperRef = useRef<HTMLDivElement>(null);
+  const pointerAttackActiveRef = useRef(false);
+  const adsHeldRef = useRef(false);
   const fallbackAimYawRef = useRef<number | null>(null);
   const fallbackNpcsRef = useRef<Map<string, NpcSnapshot>>(new Map());
   const aimYawRef = localAimYawRef ?? fallbackAimYawRef;
@@ -201,34 +240,136 @@ export function ArenaScene({
     ? (getBuildableDefinition(activeBlueprintId) ?? null)
     : null;
 
+  const releaseAttackAndAds = (): void => {
+    if (pointerAttackActiveRef.current) {
+      pointerAttackActiveRef.current = false;
+      onAttackRelease?.();
+    }
+    if (adsHeldRef.current) {
+      adsHeldRef.current = false;
+      onAdsChange?.(false);
+    }
+  };
+
+  const releaseCallbacksRef = useRef({ onAttackRelease, onAdsChange });
+  releaseCallbacksRef.current = { onAttackRelease, onAdsChange };
+
+  useEffect(() => {
+    const handleWindowRelease = (): void => {
+      if (pointerAttackActiveRef.current) {
+        pointerAttackActiveRef.current = false;
+        releaseCallbacksRef.current.onAttackRelease?.();
+      }
+      if (adsHeldRef.current) {
+        adsHeldRef.current = false;
+        releaseCallbacksRef.current.onAdsChange?.(false);
+      }
+    };
+
+    window.addEventListener('pointerup', handleWindowRelease);
+    window.addEventListener('blur', handleWindowRelease);
+    return () => {
+      window.removeEventListener('pointerup', handleWindowRelease);
+      window.removeEventListener('blur', handleWindowRelease);
+    };
+  }, []);
+
+  const requestCanvasPointerLock = (): void => {
+    const canvas = wrapperRef.current?.querySelector('canvas');
+    if (!canvas || document.pointerLockElement === canvas) return;
+    try {
+      const maybePromise = canvas.requestPointerLock?.() as unknown as
+        | Promise<void>
+        | undefined;
+      if (maybePromise && typeof maybePromise.catch === 'function') {
+        maybePromise.catch(() => undefined);
+      }
+    } catch {
+      // Ignore pointer lock rejection in restricted contexts.
+    }
+  };
+
   const handlePointerDown = (event: PointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0) return;
     if (isBuilderOpen) return;
+    if (event.pointerType === 'touch') return;
+
+    if (perspective === 'arpg') {
+      if (event.button === 2 || (event.button === 0 && event.shiftKey)) {
+        event.preventDefault();
+        pointerAttackActiveRef.current = true;
+        onAttackStart?.();
+      }
+      return;
+    }
+
+    if (perspective === 'ots') {
+      if (event.button === 2) {
+        event.preventDefault();
+        adsHeldRef.current = true;
+        onAdsChange?.(true);
+        return;
+      }
+      if (event.button !== 0) return;
+      if (pointerLockEnabled && !isPointerLocked) {
+        requestCanvasPointerLock();
+        return;
+      }
+      pointerAttackActiveRef.current = true;
+      onAttackStart?.();
+      return;
+    }
+
+    if (event.button !== 0) return;
+    pointerAttackActiveRef.current = true;
     onAttackStart?.();
   };
 
   const handlePointerUp = (event: PointerEvent<HTMLDivElement>): void => {
-    if (event.button !== 0) return;
     if (isBuilderOpen) return;
-    onAttackRelease?.();
+    if (event.pointerType === 'touch') return;
+
+    if (perspective === 'ots' && event.button === 2) {
+      if (adsHeldRef.current) {
+        adsHeldRef.current = false;
+        onAdsChange?.(false);
+      }
+      return;
+    }
+
+    if (pointerAttackActiveRef.current && (event.button === 0 || event.button === 2)) {
+      releaseAttackAndAds();
+    }
   };
 
   const handleContextMenu = (event: MouseEvent<HTMLDivElement>): void => {
-    if (!isBuilderOpen) return;
-    event.preventDefault();
-    onBuilderCancelAction?.();
+    if (isBuilderOpen) {
+      event.preventDefault();
+      onBuilderCancelAction?.();
+      return;
+    }
+    if (perspective === 'arpg' || perspective === 'ots') {
+      event.preventDefault();
+    }
   };
+
+  const canvasCursor = isBuilderOpen
+    ? activeDefinition || activeSpawnTarget
+      ? 'copy'
+      : 'pointer'
+    : perspective === 'ots' && isPointerLocked
+      ? 'none'
+      : perspective === 'arpg'
+        ? 'default'
+        : 'crosshair';
 
   return (
     <div
+      ref={wrapperRef}
       style={{
         width: '100%',
         height: '100%',
-        cursor: isBuilderOpen
-          ? activeDefinition || activeSpawnTarget
-            ? 'copy'
-            : 'pointer'
-          : 'crosshair',
+        touchAction: 'none',
+        cursor: canvasCursor,
       }}
       onPointerDown={handlePointerDown}
       onPointerUp={handlePointerUp}
@@ -240,7 +381,12 @@ export function ArenaScene({
       <Canvas
         shadows
         dpr={isMobileViewport ? [1, 1.5] : [1, 2]}
-        camera={{ position: [14, 18, 14], fov: 32, near: 0.1, far: isSurvival ? 240 : 180 }}
+        camera={{
+          position: [14, 18, 14],
+          fov: PERSPECTIVE_CONFIG[perspective].fov,
+          near: 0.1,
+          far: isSurvival ? 240 : 180,
+        }}
         style={{ width: '100%', height: '100%', display: 'block' }}
       >
         <color attach="background" args={[isSurvival ? '#dfd9c7' : '#eef2f6']} />
@@ -300,6 +446,8 @@ export function ArenaScene({
         <ArenaResourceNodes
           nodes={resourceNodes}
           nearbyNodeId={nearbyResourceNodeId}
+          pendingNodeId={pendingHarvestNodeId}
+          perspective={perspective}
         />
         <ArenaNpcs npcs={npcs} npcsRef={effectiveNpcsRef} />
         <ArenaPickups items={items} nearbyItemId={nearbyItemId} />
@@ -307,16 +455,36 @@ export function ArenaScene({
         <FollowCamera
           localSessionId={localSessionId}
           playersRef={playersRef}
+          perspective={perspective}
+          otsShoulderSide={otsShoulderSide}
+          isAdsActive={isAdsActive}
+          pointerLockEnabled={pointerLockEnabled}
+          arenaSize={arenaSize}
+          structures={structures}
           cameraYawRef={cameraYawRef}
+          touchLookDeltaRef={touchLookDeltaRef}
           onCameraYawChange={onCameraYawChange}
+          onPointerLockChange={onPointerLockChange}
         />
         <CursorAimTracker
           localSessionId={localSessionId}
           playersRef={playersRef}
           localAimYawRef={aimYawRef}
+          perspective={perspective}
+          touchAimYawRef={touchAimYawRef}
           onAimChange={onAimChange}
-          hideReticle={isBuilderOpen}
+          hideReticle={isBuilderOpen || isMobileViewport}
         />
+        <ArpgGroundClickController
+          enabled={perspective === 'arpg' && !isBuilderOpen}
+          arenaSize={arenaSize}
+          resourceNodes={resourceNodes}
+          onSetMoveTarget={onSetMoveTarget}
+          onClickResourceNode={onClickResourceNode}
+        />
+        {perspective === 'arpg' && !isBuilderOpen && (
+          <MoveTargetMarker target={moveTarget} />
+        )}
 
         <Suspense fallback={<CharacterLoadingFallback />}>
           <ItemThumbnailBaker />
@@ -336,6 +504,7 @@ export function ArenaScene({
               }
               playersRef={playersRef}
               localAimYawRef={player.sessionId === localSessionId ? aimYawRef : undefined}
+              hideLocalNameplate={perspective === 'ots'}
             />
           ))}
         </Suspense>

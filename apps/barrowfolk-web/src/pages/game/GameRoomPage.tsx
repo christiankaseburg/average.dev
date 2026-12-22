@@ -2,17 +2,31 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { useParams } from 'react-router-dom';
 import {
   BUILDER_CONSTANTS,
+  ZOMBIE_DEFENSE_CONSTANTS,
   canUseWeaponWithLoadout,
   getGameModeDefinition,
   normalizeBuilderAngle,
   type PlayerInputPayload,
   type PlaygroundQuickAction,
+  type ResourceNodeSnapshot,
   type WeaponType,
 } from '@average.dev/barrowfolk-shared';
-import { DEFAULT_ISOMETRIC_CAMERA_YAW } from '../../components/arena/FollowCamera';
+import {
+  computeHarvestApproachPoint,
+  findAttackHarvestTarget,
+} from '../../components/arena/resources/harvestTargeting';
+import { DEFAULT_ISOMETRIC_CAMERA_YAW, type TouchLookDelta } from '../../components/arena/FollowCamera';
+import type { WorldMoveTarget } from '../../components/arena/MoveTargetMarker';
+import {
+  cyclePerspective,
+  loadSavedPerspective,
+  savePerspective,
+  type CameraPerspective,
+} from '../../components/arena/camera/perspectiveConfig';
 import { useAssetPreloader } from '../../hooks/useAssetPreloader';
 import { useGameRoom } from '../../hooks/useGameRoom';
 import { usePlayerControls } from '../../hooks/usePlayerControls';
+import { useTouchDevice } from '../../hooks/useTouchDevice';
 import type { PlaygroundSpawnTarget } from './BuilderPanel';
 import { GameRoomView } from './GameRoomView';
 
@@ -42,11 +56,28 @@ export function GameRoomPage() {
   const [builderWireframeAll, setBuilderWireframeAll] = useState(false);
   const [lootingSessionId, setLootingSessionId] = useState<string | null>(null);
   const [bowWarning, setBowWarning] = useState<string | null>(null);
+  const [perspective, setPerspective] = useState<CameraPerspective>(() =>
+    loadSavedPerspective()
+  );
+  const [otsShoulderSide, setOtsShoulderSide] = useState<1 | -1>(1);
+  const [isAdsActive, setIsAdsActive] = useState(false);
+  const [isPointerLocked, setIsPointerLocked] = useState(false);
+  const [moveTarget, setMoveTarget] = useState<WorldMoveTarget | null>(null);
+  const [pendingHarvestNodeId, setPendingHarvestNodeId] = useState<string | null>(null);
+  const isTouchDevice = useTouchDevice();
   const bowWarningTimerRef = useRef<number | null>(null);
   const harvestHoldingRef = useRef(false);
+  const attackHarvestActiveRef = useRef(false);
+  const pendingHarvestNodeIdRef = useRef<string | null>(null);
   const localAimYawRef = useRef<number | null>(null);
   const cameraYawRef = useRef<number>(DEFAULT_ISOMETRIC_CAMERA_YAW);
   const latestKeysRef = useRef<PlayerInputPayload>({ ...EMPTY_KEYS });
+  const touchMoveRef = useRef<{ moveX: number; moveZ: number }>({ moveX: 0, moveZ: 0 });
+  const touchJumpRef = useRef(false);
+  const touchAimYawRef = useRef<number | null>(null);
+  const touchLookDeltaRef = useRef<TouchLookDelta>({ dx: 0, dy: 0 });
+  const moveTargetRef = useRef<WorldMoveTarget | null>(null);
+  const lastTouchEmitAtRef = useRef(0);
 
   // Inform server as soon as assets finish preloading while in lobby.
   const { setReadyState, isConnected, phase, localPlayer, gameType } = room;
@@ -281,46 +312,206 @@ export function GameRoomPage() {
     setIsBuilderOpen(false);
   }, [movingStructureId, armedSpawnTarget, armedBuildableId, selectedStructureId]);
 
-  const handlePlayerInput = useCallback(
-    (input: PlayerInputPayload) => {
-      latestKeysRef.current = input;
-      const aimRotationY = localAimYawRef.current;
-      room.sendPlayerInput({
-        ...input,
-        cameraYaw: cameraYawRef.current,
-        ...(aimRotationY !== null ? { aimRotationY } : {}),
-      });
+  const emitCurrentInput = useCallback(
+    (overrides?: {
+      keys?: PlayerInputPayload;
+      aimRotationY?: number | null;
+      cameraYaw?: number;
+      moveTarget?: WorldMoveTarget | null;
+    }) => {
+      const baseKeys = overrides?.keys ?? latestKeysRef.current;
+      const aimRotationY =
+        overrides && 'aimRotationY' in overrides
+          ? overrides.aimRotationY
+          : localAimYawRef.current;
+      const cameraYaw = overrides?.cameraYaw ?? cameraYawRef.current;
+      const activeTarget =
+        overrides && 'moveTarget' in overrides
+          ? overrides.moveTarget
+          : moveTargetRef.current;
+
+      const hasWasd =
+        baseKeys.forward || baseKeys.backward || baseKeys.left || baseKeys.right;
+      const analog = touchMoveRef.current;
+      const hasAnalog = Math.hypot(analog.moveX, analog.moveZ) > 0.05;
+
+      const payload: PlayerInputPayload = {
+        ...baseKeys,
+        jump: baseKeys.jump || touchJumpRef.current,
+        cameraYaw,
+      };
+
+      if (hasAnalog) {
+        payload.moveX = analog.moveX;
+        payload.moveZ = analog.moveZ;
+      } else if (!hasWasd && activeTarget) {
+        payload.moveTargetX = activeTarget.x;
+        payload.moveTargetZ = activeTarget.z;
+      }
+
+      if (typeof aimRotationY === 'number') {
+        payload.aimRotationY = aimRotationY;
+      }
+
+      room.sendPlayerInput(payload);
     },
     [room]
   );
 
+  const clearMoveTarget = useCallback(
+    (emit = false) => {
+      if (!moveTargetRef.current) return;
+      moveTargetRef.current = null;
+      setMoveTarget(null);
+      if (emit && room.isConnected && room.phase === 'playing') {
+        emitCurrentInput({ moveTarget: null });
+      }
+    },
+    [room.isConnected, room.phase, emitCurrentInput]
+  );
+
+  const clearPendingHarvest = useCallback(() => {
+    if (pendingHarvestNodeIdRef.current === null) return;
+    pendingHarvestNodeIdRef.current = null;
+    setPendingHarvestNodeId(null);
+  }, []);
+
+  const handleHarvestHoldStart = useCallback(
+    (nodeId: string) => {
+      harvestHoldingRef.current = true;
+      room.harvestResource(nodeId, 'start');
+    },
+    [room]
+  );
+
+  const handleHarvestHoldStop = useCallback(() => {
+    if (!harvestHoldingRef.current) return;
+    harvestHoldingRef.current = false;
+    room.harvestResource(undefined, 'stop');
+  }, [room]);
+
+  const handleSelectPerspective = useCallback(
+    (next: CameraPerspective) => {
+      setPerspective(next);
+      savePerspective(next);
+      clearPendingHarvest();
+      attackHarvestActiveRef.current = false;
+      handleHarvestHoldStop();
+      if (next !== 'arpg') {
+        clearMoveTarget(true);
+      }
+      if (next !== 'ots') {
+        setIsAdsActive(false);
+        setIsPointerLocked(false);
+      }
+    },
+    [clearMoveTarget, clearPendingHarvest, handleHarvestHoldStop]
+  );
+
+  const handleCyclePerspective = useCallback(() => {
+    handleSelectPerspective(cyclePerspective(perspective));
+  }, [perspective, handleSelectPerspective]);
+
+  const handleSwapShoulder = useCallback(() => {
+    setOtsShoulderSide((prev) => (prev === 1 ? -1 : 1));
+  }, []);
+
+  const handleSetMoveTarget = useCallback(
+    (target: WorldMoveTarget) => {
+      clearPendingHarvest();
+      handleHarvestHoldStop();
+      moveTargetRef.current = target;
+      setMoveTarget(target);
+      emitCurrentInput({ moveTarget: target });
+    },
+    [clearPendingHarvest, handleHarvestHoldStop, emitCurrentInput]
+  );
+
+  const handleMovementKeyStart = useCallback(() => {
+    clearPendingHarvest();
+    clearMoveTarget(false);
+    handleHarvestHoldStop();
+  }, [clearPendingHarvest, clearMoveTarget, handleHarvestHoldStop]);
+
+  const handleTouchMoveChange = useCallback(
+    (moveX: number, moveZ: number) => {
+      touchMoveRef.current = { moveX, moveZ };
+      const mag = Math.hypot(moveX, moveZ);
+      if (mag > 0.05) {
+        clearPendingHarvest();
+        clearMoveTarget(false);
+        handleHarvestHoldStop();
+      }
+      const now = performance.now();
+      if (mag === 0 || now - lastTouchEmitAtRef.current >= 40) {
+        lastTouchEmitAtRef.current = now;
+        emitCurrentInput();
+      }
+    },
+    [clearPendingHarvest, clearMoveTarget, handleHarvestHoldStop, emitCurrentInput]
+  );
+
+  const handleTouchJumpChange = useCallback(
+    (pressed: boolean) => {
+      touchJumpRef.current = pressed;
+      emitCurrentInput();
+    },
+    [emitCurrentInput]
+  );
+
+  const handlePlayerInput = useCallback(
+    (input: PlayerInputPayload) => {
+      latestKeysRef.current = input;
+      emitCurrentInput({ keys: input });
+    },
+    [emitCurrentInput]
+  );
+
   const isInMatch = room.isConnected && room.phase === 'playing';
+
+  useEffect(() => {
+    if (!isInMatch || !room.localPlayer?.isAlive || perspective !== 'arpg') {
+      clearMoveTarget(false);
+      return;
+    }
+    const target = moveTargetRef.current;
+    if (
+      target &&
+      Math.hypot(target.x - room.localPlayer.x, target.z - room.localPlayer.z) <= 0.35
+    ) {
+      clearMoveTarget(false);
+    }
+  }, [
+    isInMatch,
+    room.localPlayer?.isAlive,
+    room.localPlayer?.x,
+    room.localPlayer?.z,
+    perspective,
+    clearMoveTarget,
+  ]);
+
+  useEffect(() => {
+    if (!isInMatch || !room.localPlayer?.isAlive || perspective !== 'ots') {
+      setIsAdsActive(false);
+    }
+  }, [isInMatch, room.localPlayer?.isAlive, perspective]);
 
   const handleAimChange = useCallback(
     (yaw: number) => {
       localAimYawRef.current = yaw;
       if (!isInMatch) return;
-      room.sendPlayerInput({
-        ...latestKeysRef.current,
-        cameraYaw: cameraYawRef.current,
-        aimRotationY: yaw,
-      });
+      emitCurrentInput({ aimRotationY: yaw });
     },
-    [isInMatch, room]
+    [isInMatch, emitCurrentInput]
   );
 
   const handleCameraYawChange = useCallback(
     (yaw: number) => {
       cameraYawRef.current = yaw;
       if (!isInMatch) return;
-      const aimRotationY = localAimYawRef.current;
-      room.sendPlayerInput({
-        ...latestKeysRef.current,
-        cameraYaw: yaw,
-        ...(aimRotationY !== null ? { aimRotationY } : {}),
-      });
+      emitCurrentInput({ cameraYaw: yaw });
     },
-    [isInMatch, room]
+    [isInMatch, emitCurrentInput]
   );
 
   useEffect(() => {
@@ -342,14 +533,115 @@ export function GameRoomPage() {
     };
   }, []);
 
+  const handleClickResourceNode = useCallback(
+    (node: ResourceNodeSnapshot) => {
+      if (!isInMatch || !room.localPlayer?.isAlive || node.remaining <= 0) return;
+      const dist = Math.hypot(
+        node.x - room.localPlayer.x,
+        node.z - room.localPlayer.z
+      );
+      if (dist <= ZOMBIE_DEFENSE_CONSTANTS.HARVEST_RANGE - 0.1) {
+        clearPendingHarvest();
+        clearMoveTarget(true);
+        handleHarvestHoldStart(node.id);
+        return;
+      }
+
+      handleHarvestHoldStop();
+      pendingHarvestNodeIdRef.current = node.id;
+      setPendingHarvestNodeId(node.id);
+      const approach = computeHarvestApproachPoint(
+        room.localPlayer.x,
+        room.localPlayer.z,
+        node
+      );
+      moveTargetRef.current = approach;
+      setMoveTarget(approach);
+      emitCurrentInput({ moveTarget: approach });
+    },
+    [
+      isInMatch,
+      room.localPlayer,
+      clearPendingHarvest,
+      clearMoveTarget,
+      handleHarvestHoldStart,
+      handleHarvestHoldStop,
+      emitCurrentInput,
+    ]
+  );
+
+  useEffect(() => {
+    if (!isInMatch || !room.localPlayer?.isAlive || perspective !== 'arpg') {
+      clearPendingHarvest();
+      return;
+    }
+    const pendingId = pendingHarvestNodeIdRef.current;
+    if (!pendingId) return;
+
+    const targetNode = room.resourceNodes.find((n) => n.id === pendingId);
+    if (!targetNode || targetNode.remaining <= 0) {
+      clearPendingHarvest();
+      return;
+    }
+
+    const dist = Math.hypot(
+      targetNode.x - room.localPlayer.x,
+      targetNode.z - room.localPlayer.z
+    );
+    if (dist <= ZOMBIE_DEFENSE_CONSTANTS.HARVEST_RANGE - 0.1) {
+      clearPendingHarvest();
+      clearMoveTarget(true);
+      handleHarvestHoldStart(targetNode.id);
+    }
+  }, [
+    isInMatch,
+    room.localPlayer?.isAlive,
+    room.localPlayer?.x,
+    room.localPlayer?.z,
+    room.resourceNodes,
+    perspective,
+    clearPendingHarvest,
+    clearMoveTarget,
+    handleHarvestHoldStart,
+  ]);
+
   const handleAttackPhase = useCallback(
     (attackPhase: 'start' | 'release') => {
       const local = room.localPlayer;
-      if (
-        attackPhase === 'start' &&
-        local &&
-        !canUseWeaponWithLoadout(local.weapon, local.equipment)
-      ) {
+      if (attackPhase === 'release') {
+        if (attackHarvestActiveRef.current) {
+          attackHarvestActiveRef.current = false;
+          handleHarvestHoldStop();
+          return;
+        }
+        const aimRotationY = localAimYawRef.current ?? undefined;
+        room.sendAttack({ phase: 'release', aimRotationY });
+        return;
+      }
+
+      if ((perspective === 'arpg' || perspective === 'ots') && local) {
+        const harvestTarget = findAttackHarvestTarget({
+          localPlayer: local,
+          resourceNodes: room.resourceNodes,
+          npcs: room.npcs,
+          players: room.players,
+          allowFriendlyFire: modeDef.allowFriendlyFire,
+          aimYaw: localAimYawRef.current,
+          requireAimAlignment: perspective === 'ots',
+        });
+        if (harvestTarget) {
+          clearPendingHarvest();
+          clearMoveTarget(true);
+          attackHarvestActiveRef.current = true;
+          handleHarvestHoldStart(harvestTarget.id);
+          return;
+        }
+      }
+
+      clearPendingHarvest();
+      handleHarvestHoldStop();
+
+      if (local && !canUseWeaponWithLoadout(local.weapon, local.equipment)) {
         setBowWarning('Equip a Quiver to fire the Bow!');
         if (bowWarningTimerRef.current !== null) {
           window.clearTimeout(bowWarningTimerRef.current);
@@ -361,9 +653,17 @@ export function GameRoomPage() {
         return;
       }
       const aimRotationY = localAimYawRef.current ?? undefined;
-      room.sendAttack({ phase: attackPhase, aimRotationY });
+      room.sendAttack({ phase: 'start', aimRotationY });
     },
-    [room]
+    [
+      room,
+      perspective,
+      modeDef.allowFriendlyFire,
+      clearPendingHarvest,
+      clearMoveTarget,
+      handleHarvestHoldStart,
+      handleHarvestHoldStop,
+    ]
   );
 
   const handleSelectWeapon = useCallback(
@@ -381,20 +681,6 @@ export function GameRoomPage() {
     setLootingSessionId(sessionId);
   }, []);
 
-  const handleHarvestHoldStart = useCallback(
-    (nodeId: string) => {
-      harvestHoldingRef.current = true;
-      room.harvestResource(nodeId, 'start');
-    },
-    [room]
-  );
-
-  const handleHarvestHoldStop = useCallback(() => {
-    if (!harvestHoldingRef.current) return;
-    harvestHoldingRef.current = false;
-    room.harvestResource(undefined, 'stop');
-  }, [room]);
-
   useEffect(() => {
     if (!harvestHoldingRef.current) return;
     if (
@@ -403,6 +689,7 @@ export function GameRoomPage() {
       !room.localPlayer?.isAlive ||
       !room.nearbyResourceNode
     ) {
+      attackHarvestActiveRef.current = false;
       harvestHoldingRef.current = false;
       room.harvestResource(undefined, 'stop');
     }
@@ -476,6 +763,15 @@ export function GameRoomPage() {
     }
   }, [lootingSessionId, isBuilderOpen, handleBuilderCancelAction]);
 
+  const pointerLockEnabled =
+    perspective === 'ots' &&
+    isInMatch &&
+    Boolean(room.localPlayer?.isAlive) &&
+    !isBuilderOpen &&
+    !isInventoryOpen &&
+    !lootingPlayer &&
+    !isTouchDevice;
+
   // Keep movement, attacks, and E pickup/loot active even while drawers are open.
   usePlayerControls(isInMatch, handlePlayerInput, {
     onAttack: handleAttackPhase,
@@ -488,10 +784,15 @@ export function GameRoomPage() {
     onBuilderRotate: handleBuilderRotate,
     onBuilderCycleGrid: handleBuilderCycleGrid,
     onBuilderDeleteSelected: handleBuilderDeleteSelected,
+    onCyclePerspective: handleCyclePerspective,
+    onSwapShoulder: handleSwapShoulder,
+    onMovementKeyStart: handleMovementKeyStart,
     pickupEnabled: canLootInCurrentPhase,
     inventoryToggleEnabled: isInMatch,
     builderToggleEnabled: isInMatch && canBuild,
     builderActive: isInMatch && canBuild && isBuilderOpen,
+    perspectiveToggleEnabled: isInMatch,
+    otsActive: perspective === 'ots',
   });
 
   return (
@@ -524,8 +825,31 @@ export function GameRoomPage() {
       npcsRef={room.npcsRef}
       localAimYawRef={localAimYawRef}
       cameraYawRef={cameraYawRef}
+      perspective={perspective}
+      otsShoulderSide={otsShoulderSide}
+      isAdsActive={isAdsActive}
+      pointerLockEnabled={pointerLockEnabled}
+      isPointerLocked={isPointerLocked}
+      isTouchDevice={isTouchDevice}
+      moveTarget={moveTarget}
+      pendingHarvestNodeId={pendingHarvestNodeId}
+      touchLookDeltaRef={touchLookDeltaRef}
+      touchAimYawRef={touchAimYawRef}
       onAimChange={handleAimChange}
       onCameraYawChange={handleCameraYawChange}
+      onSelectPerspective={handleSelectPerspective}
+      onPointerLockChange={setIsPointerLocked}
+      onAdsChange={setIsAdsActive}
+      onSwapShoulder={handleSwapShoulder}
+      onSetMoveTarget={handleSetMoveTarget}
+      onClickResourceNode={handleClickResourceNode}
+      onTouchMoveChange={handleTouchMoveChange}
+      onTouchJumpChange={handleTouchJumpChange}
+      onInteractStart={() => {
+        handleInteract();
+        handleInteractHoldChange(true);
+      }}
+      onInteractEnd={() => handleInteractHoldChange(false)}
       messages={room.messages}
       localSessionId={room.localSessionId}
       isHost={room.isHost}
