@@ -167,7 +167,8 @@ resource "aws_iam_role_policy" "github_actions" {
         Action = [
           "route53:ChangeResourceRecordSets",
           "route53:ListResourceRecordSets",
-          "route53:GetHostedZone"
+          "route53:GetHostedZone",
+          "route53:ListTagsForResource"
         ]
         Resource = data.aws_route53_zone.main.arn
       },
