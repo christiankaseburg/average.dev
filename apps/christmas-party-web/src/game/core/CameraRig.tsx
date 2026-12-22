@@ -1,0 +1,87 @@
+import { useFrame } from '@react-three/fiber';
+import { useMemo } from 'react';
+import { PerspectiveCamera, Vector3 } from 'three';
+import type { CameraPreset } from '@average.dev/christmas-party-shared';
+import { createCameraPlan, planFollow, planOverview } from './cameraMath';
+import type { AvatarPose } from './poses';
+import { useGameRuntime } from './runtime';
+
+const FOLLOW_DAMPING = 5.5;
+
+export interface CameraRigProps {
+  preset: CameraPreset;
+}
+
+/**
+ * Camera presets (both look along -Z):
+ * - `arena-overview`: fixed high 3/4 view of the arena from +Z, distance adapted to the aspect.
+ * - `follow`: behind the local player (or the leading active player when the local one is out).
+ */
+export function CameraRig({ preset }: CameraRigProps) {
+  const runtime = useGameRuntime();
+  const rig = useMemo(
+    () => ({
+      plan: createCameraPlan(),
+      position: new Vector3(),
+      look: new Vector3(),
+      initialized: false,
+      fov: 0,
+      getPose: (id: string): AvatarPose | undefined => runtime.poses.get(id),
+      findLeader: (): AvatarPose | null => runtime.poses.findLeader(),
+    }),
+    [runtime],
+  );
+
+  useFrame((state, dt) => {
+    const camera = state.camera as PerspectiveCamera;
+    const aspect = state.size.width / Math.max(1, state.size.height);
+
+    if (preset === 'arena-overview') {
+      planOverview(aspect, rig.plan);
+      camera.position.set(rig.plan.px, rig.plan.py, rig.plan.pz);
+      camera.lookAt(rig.plan.lx, rig.plan.ly, rig.plan.lz);
+      applyFov(camera, rig.plan.fov, rig);
+      return;
+    }
+
+    const target = pickFollowTarget(
+      runtime.store.getSnapshot().selfSessionId,
+      rig.getPose,
+      rig.findLeader,
+    );
+    if (!target) return;
+    planFollow(target.x, target.y, target.z, aspect, rig.plan);
+    const k = rig.initialized ? 1 - Math.exp(-FOLLOW_DAMPING * Math.min(dt, 0.1)) : 1;
+    rig.position.x += (rig.plan.px - rig.position.x) * k;
+    rig.position.y += (rig.plan.py - rig.position.y) * k;
+    rig.position.z += (rig.plan.pz - rig.position.z) * k;
+    rig.look.x += (rig.plan.lx - rig.look.x) * k;
+    rig.look.y += (rig.plan.ly - rig.look.y) * k;
+    rig.look.z += (rig.plan.lz - rig.look.z) * k;
+    rig.initialized = true;
+    camera.position.copy(rig.position);
+    camera.lookAt(rig.look);
+    applyFov(camera, rig.plan.fov, rig);
+  });
+
+  return null;
+}
+
+function applyFov(camera: PerspectiveCamera, fov: number, rig: { fov: number }): void {
+  if (Math.abs(camera.fov - fov) > 0.01) {
+    camera.fov = fov;
+    camera.updateProjectionMatrix();
+  }
+  rig.fov = fov;
+}
+
+/** Local player when active, otherwise the leading active player (spectating). */
+export function pickFollowTarget(
+  selfId: string,
+  getPose: (id: string) => AvatarPose | undefined,
+  findLeader: () => AvatarPose | null,
+): AvatarPose | null {
+  const self = getPose(selfId);
+  if (self?.valid && self.active) return self;
+  return findLeader() ?? (self?.valid ? self : null);
+}

@@ -1,0 +1,66 @@
+import { Box, Flex, Heading, Kbd, SimpleGrid, Stack, Text } from '@chakra-ui/react';
+import type { ReactNode } from 'react';
+
+interface ControlRow {
+  action: string;
+  keys: ReactNode;
+}
+
+const DESKTOP_ROWS: readonly ControlRow[] = [
+  {
+    action: 'Move',
+    keys: (
+      <>
+        <Kbd>W</Kbd> <Kbd>A</Kbd> <Kbd>S</Kbd> <Kbd>D</Kbd> or arrows
+      </>
+    ),
+  },
+  { action: 'Jump', keys: <Kbd>Space</Kbd> },
+  {
+    action: 'Push',
+    keys: (
+      <>
+        <Kbd>Shift</Kbd> or <Kbd>J</Kbd>
+      </>
+    ),
+  },
+  { action: 'Pause', keys: <Kbd>Esc</Kbd> },
+];
+
+const MOBILE_ROWS: readonly ControlRow[] = [
+  { action: 'Move', keys: 'Drag the left joystick' },
+  { action: 'Jump', keys: 'Tap the Jump button' },
+  { action: 'Push', keys: 'Tap the Push button' },
+  { action: 'Pause', keys: 'Tap ⏸ at the top' },
+];
+
+function ControlColumn({ title, rows }: { title: string; rows: readonly ControlRow[] }) {
+  return (
+    <Box bg="white" borderRadius="xl" p="4" borderWidth="2px" borderColor="snow.300">
+      <Heading size="md" mb="3" color="cranberry.600">
+        {title}
+      </Heading>
+      <Stack gap="2">
+        {rows.map((row) => (
+          <Flex key={row.action} justify="space-between" gap="3" align="center">
+            <Text fontWeight="600" color="pine.800">
+              {row.action}
+            </Text>
+            <Text color="text.muted" textAlign="right">
+              {row.keys}
+            </Text>
+          </Flex>
+        ))}
+      </Stack>
+    </Box>
+  );
+}
+
+export function ControlsCheatSheet() {
+  return (
+    <SimpleGrid columns={{ base: 1, md: 2 }} gap="4">
+      <ControlColumn title="🖥️ Desktop" rows={DESKTOP_ROWS} />
+      <ControlColumn title="📱 Mobile" rows={MOBILE_ROWS} />
+    </SimpleGrid>
+  );
+}

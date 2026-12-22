@@ -1,0 +1,71 @@
+import { ArraySchema, MapSchema, Schema, type } from '@colyseus/schema';
+import type { PartyPhase, PlayerAnimState } from '@average.dev/christmas-party-shared';
+
+export class PlayerState extends Schema {
+  @type('string') sessionId = '';
+  @type('string') name = '';
+  /** '' = not selected yet. */
+  @type('string') characterId = '';
+  @type('boolean') isReady = false;
+  @type('boolean') isLeader = false;
+  @type('boolean') connected = true;
+  @type('boolean') assetsLoaded = false;
+  @type('float32') x = 0;
+  @type('float32') y = 0;
+  @type('float32') z = 0;
+  @type('float32') rotY = 0;
+  @type('float32') vx = 0;
+  @type('float32') vz = 0;
+  @type('string') anim: PlayerAnimState = 'idle';
+  /** false = eliminated / finished / not part of the current round. */
+  @type('boolean') active = false;
+  /** Last input sequence number the server applied (for client reconciliation). */
+  @type('uint32') lastInputSeq = 0;
+  /** Race progress 0..1 (minigame-specific; used by HUDs). */
+  @type('float32') progress = 0;
+  @type('uint8') joinOrder = 0;
+}
+
+export class EntityState extends Schema {
+  @type('string') id = '';
+  /** Minigame-specific kind, e.g. 'tile', 'sweeper', 'present'. */
+  @type('string') kind = '';
+  @type('float32') x = 0;
+  @type('float32') y = 0;
+  @type('float32') z = 0;
+  @type('float32') rotY = 0;
+  @type('string') state = '';
+  @type('float32') stateTimer = 0;
+}
+
+export class PauseState extends Schema {
+  @type('boolean') paused = false;
+  @type('string') pausedBySessionId = '';
+  @type('string') pausedByName = '';
+  @type('float32') secondsRemaining = 0;
+  /** > 0 while the post-pause 3-2-1 is running. */
+  @type('float32') resumeCountdown = 0;
+}
+
+export class PartyState extends Schema {
+  @type('string') lobbyName = '';
+  @type('string') phase: PartyPhase = 'lobby';
+  /** 'tournament' | 'single' */
+  @type('string') modeKind = 'tournament';
+  @type('string') singleMinigameId = '';
+  @type('string') currentMinigameId = '';
+  @type('uint8') roundIndex = 0;
+  @type('uint8') roundCount = 0;
+  /** Seconds left in the current phase (countdown, results) or round time remaining. */
+  @type('float32') phaseTimer = 0;
+  /** Elapsed round time in seconds (frozen while paused). */
+  @type('float32') roundElapsed = 0;
+  @type('float32') roundSeed = 0;
+  @type(PauseState) pause = new PauseState();
+  @type({ map: PlayerState }) players = new MapSchema<PlayerState>();
+  @type({ map: EntityState }) entities = new MapSchema<EntityState>();
+  /** Tournament totals keyed by sessionId. */
+  @type({ map: 'uint16' }) scores = new MapSchema<number>();
+  /** Last round placements, each entry "sessionId:placement:points". */
+  @type(['string']) lastPlacements = new ArraySchema<string>();
+}

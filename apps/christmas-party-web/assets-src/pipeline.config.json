@@ -1,0 +1,33 @@
+{
+  "stagingRoot": "assets/christmas_party_assets/staging",
+  "productionRoot": "assets/christmas_party_assets/production/models",
+  "publicRoot": "apps/christmas-party-web/public/assets/models",
+  "requiredClips": ["Idle", "Run", "Jump", "Fall", "Push", "Knocked", "GetUp", "Celebrate", "Sad", "LobbyWave"],
+  "models": [
+    { "key": "character_gingerbread", "file": "characters/gingerbread.glb", "out": "characters/gingerbread.glb", "budgetKb": 150, "skinned": true, "requireClips": true },
+    { "key": "character_snowman", "file": "characters/snowman.glb", "out": "characters/snowman.glb", "budgetKb": 150, "skinned": true, "requireClips": true },
+    { "key": "character_santa", "file": "characters/santa.glb", "out": "characters/santa.glb", "budgetKb": 150, "skinned": true, "requireClips": true },
+    { "key": "character_grumpy", "file": "characters/grumpy.glb", "out": "characters/grumpy.glb", "budgetKb": 150, "skinned": true, "requireClips": true },
+    { "key": "frosty_tile", "file": "maps/frosty_tile.glb", "out": "maps/frosty_tile.glb", "budgetKb": 40 },
+    { "key": "frosty_lake", "file": "maps/frosty_lake.glb", "out": "maps/frosty_lake.glb", "budgetKb": 60 },
+    { "key": "frosty_decor", "file": "maps/frosty_decor.glb", "out": "maps/frosty_decor.glb", "budgetKb": 120 },
+    { "key": "sweeper", "file": "maps/sweeper.glb", "out": "maps/sweeper.glb", "budgetKb": 60 },
+    { "key": "sliding_present", "file": "maps/sliding_present.glb", "out": "maps/sliding_present.glb", "budgetKb": 40 },
+    { "key": "bumper_snowman", "file": "maps/bumper_snowman.glb", "out": "maps/bumper_snowman.glb", "budgetKb": 60 },
+    { "key": "start_arch", "file": "maps/start_arch.glb", "out": "maps/start_arch.glb", "budgetKb": 60 },
+    { "key": "finish_arch", "file": "maps/finish_arch.glb", "out": "maps/finish_arch.glb", "budgetKb": 70 },
+    { "key": "christmas_tree", "file": "props/christmas_tree.glb", "out": "props/christmas_tree.glb", "budgetKb": 50 },
+    { "key": "present_stack", "file": "props/present_stack.glb", "out": "props/present_stack.glb", "budgetKb": 40 },
+    { "key": "candy_cane", "file": "props/candy_cane.glb", "out": "props/candy_cane.glb", "budgetKb": 30 },
+    { "key": "snow_pile", "file": "props/snow_pile.glb", "out": "props/snow_pile.glb", "budgetKb": 30 },
+    { "key": "lamp_post", "file": "props/lamp_post.glb", "out": "props/lamp_post.glb", "budgetKb": 40 },
+    { "key": "star", "file": "fx/star.glb", "out": "fx/star.glb", "budgetKb": 10 },
+    { "key": "snowflake", "file": "fx/snowflake.glb", "out": "fx/snowflake.glb", "budgetKb": 30 }
+  ],
+  "thumbnails": [
+    { "key": "thumb_gingerbread", "file": "characters/thumbnails/gingerbread.png", "out": "thumbnails/gingerbread.png", "size": 192 },
+    { "key": "thumb_snowman", "file": "characters/thumbnails/snowman.png", "out": "thumbnails/snowman.png", "size": 192 },
+    { "key": "thumb_santa", "file": "characters/thumbnails/santa.png", "out": "thumbnails/santa.png", "size": 192 },
+    { "key": "thumb_grumpy", "file": "characters/thumbnails/grumpy.png", "out": "thumbnails/grumpy.png", "size": 192 }
+  ]
+}

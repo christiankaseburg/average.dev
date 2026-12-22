@@ -1,0 +1,57 @@
+{
+  "name": "christmas-party-web",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/christmas-party-web/src",
+  "projectType": "application",
+  "tags": [
+    "scope:christmas-party",
+    "type:app"
+  ],
+  "// targets": "to see all targets run: nx show project christmas-party-web --web",
+  "targets": {
+    "optimize-assets": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node apps/christmas-party-web/scripts/optimize-assets.mjs"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/assets/christmas_party_assets/staging/**/*.{glb,png}",
+        "{projectRoot}/assets-src/pipeline.config.json",
+        "{projectRoot}/scripts/optimize-assets.mjs"
+      ],
+      "outputs": [
+        "{workspaceRoot}/assets/christmas_party_assets/production/models",
+        "{projectRoot}/public/assets/models"
+      ]
+    },
+    "dev": {
+      "dependsOn": [
+        "christmas-party-api:dev"
+      ]
+    },
+    "serve": {
+      "dependsOn": [
+        "christmas-party-api:dev"
+      ]
+    },
+    "generate-icons": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node apps/christmas-party-web/scripts/generate-icons.mjs"
+      },
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/public/favicon.svg",
+        "{projectRoot}/scripts/generate-icons.mjs"
+      ],
+      "outputs": [
+        "{projectRoot}/public/favicon.ico",
+        "{projectRoot}/public/favicon-32.png",
+        "{projectRoot}/public/apple-touch-icon.png",
+        "{projectRoot}/public/icon-192.png",
+        "{projectRoot}/public/icon-512.png"
+      ]
+    }
+  }
+}

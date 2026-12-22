@@ -1,0 +1,120 @@
+{
+  "version": 1,
+  "assets": {
+    "character_gingerbread": {
+      "file": "characters/gingerbread.glb",
+      "type": "model",
+      "bytes": 100292
+    },
+    "character_snowman": {
+      "file": "characters/snowman.glb",
+      "type": "model",
+      "bytes": 98000
+    },
+    "character_santa": {
+      "file": "characters/santa.glb",
+      "type": "model",
+      "bytes": 99240
+    },
+    "character_grumpy": {
+      "file": "characters/grumpy.glb",
+      "type": "model",
+      "bytes": 99584
+    },
+    "frosty_tile": {
+      "file": "maps/frosty_tile.glb",
+      "type": "model",
+      "bytes": 12200
+    },
+    "frosty_lake": {
+      "file": "maps/frosty_lake.glb",
+      "type": "model",
+      "bytes": 16784
+    },
+    "frosty_decor": {
+      "file": "maps/frosty_decor.glb",
+      "type": "model",
+      "bytes": 99088
+    },
+    "sweeper": {
+      "file": "maps/sweeper.glb",
+      "type": "model",
+      "bytes": 26488
+    },
+    "sliding_present": {
+      "file": "maps/sliding_present.glb",
+      "type": "model",
+      "bytes": 10936
+    },
+    "bumper_snowman": {
+      "file": "maps/bumper_snowman.glb",
+      "type": "model",
+      "bytes": 30180
+    },
+    "start_arch": {
+      "file": "maps/start_arch.glb",
+      "type": "model",
+      "bytes": 21820
+    },
+    "finish_arch": {
+      "file": "maps/finish_arch.glb",
+      "type": "model",
+      "bytes": 24216
+    },
+    "christmas_tree": {
+      "file": "props/christmas_tree.glb",
+      "type": "model",
+      "bytes": 24884
+    },
+    "present_stack": {
+      "file": "props/present_stack.glb",
+      "type": "model",
+      "bytes": 16464
+    },
+    "candy_cane": {
+      "file": "props/candy_cane.glb",
+      "type": "model",
+      "bytes": 7436
+    },
+    "snow_pile": {
+      "file": "props/snow_pile.glb",
+      "type": "model",
+      "bytes": 8608
+    },
+    "lamp_post": {
+      "file": "props/lamp_post.glb",
+      "type": "model",
+      "bytes": 17824
+    },
+    "star": {
+      "file": "fx/star.glb",
+      "type": "model",
+      "bytes": 2872
+    },
+    "snowflake": {
+      "file": "fx/snowflake.glb",
+      "type": "model",
+      "bytes": 9296
+    },
+    "thumb_gingerbread": {
+      "file": "thumbnails/gingerbread.png",
+      "type": "thumbnail",
+      "bytes": 7659
+    },
+    "thumb_snowman": {
+      "file": "thumbnails/snowman.png",
+      "type": "thumbnail",
+      "bytes": 6626
+    },
+    "thumb_santa": {
+      "file": "thumbnails/santa.png",
+      "type": "thumbnail",
+      "bytes": 7166
+    },
+    "thumb_grumpy": {
+      "file": "thumbnails/grumpy.png",
+      "type": "thumbnail",
+      "bytes": 7078
+    }
+  }
+}

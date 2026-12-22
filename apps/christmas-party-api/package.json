@@ -1,0 +1,30 @@
+{
+  "name": "@average.dev/christmas-party-api",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Christmas Party multiplayer party game: authoritative game server (Colyseus)",
+  "main": "dist/index.js",
+  "scripts": {
+    "dev": "tsx --watch src/index.ts",
+    "build": "tsc -p tsconfig.json",
+    "start": "tsx src/index.ts"
+  },
+  "dependencies": {
+    "@colyseus/core": "^0.17.0",
+    "@colyseus/monitor": "^0.17.0",
+    "@colyseus/schema": "^4.0.0",
+    "@colyseus/ws-transport": "^0.17.0",
+    "colyseus": "^0.17.0",
+    "cors": "^2.8.5",
+    "dotenv": "^17.0.0",
+    "express": "^4.21.0"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.0.0",
+    "tsx": "^4.23.1",
+    "typescript": "~5.9.2",
+    "vitest": "~4.1.0"
+  }
+}

@@ -26,6 +26,9 @@
       "@average.dev/barrowfolk-shared": [
         "./libs/barrowfolk-shared/src/index.ts"
       ],
+      "@average.dev/christmas-party-shared": [
+        "./libs/christmas-party-shared/src/index.ts"
+      ],
       "@average.dev/pip-client": [
         "./libs/pip-client/src/index.ts"
       ]
