@@ -24,10 +24,6 @@ data "aws_route53_zone" "christmas_party" {
   name = "christmaspartywithfriends.com"
 }
 
-data "aws_route53_zone" "average_dev" {
-  name = "average.dev"
-}
-
 resource "aws_acm_certificate" "christmas_party" {
   domain_name               = "christmaspartywithfriends.com"
   subject_alternative_names = ["*.christmaspartywithfriends.com"]
@@ -206,10 +202,7 @@ resource "aws_iam_role_policy" "github_actions" {
           "route53:GetHostedZone",
           "route53:ListTagsForResource"
         ]
-        Resource = [
-          data.aws_route53_zone.christmas_party.arn,
-          data.aws_route53_zone.average_dev.arn
-        ]
+        Resource = data.aws_route53_zone.christmas_party.arn
       },
       {
         Sid    = "DropletStateList"
