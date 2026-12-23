@@ -6,3 +6,4 @@ export * from './messages';
 export * from './scoring';
 export * from './physics';
 export * from './layouts';
+export * from './racing';

@@ -39,10 +39,13 @@ export class InputController {
 
   private readonly keys = new Set<string>();
   private enabled = false;
+  private independentAxes = false;
   private stickX = 0;
   private stickZ = 0;
   private touchJump = false;
   private touchPush = false;
+  private touchThrottle = false;
+  private touchDriftGas = false;
   private mouseHeld = false;
   private jumpLatch = false;
   private pushLatch = false;
@@ -63,6 +66,11 @@ export class InputController {
 
   get isEnabled(): boolean {
     return this.enabled;
+  }
+
+  /** Vehicles: steering and throttle are separate axes (W + D = full gas AND full steer). */
+  setIndependentAxes(value: boolean): void {
+    this.independentAxes = value;
   }
 
   setEnabled(enabled: boolean): void {
@@ -91,6 +99,20 @@ export class InputController {
     if (!this.enabled) return;
     if (down && !this.touchPush) this.pushLatch = true;
     this.touchPush = down;
+    this.flush();
+  }
+
+  /** Sleigh "Gas" button: behaves like holding Up. */
+  setTouchThrottle(down: boolean): void {
+    if (!this.enabled) return;
+    this.touchThrottle = down;
+    this.flush();
+  }
+
+  /** Sleigh Drift button: drifting still needs gas, so it also holds Go. */
+  setTouchDriftGas(down: boolean): void {
+    if (!this.enabled) return;
+    this.touchDriftGas = down;
     this.flush();
   }
 
@@ -130,6 +152,8 @@ export class InputController {
     this.stickZ = 0;
     this.touchJump = false;
     this.touchPush = false;
+    this.touchThrottle = false;
+    this.touchDriftGas = false;
     this.mouseHeld = false;
     this.jumpLatch = false;
     this.pushLatch = false;
@@ -143,13 +167,18 @@ export class InputController {
     let jump = false;
     let push = false;
     if (this.enabled) {
-      const keyMove = mapKeysToMove(this.keys, this.getCameraYaw());
+      const keyMove = mapKeysToMove(this.keys, this.getCameraYaw(), !this.independentAxes);
       moveX = keyMove.moveX + this.stickX;
-      moveZ = keyMove.moveZ + this.stickZ;
-      const len = Math.hypot(moveX, moveZ);
-      if (len > 1) {
-        moveX /= len;
-        moveZ /= len;
+      moveZ = keyMove.moveZ + this.stickZ - (this.touchThrottle || this.touchDriftGas ? 1 : 0);
+      if (this.independentAxes) {
+        moveX = Math.max(-1, Math.min(1, moveX));
+        moveZ = Math.max(-1, Math.min(1, moveZ));
+      } else {
+        const len = Math.hypot(moveX, moveZ);
+        if (len > 1) {
+          moveX /= len;
+          moveZ /= len;
+        }
       }
       jump = this.jumpLatch || this.touchJump || this.anyKeyDown(KEY_BINDINGS.jump);
       push = this.pushLatch || this.touchPush || this.mouseHeld || this.anyKeyDown(KEY_BINDINGS.push);

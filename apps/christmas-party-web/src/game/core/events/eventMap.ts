@@ -36,6 +36,14 @@ export const EVENT_MAP: EventMap = {
   countdown: { sound: 'countdown_tick' },
   go: { sound: 'countdown_go' },
   round_end: { sound: 'round_end' },
+  item_pickup: { sound: 'item_roulette', effect: 'sparkle', anchor: (e) => `p:${e.sessionId}` },
+  item_ready: { sound: 'item_get' },
+  item_use: { sound: 'item_use' },
+  boost: { sound: 'boost', effect: 'boost_burst', anchor: (e) => `p:${e.sessionId}` },
+  spinout: { sound: 'spinout', effect: 'dizzy_stars', anchor: (e) => `p:${e.sessionId}` },
+  shield_block: { sound: 'shield_break', effect: 'shield_shatter', anchor: (e) => `p:${e.sessionId}` },
+  bump: { sound: 'bump', effect: 'snow_puff', anchor: (e) => `p:${e.sessionId}` },
+  lap: { sound: 'lap', effect: 'sparkle', anchor: (e) => `p:${e.sessionId}` },
 };
 
 /** Looks up the mapping for an event (typed access across the discriminated union). */

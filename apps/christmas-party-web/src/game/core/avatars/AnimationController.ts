@@ -30,10 +30,26 @@ export const CLIP_FOR_ANIM: Readonly<Record<PlayerAnimState, ClipSpec>> = {
   eliminated: { name: 'Sad', loop: true, fallbacks: ['Fall', 'Idle'] },
 };
 
+/** Seated (sleigh) overrides: used instead of CLIP_FOR_ANIM for the anims listed here. */
+export const SEATED_CLIP_FOR_ANIM: Readonly<Partial<Record<PlayerAnimState, ClipSpec>>> = {
+  idle: { name: 'Sit', loop: true, fallbacks: ['Idle'] },
+  run: { name: 'Sit', loop: true, fallbacks: ['Idle'] },
+  jump: { name: 'Sit', loop: true, fallbacks: ['Idle'] },
+  fall: { name: 'Sit', loop: true, fallbacks: ['Idle'] },
+  push: { name: 'Sit', loop: true, fallbacks: ['Idle'] },
+  knocked: { name: 'SitSpin', loop: true, fallbacks: ['Sit', 'Idle'] },
+  getup: { name: 'Sit', loop: true, fallbacks: ['Idle'] },
+  celebrate: { name: 'SitCheer', loop: true, fallbacks: ['Celebrate', 'Idle'] },
+  sad: { name: 'Sit', loop: true, fallbacks: ['Idle'] },
+  eliminated: { name: 'Sit', loop: true, fallbacks: ['Idle'] },
+};
+
 export const CROSSFADE_SECONDS = 0.15;
 
-export function clipSpecFor(anim: PlayerAnimState | ''): ClipSpec {
-  return anim === '' ? CLIP_FOR_ANIM.idle : CLIP_FOR_ANIM[anim];
+export function clipSpecFor(anim: PlayerAnimState | '', seated = false): ClipSpec {
+  const key: PlayerAnimState = anim === '' ? 'idle' : anim;
+  if (seated) return SEATED_CLIP_FOR_ANIM[key] ?? CLIP_FOR_ANIM[key];
+  return CLIP_FOR_ANIM[key];
 }
 
 /** Picks the first clip name that exists on the model, or null when none do. */
@@ -55,6 +71,7 @@ export class AnimationController {
   constructor(
     private readonly mixer: AnimationMixer,
     clips: readonly AnimationClip[],
+    private readonly seated = false,
   ) {
     this.names = new Set(clips.map((c) => c.name));
     for (const clip of clips) this.actions.set(clip.name, mixer.clipAction(clip));
@@ -67,7 +84,7 @@ export class AnimationController {
   set(anim: PlayerAnimState | ''): void {
     if (anim === this.currentAnim) return;
     this.currentAnim = anim;
-    const spec = clipSpecFor(anim);
+    const spec = clipSpecFor(anim, this.seated);
     const name = resolveClipName(spec, this.names);
     const next = name ? this.actions.get(name) : undefined;
     if (!next || next === this.current) return;

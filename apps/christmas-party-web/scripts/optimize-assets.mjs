@@ -44,7 +44,9 @@ async function optimizeModel(io, entry, config, stagingRoot, productionRoot) {
 
   if (entry.requireClips) {
     const names = new Set(root.listAnimations().map((a) => a.getName()));
-    const missing = config.requiredClips.filter((clip) => !names.has(clip));
+    // Per-model override (e.g. reindeer: Idle, Gallop, Dizzy, Cheer); characters use the global list.
+    const required = entry.requiredClips ?? config.requiredClips;
+    const missing = required.filter((clip) => !names.has(clip));
     if (missing.length > 0) {
       throw new Error(`${entry.key}: missing animation clips: ${missing.join(', ')}`);
     }
@@ -53,9 +55,18 @@ async function optimizeModel(io, entry, config, stagingRoot, productionRoot) {
     }
   }
 
+  if (entry.requiredNodes) {
+    const nodes = new Set(root.listNodes().map((n) => n.getName()));
+    const missing = entry.requiredNodes.filter((name) => !nodes.has(name));
+    if (missing.length > 0) {
+      throw new Error(`${entry.key}: missing nodes: ${missing.join(', ')}`);
+    }
+  }
+
   await document.transform(
     dedup(),
-    prune(),
+    // keepLeaves: empty marker nodes such as the sleigh's Seat / Harness must survive pruning.
+    prune({ keepLeaves: true }),
     resample({ tolerance: 1e-3 }),
     reorder({ encoder: MeshoptEncoder })
   );

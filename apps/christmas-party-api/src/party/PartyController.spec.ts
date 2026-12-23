@@ -3,6 +3,7 @@ import {
   CANDY_CANE_DASH,
   CANDY_SWEEPERS,
   FROSTY_TILES,
+  RACE,
   SIM_DT,
   TIMINGS,
   sweeperBalls,
@@ -422,11 +423,11 @@ describe('candy cane dash', () => {
 });
 
 describe('tournament', () => {
-  it('plays both minigames, sums points and returns to the lobby', () => {
+  it('plays every minigame, sums points and returns to the lobby', () => {
     const h = twoPlayers();
     readyUp(h, ['a', 'b']);
     h.controller.startParty('a');
-    expect(h.state.roundCount).toBe(2);
+    expect(h.state.roundCount).toBe(3);
     expect(h.state.currentMinigameId).toBe('frosty_tiles');
 
     // Round 1: b falls off, a wins.
@@ -461,9 +462,16 @@ describe('tournament', () => {
     expect(h.state.scores.get('b')).toBe(3 + 4);
     expect(h.state.scores.get('a')).toBe(4 + 3);
 
-    tickUntil(h, () => h.state.phase === 'tournament_results', TIMINGS.roundResultsSeconds + 1);
+    // Round 3: nobody drives, so the grid order decides (a starts ahead of b) when the cap ends it.
+    tickUntil(h, () => h.state.phase === 'loading', TIMINGS.roundResultsSeconds + 1);
+    expect(h.state.currentMinigameId).toBe('sleigh_race');
+    ['a', 'b'].forEach((id) => h.controller.assetsLoaded(id));
+    tickUntil(h, () => h.state.phase === 'playing', 10);
+    tickUntil(h, () => h.state.phase === 'tournament_results', RACE.matchCapSeconds + TIMINGS.roundResultsSeconds + 5);
+    expect(h.state.scores.get('a')).toBe(4 + 3 + 4);
+    expect(h.state.scores.get('b')).toBe(3 + 4 + 3);
     h.controller.returnToLobby('a');
     expect(h.state.phase).toBe('lobby');
     expect(h.state.scores.size).toBe(0);
-  });
+  }, 60_000);
 });

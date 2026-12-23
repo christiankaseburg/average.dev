@@ -62,7 +62,7 @@ export function GameWorld({ minigame }: GameWorldProps) {
         input: runtime.input,
         poses: runtime.poses,
         world,
-        predictor: new LocalPredictor(world.colliders),
+        predictor: new LocalPredictor(world.colliders, world.movement),
       }),
     [runtime, world],
   );
@@ -100,6 +100,8 @@ export function GameWorld({ minigame }: GameWorldProps) {
           isSelf={p.sessionId === selfId}
           world={world}
           hideWhenInactive={minigame.hideInactiveAvatars}
+          AvatarBody={minigame.AvatarBody}
+          nameTagHeight={minigame.nameTagHeight}
         />
       ))}
       <EffectsLayer runtime={runtime} playerIds={playerIds} />

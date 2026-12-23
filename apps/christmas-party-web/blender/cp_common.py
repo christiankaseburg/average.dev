@@ -81,6 +81,8 @@ def new_scene(name):
     """Creates (replacing any previous run) a dedicated scene and makes it the active window scene."""
     old = bpy.data.scenes.get(name)
     if old:
+        if len(bpy.data.scenes) == 1:  # Blender refuses to remove the last scene: park the window on a temp one
+            bpy.context.window.scene = bpy.data.scenes.new("CP_Temp")
         for obj in list(old.objects):
             bpy.data.objects.remove(obj, do_unlink=True)
         bpy.data.scenes.remove(old)

@@ -2,11 +2,13 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import { PerspectiveCamera, Vector3 } from 'three';
 import type { CameraPreset } from '@average.dev/christmas-party-shared';
-import { createCameraPlan, planFollow, planOverview } from './cameraMath';
+import { createCameraPlan, lerpAngle, planChase, planFollow, planOverview } from './cameraMath';
 import type { AvatarPose } from './poses';
 import { useGameRuntime } from './runtime';
 
 const FOLLOW_DAMPING = 5.5;
+const CHASE_YAW_DAMPING = 3.2;
+const CHASE_POSITION_DAMPING = 9;
 
 export interface CameraRigProps {
   preset: CameraPreset;
@@ -25,6 +27,8 @@ export function CameraRig({ preset }: CameraRigProps) {
       position: new Vector3(),
       look: new Vector3(),
       initialized: false,
+      yaw: 0,
+      boost: 0,
       fov: 0,
       getPose: (id: string): AvatarPose | undefined => runtime.poses.get(id),
       findLeader: (): AvatarPose | null => runtime.poses.findLeader(),
@@ -50,8 +54,20 @@ export function CameraRig({ preset }: CameraRigProps) {
       rig.findLeader,
     );
     if (!target) return;
-    planFollow(target.x, target.y, target.z, aspect, rig.plan);
-    const k = rig.initialized ? 1 - Math.exp(-FOLLOW_DAMPING * Math.min(dt, 0.1)) : 1;
+    if (preset === 'chase') {
+      const speed = Math.hypot(target.vx, target.vz);
+      const selfId = runtime.store.getSnapshot().selfSessionId;
+      const racer = runtime.store.transforms.latest(`p:${selfId}`)?.racer;
+      const boostTarget = racer && racer.boostLeft > 0 ? 1 : 0;
+      rig.boost += (boostTarget - rig.boost) * (1 - Math.exp(-6 * Math.min(dt, 0.1)));
+      const yawK = rig.initialized ? 1 - Math.exp(-CHASE_YAW_DAMPING * Math.min(dt, 0.1)) : 1;
+      rig.yaw = lerpAngle(rig.yaw, target.rotY, yawK);
+      planChase(target.x, target.y, target.z, rig.yaw, Math.min(1, speed / 17), rig.boost, aspect, rig.plan);
+    } else {
+      planFollow(target.x, target.y, target.z, aspect, rig.plan);
+    }
+    const damping = preset === 'chase' ? CHASE_POSITION_DAMPING : FOLLOW_DAMPING;
+    const k = rig.initialized ? 1 - Math.exp(-damping * Math.min(dt, 0.1)) : 1;
     rig.position.x += (rig.plan.px - rig.position.x) * k;
     rig.position.y += (rig.plan.py - rig.position.y) * k;
     rig.position.z += (rig.plan.pz - rig.position.z) * k;

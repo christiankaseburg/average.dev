@@ -1,6 +1,7 @@
 import { CocoaSplash } from './CocoaSplash';
 import { Confetti } from './Confetti';
 import { DizzyStars } from './DizzyStars';
+import { BoostBurst, ShieldShatter } from './RaceBursts';
 import { SnowPuff } from './SnowPuff';
 import { Sparkle } from './Sparkle';
 import type { EffectComponent, EffectKey } from './effectTypes';
@@ -18,6 +19,8 @@ export const EFFECT_REGISTRY: Record<EffectKey, EffectComponent> = {
   cocoa_splash: CocoaSplash,
   confetti: Confetti,
   sparkle: Sparkle,
+  boost_burst: BoostBurst,
+  shield_shatter: ShieldShatter,
 };
 
 export const EFFECT_KEYS = Object.keys(EFFECT_REGISTRY) as EffectKey[];

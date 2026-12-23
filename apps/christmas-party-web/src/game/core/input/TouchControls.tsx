@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type CSSProperties, type PointerEvent as ReactPointerEvent } from 'react';
+import type { ControlScheme } from '@average.dev/christmas-party-shared';
 import type { TouchSetting } from '../../../settings/settingsStore';
 import { joystickVector } from './inputMapping';
 import type { InputController } from './InputController';
@@ -133,6 +134,8 @@ const pauseStyle: CSSProperties = {
 export interface TouchControlsProps {
   controller: InputController;
   onPause: () => void;
+  /** `sleigh` = horizontal steer stick + Gas / Drift / Item buttons. */
+  scheme?: ControlScheme;
 }
 
 interface StickOrigin {
@@ -142,7 +145,8 @@ interface StickOrigin {
 }
 
 /** DOM overlay: floating left joystick, right Jump / Push buttons, top-right pause. */
-export function TouchControls({ controller, onPause }: TouchControlsProps) {
+export function TouchControls({ controller, onPause, scheme = 'on_foot' }: TouchControlsProps) {
+  const sleigh = scheme === 'sleigh';
   const zoneRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
@@ -192,7 +196,7 @@ export function TouchControls({ controller, onPause }: TouchControlsProps) {
       thumbRef.current.style.transform = `translate(${dx * clamp}px, ${dy * clamp}px)`;
     }
     const v = joystickVector(dx, dy, STICK_RADIUS, DEAD_ZONE);
-    controller.setStick(v.moveX, v.moveZ);
+    controller.setStick(v.moveX, sleigh ? 0 : v.moveZ);
   };
 
   const onStickUp = (e: ReactPointerEvent<HTMLDivElement>): void => {
@@ -226,27 +230,71 @@ export function TouchControls({ controller, onPause }: TouchControlsProps) {
         </div>
       </div>
 
-      <div
-        style={actionButtonStyle('linear-gradient(160deg,#ff5a6e,#c3162f)', 92, 22, bottomInset)}
-        aria-label="Push"
-        role="button"
-        {...hold((down) => controller.setTouchPush(down))}
-      >
-        <span style={{ fontSize: 30 }}>✋</span>Push
-      </div>
-      <div
-        style={actionButtonStyle(
-          'linear-gradient(160deg,#4fd68a,#1f8a4c)',
-          84,
-          122,
-          'calc(112px + env(safe-area-inset-bottom, 0px))',
-        )}
-        aria-label="Jump"
-        role="button"
-        {...hold((down) => controller.setTouchJump(down))}
-      >
-        <span style={{ fontSize: 28 }}>🦘</span>Jump
-      </div>
+      {sleigh ? (
+        <>
+          <div
+            style={actionButtonStyle('linear-gradient(160deg,#4fd68a,#1f8a4c)', 104, 22, bottomInset)}
+            aria-label="Gas"
+            role="button"
+            {...hold((down) => controller.setTouchThrottle(down))}
+          >
+            <span style={{ fontSize: 34 }}>🛷</span>Go!
+          </div>
+          <div
+            style={actionButtonStyle(
+              'linear-gradient(160deg,#4fb6ec,#1f6fb8)',
+              78,
+              140,
+              'calc(30px + env(safe-area-inset-bottom, 0px))',
+            )}
+            aria-label="Drift"
+            role="button"
+            {...hold((down) => {
+              controller.setTouchJump(down);
+              controller.setTouchDriftGas(down);
+            })}
+          >
+            <span style={{ fontSize: 26 }}>💨</span>Drift
+          </div>
+          <div
+            style={actionButtonStyle(
+              'linear-gradient(160deg,#ff5a6e,#c3162f)',
+              84,
+              34,
+              'calc(140px + env(safe-area-inset-bottom, 0px))',
+            )}
+            aria-label="Item"
+            role="button"
+            {...hold((down) => controller.setTouchPush(down))}
+          >
+            <span style={{ fontSize: 28 }}>🎁</span>Item
+          </div>
+        </>
+      ) : (
+        <>
+          <div
+            style={actionButtonStyle('linear-gradient(160deg,#ff5a6e,#c3162f)', 92, 22, bottomInset)}
+            aria-label="Push"
+            role="button"
+            {...hold((down) => controller.setTouchPush(down))}
+          >
+            <span style={{ fontSize: 30 }}>✋</span>Push
+          </div>
+          <div
+            style={actionButtonStyle(
+              'linear-gradient(160deg,#4fd68a,#1f8a4c)',
+              84,
+              122,
+              'calc(112px + env(safe-area-inset-bottom, 0px))',
+            )}
+            aria-label="Jump"
+            role="button"
+            {...hold((down) => controller.setTouchJump(down))}
+          >
+            <span style={{ fontSize: 28 }}>🦘</span>Jump
+          </div>
+        </>
+      )}
 
       <div
         style={pauseStyle}

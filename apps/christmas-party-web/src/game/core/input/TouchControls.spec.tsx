@@ -16,6 +16,26 @@ function setup() {
   return { controller, sent, onPause };
 }
 
+describe('TouchControls sleigh scheme', () => {
+  it('Drift also holds gas, because drifting still needs it', () => {
+    const sent: PlayerInputPayload[] = [];
+    let seq = 0;
+    const controller = new InputController({
+      sink: { nextInputSeq: () => (seq += 1), sendInput: (i) => void sent.push(i) },
+    });
+    controller.setEnabled(true);
+    render(<TouchControls controller={controller} onPause={vi.fn()} scheme="sleigh" />);
+    fireEvent.pointerDown(screen.getByLabelText('Drift'), { pointerId: 3 });
+    const down = sent[sent.length - 1];
+    expect(down.jump).toBe(true);
+    expect(down.moveZ).toBe(-1);
+    fireEvent.pointerUp(screen.getByLabelText('Drift'), { pointerId: 3 });
+    const up = sent[sent.length - 1];
+    expect(up.jump).toBe(false);
+    expect(up.moveZ).toBe(0);
+  });
+});
+
 describe('TouchControls', () => {
   it('Jump and Push buttons drive the input controller', () => {
     const { sent } = setup();

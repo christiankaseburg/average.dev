@@ -1,7 +1,8 @@
-export const MINIGAME_IDS = ['frosty_tiles', 'candy_cane_dash'] as const;
+export const MINIGAME_IDS = ['frosty_tiles', 'candy_cane_dash', 'sleigh_race'] as const;
 export type MinigameId = (typeof MINIGAME_IDS)[number];
 
-export type CameraPreset = 'arena-overview' | 'follow';
+export type CameraPreset = 'arena-overview' | 'follow' | 'chase';
+export type ControlScheme = 'on_foot' | 'sleigh';
 
 export interface MinigameDefinition {
   id: MinigameId;
@@ -12,6 +13,8 @@ export interface MinigameDefinition {
   minPlayers: number;
   /** Instruction shown during loading/countdown. */
   howToPlay: string;
+  /** Control hints / touch layout (default 'on_foot'). */
+  controls?: ControlScheme;
 }
 
 /** Tournament order is the order of this array. */
@@ -31,6 +34,15 @@ export const MINIGAME_REGISTRY: Readonly<Record<MinigameId, MinigameDefinition>>
     icon: '🍭',
     minPlayers: 1,
     howToPlay: 'Race to the finish! Jump the gaps and dodge the swinging ornaments!',
+  },
+  sleigh_race: {
+    id: 'sleigh_race',
+    name: 'Sleigh Race',
+    blurb: 'Race your reindeer sleigh 3 laps around the village. Grab presents for power-ups!',
+    icon: '🛷',
+    minPlayers: 1,
+    howToPlay: 'Hold ↑ to go, steer with ← →, hold Space to drift and press E to use presents!',
+    controls: 'sleigh',
   },
 };
 

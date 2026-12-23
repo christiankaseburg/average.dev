@@ -23,7 +23,15 @@ export type SoundKey =
   | 'checkpoint'
   | 'round_end'
   | 'jump'
-  | 'respawn';
+  | 'respawn'
+  | 'item_roulette'
+  | 'item_get'
+  | 'item_use'
+  | 'boost'
+  | 'spinout'
+  | 'shield_break'
+  | 'lap'
+  | 'bump';
 
 export interface SoundSource {
   file: string | null;
@@ -48,6 +56,14 @@ export const SOUND_REGISTRY: Readonly<Record<SoundKey, SoundSource>> = {
   round_end: { file: null, synth: 'cheer' },
   jump: { file: null, synth: 'pop', gain: 0.35, cooldownMs: 150 },
   respawn: { file: null, synth: 'pop', gain: 0.5 },
+  item_roulette: { file: null, synth: 'blip', gain: 0.6, cooldownMs: 200 },
+  item_get: { file: null, synth: 'jingle', gain: 0.55 },
+  item_use: { file: null, synth: 'whoosh', gain: 0.7 },
+  boost: { file: null, synth: 'whoosh', gain: 1, cooldownMs: 250 },
+  spinout: { file: null, synth: 'boing', gain: 0.9 },
+  shield_break: { file: null, synth: 'pop', gain: 0.9 },
+  lap: { file: null, synth: 'jingle', gain: 0.8 },
+  bump: { file: null, synth: 'pop', gain: 0.85, cooldownMs: 120 },
 };
 
 export const ALL_SOUND_KEYS = Object.keys(SOUND_REGISTRY) as SoundKey[];

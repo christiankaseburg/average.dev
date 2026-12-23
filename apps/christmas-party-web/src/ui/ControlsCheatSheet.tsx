@@ -56,11 +56,42 @@ function ControlColumn({ title, rows }: { title: string; rows: readonly ControlR
   );
 }
 
-export function ControlsCheatSheet() {
+const SLEIGH_DESKTOP_ROWS: readonly ControlRow[] = [
+  {
+    action: 'Go / Brake',
+    keys: (
+      <>
+        <Kbd>W</Kbd> / <Kbd>S</Kbd> or ↑ / ↓
+      </>
+    ),
+  },
+  {
+    action: 'Steer',
+    keys: (
+      <>
+        <Kbd>A</Kbd> <Kbd>D</Kbd> or ← →
+      </>
+    ),
+  },
+  { action: 'Drift (hold in a turn)', keys: <Kbd>Space</Kbd> },
+  { action: 'Use present', keys: <Kbd>E</Kbd> },
+  { action: 'Pause', keys: <Kbd>Esc</Kbd> },
+];
+
+const SLEIGH_MOBILE_ROWS: readonly ControlRow[] = [
+  { action: 'Steer', keys: 'Drag the left joystick' },
+  { action: 'Go', keys: 'Hold the 🛷 button' },
+  { action: 'Drift', keys: 'Hold 💨 in a turn' },
+  { action: 'Use present', keys: 'Tap 🎁 Item' },
+  { action: 'Pause', keys: 'Tap ⏸ at the top' },
+];
+
+export function ControlsCheatSheet({ scheme = 'on_foot' }: { scheme?: 'on_foot' | 'sleigh' }) {
+  const sleigh = scheme === 'sleigh';
   return (
     <SimpleGrid columns={{ base: 1, md: 2 }} gap="4">
-      <ControlColumn title="🖥️ Desktop" rows={DESKTOP_ROWS} />
-      <ControlColumn title="📱 Mobile" rows={MOBILE_ROWS} />
+      <ControlColumn title="🖥️ Desktop" rows={sleigh ? SLEIGH_DESKTOP_ROWS : DESKTOP_ROWS} />
+      <ControlColumn title="📱 Mobile" rows={sleigh ? SLEIGH_MOBILE_ROWS : MOBILE_ROWS} />
     </SimpleGrid>
   );
 }

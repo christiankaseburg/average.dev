@@ -1,6 +1,28 @@
 import { ArraySchema, MapSchema, Schema, type } from '@colyseus/schema';
 import type { PartyPhase, PlayerAnimState } from '@average.dev/christmas-party-shared';
 
+/** Sleigh Race per-player state (remaining times are seconds left so clients need no shared clock). */
+export class RacerState extends Schema {
+  @type('uint8') lap = 0;
+  @type('uint8') place = 0;
+  /** '' | ItemId | 'rolling' */
+  @type('string') item = '';
+  @type('uint8') itemCharges = 0;
+  @type('float32') speed = 0;
+  @type('int8') driftDir = 0;
+  @type('float32') driftCharge = 0;
+  @type('float32') boostLeft = 0;
+  @type('float32') boostPower = 0;
+  @type('float32') spinLeft = 0;
+  @type('float32') invincibleLeft = 0;
+  @type('float32') shieldLeft = 0;
+  @type('float32') bellLeft = 0;
+  @type('float32') finishTime = 0;
+  @type('float32') steer = 0;
+  @type('float32') kickX = 0;
+  @type('float32') kickZ = 0;
+}
+
 export class PlayerState extends Schema {
   @type('string') sessionId = '';
   @type('string') name = '';
@@ -24,6 +46,8 @@ export class PlayerState extends Schema {
   /** Race progress 0..1 (minigame-specific; used by HUDs). */
   @type('float32') progress = 0;
   @type('uint8') joinOrder = 0;
+  /** Sleigh Race only. */
+  @type(RacerState) racer = new RacerState();
 }
 
 export class EntityState extends Schema {

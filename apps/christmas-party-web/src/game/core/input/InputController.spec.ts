@@ -90,3 +90,32 @@ describe('InputController', () => {
     vi.useRealTimers();
   });
 });
+
+describe('InputController independent axes (vehicles)', () => {
+  it('keeps full gas and full steer together instead of normalizing the diagonal', () => {
+    const sent: PlayerInputPayload[] = [];
+    let seq = 0;
+    const controller = new InputController({
+      sink: { nextInputSeq: () => (seq += 1), sendInput: (i) => void sent.push(i) },
+    });
+    controller.setIndependentAxes(true);
+    controller.setEnabled(true);
+    controller.keyDown('KeyW');
+    controller.keyDown('KeyD');
+    const last = sent[sent.length - 1];
+    expect(last.moveX).toBe(1);
+    expect(last.moveZ).toBe(-1);
+  });
+
+  it('still normalizes diagonals on foot', () => {
+    const sent: PlayerInputPayload[] = [];
+    let seq = 0;
+    const controller = new InputController({
+      sink: { nextInputSeq: () => (seq += 1), sendInput: (i) => void sent.push(i) },
+    });
+    controller.setEnabled(true);
+    controller.keyDown('KeyW');
+    controller.keyDown('KeyD');
+    expect(Math.hypot(sent[sent.length - 1].moveX, sent[sent.length - 1].moveZ)).toBeCloseTo(1, 1);
+  });
+});

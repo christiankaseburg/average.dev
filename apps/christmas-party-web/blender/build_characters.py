@@ -13,7 +13,10 @@ from mathutils import Vector
 import cp_common as cp
 
 SCENE = "CP_Characters"
-CLIPS = ["Idle", "Run", "Jump", "Fall", "Push", "Knocked", "GetUp", "Celebrate", "Sad", "LobbyWave"]
+CLIPS = [
+    "Idle", "Run", "Jump", "Fall", "Push", "Knocked", "GetUp", "Celebrate", "Sad", "LobbyWave",
+    "Sit", "SitSpin", "SitCheer",  # seated clips for the Sleigh Race (origin = feet, hips dropped onto the Seat)
+]
 TRIANGLE_BUDGET = 2800
 
 # Shared 8-bone rig. All bones have local X aligned with world X.
@@ -299,6 +302,48 @@ def pose_wave(t, f):
     return base
 
 
+# --- seated clips: root drops 0.2 so the hips rest on the sleigh cushion; legs point forward (-Y).
+SEAT_DROP = -0.2
+SIT_LEG = -1.45
+
+
+def pose_sit(t, f):
+    return {
+        "root": {"loc": (0, 0, SEAT_DROP + 0.008 * s(t, 0, 2))},
+        "spine": {"rot": (-0.04 + 0.02 * s(t, 0.1), 0, 0.02 * s(t))},
+        "head": {"rot": (-0.05 + 0.03 * s(t, 0.25), 0.05 * s(t), 0)},
+        "arm.L": {"rot": (-1.0 + 0.06 * s(t, 0, 2), 0, -0.12)},
+        "arm.R": {"rot": (-1.0 + 0.06 * s(t, 0.25, 2), 0, 0.12)},
+        "leg.L": {"rot": (SIT_LEG, 0, -0.06)},
+        "leg.R": {"rot": (SIT_LEG, 0, 0.06)},
+    }
+
+
+def pose_sit_spin(t, f):
+    return {
+        "root": {"loc": (0, 0, SEAT_DROP + 0.02 * abs(s(t, 0, 2)))},
+        "spine": {"rot": (0.1, 0.3 * s(t), 0.25 * s(t, 0.25))},
+        "head": {"rot": (0.2, 0.4 * s(t, 0.5), 0.5 * s(t))},
+        "arm.L": {"rot": (-1.7 + 0.5 * s(t, 0, 2), 0, -0.7 + 0.3 * s(t, 0.25, 2))},
+        "arm.R": {"rot": (-1.7 + 0.5 * s(t, 0.5, 2), 0, 0.7 - 0.3 * s(t, 0.25, 2))},
+        "leg.L": {"rot": (SIT_LEG + 0.25 * s(t, 0, 2), 0, -0.25)},
+        "leg.R": {"rot": (SIT_LEG + 0.25 * s(t, 0.5, 2), 0, 0.25)},
+    }
+
+
+def pose_sit_cheer(t, f):
+    hop = abs(s(t, 0, 2))
+    return {
+        "root": {"loc": (0, 0, SEAT_DROP + 0.06 * hop)},
+        "spine": {"rot": (-0.05, 0.1 * s(t, 0, 2), 0.06 * s(t))},
+        "head": {"rot": (-0.18, 0.15 * s(t), 0)},
+        "arm.L": {"rot": (-2.7 + 0.3 * s(t, 0, 2), 0, -0.4 + 0.3 * s(t, 0.25, 2))},
+        "arm.R": {"rot": (-2.7 + 0.3 * s(t, 0.5, 2), 0, 0.4 - 0.3 * s(t, 0.25, 2))},
+        "leg.L": {"rot": (SIT_LEG + 0.2 * s(t, 0, 2), 0, -0.1)},
+        "leg.R": {"rot": (SIT_LEG + 0.2 * s(t, 0.5, 2), 0, 0.1)},
+    }
+
+
 CLIP_DEFS = {
     "Idle": (48, pose_idle, 2, True),
     "Run": (18, pose_run, 1, True),
@@ -310,6 +355,9 @@ CLIP_DEFS = {
     "Celebrate": (30, pose_celebrate, 1, True),
     "Sad": (48, pose_sad, 2, True),
     "LobbyWave": (48, pose_wave, 2, True),
+    "Sit": (48, pose_sit, 2, True),
+    "SitSpin": (24, pose_sit_spin, 1, True),
+    "SitCheer": (30, pose_sit_cheer, 1, True),
 }
 
 

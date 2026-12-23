@@ -2,8 +2,8 @@ import type { PlayerBody } from './body';
 import { PLAYER_HEIGHT, PLAYER_RADIUS } from './constants';
 
 /** Softly pushes overlapping players apart in XZ. Deterministic for a given array order. */
-export function separateBodies(bodies: readonly PlayerBody[]): void {
-  const minDist = PLAYER_RADIUS * 2;
+export function separateBodies(bodies: readonly PlayerBody[], radius: number = PLAYER_RADIUS): void {
+  const minDist = radius * 2;
   for (let i = 0; i < bodies.length; i += 1) {
     for (let j = i + 1; j < bodies.length; j += 1) {
       const a = bodies[i];

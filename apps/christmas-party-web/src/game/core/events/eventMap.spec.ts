@@ -19,6 +19,14 @@ const SAMPLES: { [K in GameEvent['type']]: Extract<GameEvent, { type: K }> } = {
   countdown: { type: 'countdown', value: 3 },
   go: { type: 'go' },
   round_end: { type: 'round_end', minigameId: 'frosty_tiles' },
+  item_pickup: { type: 'item_pickup', sessionId: 'a', entityId: 'box_0_0' },
+  item_ready: { type: 'item_ready', sessionId: 'a', item: 'snowball' },
+  item_use: { type: 'item_use', sessionId: 'a', item: 'snowball' },
+  boost: { type: 'boost', sessionId: 'a', kind: 'turbo' },
+  spinout: { type: 'spinout', sessionId: 'a', source: 'trap' },
+  shield_block: { type: 'shield_block', sessionId: 'a' },
+  bump: { type: 'bump', sessionId: 'a', otherId: 'b', strength: 5 },
+  lap: { type: 'lap', sessionId: 'a', lap: 2, final: false },
 };
 
 interface MockDeps extends EventDispatchDeps {

@@ -1,3 +1,4 @@
+import { TransformBuffer } from '../state/transformBuffer';
 import '@testing-library/jest-dom/vitest';
 import { ChakraProvider } from '@chakra-ui/react';
 import { render, type RenderResult } from '@testing-library/react';
@@ -87,6 +88,7 @@ export function createTestStore(initial: PartySnapshot = makeSnapshot()): TestSt
     onToast: () => () => undefined,
     onGameEvent: () => () => undefined,
     reconnectionToken: 'token',
+    transforms: new TransformBuffer(),
     attach: vi.fn(),
     detach: vi.fn(),
     leave: vi.fn(async () => undefined),

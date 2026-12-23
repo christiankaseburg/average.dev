@@ -4,22 +4,22 @@
     "character_gingerbread": {
       "file": "characters/gingerbread.glb",
       "type": "model",
-      "bytes": 100292
+      "bytes": 117896
     },
     "character_snowman": {
       "file": "characters/snowman.glb",
       "type": "model",
-      "bytes": 98000
+      "bytes": 115720
     },
     "character_santa": {
       "file": "characters/santa.glb",
       "type": "model",
-      "bytes": 99240
+      "bytes": 116892
     },
     "character_grumpy": {
       "file": "characters/grumpy.glb",
       "type": "model",
-      "bytes": 99584
+      "bytes": 117252
     },
     "frosty_tile": {
       "file": "maps/frosty_tile.glb",
@@ -96,25 +96,85 @@
       "type": "model",
       "bytes": 9296
     },
+    "sleigh": {
+      "file": "vehicles/sleigh.glb",
+      "type": "model",
+      "bytes": 56776
+    },
+    "reindeer": {
+      "file": "vehicles/reindeer.glb",
+      "type": "model",
+      "bytes": 73068
+    },
+    "reindeer_lead": {
+      "file": "vehicles/reindeer_lead.glb",
+      "type": "model",
+      "bytes": 73940
+    },
+    "item_box": {
+      "file": "maps/item_box.glb",
+      "type": "model",
+      "bytes": 9672
+    },
+    "trap_present": {
+      "file": "maps/trap_present.glb",
+      "type": "model",
+      "bytes": 8652
+    },
+    "snowball": {
+      "file": "maps/snowball.glb",
+      "type": "model",
+      "bytes": 7564
+    },
+    "candy_turbo": {
+      "file": "maps/candy_turbo.glb",
+      "type": "model",
+      "bytes": 7056
+    },
+    "golden_bell": {
+      "file": "maps/golden_bell.glb",
+      "type": "model",
+      "bytes": 17376
+    },
+    "sleigh_gate": {
+      "file": "maps/sleigh_gate.glb",
+      "type": "model",
+      "bytes": 45248
+    },
+    "boost_pad": {
+      "file": "maps/boost_pad.glb",
+      "type": "model",
+      "bytes": 6800
+    },
+    "gingerbread_house": {
+      "file": "maps/gingerbread_house.glb",
+      "type": "model",
+      "bytes": 28348
+    },
+    "candy_fence": {
+      "file": "maps/candy_fence.glb",
+      "type": "model",
+      "bytes": 8640
+    },
     "thumb_gingerbread": {
       "file": "thumbnails/gingerbread.png",
       "type": "thumbnail",
-      "bytes": 7659
+      "bytes": 6782
     },
     "thumb_snowman": {
       "file": "thumbnails/snowman.png",
       "type": "thumbnail",
-      "bytes": 6626
+      "bytes": 6504
     },
     "thumb_santa": {
       "file": "thumbnails/santa.png",
       "type": "thumbnail",
-      "bytes": 7166
+      "bytes": 6030
     },
     "thumb_grumpy": {
       "file": "thumbnails/grumpy.png",
       "type": "thumbnail",
-      "bytes": 7078
+      "bytes": 6282
     }
   }
 }

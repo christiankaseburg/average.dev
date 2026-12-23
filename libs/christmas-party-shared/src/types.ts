@@ -35,7 +35,8 @@ export type GameEvent =
   | { type: 'finish'; sessionId: string; placement: number }
   | { type: 'countdown'; value: number }
   | { type: 'go' }
-  | { type: 'round_end'; minigameId: MinigameId };
+  | { type: 'round_end'; minigameId: MinigameId }
+  | SleighGameEvent;
 
 export interface LobbyMetadata {
   lobbyName: string;
@@ -83,3 +84,46 @@ export interface PlayerSummary {
   name: string;
   characterId: CharacterId | '';
 }
+
+export type ItemId =
+  | 'candy_turbo'
+  | 'present_trap'
+  | 'snowball'
+  | 'triple_turbo'
+  | 'frosty_shield'
+  | 'golden_bell';
+
+/** Sleigh Race per-player state as synced by the server (remaining times are seconds left). */
+export interface RacerSnapshot {
+  lap: number;
+  place: number;
+  /** '' | ItemId | 'rolling' */
+  item: string;
+  itemCharges: number;
+  speed: number;
+  driftDir: number;
+  driftCharge: number;
+  boostLeft: number;
+  boostPower: number;
+  spinLeft: number;
+  invincibleLeft: number;
+  shieldLeft: number;
+  bellLeft: number;
+  finishTime: number;
+  /** Eased steering + bump kick, synced so client prediction replays exactly like the server. */
+  steer: number;
+  kickX: number;
+  kickZ: number;
+}
+
+export type SleighBoostKind = 'turbo' | 'drift' | 'pad' | 'bell';
+
+export type SleighGameEvent =
+  | { type: 'item_pickup'; sessionId: string; entityId: string }
+  | { type: 'item_ready'; sessionId: string; item: ItemId }
+  | { type: 'item_use'; sessionId: string; item: ItemId }
+  | { type: 'boost'; sessionId: string; kind: SleighBoostKind }
+  | { type: 'spinout'; sessionId: string; source: 'trap' | 'snowball' | 'bell' }
+  | { type: 'shield_block'; sessionId: string }
+  | { type: 'bump'; sessionId: string; otherId: string; strength: number }
+  | { type: 'lap'; sessionId: string; lap: number; final: boolean };

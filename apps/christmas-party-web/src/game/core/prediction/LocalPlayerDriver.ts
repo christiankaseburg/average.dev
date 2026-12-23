@@ -1,4 +1,4 @@
-import { SIM_DT, deriveAnim } from '@average.dev/christmas-party-shared';
+import { SIM_DT } from '@average.dev/christmas-party-shared';
 import type { PartyStore } from '../../../state/partyStore';
 import { INTERPOLATION_DELAY } from '../../../state/transformBuffer';
 import type { ClientWorld } from '../../minigames/ClientMinigameModule';
@@ -94,6 +94,6 @@ export class LocalPlayerDriver {
     pose.vz = this.scratch.vz;
     pose.active = sample.active;
     pose.grounded = this.scratch.grounded;
-    pose.anim = sample.anim !== '' && SERVER_ANIMS.has(sample.anim) ? sample.anim : deriveAnim(predictor.body, predictor.now);
+    pose.anim = sample.anim !== '' && SERVER_ANIMS.has(sample.anim) ? sample.anim : predictor.movement.deriveAnim(predictor.body, predictor.now);
   }
 }

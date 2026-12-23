@@ -106,3 +106,49 @@ export function planFollow(
   out.fov = fov;
   return out;
 }
+
+export const CHASE_CONFIG = {
+  distance: 8.2,
+  height: 3.9,
+  lookAhead: 6,
+  lookHeight: 1.0,
+  baseFov: 58,
+  portraitFov: 66,
+  boostFov: 11,
+  speedPull: 2.2,
+} as const;
+
+/**
+ * Chase camera behind a vehicle heading `yaw` (forward = (sin, cos)). `speedFactor` 0..1 pulls the
+ * camera back a little at speed, `boost` 0..1 widens the FOV for the speed-up feel.
+ */
+export function planChase(
+  x: number,
+  y: number,
+  z: number,
+  yaw: number,
+  speedFactor: number,
+  boost: number,
+  aspect: number,
+  out: CameraPlan,
+): CameraPlan {
+  const fx = Math.sin(yaw);
+  const fz = Math.cos(yaw);
+  const back = CHASE_CONFIG.distance + CHASE_CONFIG.speedPull * speedFactor;
+  out.px = x - fx * back;
+  out.py = y + CHASE_CONFIG.height;
+  out.pz = z - fz * back;
+  out.lx = x + fx * CHASE_CONFIG.lookAhead;
+  out.ly = y + CHASE_CONFIG.lookHeight;
+  out.lz = z + fz * CHASE_CONFIG.lookAhead;
+  out.fov = (aspect < 1 ? CHASE_CONFIG.portraitFov : CHASE_CONFIG.baseFov) + CHASE_CONFIG.boostFov * boost;
+  return out;
+}
+
+/** Moves `current` toward `target` along the shortest arc by factor k (0..1). */
+export function lerpAngle(current: number, target: number, k: number): number {
+  let d = target - current;
+  while (d > Math.PI) d -= Math.PI * 2;
+  while (d < -Math.PI) d += Math.PI * 2;
+  return current + d * k;
+}

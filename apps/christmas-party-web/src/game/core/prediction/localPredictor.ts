@@ -1,12 +1,14 @@
 import {
   NEVER,
   SIM_DT,
-  createBody,
-  stepPlayer,
+  angleDiff,
+  WALK_MOVEMENT,
   type Collider,
   type MoveInput,
+  type MovementModel,
   type PlayerAnimState,
   type PlayerBody,
+  type RacerSnapshot,
 } from '@average.dev/christmas-party-shared';
 
 /** The newest server sample for the local player (a subset of `TransformSample`). */
@@ -21,6 +23,7 @@ export interface ServerSample {
   anim: PlayerAnimState | '';
   active: boolean;
   lastInputSeq: number;
+  racer?: RacerSnapshot;
 }
 
 export interface PredictedInput extends MoveInput {
@@ -86,7 +89,7 @@ const MAX_VY_SAMPLE_GAP = 0.25;
  * The predictor owns its simulation clock (`now`), which only ever increases.
  */
 export class LocalPredictor {
-  readonly body: PlayerBody = createBody();
+  readonly body: PlayerBody;
   /** Simulation clock in seconds, monotonic. Passed to `stepPlayer` as `now`. */
   now = 0;
   /** True while the body is following the server (not predicting). */
@@ -102,6 +105,8 @@ export class LocalPredictor {
   private offX = 0;
   private offY = 0;
   private offZ = 0;
+  private prevFace = 0;
+  private offFace = 0;
   private smoothRate: number = RECONCILE_CONFIG.smoothRateSmall;
   private lastSampleT = Number.NEGATIVE_INFINITY;
   private lastSampleY = 0;
@@ -109,7 +114,11 @@ export class LocalPredictor {
   private historyStart = 0;
   private historySize = 0;
 
-  constructor(colliders: readonly Collider[]) {
+  constructor(
+    colliders: readonly Collider[],
+    readonly movement: MovementModel = WALK_MOVEMENT,
+  ) {
+    this.body = movement.createBody(0, 0, 0, 0);
     this.colliders = colliders;
     for (let i = 0; i < HISTORY_CAPACITY; i += 1) {
       this.history.push({ seq: 0, moveX: 0, moveZ: 0, jump: false, now: 0 });
@@ -138,6 +147,8 @@ export class LocalPredictor {
     this.offX = 0;
     this.offY = 0;
     this.offZ = 0;
+    this.offFace = 0;
+    this.prevFace = this.body.faceY;
     this.prevX = this.body.x;
     this.prevY = this.body.y;
     this.prevZ = this.body.z;
@@ -167,8 +178,9 @@ export class LocalPredictor {
     this.prevX = this.body.x;
     this.prevY = this.body.y;
     this.prevZ = this.body.z;
+    this.prevFace = this.body.faceY;
     this.now += SIM_DT;
-    stepPlayer(this.body, input, this.colliders, SIM_DT, this.now);
+    this.movement.step(this.body, input, this.colliders, SIM_DT, this.now);
     this.record(input);
   }
 
@@ -180,6 +192,7 @@ export class LocalPredictor {
     const beforeX = this.body.x;
     const beforeY = this.body.y;
     const beforeZ = this.body.z;
+    const beforeFace = this.body.faceY;
 
     this.ack(sample.lastInputSeq);
     this.applySample(sample);
@@ -188,6 +201,7 @@ export class LocalPredictor {
     const dx = this.body.x - beforeX;
     const dy = this.body.y - beforeY;
     const dz = this.body.z - beforeZ;
+    const dFace = angleDiff(beforeFace, this.body.faceY);
     const error = Math.hypot(dx, dy, dz);
     this.lastError = error;
 
@@ -195,6 +209,8 @@ export class LocalPredictor {
       this.offX = 0;
       this.offY = 0;
       this.offZ = 0;
+      this.offFace = 0;
+      this.prevFace = this.body.faceY;
       this.prevX = this.body.x;
       this.prevY = this.body.y;
       this.prevZ = this.body.z;
@@ -207,6 +223,8 @@ export class LocalPredictor {
       this.offX -= dx;
       this.offY -= dy;
       this.offZ -= dz;
+      this.prevFace += dFace;
+      this.offFace -= dFace;
       this.smoothRate =
         error < RECONCILE_CONFIG.smoothMax
           ? RECONCILE_CONFIG.smoothRateSmall
@@ -221,6 +239,7 @@ export class LocalPredictor {
     this.offX *= k;
     this.offY *= k;
     this.offZ *= k;
+    this.offFace *= k;
     if (Math.abs(this.offX) + Math.abs(this.offY) + Math.abs(this.offZ) < 1e-4) {
       this.offX = 0;
       this.offY = 0;
@@ -240,7 +259,8 @@ export class LocalPredictor {
     out.x = this.prevX + (b.x - this.prevX) * a + this.offX;
     out.y = this.prevY + (b.y - this.prevY) * a + this.offY;
     out.z = this.prevZ + (b.z - this.prevZ) * a + this.offZ;
-    out.rotY = b.faceY;
+    // Heading is interpolated between fixed steps too (and error-smoothed), or turns look steppy.
+    out.rotY = this.prevFace + angleDiff(this.prevFace, b.faceY) * a + this.offFace;
     out.vx = b.vx;
     out.vz = b.vz;
     out.grounded = b.grounded;
@@ -260,10 +280,11 @@ export class LocalPredictor {
     body.vz = sample.vz;
     body.vy = vy;
     body.faceY = sample.rotY;
-    const airborne = sample.anim === 'jump' || sample.anim === 'fall';
+    const airborne = this.movement.id === 'walk' && (sample.anim === 'jump' || sample.anim === 'fall');
     body.grounded = !airborne;
     body.knockedUntil = NEVER;
     body.stunUntil = NEVER;
+    if (sample.racer && this.movement.hydrate) this.movement.hydrate(body, sample.racer, this.now);
     this.lastSampleT = sample.t;
     this.lastSampleY = sample.y;
   }
@@ -297,7 +318,7 @@ export class LocalPredictor {
       this.replayInput.moveX = entry.moveX;
       this.replayInput.moveZ = entry.moveZ;
       this.replayInput.jump = entry.jump;
-      stepPlayer(this.body, this.replayInput, this.colliders, SIM_DT, entry.now);
+      this.movement.step(this.body, this.replayInput, this.colliders, SIM_DT, entry.now);
     }
   }
 }

@@ -4,12 +4,14 @@ import type { ComponentType } from 'react';
 import { CandyCaneDashHud } from './CandyCaneDashHud';
 import { FrostyTilesHud } from './FrostyTilesHud';
 import { RoundInfoCard } from './RoundInfoCard';
+import { SleighRaceHud } from './SleighRaceHud';
 import type { HudProps } from './types';
 
 /** Extension point: add a HUD here when a minigame is added to the shared registry. */
 export const HUD_BY_MINIGAME: Readonly<Record<MinigameId, ComponentType<HudProps>>> = {
   frosty_tiles: FrostyTilesHud,
   candy_cane_dash: CandyCaneDashHud,
+  sleigh_race: SleighRaceHud,
 };
 
 /** Overlay HUD for the countdown/playing phases. Never intercepts pointer events. */

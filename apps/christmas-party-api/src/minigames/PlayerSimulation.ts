@@ -1,15 +1,14 @@
 import {
   NEVER,
   NO_INPUT,
-  createBody,
-  deriveAnim,
+  WALK_MOVEMENT,
   isKnocked,
   resolvePush,
   separateBodies,
-  stepPlayer,
   teleportBody,
   type Collider,
   type GameEvent,
+  type MovementModel,
   type PlayerBody,
   type PlayerInputPayload,
 } from '@average.dev/christmas-party-shared';
@@ -38,6 +37,7 @@ export interface SpawnPoint {
 export class PlayerSimulation {
   readonly bodies = new Map<string, PlayerBody>();
   colliders: Collider[] = [];
+  movement: MovementModel = WALK_MOVEMENT;
   /** Simulation clock in seconds. Only advances while a round is running (frozen while paused). */
   now = 0;
   private readonly inputs = new Map<string, StoredInput>();
@@ -48,7 +48,8 @@ export class PlayerSimulation {
     private readonly emit: (event: GameEvent) => void
   ) {}
 
-  reset(colliders: Collider[]): void {
+  reset(colliders: Collider[], movement: MovementModel = WALK_MOVEMENT): void {
+    this.movement = movement;
     this.bodies.clear();
     this.inputs.clear();
     this.frozen.clear();
@@ -65,7 +66,7 @@ export class PlayerSimulation {
       this.frozen.delete(sessionId);
       return existing;
     }
-    const body = createBody(point.x, point.y, point.z, point.faceY);
+    const body = this.movement.createBody(point.x, point.y, point.z, point.faceY);
     this.bodies.set(sessionId, body);
     this.frozen.delete(sessionId);
     return body;
@@ -104,6 +105,14 @@ export class PlayerSimulation {
     });
   }
 
+  /** Returns true once per button press (latched) so a minigame can use it as an action (items). */
+  consumeAction(sessionId: string): boolean {
+    const input = this.inputs.get(sessionId);
+    if (!input?.pushQueued) return false;
+    input.pushQueued = false;
+    return true;
+  }
+
   clearInput(sessionId: string): void {
     this.inputs.delete(sessionId);
   }
@@ -120,7 +129,7 @@ export class PlayerSimulation {
 
     // Pushes first so impulses integrate this tick.
     const candidates = ids.map((id) => ({ id, body: this.bodies.get(id) as PlayerBody }));
-    for (const attacker of candidates) {
+    for (const attacker of this.movement.allowsPush ? candidates : []) {
       const input = this.inputs.get(attacker.id);
       if (!input?.pushQueued) continue;
       input.pushQueued = false;
@@ -140,9 +149,16 @@ export class PlayerSimulation {
       const player = this.state.players.get(id);
       const stored = this.inputs.get(id);
       const input = player?.connected && stored ? stored : NO_INPUT;
-      stepPlayer(body, input, this.colliders, dt, this.now);
+      this.movement.step(body, input, this.colliders, dt, this.now);
     }
-    separateBodies(ids.map((id) => this.bodies.get(id) as PlayerBody));
+    const stepped = ids.map((id) => this.bodies.get(id) as PlayerBody);
+    if (this.movement.collide) {
+      for (const hit of this.movement.collide(stepped, this.now)) {
+        this.emit({ type: 'bump', sessionId: ids[hit.a], otherId: ids[hit.b], strength: hit.strength });
+      }
+    } else {
+      separateBodies(stepped, this.movement.separationRadius);
+    }
     this.syncState(ids);
   }
 
@@ -158,7 +174,7 @@ export class PlayerSimulation {
       player.rotY = body.faceY;
       player.vx = body.vx;
       player.vz = body.vz;
-      player.anim = deriveAnim(body, this.now);
+      player.anim = this.movement.deriveAnim(body, this.now);
       player.lastInputSeq = this.inputs.get(id)?.seq ?? 0;
     }
   }

@@ -1,9 +1,9 @@
 import { useFrame } from '@react-three/fiber';
-import { memo, useMemo, useRef } from 'react';
+import { memo, useMemo, useRef, type ComponentType } from 'react';
 import type { Group, Mesh } from 'three';
 import { CHARACTER_REGISTRY, type CharacterId } from '@average.dev/christmas-party-shared';
 import { INTERPOLATION_DELAY } from '../../../state/transformBuffer';
-import type { ClientWorld } from '../../minigames/ClientMinigameModule';
+import type { AvatarBodyProps, ClientWorld } from '../../minigames/ClientMinigameModule';
 import { soundManager } from '../audio/SoundManager';
 import { useGameRuntime } from '../runtime';
 import { BlobShadow } from './BlobShadow';
@@ -19,6 +19,9 @@ export interface PlayerAvatarProps {
   world: ClientWorld;
   /** Hide this avatar once the player is out of the round (Frosty Tiles). */
   hideWhenInactive: boolean;
+  /** Optional replacement for the default character body (e.g. a sleigh). */
+  AvatarBody?: ComponentType<AvatarBodyProps>;
+  nameTagHeight?: number;
 }
 
 const LANDING_MIN_AIR_SECONDS = 0.3;
@@ -35,7 +38,16 @@ interface AirState {
  * snapshot; the local player's pose is written by the `LocalPlayerDriver` (prediction). All
  * transforms are mutated on refs inside `useFrame`: no React state, no per-frame allocations.
  */
-function PlayerAvatarImpl({ sessionId, name, characterId, isSelf, world, hideWhenInactive }: PlayerAvatarProps) {
+function PlayerAvatarImpl({
+  sessionId,
+  name,
+  characterId,
+  isSelf,
+  world,
+  hideWhenInactive,
+  AvatarBody,
+  nameTagHeight,
+}: PlayerAvatarProps) {
   const runtime = useGameRuntime();
   const def = CHARACTER_REGISTRY[characterId];
   const pose = useMemo(() => runtime.poses.ensure(sessionId), [runtime, sessionId]);
@@ -88,8 +100,18 @@ function PlayerAvatarImpl({ sessionId, name, characterId, isSelf, world, hideWhe
   return (
     <>
       <group ref={groupRef} visible={false}>
-        <CharacterModel modelKey={def.modelKey} pose={pose} castShadow={runtime.quality.shadows} />
-        <NameTag name={name} accent={def.accent} isSelf={isSelf} />
+        {AvatarBody ? (
+          <AvatarBody
+            sessionId={sessionId}
+            modelKey={def.modelKey}
+            pose={pose}
+            castShadow={runtime.quality.shadows}
+            isSelf={isSelf}
+          />
+        ) : (
+          <CharacterModel modelKey={def.modelKey} pose={pose} castShadow={runtime.quality.shadows} />
+        )}
+        <NameTag name={name} accent={def.accent} isSelf={isSelf} height={nameTagHeight} />
       </group>
       {useBlob ? <BlobShadow meshRef={blobRef} /> : null}
     </>

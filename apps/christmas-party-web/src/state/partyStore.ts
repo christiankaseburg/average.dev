@@ -9,6 +9,7 @@ import {
   type PartyPhase,
   type PlacementEntry,
   type PlayerInputPayload,
+  type RacerSnapshot,
   type SetModePayload,
 } from '@average.dev/christmas-party-shared';
 import type { PartyRoom } from '../network/colyseusClient';
@@ -25,6 +26,38 @@ export interface PlayerView {
   active: boolean;
   joinOrder: number;
   progress: number;
+  /** Sleigh Race summary (rarely changing fields only). */
+  racer?: RacerSummary | null;
+}
+
+export interface RacerSummary {
+  lap: number;
+  place: number;
+  item: string;
+  itemCharges: number;
+  finishTime: number;
+}
+
+export function readRacerSnapshot(r: any): RacerSnapshot {
+  return {
+    lap: Number(r.lap),
+    place: Number(r.place),
+    item: String(r.item),
+    itemCharges: Number(r.itemCharges),
+    speed: Number(r.speed),
+    driftDir: Number(r.driftDir),
+    driftCharge: Number(r.driftCharge),
+    boostLeft: Number(r.boostLeft),
+    boostPower: Number(r.boostPower),
+    spinLeft: Number(r.spinLeft),
+    invincibleLeft: Number(r.invincibleLeft),
+    shieldLeft: Number(r.shieldLeft),
+    bellLeft: Number(r.bellLeft),
+    finishTime: Number(r.finishTime),
+    steer: Number(r.steer),
+    kickX: Number(r.kickX),
+    kickZ: Number(r.kickZ),
+  };
 }
 
 export interface PauseView {
@@ -129,6 +162,15 @@ export function buildSnapshot(
       active: Boolean(p.active),
       joinOrder: Number(p.joinOrder),
       progress: Math.round(Number(p.progress) * 100) / 100,
+      racer: p.racer
+        ? {
+            lap: Number(p.racer.lap),
+            place: Number(p.racer.place),
+            item: String(p.racer.item),
+            itemCharges: Number(p.racer.itemCharges),
+            finishTime: Math.round(Number(p.racer.finishTime) * 10) / 10,
+          }
+        : null,
     }))
     .sort((a, b) => a.joinOrder - b.joinOrder);
 
@@ -302,6 +344,7 @@ export class PartyStore {
         stateTimer: 0,
         lastInputSeq: p.lastInputSeq,
         active: p.active,
+        racer: p.racer ? readRacerSnapshot(p.racer) : undefined,
       });
     });
     state.entities?.forEach((e: any, id: string) => {

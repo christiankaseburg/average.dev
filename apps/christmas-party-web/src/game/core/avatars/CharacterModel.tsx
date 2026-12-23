@@ -14,12 +14,24 @@ export interface CharacterModelProps {
   modelKey: string;
   pose: AvatarPose;
   castShadow: boolean;
+  /** Sitting in a vehicle: uses the Sit* clips. */
+  seated?: boolean;
 }
 
 const MAX_DT = 0.1;
 
 /** Skinned GLB character driven by the `AnimationController`. */
-function GlbCharacter({ model, pose, castShadow }: { model: LoadedModel; pose: AvatarPose; castShadow: boolean }) {
+function GlbCharacter({
+  model,
+  pose,
+  castShadow,
+  seated = false,
+}: {
+  model: LoadedModel;
+  pose: AvatarPose;
+  castShadow: boolean;
+  seated?: boolean;
+}) {
   const rig = useMemo(() => {
     const root: Object3D = cloneModelScene(model);
     root.traverse((child) => {
@@ -30,8 +42,8 @@ function GlbCharacter({ model, pose, castShadow }: { model: LoadedModel; pose: A
       }
     });
     const mixer: AnimationMixer = new Mixer(root);
-    return { root, mixer, controller: new AnimationController(mixer, model.animations) };
-  }, [model, castShadow]);
+    return { root, mixer, controller: new AnimationController(mixer, model.animations, seated) };
+  }, [model, castShadow, seated]);
 
   useEffect(
     () => () => {
@@ -98,6 +110,6 @@ function PlaceholderFigure({ modelKey, pose, castShadow }: CharacterModelProps) 
 /** GLB when available, otherwise the placeholder: the game never waits for assets. */
 export function CharacterModel(props: CharacterModelProps) {
   const model = useModel(props.modelKey);
-  if (model) return <GlbCharacter model={model} pose={props.pose} castShadow={props.castShadow} />;
+  if (model) return <GlbCharacter model={model} pose={props.pose} castShadow={props.castShadow} seated={props.seated} />;
   return <PlaceholderFigure {...props} />;
 }

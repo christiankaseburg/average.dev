@@ -1,4 +1,4 @@
-import type { PlayerAnimState } from '@average.dev/christmas-party-shared';
+import type { PlayerAnimState, RacerSnapshot } from '@average.dev/christmas-party-shared';
 
 export interface TransformSample {
   /** Local receive time in seconds (performance.now()/1000). */
@@ -14,6 +14,8 @@ export interface TransformSample {
   stateTimer: number;
   lastInputSeq: number;
   active: boolean;
+  /** Sleigh Race only. */
+  racer?: RacerSnapshot;
 }
 
 export interface SampledTransform {
@@ -28,6 +30,7 @@ export interface SampledTransform {
   stateTimer: number;
   lastInputSeq: number;
   active: boolean;
+  racer?: RacerSnapshot;
 }
 
 const MAX_SAMPLES = 12;
@@ -72,6 +75,13 @@ export class TransformBuffer {
     return [...this.buffers.keys()];
   }
 
+  /** Calls `fn` with the latest sample of every id that starts with `prefix` (no allocation). */
+  forEachPrefix(prefix: string, fn: (id: string, sample: TransformSample) => void): void {
+    this.buffers.forEach((buf, id) => {
+      if (buf.length > 0 && id.startsWith(prefix)) fn(id, buf[buf.length - 1]);
+    });
+  }
+
   /** Latest raw server sample (no interpolation). */
   latest(id: string): TransformSample | null {
     const buf = this.buffers.get(id);
@@ -104,6 +114,7 @@ export class TransformBuffer {
           stateTimer: b.stateTimer,
           lastInputSeq: b.lastInputSeq,
           active: b.active,
+          racer: b.racer,
         };
       }
     }

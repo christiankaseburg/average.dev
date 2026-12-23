@@ -1,4 +1,5 @@
 import { Box, Button, Flex, Heading, Stack, Text } from '@chakra-ui/react';
+import { MINIGAME_REGISTRY, isMinigameId } from '@average.dev/christmas-party-shared';
 import { useEffect, useRef, useState } from 'react';
 import { usePartyActions } from '../../providers/partyActionsContext';
 import type { PauseView } from '../../state/partyStore';
@@ -147,6 +148,9 @@ export function PauseOverlay() {
   }, [store]);
 
   const { pause } = snapshot;
+  const controlScheme = isMinigameId(snapshot.currentMinigameId)
+    ? (MINIGAME_REGISTRY[snapshot.currentMinigameId].controls ?? 'on_foot')
+    : 'on_foot';
   if (!pause.paused && pause.resumeCountdown <= 0) return null;
 
   return (
@@ -162,7 +166,7 @@ export function PauseOverlay() {
         onEndGame={() => setPanel('end')}
       />
       <SettingsDialog open={panel === 'settings'} showName={false} onClose={() => setPanel(null)} />
-      <ControlsDialog open={panel === 'controls'} onClose={() => setPanel(null)} />
+      <ControlsDialog open={panel === 'controls'} onClose={() => setPanel(null)} scheme={controlScheme} />
       <ConfirmDialog
         open={panel === 'leave'}
         title="Leave the party?"

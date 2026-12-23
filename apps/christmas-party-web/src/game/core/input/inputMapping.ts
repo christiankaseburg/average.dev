@@ -15,7 +15,7 @@ export const KEY_BINDINGS = {
   left: ['KeyA', 'ArrowLeft'],
   right: ['KeyD', 'ArrowRight'],
   jump: ['Space'],
-  push: ['ShiftLeft', 'ShiftRight', 'KeyJ'],
+  push: ['ShiftLeft', 'ShiftRight', 'KeyJ', 'KeyE', 'KeyK'],
 } as const;
 
 const ALL_GAME_KEYS: ReadonlySet<string> = new Set<string>([
@@ -44,11 +44,11 @@ function clean(value: number): number {
  * Keyboard state → world-space move vector (unit length on diagonals), rotated by `cameraYaw`
  * (radians; 0 for the current cameras, which look along -Z).
  */
-export function mapKeysToMove(keys: ReadonlySet<string>, cameraYaw = 0): MoveVector {
+export function mapKeysToMove(keys: ReadonlySet<string>, cameraYaw = 0, normalize = true): MoveVector {
   let x = (anyDown(keys, KEY_BINDINGS.right) ? 1 : 0) - (anyDown(keys, KEY_BINDINGS.left) ? 1 : 0);
   let z = (anyDown(keys, KEY_BINDINGS.down) ? 1 : 0) - (anyDown(keys, KEY_BINDINGS.up) ? 1 : 0);
   const len = Math.hypot(x, z);
-  if (len > 0) {
+  if (len > 0 && normalize) {
     x /= len;
     z /= len;
   }

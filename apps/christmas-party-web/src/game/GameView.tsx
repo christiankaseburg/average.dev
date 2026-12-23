@@ -68,6 +68,10 @@ export function GameView({ onPause, inputEnabled }: GameViewProps) {
   }, [input]);
 
   useEffect(() => {
+    input.setIndependentAxes(minigame?.controls === 'sleigh');
+  }, [input, minigame]);
+
+  useEffect(() => {
     input.setEnabled(inputEnabled && phase === 'playing');
   }, [input, inputEnabled, phase]);
 
@@ -115,7 +119,7 @@ export function GameView({ onPause, inputEnabled }: GameViewProps) {
           </GameRuntimeContext.Provider>
         </Canvas>
       </GameErrorBoundary>
-      {touchVisible ? <TouchControls controller={input} onPause={onPause} /> : null}
+      {touchVisible ? <TouchControls controller={input} onPause={onPause} scheme={minigame?.controls ?? 'on_foot'} /> : null}
     </div>
   );
 }
