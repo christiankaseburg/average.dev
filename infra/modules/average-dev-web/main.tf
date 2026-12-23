@@ -29,11 +29,40 @@ resource "aws_cloudfront_origin_access_control" "web" {
   signing_protocol                  = "sigv4"
 }
 
+resource "aws_cloudfront_function" "www_redirect" {
+  count   = var.www_redirect ? 1 : 0
+  name    = "${replace(var.domain_name, ".", "-")}-www-redirect"
+  runtime = "cloudfront-js-2.0"
+  comment = "Redirect www.${var.domain_name} to ${var.domain_name}"
+  publish = true
+  code    = <<-EOF
+    function handler(event) {
+      var request = event.request;
+      var host = request.headers.host && request.headers.host.value;
+      if (host === "www.${var.domain_name}") {
+        var qs = Object.keys(request.querystring || {}).map(function(k) {
+          var v = request.querystring[k].value;
+          return v ? k + "=" + v : k;
+        }).join("&");
+        var location = "https://${var.domain_name}" + request.uri + (qs ? "?" + qs : "");
+        return {
+          statusCode: 301,
+          statusDescription: "Moved Permanently",
+          headers: {
+            location: { value: location }
+          }
+        };
+      }
+      return request;
+    }
+  EOF
+}
+
 resource "aws_cloudfront_distribution" "web" {
   enabled             = true
   is_ipv6_enabled     = true
   default_root_object = "index.html"
-  aliases             = [var.domain_name]
+  aliases             = var.www_redirect ? [var.domain_name, "www.${var.domain_name}"] : [var.domain_name]
 
   origin {
     domain_name              = aws_s3_bucket.web.bucket_regional_domain_name
@@ -58,6 +87,14 @@ resource "aws_cloudfront_distribution" "web" {
     min_ttl                = 0
     default_ttl            = 3600
     max_ttl                = 86400
+
+    dynamic "function_association" {
+      for_each = var.www_redirect ? [1] : []
+      content {
+        event_type   = "viewer-request"
+        function_arn = aws_cloudfront_function.www_redirect[0].arn
+      }
+    }
   }
 
   custom_error_response {
@@ -115,6 +152,19 @@ data "aws_iam_policy_document" "s3_policy" {
 resource "aws_route53_record" "web" {
   zone_id = var.hosted_zone_id
   name    = var.domain_name
+  type    = "A"
+
+  alias {
+    name                   = aws_cloudfront_distribution.web.domain_name
+    zone_id                = aws_cloudfront_distribution.web.hosted_zone_id
+    evaluate_target_health = false
+  }
+}
+
+resource "aws_route53_record" "www" {
+  count   = var.www_redirect ? 1 : 0
+  zone_id = var.hosted_zone_id
+  name    = "www.${var.domain_name}"
   type    = "A"
 
   alias {

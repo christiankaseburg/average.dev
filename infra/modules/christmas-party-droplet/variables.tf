@@ -23,7 +23,7 @@ variable "droplet_name" {
 
 variable "api_domain" {
   type        = string
-  description = "FQDN pointing to the Droplet (e.g. christmasparty.api.average.dev)"
+  description = "FQDN pointing to the Droplet (e.g. api.christmaspartywithfriends.com)"
 }
 
 variable "hosted_zone_id" {

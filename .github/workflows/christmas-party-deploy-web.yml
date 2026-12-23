@@ -15,9 +15,9 @@ permissions:
 
 env:
   AWS_REGION: us-east-1
-  WEB_BUCKET: christmasparty-average-dev-web
-  WEB_DOMAIN: christmasparty.average.dev
-  API_HOST: christmasparty.api.average.dev
+  WEB_BUCKET: christmaspartywithfriends-com-web
+  WEB_DOMAIN: christmaspartywithfriends.com
+  API_HOST: api.christmaspartywithfriends.com
   MODELS_DIR: assets/christmas_party_assets/production/models
 
 jobs:

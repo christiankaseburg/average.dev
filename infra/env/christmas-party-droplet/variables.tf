@@ -24,5 +24,5 @@ variable "size" {
 variable "api_domain" {
   type        = string
   description = "FQDN for the Christmas Party API"
-  default     = "christmasparty.api.average.dev"
+  default     = "api.christmaspartywithfriends.com"
 }

@@ -35,3 +35,9 @@ variable "compress" {
   description = "Enable CloudFront gzip/brotli compression for default cache behavior"
   default     = true
 }
+
+variable "www_redirect" {
+  type        = bool
+  description = "Add www.<domain_name> alias/DNS record and 301-redirect it to <domain_name>"
+  default     = false
+}

@@ -20,13 +20,44 @@ provider "aws" {
 
 data "aws_caller_identity" "current" {}
 
-data "aws_route53_zone" "main" {
-  name = "average.dev"
+data "aws_route53_zone" "christmas_party" {
+  name = "christmaspartywithfriends.com"
 }
 
-data "aws_acm_certificate" "main" {
-  domain   = "average.dev"
-  statuses = ["ISSUED"]
+resource "aws_acm_certificate" "christmas_party" {
+  domain_name               = "christmaspartywithfriends.com"
+  subject_alternative_names = ["*.christmaspartywithfriends.com"]
+  validation_method         = "DNS"
+
+  lifecycle {
+    create_before_destroy = true
+  }
+
+  tags = {
+    Application = "christmas-party"
+  }
+}
+
+resource "aws_route53_record" "cert_validation" {
+  for_each = {
+    for dvo in aws_acm_certificate.christmas_party.domain_validation_options : dvo.domain_name => {
+      name   = dvo.resource_record_name
+      record = dvo.resource_record_value
+      type   = dvo.resource_record_type
+    }
+  }
+
+  allow_overwrite = true
+  name            = each.value.name
+  records         = [each.value.record]
+  ttl             = 60
+  type            = each.value.type
+  zone_id         = data.aws_route53_zone.christmas_party.zone_id
+}
+
+resource "aws_acm_certificate_validation" "christmas_party" {
+  certificate_arn         = aws_acm_certificate.christmas_party.arn
+  validation_record_fqdns = [for record in aws_route53_record.cert_validation : record.fqdn]
 }
 
 data "aws_iam_openid_connect_provider" "github" {
@@ -35,12 +66,13 @@ data "aws_iam_openid_connect_provider" "github" {
 
 module "christmas_party_web" {
   source            = "../../modules/average-dev-web"
-  bucket_name       = "christmasparty-average-dev-web"
-  domain_name       = "christmasparty.average.dev"
-  hosted_zone_id    = data.aws_route53_zone.main.id
-  certificate_arn   = data.aws_acm_certificate.main.arn
+  bucket_name       = "christmaspartywithfriends-com-web"
+  domain_name       = "christmaspartywithfriends.com"
+  hosted_zone_id    = data.aws_route53_zone.christmas_party.id
+  certificate_arn   = aws_acm_certificate_validation.christmas_party.certificate_arn
   enable_versioning = true
   compress          = true
+  www_redirect      = true
 
   tags = {
     Application = "christmas-party-web"
@@ -107,8 +139,8 @@ resource "aws_iam_role_policy" "github_actions" {
           "s3:DeleteObject"
         ]
         Resource = [
-          "arn:aws:s3:::christmasparty-average-dev-web",
-          "arn:aws:s3:::christmasparty-average-dev-web/*"
+          "arn:aws:s3:::christmaspartywithfriends-com-web",
+          "arn:aws:s3:::christmaspartywithfriends-com-web/*"
         ]
       },
       {
@@ -170,7 +202,7 @@ resource "aws_iam_role_policy" "github_actions" {
           "route53:GetHostedZone",
           "route53:ListTagsForResource"
         ]
-        Resource = data.aws_route53_zone.main.arn
+        Resource = data.aws_route53_zone.christmas_party.arn
       },
       {
         Sid    = "DropletStateList"

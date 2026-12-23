@@ -26,8 +26,8 @@ provider "aws" {
   }
 }
 
-data "aws_route53_zone" "main" {
-  name = "average.dev"
+data "aws_route53_zone" "christmas_party" {
+  name = "christmaspartywithfriends.com"
 }
 
 module "droplet" {
@@ -36,5 +36,5 @@ module "droplet" {
   region         = var.region
   size           = var.size
   api_domain     = var.api_domain
-  hosted_zone_id = data.aws_route53_zone.main.id
+  hosted_zone_id = data.aws_route53_zone.christmas_party.id
 }
