@@ -87,7 +87,7 @@ export function GameWorld({ minigame }: GameWorldProps) {
     <>
       <fog attach="fog" args={[env.fog, env.fogNear, env.fogFar]} />
       <Sky environment={env} />
-      <Lighting environment={env} quality={runtime.quality} followLocal={minigame.camera === 'follow'} />
+      <Lighting environment={env} quality={runtime.quality} followLocal={minigame.camera !== 'arena-overview'} />
       <Snowfall count={runtime.quality.snowCount} />
       <CameraRig preset={minigame.camera} />
       <Scene />

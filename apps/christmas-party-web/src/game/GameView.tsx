@@ -68,7 +68,7 @@ export function GameView({ onPause, inputEnabled }: GameViewProps) {
   }, [input]);
 
   useEffect(() => {
-    input.setIndependentAxes(minigame?.controls === 'sleigh');
+    input.setIndependentAxes(minigame?.controls === 'sleigh' || minigame?.controls === 'downhill_sleigh');
   }, [input, minigame]);
 
   useEffect(() => {

@@ -8,6 +8,7 @@
     {"key": "character_snowman", "file": "characters/snowman.glb", "out": "characters/snowman.glb", "budgetKb": 150, "skinned": true, "requireClips": true},
     {"key": "character_santa", "file": "characters/santa.glb", "out": "characters/santa.glb", "budgetKb": 150, "skinned": true, "requireClips": true},
     {"key": "character_grumpy", "file": "characters/grumpy.glb", "out": "characters/grumpy.glb", "budgetKb": 150, "skinned": true, "requireClips": true},
+    {"key": "character_scrooge", "file": "characters/scrooge.glb", "out": "characters/scrooge.glb", "budgetKb": 150, "skinned": true, "requireClips": true},
     {"key": "frosty_tile", "file": "maps/frosty_tile.glb", "out": "maps/frosty_tile.glb", "budgetKb": 40},
     {"key": "frosty_lake", "file": "maps/frosty_lake.glb", "out": "maps/frosty_lake.glb", "budgetKb": 60},
     {"key": "frosty_decor", "file": "maps/frosty_decor.glb", "out": "maps/frosty_decor.glb", "budgetKb": 120},
@@ -34,12 +35,17 @@
     {"key": "sleigh_gate", "file": "maps/sleigh_gate.glb", "out": "maps/sleigh_gate.glb", "budgetKb": 90},
     {"key": "boost_pad", "file": "maps/boost_pad.glb", "out": "maps/boost_pad.glb", "budgetKb": 25},
     {"key": "gingerbread_house", "file": "maps/gingerbread_house.glb", "out": "maps/gingerbread_house.glb", "budgetKb": 70},
-    {"key": "candy_fence", "file": "maps/candy_fence.glb", "out": "maps/candy_fence.glb", "budgetKb": 30}
+    {"key": "candy_fence", "file": "maps/candy_fence.glb", "out": "maps/candy_fence.glb", "budgetKb": 30},
+    {"key": "downhill_sled", "file": "vehicles/downhill_sled.glb", "out": "vehicles/downhill_sled.glb", "budgetKb": 70, "requiredNodes": ["Seat"]},
+    {"key": "jump_ramp", "file": "maps/jump_ramp.glb", "out": "maps/jump_ramp.glb", "budgetKb": 35},
+    {"key": "slalom_gate", "file": "maps/slalom_gate.glb", "out": "maps/slalom_gate.glb", "budgetKb": 25},
+    {"key": "snow_rock", "file": "maps/snow_rock.glb", "out": "maps/snow_rock.glb", "budgetKb": 25}
   ],
   "thumbnails": [
     {"key": "thumb_gingerbread", "file": "characters/thumbnails/gingerbread.png", "out": "thumbnails/gingerbread.png", "size": 192},
     {"key": "thumb_snowman", "file": "characters/thumbnails/snowman.png", "out": "thumbnails/snowman.png", "size": 192},
     {"key": "thumb_santa", "file": "characters/thumbnails/santa.png", "out": "thumbnails/santa.png", "size": 192},
-    {"key": "thumb_grumpy", "file": "characters/thumbnails/grumpy.png", "out": "thumbnails/grumpy.png", "size": 192}
+    {"key": "thumb_grumpy", "file": "characters/thumbnails/grumpy.png", "out": "thumbnails/grumpy.png", "size": 192},
+    {"key": "thumb_scrooge", "file": "characters/thumbnails/scrooge.png", "out": "thumbnails/scrooge.png", "size": 192}
   ]
 }

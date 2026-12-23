@@ -19,12 +19,22 @@ const SHELLS: readonly ShellState[] = [
 
 const FADE_RATE = 10;
 
+export interface StatusAurasProps {
+  sessionId: string;
+  centre?: readonly [number, number, number];
+  scale?: readonly [number, number, number];
+}
+
 /**
- * Shader shells around a sleigh: the candy boost aura, the golden-bell shimmer and the icy
+ * Shader shells around a sleigh/sled: the candy boost aura, the golden-bell shimmer and the icy
  * shield bubble. Driven by the server's racer snapshot (remaining seconds), so every player sees
  * everyone's effects. Intensities are smoothed so they fade in and out.
  */
-export function StatusAuras({ sessionId }: { sessionId: string }) {
+export function StatusAuras({
+  sessionId,
+  centre = VEHICLE_LAYOUT.auraCentre,
+  scale = VEHICLE_LAYOUT.auraScale,
+}: StatusAurasProps) {
   const runtime = useGameRuntime();
   const geometry = useMemo(() => new SphereGeometry(1, 20, 14), []);
   const materials = useMemo(() => SHELLS.map((s) => createShellMaterial(s.kind)), []);
@@ -58,16 +68,15 @@ export function StatusAuras({ sessionId }: { sessionId: string }) {
       mesh.visible = level > 0.02;
       const pulse = SHELLS[i].kind === 'shield' ? 1 + Math.sin(t * 3) * 0.02 : 1;
       mesh.scale.set(
-        VEHICLE_LAYOUT.auraScale[0] * SHELLS[i].scale * pulse,
-        VEHICLE_LAYOUT.auraScale[1] * SHELLS[i].scale * pulse,
-        VEHICLE_LAYOUT.auraScale[2] * SHELLS[i].scale * pulse,
+        scale[0] * SHELLS[i].scale * pulse,
+        scale[1] * SHELLS[i].scale * pulse,
+        scale[2] * SHELLS[i].scale * pulse,
       );
     }
   });
 
-  const [cx, cy] = VEHICLE_LAYOUT.auraCentre;
   return (
-    <group position={[cx, cy, 0]}>
+    <group position={[centre[0], centre[1], centre[2]]}>
       {SHELLS.map((shell, i) => (
         <mesh
           key={shell.kind}

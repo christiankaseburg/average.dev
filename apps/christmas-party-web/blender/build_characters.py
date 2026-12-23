@@ -58,6 +58,9 @@ def mats():
         "grinch_belly": M("grinch_belly", "#B8E27A"),
         "yellow": M("eye_yellow", "#FFE14D"),
         "mouth": M("mouth_red", "#B3202E"),
+        "scrooge_coat": M("scrooge_coat", "#3D3556"),
+        "scrooge_trim": M("scrooge_trim", "#2A243B"),
+        "scrooge_skin": M("scrooge_skin", "#F5D0B5"),
     }
 
 
@@ -176,11 +179,55 @@ def build_grumpy(b, m):
     mirror(side)
 
 
+def build_scrooge(b, m):
+    # Victorian frock coat torso + flared tailcoat skirt
+    b.sphere(0.28, (0, 0, 0.52), m["scrooge_coat"], "spine", scale=(1.0, 0.85, 1.15), seg=10, rings=7)
+    b.cone(0.34, 0.29, 0.22, (0, 0.02, 0.33), m["scrooge_coat"], "hips", scale=(1.0, 0.9, 1.0), seg=10)
+    b.box((0.1, 0.04, 0.42), (0, -0.23, 0.52), m["scrooge_trim"], "spine")  # lapel panel
+    for z in (0.62, 0.5, 0.38):
+        b.sphere(0.032, (0, -0.255, z), m["gold"], "spine", seg=5, rings=3)
+    # Festive striped scarf
+    b.cyl(0.2, 0.08, (0, 0, 0.8), m["red"], "head", scale=(1.0, 0.95, 1.0), seg=10)
+    b.box((0.08, 0.04, 0.26), (0.12, -0.2, 0.67), m["red"], "spine", rot=(0.08, 0, -0.1))
+    b.box((0.085, 0.045, 0.05), (0.12, -0.21, 0.58), m["gold"], "spine", rot=(0.08, 0, -0.1))
+    # Head, face, scowl, mutton-chops, spectacles
+    b.sphere(0.22, (0, 0, 0.96), m["scrooge_skin"], "head", seg=10, rings=7)
+    b.sphere(0.045, (0, -0.21, 0.95), m["nose"], "head", seg=6, rings=4)
+    b.box((0.13, 0.03, 0.028), (0, -0.215, 0.875), m["dark"], "head", rot=(0, 0, 0))  # stern mouth
+    b.sphere(0.14, (0, 0.14, 0.97), m["white"], "head", scale=(1.1, 0.7, 0.9), seg=7, rings=5)  # back hair
+    # Tall black top hat with gold band + buckle
+    b.cyl(0.26, 0.035, (0, 0, 1.15), m["black"], "head", seg=10)
+    b.cone(0.145, 0.155, 0.34, (0, 0, 1.33), m["black"], "head", seg=10)
+    b.cyl(0.152, 0.055, (0, 0, 1.21), m["gold"], "head", seg=10)
+    b.box((0.075, 0.04, 0.07), (0, -0.15, 1.21), m["red"], "head")
+
+    def side(tag, sx):
+        bone = f"arm.{tag}"
+        # Mutton-chop sideburns
+        b.sphere(0.085, (sx * 0.19, -0.04, 0.91), m["white"], "head", scale=(0.8, 1.1, 1.15), seg=6, rings=4)
+        # Eyes + bushy furrowed eyebrows + open-frame gold spectacles
+        b.sphere(0.055, (sx * 0.08, -0.196, 1.01), m["gold"], "head", scale=(1.0, 0.25, 1.0), seg=8, rings=4)
+        b.sphere(0.04, (sx * 0.08, -0.205, 1.01), m["white"], "head", scale=(1.0, 0.25, 1.0), seg=8, rings=4)
+        b.sphere(0.022, (sx * 0.08, -0.214, 1.01), m["black"], "head", seg=5, rings=3)
+        b.box((0.11, 0.03, 0.03), (sx * 0.085, -0.205, 1.08), m["white"], "head", rot=(0, -sx * 0.42, 0))
+        # Coat sleeves + gloves
+        b.cyl(0.085, 0.3, (sx * 0.33, 0, 0.52), m["scrooge_coat"], bone, rot=(0, -sx * 0.14, 0), seg=6)
+        b.cyl(0.095, 0.05, (sx * 0.36, 0, 0.4), m["scrooge_trim"], bone, seg=6)
+        b.sphere(0.09, (sx * 0.37, 0, 0.33), m["black"], bone, seg=6, rings=4)
+        # Trousers + dark Victorian boots
+        leg = f"leg.{tag}"
+        b.cyl(0.095, 0.24, (sx * 0.13, 0, 0.18), m["scrooge_trim"], leg, seg=6)
+        b.sphere(0.12, (sx * 0.13, -0.05, 0.06), m["black"], leg, scale=(1, 1.35, 0.7), seg=6, rings=4)
+
+    mirror(side)
+
+
 CHARACTERS = {
     "gingerbread": build_gingerbread,
     "snowman": build_snowman,
     "santa": build_santa,
     "grumpy": build_grumpy,
+    "scrooge": build_scrooge,
 }
 
 
@@ -389,6 +436,13 @@ def render_thumbnails(scene, rigs_by_id, out_dir):
     scene.render.resolution_y = 256
     scene.render.image_settings.file_format = "PNG"
     scene.render.image_settings.color_mode = "RGBA"
+    scene.frame_set(1)
+    for rig, mesh in rigs_by_id.values():
+        if rig.animation_data:
+            for track in rig.animation_data.nla_tracks:
+                track.mute = track.name != "Idle"
+            rig.animation_data.action = None
+    bpy.context.view_layer.update()
     paths = {}
     for cid, (rig, mesh) in rigs_by_id.items():
         for other_id, (orig, omesh) in rigs_by_id.items():
@@ -405,6 +459,9 @@ def render_thumbnails(scene, rigs_by_id, out_dir):
     for rig, mesh in rigs_by_id.values():
         rig.hide_render = False
         mesh.hide_render = False
+        if rig.animation_data:
+            for track in rig.animation_data.nla_tracks:
+                track.mute = False
     bpy.data.objects.remove(cam, do_unlink=True)
     bpy.data.objects.remove(target, do_unlink=True)
     return paths

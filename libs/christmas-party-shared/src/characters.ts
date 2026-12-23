@@ -1,4 +1,4 @@
-export const CHARACTER_IDS = ['gingerbread', 'snowman', 'santa', 'grumpy'] as const;
+export const CHARACTER_IDS = ['gingerbread', 'snowman', 'santa', 'grumpy', 'scrooge'] as const;
 export type CharacterId = (typeof CHARACTER_IDS)[number];
 
 export interface CharacterDefinition {
@@ -46,6 +46,14 @@ export const CHARACTER_REGISTRY: Readonly<Record<CharacterId, CharacterDefinitio
     accent: '#5CB338',
     modelKey: 'character_grumpy',
     thumbnailKey: 'thumb_grumpy',
+  },
+  scrooge: {
+    id: 'scrooge',
+    displayName: 'The Scrooge',
+    tagline: 'Bah, humbug — out of my way!',
+    accent: '#6C5CE7',
+    modelKey: 'character_scrooge',
+    thumbnailKey: 'thumb_scrooge',
   },
 };
 

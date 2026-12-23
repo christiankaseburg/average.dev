@@ -1,8 +1,8 @@
-export const MINIGAME_IDS = ['frosty_tiles', 'candy_cane_dash', 'sleigh_race'] as const;
+export const MINIGAME_IDS = ['frosty_tiles', 'candy_cane_dash', 'sleigh_race', 'downhill_sleigh'] as const;
 export type MinigameId = (typeof MINIGAME_IDS)[number];
 
 export type CameraPreset = 'arena-overview' | 'follow' | 'chase';
-export type ControlScheme = 'on_foot' | 'sleigh';
+export type ControlScheme = 'on_foot' | 'sleigh' | 'downhill_sleigh';
 
 export interface MinigameDefinition {
   id: MinigameId;
@@ -43,6 +43,15 @@ export const MINIGAME_REGISTRY: Readonly<Record<MinigameId, MinigameDefinition>>
     minPlayers: 1,
     howToPlay: 'Hold ↑ to go, steer with ← →, hold Space to drift and press E to use presents!',
     controls: 'sleigh',
+  },
+  downhill_sleigh: {
+    id: 'downhill_sleigh',
+    name: 'Downhill Sleigh',
+    blurb: 'Carve down the snowy mountain! Dodge obstacles, hit jumps, and grab power-ups!',
+    icon: '🏔️',
+    minPlayers: 1,
+    howToPlay: 'Steer with ← →, tuck ↑ / brake ↓, Space to jump off ramps, and E to use power-ups!',
+    controls: 'downhill_sleigh',
   },
 };
 

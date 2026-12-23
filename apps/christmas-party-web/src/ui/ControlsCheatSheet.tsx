@@ -86,12 +86,53 @@ const SLEIGH_MOBILE_ROWS: readonly ControlRow[] = [
   { action: 'Pause', keys: 'Tap ⏸ at the top' },
 ];
 
-export function ControlsCheatSheet({ scheme = 'on_foot' }: { scheme?: 'on_foot' | 'sleigh' }) {
-  const sleigh = scheme === 'sleigh';
+const DOWNHILL_DESKTOP_ROWS: readonly ControlRow[] = [
+  {
+    action: 'Tuck / Brake',
+    keys: (
+      <>
+        <Kbd>W</Kbd> / <Kbd>S</Kbd> or ↑ / ↓
+      </>
+    ),
+  },
+  {
+    action: 'Steer',
+    keys: (
+      <>
+        <Kbd>A</Kbd> <Kbd>D</Kbd> or ← →
+      </>
+    ),
+  },
+  { action: 'Jump / Hop', keys: <Kbd>Space</Kbd> },
+  { action: 'Use power-up', keys: <Kbd>E</Kbd> },
+  { action: 'Pause', keys: <Kbd>Esc</Kbd> },
+];
+
+const DOWNHILL_MOBILE_ROWS: readonly ControlRow[] = [
+  { action: 'Steer', keys: 'Drag the left joystick' },
+  { action: 'Jump', keys: 'Tap 🦘 Jump' },
+  { action: 'Tuck faster', keys: 'Hold ⚡ Tuck' },
+  { action: 'Use power-up', keys: 'Tap 🎁 Item' },
+  { action: 'Pause', keys: 'Tap ⏸ at the top' },
+];
+
+export function ControlsCheatSheet({ scheme = 'on_foot' }: { scheme?: 'on_foot' | 'sleigh' | 'downhill_sleigh' }) {
+  const desktop =
+    scheme === 'downhill_sleigh'
+      ? DOWNHILL_DESKTOP_ROWS
+      : scheme === 'sleigh'
+        ? SLEIGH_DESKTOP_ROWS
+        : DESKTOP_ROWS;
+  const mobile =
+    scheme === 'downhill_sleigh'
+      ? DOWNHILL_MOBILE_ROWS
+      : scheme === 'sleigh'
+        ? SLEIGH_MOBILE_ROWS
+        : MOBILE_ROWS;
   return (
     <SimpleGrid columns={{ base: 1, md: 2 }} gap="4">
-      <ControlColumn title="🖥️ Desktop" rows={sleigh ? SLEIGH_DESKTOP_ROWS : DESKTOP_ROWS} />
-      <ControlColumn title="📱 Mobile" rows={sleigh ? SLEIGH_MOBILE_ROWS : MOBILE_ROWS} />
+      <ControlColumn title="🖥️ Desktop" rows={desktop} />
+      <ControlColumn title="📱 Mobile" rows={mobile} />
     </SimpleGrid>
   );
 }

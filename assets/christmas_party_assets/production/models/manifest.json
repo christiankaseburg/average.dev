@@ -4,22 +4,27 @@
     "character_gingerbread": {
       "file": "characters/gingerbread.glb",
       "type": "model",
-      "bytes": 117896
+      "bytes": 118000
     },
     "character_snowman": {
       "file": "characters/snowman.glb",
       "type": "model",
-      "bytes": 115720
+      "bytes": 115716
     },
     "character_santa": {
       "file": "characters/santa.glb",
       "type": "model",
-      "bytes": 116892
+      "bytes": 116928
     },
     "character_grumpy": {
       "file": "characters/grumpy.glb",
       "type": "model",
-      "bytes": 117252
+      "bytes": 117236
+    },
+    "character_scrooge": {
+      "file": "characters/scrooge.glb",
+      "type": "model",
+      "bytes": 130520
     },
     "frosty_tile": {
       "file": "maps/frosty_tile.glb",
@@ -156,25 +161,50 @@
       "type": "model",
       "bytes": 8640
     },
+    "downhill_sled": {
+      "file": "vehicles/downhill_sled.glb",
+      "type": "model",
+      "bytes": 33604
+    },
+    "jump_ramp": {
+      "file": "maps/jump_ramp.glb",
+      "type": "model",
+      "bytes": 16144
+    },
+    "slalom_gate": {
+      "file": "maps/slalom_gate.glb",
+      "type": "model",
+      "bytes": 11736
+    },
+    "snow_rock": {
+      "file": "maps/snow_rock.glb",
+      "type": "model",
+      "bytes": 11636
+    },
     "thumb_gingerbread": {
       "file": "thumbnails/gingerbread.png",
       "type": "thumbnail",
-      "bytes": 6782
+      "bytes": 7782
     },
     "thumb_snowman": {
       "file": "thumbnails/snowman.png",
       "type": "thumbnail",
-      "bytes": 6504
+      "bytes": 7084
     },
     "thumb_santa": {
       "file": "thumbnails/santa.png",
       "type": "thumbnail",
-      "bytes": 6030
+      "bytes": 6822
     },
     "thumb_grumpy": {
       "file": "thumbnails/grumpy.png",
       "type": "thumbnail",
-      "bytes": 6282
+      "bytes": 7025
+    },
+    "thumb_scrooge": {
+      "file": "thumbnails/scrooge.png",
+      "type": "thumbnail",
+      "bytes": 7051
     }
   }
 }

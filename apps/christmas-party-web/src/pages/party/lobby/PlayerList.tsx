@@ -56,7 +56,7 @@ function PlayerRow({
           )}
         </Flex>
         <Text fontSize="sm" color="text.muted">
-          {character ? character.displayName : 'Choosing a hero…'}
+          {character ? character.displayName : 'Choosing a character…'}
         </Text>
       </Box>
       <Box

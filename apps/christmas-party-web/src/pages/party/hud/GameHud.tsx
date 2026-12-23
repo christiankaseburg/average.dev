@@ -2,6 +2,7 @@ import { Box } from '@chakra-ui/react';
 import { isMinigameId, type MinigameId } from '@average.dev/christmas-party-shared';
 import type { ComponentType } from 'react';
 import { CandyCaneDashHud } from './CandyCaneDashHud';
+import { DownhillSleighHud } from './DownhillSleighHud';
 import { FrostyTilesHud } from './FrostyTilesHud';
 import { RoundInfoCard } from './RoundInfoCard';
 import { SleighRaceHud } from './SleighRaceHud';
@@ -12,6 +13,7 @@ export const HUD_BY_MINIGAME: Readonly<Record<MinigameId, ComponentType<HudProps
   frosty_tiles: FrostyTilesHud,
   candy_cane_dash: CandyCaneDashHud,
   sleigh_race: SleighRaceHud,
+  downhill_sleigh: DownhillSleighHud,
 };
 
 /** Overlay HUD for the countdown/playing phases. Never intercepts pointer events. */

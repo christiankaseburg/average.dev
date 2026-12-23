@@ -14,14 +14,16 @@ describe('CharacterPicker', () => {
     expect(getCharacterCardState('grumpy', players, 'me').state).toBe('available');
   });
 
-  it('renders all four characters with taken / own / available states', () => {
+  it('renders all five characters with taken / own / available states', () => {
     renderWithChakra(<CharacterPicker players={players} selfSessionId="me" onSelect={() => undefined} />);
-    expect(screen.getAllByRole('button')).toHaveLength(4);
+    expect(screen.getByRole('heading', { name: 'Character selection' })).toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(5);
     const taken = screen.getByRole('button', { name: /Frosty Pal, taken by Bob/i });
     expect(taken).toBeDisabled();
     expect(screen.getByText('Taken by Bob')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Santa' })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: 'Ginger' })).toBeEnabled();
+    expect(screen.getByRole('button', { name: 'The Scrooge' })).toBeEnabled();
   });
 
   it('selects an available character on click', () => {
@@ -29,6 +31,8 @@ describe('CharacterPicker', () => {
     renderWithChakra(<CharacterPicker players={players} selfSessionId="me" onSelect={onSelect} />);
     fireEvent.click(screen.getByRole('button', { name: 'The Grinch' }));
     expect(onSelect).toHaveBeenCalledWith('grumpy');
+    fireEvent.click(screen.getByRole('button', { name: 'The Scrooge' }));
+    expect(onSelect).toHaveBeenCalledWith('scrooge');
   });
 
   it('ignores clicks on taken and own characters', () => {

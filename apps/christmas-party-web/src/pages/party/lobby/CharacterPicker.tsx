@@ -28,9 +28,9 @@ export function CharacterPicker({ players, selfSessionId, onSelect }: CharacterP
   return (
     <GlassCard as="section" aria-label="Choose your character">
       <Heading size="xl" color="pine.800" mb="4">
-        Pick your hero
+        Character selection
       </Heading>
-      <SimpleGrid columns={2} gap="3">
+      <SimpleGrid columns={{ base: 2, sm: 3 }} gap="3">
         {CHARACTER_IDS.map((id) => {
           const definition = CHARACTER_REGISTRY[id];
           const { state, owner } = getCharacterCardState(id, players, selfSessionId);

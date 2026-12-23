@@ -368,6 +368,75 @@ function grumpy(): PartDef[] {
   ];
 }
 
+function scrooge(): PartDef[] {
+  return [
+    composite('#3d3556', [
+      { geo: capsule(0.28, 0.48), pos: [0, 0.52, 0] },
+      { geo: sphere(0.095), pos: [-0.34, 0.55, 0] },
+      { geo: sphere(0.095), pos: [0.34, 0.55, 0] },
+      { geo: sphere(0.12), pos: [-0.13, 0.09, 0.04] },
+      { geo: sphere(0.12), pos: [0.13, 0.09, 0.04] },
+    ]),
+    composite(SKIN, [{ geo: sphere(0.2), pos: [0, 0.98, 0.02] }]),
+    composite(WHITE, [
+      { geo: sphere(0.09), pos: [-0.18, 0.94, 0.06] },
+      { geo: sphere(0.09), pos: [0.18, 0.94, 0.06] },
+      { geo: box(0.1, 0.03, 0.04), pos: [-0.08, 1.09, 0.2], rot: [0, 0, 0.35] },
+      { geo: box(0.1, 0.03, 0.04), pos: [0.08, 1.09, 0.2], rot: [0, 0, -0.35] },
+    ]),
+    composite(RED, [
+      { geo: torus(0.21, 0.055), pos: [0, 0.82, 0], rot: [HALF_PI, 0, 0] },
+      { geo: box(0.09, 0.24, 0.05), pos: [0.13, 0.68, 0.2] },
+    ]),
+    composite(DARK, [
+      { geo: cyl(0.24, 0.24, 0.04), pos: [0, 1.18, 0] },
+      { geo: cyl(0.15, 0.14, 0.34), pos: [0, 1.36, 0] },
+      { geo: sphere(0.03), pos: [-0.08, 1.02, 0.19] },
+      { geo: sphere(0.03), pos: [0.08, 1.02, 0.19] },
+    ]),
+    composite(GOLD, [
+      { geo: cyl(0.148, 0.148, 0.05), pos: [0, 1.24, 0] },
+      { geo: sphere(0.035), pos: [0, 0.6, 0.27] },
+      { geo: sphere(0.035), pos: [0, 0.48, 0.28] },
+      { geo: torus(0.055, 0.012), pos: [-0.08, 1.02, 0.2] },
+      { geo: torus(0.055, 0.012), pos: [0.08, 1.02, 0.2] },
+    ]),
+  ];
+}
+
+function jumpRamp(): PartDef[] {
+  return [
+    composite('#d7ebf9', [{ geo: box(5.5, 1.4, 7.0), pos: [0, 0.7, 0], rot: [-0.24, 0, 0] }]),
+    composite(RED, [
+      { geo: box(0.3, 0.6, 7.0), pos: [-2.6, 0.85, 0], rot: [-0.24, 0, 0] },
+      { geo: box(0.3, 0.6, 7.0), pos: [2.6, 0.85, 0], rot: [-0.24, 0, 0] },
+    ]),
+    composite(GOLD, [{ geo: box(5.2, 0.16, 0.45), pos: [0, 1.68, 3.25] }]),
+  ];
+}
+
+function slalomGate(): PartDef[] {
+  return [
+    composite(WHITE, [{ geo: cyl(0.08, 0.09, 2.0), pos: [0, 1.0, 0] }]),
+    composite(RED, [
+      { geo: cyl(0.09, 0.09, 0.35), pos: [0, 0.45, 0] },
+      { geo: cyl(0.09, 0.09, 0.35), pos: [0, 1.25, 0] },
+      { geo: box(0.75, 0.45, 0.08), pos: [0.42, 1.72, 0] },
+    ]),
+    composite(GOLD, [{ geo: sphere(0.13), pos: [0, 2.08, 0] }]),
+  ];
+}
+
+function snowRock(): PartDef[] {
+  return [
+    composite('#6f7f93', [
+      { geo: octa(0.95), pos: [0, 0.72, 0] },
+      { geo: octa(0.55), pos: [0.58, 0.38, 0.28] },
+    ]),
+    composite(WHITE, [{ geo: octa(0.68), pos: [0, 1.28, -0.05] }]),
+  ];
+}
+
 const BUILDERS: Readonly<Record<string, () => PartDef[]>> = {
   frosty_tile: frostyTile,
   sweeper,
@@ -386,6 +455,10 @@ const BUILDERS: Readonly<Record<string, () => PartDef[]>> = {
   character_snowman: snowman,
   character_santa: santa,
   character_grumpy: grumpy,
+  character_scrooge: scrooge,
+  jump_ramp: jumpRamp,
+  slalom_gate: slalomGate,
+  snow_rock: snowRock,
 };
 
 /** Placeholder parts for a logical asset key (cached). Unknown keys return an empty list. */

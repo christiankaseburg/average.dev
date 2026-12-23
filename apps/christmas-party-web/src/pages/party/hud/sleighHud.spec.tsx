@@ -1,12 +1,14 @@
 import { screen } from '@testing-library/react';
-import { buildTrack, SNOWY_VILLAGE } from '@average.dev/christmas-party-shared';
+import { buildDownhillTrack, buildTrack, SNOWY_PEAK, SNOWY_VILLAGE } from '@average.dev/christmas-party-shared';
 import { makePlayer, makeSnapshot, renderWithProviders, createTestStore } from '../../../test/testUtils';
+import { DownhillSleighHud } from './DownhillSleighHud';
 import { ItemSlot } from './ItemSlot';
 import { createMinimapProjection } from './minimapProjection';
 import { SleighRaceHud, ordinal } from './SleighRaceHud';
 import { GameHud } from './GameHud';
 
 const track = buildTrack(SNOWY_VILLAGE);
+const downhillTrack = buildDownhillTrack(SNOWY_PEAK);
 
 describe('ordinal', () => {
   it('formats places', () => {
@@ -69,6 +71,30 @@ describe('SleighRaceHud', () => {
   it('is registered for the sleigh_race minigame', () => {
     const snapshot = makeSnapshot({ phase: 'playing', currentMinigameId: 'sleigh_race', selfSessionId: 's1', players });
     renderWithProviders(<GameHud snapshot={snapshot} />, { store: createTestStore(snapshot) });
+    expect(screen.getByTestId('sleigh-minimap')).toBeInTheDocument();
+  });
+});
+
+describe('DownhillSleighHud & open-path minimap', () => {
+  it('projects open downhill paths without closing the loop and exposes a finish marker', () => {
+    const map = createMinimapProjection(downhillTrack, 160, 16, 8, false);
+    expect(map.path.startsWith('M')).toBe(true);
+    expect(map.path.endsWith('Z')).toBe(false);
+    expect(map.finish).not.toBeNull();
+  });
+
+  it('shows progress %, place, item slot, and corner minimap for downhill_sleigh', () => {
+    const racer = { lap: 1, place: 1, item: 'candy_turbo', itemCharges: 1, finishTime: 0 };
+    const players = [
+      makePlayer({ sessionId: 's1', name: 'Scrooge', characterId: 'scrooge', progress: 0.45, joinOrder: 0, racer }),
+      makePlayer({ sessionId: 's2', name: 'Santa', characterId: 'santa', progress: 0.3, joinOrder: 1, racer: { ...racer, place: 2 } }),
+    ];
+    const snapshot = makeSnapshot({ phase: 'playing', currentMinigameId: 'downhill_sleigh', selfSessionId: 's1', players, roundSeconds: 22 });
+    renderWithProviders(<DownhillSleighHud snapshot={snapshot} />, { store: createTestStore(snapshot) });
+    expect(screen.getByText(/45%/)).toBeInTheDocument();
+    expect(screen.getByTestId('place-badge')).toHaveTextContent('1st');
+    expect(screen.getByText('Candy Cane Turbo')).toBeInTheDocument();
+    expect(screen.getAllByTestId('minimap-dot')).toHaveLength(2);
     expect(screen.getByTestId('sleigh-minimap')).toBeInTheDocument();
   });
 });

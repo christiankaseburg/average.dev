@@ -271,7 +271,7 @@ export class LocalPredictor {
     let vy = 0;
     const gap = sample.t - this.lastSampleT;
     if (this.hasSample && gap > MIN_SAMPLE_GAP && gap < MAX_VY_SAMPLE_GAP) {
-      vy = Math.max(-40, Math.min(12, (sample.y - this.lastSampleY) / gap));
+      vy = Math.max(-40, Math.min(20, (sample.y - this.lastSampleY) / gap));
     }
     body.x = sample.x;
     body.y = sample.y;
@@ -280,7 +280,9 @@ export class LocalPredictor {
     body.vz = sample.vz;
     body.vy = vy;
     body.faceY = sample.rotY;
-    const airborne = this.movement.id === 'walk' && (sample.anim === 'jump' || sample.anim === 'fall');
+    const airborne =
+      (this.movement.id === 'walk' || this.movement.id === 'downhill_sleigh') &&
+      (sample.anim === 'jump' || sample.anim === 'fall');
     body.grounded = !airborne;
     body.knockedUntil = NEVER;
     body.stunUntil = NEVER;

@@ -85,3 +85,32 @@ export const RACE = {
   /** Radius of the forgiving checkpoints in `track.ts` sectors. */
   sectorCount: 4,
 } as const;
+
+/** Downhill Sleigh tuning (shared by server, client prediction and tests). */
+export const DOWNHILL = {
+  radius: 1.0,
+  baseSpeed: 16,
+  tuckSpeed: 21,
+  brakeSpeed: 9,
+  accel: 12,
+  tuckAccel: 15,
+  brakeDecel: 18,
+  coastDecel: 6,
+  turnRate: 2.3,
+  minSteerSpeed: 2,
+  grip: 7.5,
+  airSteerFactor: 0.35,
+  offroadFactor: 0.6,
+  highSpeedTurnLoss: 0.2,
+  steerRiseRate: 6.5,
+  steerReturnRate: 10,
+  gravity: 26,
+  hopVy: 7.5,
+  rampJumpBonusVy: 3.5,
+  rampBoostSeconds: 0.9,
+  rampBoostPower: 1.28,
+  bumpSpeedKeep: 0.6,
+  maxHeadingAngleFromTrack: 1.35,
+  finishGraceSeconds: 20,
+  matchCapSeconds: 180,
+} as const;

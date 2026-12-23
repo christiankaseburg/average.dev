@@ -21,7 +21,7 @@ describe('LobbyActions', () => {
   it('disables Ready until a character is chosen', () => {
     setup({ self: makePlayer({ characterId: '' }), isLeader: false });
     expect(screen.getByRole('button', { name: /Ready up/ })).toBeDisabled();
-    expect(screen.getByText('Pick a hero to get ready!')).toBeInTheDocument();
+    expect(screen.getByText('Pick a character to get ready!')).toBeInTheDocument();
   });
 
   it('toggles ready', () => {

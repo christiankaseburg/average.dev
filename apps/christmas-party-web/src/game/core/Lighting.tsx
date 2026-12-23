@@ -44,8 +44,8 @@ export function Lighting({ environment, quality, followLocal }: LightingProps) {
     if (!followLocal) return;
     const self = runtime.poses.get(runtime.store.getSnapshot().selfSessionId);
     if (!self?.valid) return;
-    sun.target.position.set(self.x, 0, self.z);
-    sun.position.set(self.x + SUN_OFFSET.x, SUN_OFFSET.y, self.z + SUN_OFFSET.z);
+    sun.target.position.set(self.x, self.y, self.z);
+    sun.position.set(self.x + SUN_OFFSET.x, self.y + SUN_OFFSET.y, self.z + SUN_OFFSET.z);
     sun.target.updateMatrixWorld();
   });
 

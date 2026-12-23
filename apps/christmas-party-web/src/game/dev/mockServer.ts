@@ -3,28 +3,53 @@ import {
   CANDY_CHECKPOINTS,
   CANDY_SWEEPERS,
   CANDY_PRESENTS,
+  DEFAULT_DOWNHILL_SLOPE_ID,
   FROSTY_TILES,
+  ITEM_REGISTRY,
+  ITEMS,
+  NEVER,
   allCandyHazards,
+  applyBoost,
+  buildDownhillTrack,
   candyStartSpawns,
   checkpointIndexFor,
+  circleHitsSleigh,
   createBody,
   createCandyColliders,
+  createDownhillBody,
+  createDownhillColliders,
   createFrostyColliders,
   deriveAnim,
+  deriveDownhillAnim,
+  downhillBoostPads,
+  downhillGridSpawns,
+  downhillItemBoxes,
+  downhillMovingHazardPos,
   frostySpawnPoints,
   frostyTileCenter,
   frostyTileId,
+  getDownhillSlope,
   hazardHitsBody,
   hazardPushOrigin,
+  isBoosting,
   knockDown,
   presentX,
+  projectOnDownhill,
+  rankRacers,
   resolvePush,
+  rollItem,
+  spinOut,
+  stepDownhillSleigh,
   stepPlayer,
   sweeperAngle,
   teleportBody,
   SIM_DT,
+  type BuiltDownhillTrack,
   type Collider,
+  type DownhillBody,
+  type DownhillSlopeDefinition,
   type GameEvent,
+  type ItemId,
   type MinigameId,
   type PlayerBody,
   type PlayerInputPayload,
@@ -47,6 +72,15 @@ interface Participant {
   checkpoint: number;
   respawnAt: number;
   progress: number;
+  item: ItemId | 'rolling' | '';
+  itemCharges: number;
+  rollEndsAt: number;
+  shieldUntil: number;
+  place: number;
+  distance: number;
+  finishTime: number;
+  lastRampBoostSeen: number;
+  padCooldown: Map<string, number>;
 }
 
 interface MockEntity {
@@ -63,10 +97,10 @@ interface MockEntity {
 type EventHandler = (event: GameEvent) => void;
 
 const NAMES: readonly [string, CharacterId][] = [
-  ['You', 'santa'],
+  ['You', 'scrooge'],
+  ['Santa', 'santa'],
   ['Ginger', 'gingerbread'],
   ['Frosty', 'snowman'],
-  ['Grumpy', 'grumpy'],
 ];
 
 export class MockServer {
@@ -82,8 +116,43 @@ export class MockServer {
   private readonly handlers = new Set<EventHandler>();
   private nextTileDrop = 3;
   private seed = 7;
+  private downhillDef: DownhillSlopeDefinition | null = null;
+  private downhillTrack: BuiltDownhillTrack | null = null;
+  private boxReadyAt = new Map<string, number>();
 
   constructor(readonly minigameId: MinigameId) {
+    if (minigameId === 'downhill_sleigh') {
+      this.downhillDef = getDownhillSlope(DEFAULT_DOWNHILL_SLOPE_ID);
+      this.downhillTrack = buildDownhillTrack(this.downhillDef);
+      this.colliders = createDownhillColliders(this.downhillDef, this.downhillTrack);
+      const spawns = downhillGridSpawns(this.downhillTrack, 4);
+      NAMES.forEach(([name, characterId], i) => {
+        const spawn = spawns[i % spawns.length];
+        this.participants.push({
+          id: i === 0 ? this.selfId : `bot${i}`,
+          name,
+          characterId,
+          body: createDownhillBody(spawn.x, spawn.y, spawn.z, spawn.faceY),
+          active: true,
+          anim: 'idle',
+          lastInputSeq: 0,
+          checkpoint: 0,
+          respawnAt: 0,
+          progress: 0,
+          item: '',
+          itemCharges: 0,
+          rollEndsAt: 0,
+          shieldUntil: NEVER,
+          place: i + 1,
+          distance: 0,
+          finishTime: 0,
+          lastRampBoostSeen: NEVER,
+          padCooldown: new Map(),
+        });
+      });
+      this.buildEntities();
+      return;
+    }
     this.colliders = minigameId === 'frosty_tiles' ? createFrostyColliders() : createCandyColliders();
     const spawns = minigameId === 'frosty_tiles' ? frostySpawnPoints() : candyStartSpawns();
     NAMES.forEach(([name, characterId], i) => {
@@ -99,6 +168,15 @@ export class MockServer {
         checkpoint: 0,
         respawnAt: 0,
         progress: 0,
+        item: '',
+        itemCharges: 0,
+        rollEndsAt: 0,
+        shieldUntil: NEVER,
+        place: i + 1,
+        distance: 0,
+        finishTime: 0,
+        lastRampBoostSeen: NEVER,
+        padCooldown: new Map(),
       });
     });
     this.buildEntities();
@@ -119,6 +197,16 @@ export class MockServer {
   }
 
   private buildEntities(): void {
+    if (this.minigameId === 'downhill_sleigh' && this.downhillDef && this.downhillTrack) {
+      for (const spawn of downhillItemBoxes(this.downhillDef, this.downhillTrack)) {
+        this.entities.set(spawn.id, { id: spawn.id, kind: 'item_box', x: spawn.x, y: spawn.y, z: spawn.z, rotY: 0, state: 'ready', stateTimer: 0 });
+      }
+      for (const cfg of this.downhillDef.movingHazards) {
+        const p = downhillMovingHazardPos(this.downhillTrack, cfg, 0);
+        this.entities.set(cfg.id, { id: cfg.id, kind: 'moving_hazard', x: p.x, y: p.y, z: p.z, rotY: p.heading, state: cfg.kind, stateTimer: 0 });
+      }
+      return;
+    }
     if (this.minigameId === 'frosty_tiles') {
       for (let row = 0; row < FROSTY_TILES.gridSize; row += 1) {
         for (let col = 0; col < FROSTY_TILES.gridSize; col += 1) {
@@ -160,9 +248,117 @@ export class MockServer {
     if (this.phase !== 'playing') return;
     this.elapsed += dt;
     this.now += dt;
+    if (this.minigameId === 'downhill_sleigh') {
+      this.stepDownhill(dt);
+      return;
+    }
     if (this.minigameId === 'frosty_tiles') this.stepTiles(dt);
     this.participants.forEach((p, index) => this.stepParticipant(p, index));
     if (this.minigameId === 'candy_cane_dash') this.stepCandy();
+  }
+
+  private stepDownhill(dt: number): void {
+    const def = this.downhillDef;
+    const track = this.downhillTrack;
+    if (!def || !track) return;
+    const pads = downhillBoostPads(def, track);
+
+    this.participants.forEach((p, index) => {
+      const body = p.body as DownhillBody;
+      const isSelf = p.id === this.selfId;
+      if (p.finishTime > 0) return;
+      const input = isSelf
+        ? this.input
+        : { moveX: Math.sin(this.elapsed * 0.9 + index * 2.1) * 0.35, moveZ: index === 1 ? -0.8 : -0.3, jump: Math.sin(this.elapsed * 2 + index) > 0.98 };
+      stepDownhillSleigh(body, input, this.colliders, track, def.jumps, dt, this.now);
+      if (isSelf) p.lastInputSeq = this.input.seq;
+      const proj = projectOnDownhill(track, body.x, body.z, body.trackIndex);
+      p.distance = proj.s;
+      p.progress = Math.min(1, Math.max(0, proj.s / track.finishS));
+      p.anim = deriveDownhillAnim(body, this.now);
+      if (body.rampBoostAt > p.lastRampBoostSeen) {
+        p.lastRampBoostSeen = body.rampBoostAt;
+        this.emit({ type: 'boost', sessionId: p.id, kind: 'pad' });
+      }
+      for (const pad of pads) {
+        if ((p.padCooldown.get(pad.id) ?? 0) > this.now) continue;
+        if (Math.hypot(body.x - pad.x, body.z - pad.z) < 2.6 && Math.abs(body.y - pad.y) < 2.2) {
+          p.padCooldown.set(pad.id, this.now + 1.5);
+          applyBoost(body, this.now, ITEMS.padSeconds, ITEMS.padPower);
+          this.emit({ type: 'boost', sessionId: p.id, kind: 'pad' });
+        }
+      }
+      this.entities.forEach((e) => {
+        if (e.kind !== 'item_box' || e.state !== 'ready' || p.item !== '') return;
+        if (Math.hypot(body.x - e.x, body.z - e.z) < ITEMS.boxPickupRadius + 0.6 && Math.abs(body.y - e.y) < 2.8) {
+          e.state = 'hidden';
+          this.boxReadyAt.set(e.id, this.now + ITEMS.boxRespawnSeconds);
+          p.item = 'rolling';
+          p.rollEndsAt = this.now + ITEMS.rollSeconds;
+          this.emit({ type: 'item_pickup', sessionId: p.id, entityId: e.id });
+        }
+      });
+      if (p.item === 'rolling' && this.now >= p.rollEndsAt) {
+        const rolled = rollItem(p.place, this.participants.length, () => this.random());
+        p.item = rolled;
+        p.itemCharges = ITEM_REGISTRY[rolled].charges;
+        this.emit({ type: 'item_ready', sessionId: p.id, item: rolled });
+      }
+      if (isSelf && this.input.push && p.item && p.item !== 'rolling') {
+        const item = p.item;
+        this.emit({ type: 'item_use', sessionId: p.id, item });
+        if (item === 'candy_turbo' || item === 'triple_turbo') {
+          applyBoost(body, this.now, ITEMS.turboSeconds, ITEMS.turboPower);
+          this.emit({ type: 'boost', sessionId: p.id, kind: 'turbo' });
+        } else if (item === 'frosty_shield') {
+          p.shieldUntil = this.now + ITEMS.shieldSeconds;
+        } else if (item === 'golden_bell') {
+          body.bellUntil = this.now + ITEMS.bellSeconds;
+        }
+        p.itemCharges -= 1;
+        if (p.itemCharges <= 0) p.item = '';
+      }
+      if (p.distance >= track.finishS) {
+        p.finishTime = this.elapsed;
+        p.progress = 1;
+        p.anim = 'celebrate';
+        this.emit({ type: 'finish', sessionId: p.id, placement: p.place });
+      }
+    });
+
+    this.entities.forEach((e) => {
+      if (e.kind === 'item_box' && e.state === 'hidden' && this.now >= (this.boxReadyAt.get(e.id) ?? Infinity)) {
+        e.state = 'ready';
+      }
+    });
+    for (const cfg of def.movingHazards) {
+      const entity = this.entities.get(cfg.id);
+      if (!entity) continue;
+      const pos = downhillMovingHazardPos(track, cfg, this.now);
+      entity.x = pos.x;
+      entity.y = pos.y;
+      entity.z = pos.z;
+      entity.rotY = pos.heading;
+      for (const p of this.participants) {
+        const body = p.body as DownhillBody;
+        if (body.y >= pos.y + cfg.height) continue;
+        if (circleHitsSleigh(pos.x, pos.z, cfg.radius - 0.1, body) && this.now >= body.invincibleUntil) {
+          if (this.now < p.shieldUntil) {
+            p.shieldUntil = NEVER;
+            body.invincibleUntil = this.now + 0.6;
+            this.emit({ type: 'shield_block', sessionId: p.id });
+          } else {
+            spinOut(body, this.now);
+            this.emit({ type: 'spinout', sessionId: p.id, source: 'trap' });
+          }
+        }
+      }
+    }
+    const ranked = rankRacers(this.participants.map((p) => ({ id: p.id, distance: p.distance, finishRank: p.finishTime > 0 ? p.place : null })));
+    ranked.forEach((id, idx) => {
+      const found = this.participants.find((p) => p.id === id);
+      if (found) found.place = idx + 1;
+    });
   }
 
   private stepTiles(dt: number): void {
@@ -280,6 +476,31 @@ export class MockServer {
         vz: p.body.vz,
         anim: p.anim,
         lastInputSeq: p.lastInputSeq,
+        racer:
+          this.minigameId === 'downhill_sleigh'
+            ? (() => {
+                const b = p.body as DownhillBody;
+                return {
+                  lap: 1,
+                  place: p.place,
+                  item: p.item,
+                  itemCharges: p.itemCharges,
+                  speed: b.speed,
+                  driftDir: b.driftDir,
+                  driftCharge: b.driftCharge,
+                  boostLeft: isBoosting(b, this.now) ? b.boostUntil - this.now : 0,
+                  boostPower: isBoosting(b, this.now) ? b.boostPower : 0,
+                  spinLeft: Math.max(0, b.spinUntil - this.now),
+                  invincibleLeft: Math.max(0, b.invincibleUntil - this.now),
+                  shieldLeft: Math.max(0, p.shieldUntil - this.now),
+                  bellLeft: Math.max(0, b.bellUntil - this.now),
+                  finishTime: p.finishTime,
+                  steer: b.steer,
+                  kickX: b.kickX,
+                  kickZ: b.kickZ,
+                };
+              })()
+            : undefined,
       });
     });
     return {

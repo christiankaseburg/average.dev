@@ -1,4 +1,5 @@
 import { ITEMS, SLEIGH } from './constants';
+import { downhillHeadingAt, projectOnDownhill, type BuiltDownhillTrack } from './downhillTrack';
 import type { SleighBody } from './sleighBody';
 import { angleDiff, projectOnTrack, headingAt, type BuiltTrack } from './track';
 
@@ -6,6 +7,7 @@ export interface Snowball {
   id: string;
   ownerId: string;
   x: number;
+  y?: number;
   z: number;
   heading: number;
   age: number;
@@ -17,6 +19,7 @@ export function createSnowball(id: string, ownerId: string, body: SleighBody): S
     id,
     ownerId,
     x: body.x + Math.sin(body.faceY) * (SLEIGH.radius + 0.8),
+    y: body.y,
     z: body.z + Math.cos(body.faceY) * (SLEIGH.radius + 0.8),
     heading: body.faceY,
     age: 0,
@@ -34,6 +37,20 @@ export function stepSnowball(ball: Snowball, track: BuiltTrack, dt: number): voi
   ball.heading += Math.max(-maxTurn, Math.min(maxTurn, diff));
   ball.x += Math.sin(ball.heading) * ITEMS.snowballSpeed * dt;
   ball.z += Math.cos(ball.heading) * ITEMS.snowballSpeed * dt;
+  ball.age += dt;
+}
+
+/** Moves a snowball down an open downhill track, hugging the mountain elevation. */
+export function stepDownhillSnowball(ball: Snowball, track: BuiltDownhillTrack, dt: number): void {
+  const proj = projectOnDownhill(track, ball.x, ball.z, ball.trackIndex);
+  ball.trackIndex = proj.index;
+  const desired = downhillHeadingAt(track, proj.s);
+  const diff = angleDiff(ball.heading, desired);
+  const maxTurn = ITEMS.snowballTurnRate * dt;
+  ball.heading += Math.max(-maxTurn, Math.min(maxTurn, diff));
+  ball.x += Math.sin(ball.heading) * ITEMS.snowballSpeed * dt;
+  ball.z += Math.cos(ball.heading) * ITEMS.snowballSpeed * dt;
+  ball.y = projectOnDownhill(track, ball.x, ball.z, ball.trackIndex).y;
   ball.age += dt;
 }
 

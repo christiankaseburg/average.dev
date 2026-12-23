@@ -28,7 +28,7 @@ export function LobbyActions({
     ? startBlockReason
     : hasCharacter
       ? 'Waiting for the leader to start…'
-      : 'Pick a hero to get ready!';
+      : 'Pick a character to get ready!';
 
   return (
     <GlassCard

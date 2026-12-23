@@ -17,7 +17,7 @@ export interface BodyCollision {
 }
 
 export interface MovementModel<B extends PlayerBody = PlayerBody> {
-  readonly id: 'walk' | 'sleigh';
+  readonly id: 'walk' | 'sleigh' | 'downhill_sleigh';
   createBody(x: number, y: number, z: number, faceY: number): B;
   step(body: B, input: MoveInput, world: readonly Collider[], dt: number, now: number): void;
   deriveAnim(body: B, now: number): PlayerAnimState;

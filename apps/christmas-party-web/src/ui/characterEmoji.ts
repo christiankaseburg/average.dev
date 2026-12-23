@@ -6,4 +6,5 @@ export const CHARACTER_EMOJI: Readonly<Record<CharacterId, string>> = {
   snowman: '⛄',
   santa: '🎅',
   grumpy: '😈',
+  scrooge: '🎩',
 };

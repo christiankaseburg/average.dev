@@ -47,9 +47,9 @@ describe('scoring', () => {
 });
 
 describe('registries', () => {
-  it('has four unique characters with complete definitions', () => {
-    expect(CHARACTER_IDS).toHaveLength(4);
-    expect(new Set(CHARACTER_IDS).size).toBe(4);
+  it('has five unique characters with complete definitions', () => {
+    expect(CHARACTER_IDS).toHaveLength(5);
+    expect(new Set(CHARACTER_IDS).size).toBe(5);
     for (const id of CHARACTER_IDS) {
       expect(CHARACTER_REGISTRY[id].id).toBe(id);
       expect(CHARACTER_REGISTRY[id].modelKey).toMatch(/^character_/);

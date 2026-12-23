@@ -30,6 +30,10 @@ describe('placeholders', () => {
     'character_snowman',
     'character_santa',
     'character_grumpy',
+    'character_scrooge',
+    'jump_ramp',
+    'slalom_gate',
+    'snow_rock',
   ];
 
   it('provides primitive parts for every logical key used by the game', () => {

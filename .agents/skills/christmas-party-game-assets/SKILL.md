@@ -35,6 +35,8 @@ this game. Build everything with Blender through the **Blender MCP server** (`ex
 | Bumper snowman | radius ≈0.9, height ≈1.8 (`CANDY_BUMPERS`) |
 | Arches | 10.8 m wide gate spanning X, origin bottom-centre |
 | Sleigh (`vehicles/sleigh`) | ~1.75 wide × 1.2 tall × 4.4 long (incl. pole/yoke). Origin at the **runner-base centre** (z=0 = underside of the runners), **faces Blender -Y**. Child empties (glTF nodes): `Seat` = where a character's feet-origin goes (0, 0.3, 0.55 Blender = glTF (0, 0.55, -0.3)), `Harness` = ground point midway between the reindeer (0, -2.7, 0 Blender = glTF (0, 0, 2.7)) |
+| Downhill sled (`vehicles/downhill_sled`) | ~1.4 wide × 0.85 tall × 2.6 long, no reindeer. Origin at runner-base centre (`z=0` underside), **faces Blender -Y**. Child empty `Seat` at `(0, 0.15, 0.42)` Blender = glTF `(0, 0.42, -0.15)` |
+| Downhill pieces (`maps/jump_ramp`, `slalom_gate`, `snow_rock`) | `jump_ramp`: 5.5 × 7.0 × 1.8 wedge rising toward `-Y`, origin bottom-centre. `slalom_gate`: candy pole + pennant flag, origin bottom-centre. `snow_rock`: faceted boulder with snow cap, origin bottom-centre |
 | Reindeer (`vehicles/reindeer`, `reindeer_lead`) | ~2.1 long × 2.5 tall (antlers) × 1.2 wide, origin at feet centre, **face -Y**, skinned. 8-bone rig `root, body, neck, head, leg.FL, leg.FR, leg.BL, leg.BR` (local X = world X). Clips: `Idle, Gallop, Dizzy, Cheer`. `reindeer_lead` has the same rig/clips plus a glowing red nose. Hitched at `Harness` ± 0.62 m in X (glTF x = ±0.62) |
 | Race items / decor | `item_box`, `trap_present`, `snowball`, `candy_turbo`, `golden_bell`: origin at centre (`trap_present` bottom-centre). `sleigh_gate`: 16.4 m wide arch spanning X, origin bottom-centre, banner readable from -Y. `boost_pad`: 5×5 plate, chevrons point -Y, origin bottom-centre. `gingerbread_house`: door faces -Y, origin bottom-centre. `candy_fence`: 2 m segment along X, origin bottom-centre |
 
@@ -42,7 +44,7 @@ The gameplay colliders come from `libs/christmas-party-shared/src/layouts`. **Vi
 
 ## 3. Triangle / size budgets (enforced by scripts)
 
-Characters ≤ 2,800 tris (≤ 150 KB optimized) · sleigh ≤ 1,800 (80 KB) · reindeer ≤ 1,600 (110 KB, skinned) · item_box ≤ 700 · trap/candy_turbo/boost_pad/candy_fence ≤ 300–400 · snowball ≤ 200 · golden_bell ≤ 500 · sleigh_gate ≤ 1,800 · gingerbread_house ≤ 1,100 · tile ≤ 700 · sweeper ≤ 1,800 · bumper ≤ 1,400 · arches ≤ 1,800 ·
+Characters ≤ 2,800 tris (≤ 150 KB optimized) · sleigh ≤ 1,800 (80 KB) · downhill_sled ≤ 1,500 (70 KB) · jump_ramp ≤ 600 (35 KB) · slalom_gate/snow_rock ≤ 400 (25 KB) · reindeer ≤ 1,600 (110 KB, skinned) · item_box ≤ 700 · trap/candy_turbo/boost_pad/candy_fence ≤ 300–400 · snowball ≤ 200 · golden_bell ≤ 500 · sleigh_gate ≤ 1,800 · gingerbread_house ≤ 1,100 · tile ≤ 700 · sweeper ≤ 1,800 · bumper ≤ 1,400 · arches ≤ 1,800 ·
 props ≤ 1,100 · decor ring ≤ 6,500 · whole scene ≤ ~60k tris on mobile.
 
 ## 4. Tiers (`assets/christmas_party_assets/`)
@@ -54,8 +56,8 @@ props ≤ 1,100 · decor ring ≤ 6,500 · whole scene ≤ ~60k tris on mobile.
 | production | `production/models/**` | committed | optimized `.glb`, thumbnails and `manifest.json` only (no `.blend`) |
 | runtime | `apps/christmas-party-web/public/assets/models/**` | committed | mirror of production served by Vite |
 
-Group the models in shared `.blend` files where it makes sense: `characters/Characters.blend` (all four characters,
-shared rig/actions), `maps/FrostyTiles.blend`, `maps/CandyCaneDash.blend`, `maps/SleighRace.blend` (one `.blend` per map), `vehicles/Sleigh.blend` (sleigh + both reindeer), `props/Props.blend`,
+Group the models in shared `.blend` files where it makes sense: `characters/Characters.blend` (all five characters,
+shared rig/actions), `maps/FrostyTiles.blend`, `maps/CandyCaneDash.blend`, `maps/SleighRace.blend`, `maps/DownhillSleigh.blend` (one `.blend` per map), `vehicles/Sleigh.blend`, `vehicles/DownhillSled.blend`, `props/Props.blend`,
 `fx/Fx.blend`.
 
 ## 5. Blender MCP workflow
