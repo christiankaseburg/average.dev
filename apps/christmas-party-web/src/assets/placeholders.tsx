@@ -437,6 +437,31 @@ function snowRock(): PartDef[] {
   ];
 }
 
+function peppermint(): PartDef[] {
+  return [
+    composite(WHITE, [{ geo: cyl(0.36, 0.36, 0.16, 10), pos: [0, 0.28, 0], rot: [Math.PI / 2, 0, 0] }]),
+    composite(RED, [{ geo: cyl(0.16, 0.16, 0.2, 8), pos: [0, 0.28, 0], rot: [Math.PI / 2, 0, 0] }]),
+  ];
+}
+
+function gingerCookie(): PartDef[] {
+  return [
+    composite('#b8692a', [
+      { geo: box(0.46, 0.48, 0.18), pos: [0, 0.46, 0] },
+      { geo: sphere(0.24), pos: [0, 0.88, 0] },
+    ]),
+    composite(RED, [{ geo: sphere(0.08), pos: [0, 0.42, 0.12] }]),
+  ];
+}
+
+function cocoaMug(): PartDef[] {
+  return [
+    composite(RED, [{ geo: cyl(0.46, 0.46, 0.72, 10), pos: [0, 0.36, 0] }]),
+    composite(GOLD, [{ geo: cyl(0.49, 0.49, 0.08, 10), pos: [0, 0.7, 0] }]),
+    composite(WHITE, [{ geo: sphere(0.26), pos: [0, 0.82, 0] }]),
+  ];
+}
+
 const BUILDERS: Readonly<Record<string, () => PartDef[]>> = {
   frosty_tile: frostyTile,
   sweeper,
@@ -459,6 +484,9 @@ const BUILDERS: Readonly<Record<string, () => PartDef[]>> = {
   jump_ramp: jumpRamp,
   slalom_gate: slalomGate,
   snow_rock: snowRock,
+  peppermint,
+  ginger_cookie: gingerCookie,
+  cocoa_mug: cocoaMug,
 };
 
 /** Placeholder parts for a logical asset key (cached). Unknown keys return an empty list. */

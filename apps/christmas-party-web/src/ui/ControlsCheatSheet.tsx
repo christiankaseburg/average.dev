@@ -1,4 +1,5 @@
 import { Box, Flex, Heading, Kbd, SimpleGrid, Stack, Text } from '@chakra-ui/react';
+import type { ControlScheme } from '@average.dev/christmas-party-shared';
 import type { ReactNode } from 'react';
 
 interface ControlRow {
@@ -116,19 +117,51 @@ const DOWNHILL_MOBILE_ROWS: readonly ControlRow[] = [
   { action: 'Pause', keys: 'Tap ⏸ at the top' },
 ];
 
-export function ControlsCheatSheet({ scheme = 'on_foot' }: { scheme?: 'on_foot' | 'sleigh' | 'downhill_sleigh' }) {
+const FEAST_DESKTOP_ROWS: readonly ControlRow[] = [
+  {
+    action: 'Move',
+    keys: (
+      <>
+        <Kbd>W</Kbd> <Kbd>A</Kbd> <Kbd>S</Kbd> <Kbd>D</Kbd> or arrows
+      </>
+    ),
+  },
+  { action: 'Jump', keys: <Kbd>Space</Kbd> },
+  {
+    action: 'Sugar Dash',
+    keys: (
+      <>
+        <Kbd>Shift</Kbd>, <Kbd>J</Kbd>, or <Kbd>E</Kbd>
+      </>
+    ),
+  },
+  { action: 'Pause', keys: <Kbd>Esc</Kbd> },
+];
+
+const FEAST_MOBILE_ROWS: readonly ControlRow[] = [
+  { action: 'Move', keys: 'Drag the left joystick' },
+  { action: 'Jump', keys: 'Tap 🦘 Jump' },
+  { action: 'Sugar Dash', keys: 'Tap ⚡ Dash' },
+  { action: 'Pause', keys: 'Tap ⏸ at the top' },
+];
+
+export function ControlsCheatSheet({ scheme = 'on_foot' }: { scheme?: ControlScheme }) {
   const desktop =
     scheme === 'downhill_sleigh'
       ? DOWNHILL_DESKTOP_ROWS
       : scheme === 'sleigh'
         ? SLEIGH_DESKTOP_ROWS
-        : DESKTOP_ROWS;
+        : scheme === 'feast_square'
+          ? FEAST_DESKTOP_ROWS
+          : DESKTOP_ROWS;
   const mobile =
     scheme === 'downhill_sleigh'
       ? DOWNHILL_MOBILE_ROWS
       : scheme === 'sleigh'
         ? SLEIGH_MOBILE_ROWS
-        : MOBILE_ROWS;
+        : scheme === 'feast_square'
+          ? FEAST_MOBILE_ROWS
+          : MOBILE_ROWS;
   return (
     <SimpleGrid columns={{ base: 1, md: 2 }} gap="4">
       <ControlColumn title="🖥️ Desktop" rows={desktop} />

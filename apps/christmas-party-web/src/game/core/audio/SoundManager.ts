@@ -31,7 +31,12 @@ export type SoundKey =
   | 'spinout'
   | 'shield_break'
   | 'lap'
-  | 'bump';
+  | 'bump'
+  | 'feast_chomp'
+  | 'feast_big_eat'
+  | 'feast_tier_up'
+  | 'feast_dash'
+  | 'feast_star';
 
 export interface SoundSource {
   file: string | null;
@@ -64,6 +69,11 @@ export const SOUND_REGISTRY: Readonly<Record<SoundKey, SoundSource>> = {
   shield_break: { file: null, synth: 'pop', gain: 0.9 },
   lap: { file: null, synth: 'jingle', gain: 0.8 },
   bump: { file: null, synth: 'pop', gain: 0.85, cooldownMs: 120 },
+  feast_chomp: { file: null, synth: 'feast_chomp', gain: 0.8, cooldownMs: 60 },
+  feast_big_eat: { file: null, synth: 'feast_big_eat', gain: 0.95 },
+  feast_tier_up: { file: null, synth: 'feast_tier_up', gain: 0.9 },
+  feast_dash: { file: null, synth: 'feast_dash', gain: 0.75, cooldownMs: 180 },
+  feast_star: { file: null, synth: 'feast_star', gain: 0.85 },
 };
 
 export const ALL_SOUND_KEYS = Object.keys(SOUND_REGISTRY) as SoundKey[];

@@ -4,13 +4,19 @@ import {
   CANDY_SWEEPERS,
   CANDY_PRESENTS,
   DEFAULT_DOWNHILL_SLOPE_ID,
+  DEFAULT_FEAST_MAP_ID,
+  FEAST_CONFIG,
+  FEAST_ITEMS,
   FROSTY_TILES,
   ITEM_REGISTRY,
   ITEMS,
   NEVER,
+  PLAYER_RADIUS,
   allCandyHazards,
   applyBoost,
   buildDownhillTrack,
+  canEatItem,
+  canEatPlayer,
   candyStartSpawns,
   checkpointIndexFor,
   circleHitsSleigh,
@@ -18,6 +24,8 @@ import {
   createCandyColliders,
   createDownhillBody,
   createDownhillColliders,
+  createFeastBody,
+  createFeastColliders,
   createFrostyColliders,
   deriveAnim,
   deriveDownhillAnim,
@@ -25,14 +33,21 @@ import {
   downhillGridSpawns,
   downhillItemBoxes,
   downhillMovingHazardPos,
+  feastEatRadius,
+  feastPlayerEatBonus,
+  feastScaleForScore,
+  feastTierForScore,
   frostySpawnPoints,
   frostyTileCenter,
   frostyTileId,
+  generateFeastItemPlacements,
   getDownhillSlope,
+  getFeastMap,
   hazardHitsBody,
   hazardPushOrigin,
   isBoosting,
   knockDown,
+  pickRandomFeastPosition,
   presentX,
   projectOnDownhill,
   rankRacers,
@@ -40,17 +55,23 @@ import {
   rollItem,
   spinOut,
   stepDownhillSleigh,
+  stepFeastPlayer,
   stepPlayer,
   sweeperAngle,
   teleportBody,
+  triggerFeastDash,
   SIM_DT,
   type BuiltDownhillTrack,
   type Collider,
   type DownhillBody,
   type DownhillSlopeDefinition,
+  type FeastBody,
+  type FeastItemKind,
+  type FeastMapDefinition,
   type GameEvent,
   type ItemId,
   type MinigameId,
+  type OccupiedCircle,
   type PlayerBody,
   type PlayerInputPayload,
   type CharacterId,
@@ -118,9 +139,41 @@ export class MockServer {
   private seed = 7;
   private downhillDef: DownhillSlopeDefinition | null = null;
   private downhillTrack: BuiltDownhillTrack | null = null;
+  private feastDef: FeastMapDefinition | null = null;
   private boxReadyAt = new Map<string, number>();
 
   constructor(readonly minigameId: MinigameId) {
+    if (minigameId === 'feast_square') {
+      this.feastDef = getFeastMap(DEFAULT_FEAST_MAP_ID);
+      this.colliders = createFeastColliders(this.feastDef);
+      const spawns = this.feastDef.spawns;
+      NAMES.forEach(([name, characterId], i) => {
+        const spawn = spawns[i % spawns.length];
+        this.participants.push({
+          id: i === 0 ? this.selfId : `bot${i}`,
+          name,
+          characterId,
+          body: createFeastBody(spawn.x, spawn.y, spawn.z, spawn.faceY),
+          active: true,
+          anim: 'idle',
+          lastInputSeq: 0,
+          checkpoint: 0,
+          respawnAt: 0,
+          progress: 0,
+          item: '',
+          itemCharges: 0,
+          rollEndsAt: 0,
+          shieldUntil: NEVER,
+          place: i + 1,
+          distance: 0,
+          finishTime: 0,
+          lastRampBoostSeen: NEVER,
+          padCooldown: new Map(),
+        });
+      });
+      this.buildEntities();
+      return;
+    }
     if (minigameId === 'downhill_sleigh') {
       this.downhillDef = getDownhillSlope(DEFAULT_DOWNHILL_SLOPE_ID);
       this.downhillTrack = buildDownhillTrack(this.downhillDef);
@@ -197,6 +250,43 @@ export class MockServer {
   }
 
   private buildEntities(): void {
+    if (this.minigameId === 'feast_square' && this.feastDef) {
+      const placements = generateFeastItemPlacements(this.feastDef, () => this.random());
+      const occupied: OccupiedCircle[] = [];
+      for (const item of placements) {
+        this.entities.set(item.id, {
+          id: item.id,
+          kind: item.kind,
+          x: item.x,
+          y: 0,
+          z: item.z,
+          rotY: item.rotY ?? 0,
+          state: 'ready',
+          stateTimer: 0,
+        });
+        occupied.push({ x: item.x, z: item.z, radius: FEAST_ITEMS[item.kind].radius });
+      }
+      const starPos =
+        pickRandomFeastPosition(
+          this.feastDef,
+          occupied,
+          FEAST_ITEMS.golden_star.radius,
+          4.2,
+          12.5,
+          () => this.random(),
+        ) ?? { x: 5.5, z: 0 };
+      this.entities.set('drop_star_0', {
+        id: 'drop_star_0',
+        kind: 'golden_star',
+        x: starPos.x,
+        y: 0,
+        z: starPos.z,
+        rotY: 0,
+        state: 'ready',
+        stateTimer: 0,
+      });
+      return;
+    }
     if (this.minigameId === 'downhill_sleigh' && this.downhillDef && this.downhillTrack) {
       for (const spawn of downhillItemBoxes(this.downhillDef, this.downhillTrack)) {
         this.entities.set(spawn.id, { id: spawn.id, kind: 'item_box', x: spawn.x, y: spawn.y, z: spawn.z, rotY: 0, state: 'ready', stateTimer: 0 });
@@ -248,6 +338,10 @@ export class MockServer {
     if (this.phase !== 'playing') return;
     this.elapsed += dt;
     this.now += dt;
+    if (this.minigameId === 'feast_square') {
+      this.stepFeast(dt);
+      return;
+    }
     if (this.minigameId === 'downhill_sleigh') {
       this.stepDownhill(dt);
       return;
@@ -255,6 +349,149 @@ export class MockServer {
     if (this.minigameId === 'frosty_tiles') this.stepTiles(dt);
     this.participants.forEach((p, index) => this.stepParticipant(p, index));
     if (this.minigameId === 'candy_cane_dash') this.stepCandy();
+  }
+
+  private stepFeast(dt: number): void {
+    const def = this.feastDef;
+    let occupied: OccupiedCircle[] | null = null;
+    this.entities.forEach((e) => {
+      if (e.state !== 'eaten') return;
+      e.stateTimer += dt;
+      const spec = FEAST_ITEMS[e.kind as FeastItemKind];
+      if (spec && spec.respawnSeconds !== null && e.stateTimer >= spec.respawnSeconds) {
+        if (def) {
+          if (!occupied) occupied = this.collectFeastOccupied();
+          const minCenter = spec.tier >= 4 ? 10.5 : spec.tier === 3 ? 6.5 : spec.tier === 2 ? 4.5 : 3.4;
+          const pos = pickRandomFeastPosition(def, occupied, spec.radius, minCenter, undefined, () => this.random());
+          if (pos) {
+            e.x = pos.x;
+            e.z = pos.z;
+            e.rotY = this.random() * Math.PI * 2;
+            occupied.push({ x: pos.x, z: pos.z, radius: spec.radius });
+          }
+        }
+        e.state = 'ready';
+        e.stateTimer = 0;
+      }
+    });
+
+    this.participants.forEach((p) => {
+      if (!p.active) return;
+      const body = p.body as FeastBody;
+      const isSelf = p.id === this.selfId;
+      const input = isSelf ? this.input : this.feastBotInput(p);
+      if (isSelf && this.input.push && triggerFeastDash(body, this.now, input.moveX, input.moveZ)) {
+        this.emit({ type: 'feast_dash', sessionId: p.id });
+      }
+      if (!isSelf && this.random() < 0.008 && triggerFeastDash(body, this.now, input.moveX, input.moveZ)) {
+        this.emit({ type: 'feast_dash', sessionId: p.id });
+      }
+      stepFeastPlayer(body, input, this.colliders, SIM_DT, this.now);
+      if (isSelf) p.lastInputSeq = this.input.seq;
+      p.anim = deriveAnim(body, this.now);
+
+      const eatRadius = feastEatRadius(body.feastScore, this.now < body.buffUntil);
+      this.entities.forEach((e) => {
+        if (e.state !== 'ready') return;
+        const kind = e.kind as FeastItemKind;
+        const spec = FEAST_ITEMS[kind];
+        if (!spec || !canEatItem(body.feastScore, kind)) return;
+        if (Math.hypot(body.x - e.x, body.z - e.z) > eatRadius + spec.radius * 0.65) return;
+        e.state = 'eaten';
+        e.stateTimer = 0;
+        const prevTier = feastTierForScore(body.feastScore);
+        body.feastScore += spec.points;
+        if (kind === 'golden_star') {
+          body.buffUntil = this.now + FEAST_CONFIG.starDuration;
+          this.emit({ type: 'feast_star_buff', sessionId: p.id });
+        }
+        this.emit({
+          type: 'feast_eat_item',
+          sessionId: p.id,
+          entityId: e.id,
+          kind,
+          tier: spec.tier,
+          points: spec.points,
+          eaterX: body.x,
+          eaterZ: body.z,
+        });
+        const nextTier = feastTierForScore(body.feastScore);
+        if (nextTier > prevTier) this.emit({ type: 'feast_tier_up', sessionId: p.id, tier: nextTier });
+      });
+      p.progress = Math.min(1, body.feastScore / 100);
+    });
+
+    if (this.elapsed < FEAST_CONFIG.pvpGraceSeconds) return;
+    for (let i = 0; i < this.participants.length; i += 1) {
+      for (let j = i + 1; j < this.participants.length; j += 1) {
+        this.tryFeastPairEat(this.participants[i], this.participants[j]);
+      }
+    }
+  }
+
+  private collectFeastOccupied(): OccupiedCircle[] {
+    const out: OccupiedCircle[] = [];
+    this.entities.forEach((e) => {
+      if (e.state !== 'ready') return;
+      const spec = FEAST_ITEMS[e.kind as FeastItemKind];
+      if (spec) out.push({ x: e.x, z: e.z, radius: spec.radius });
+    });
+    for (const p of this.participants) {
+      if (!p.active) continue;
+      const body = p.body as FeastBody;
+      out.push({ x: body.x, z: body.z, radius: PLAYER_RADIUS * feastScaleForScore(body.feastScore) * 1.4 });
+    }
+    return out;
+  }
+
+  private tryFeastPairEat(a: Participant, b: Participant): void {
+    if (!a.active || !b.active) return;
+    const ba = a.body as FeastBody;
+    const bb = b.body as FeastBody;
+    const [eater, victim, eb, vb] = canEatPlayer(ba.feastScore, bb.feastScore, this.elapsed)
+      ? [a, b, ba, bb]
+      : canEatPlayer(bb.feastScore, ba.feastScore, this.elapsed)
+        ? [b, a, bb, ba]
+        : [null, null, null, null];
+    if (!eater || !victim || !eb || !vb) return;
+    const reach =
+      feastEatRadius(eb.feastScore, this.now < eb.buffUntil) +
+      PLAYER_RADIUS * feastScaleForScore(vb.feastScore) * 0.4;
+    if (Math.hypot(eb.x - vb.x, eb.z - vb.z) > reach) return;
+    const bonus = feastPlayerEatBonus(vb.feastScore);
+    eb.feastScore += bonus;
+    victim.active = false;
+    victim.anim = 'eliminated';
+    this.emit({ type: 'feast_eat_player', eaterId: eater.id, victimId: victim.id, points: bonus });
+    this.emit({ type: 'eliminated', sessionId: victim.id, placement: 2 });
+  }
+
+  private feastBotInput(p: Participant): { moveX: number; moveZ: number; jump: boolean } {
+    const body = p.body as FeastBody;
+    for (const other of this.participants) {
+      if (!other.active || other.id === p.id) continue;
+      const ob = other.body as FeastBody;
+      const dist = Math.hypot(ob.x - body.x, ob.z - body.z);
+      if (canEatPlayer(ob.feastScore, body.feastScore, this.elapsed) && dist < 7) {
+        return { moveX: (body.x - ob.x) / Math.max(dist, 0.1), moveZ: (body.z - ob.z) / Math.max(dist, 0.1), jump: false };
+      }
+    }
+    let best: MockEntity | null = null;
+    let bestScore = Infinity;
+    this.entities.forEach((e) => {
+      if (e.state !== 'ready') return;
+      const kind = e.kind as FeastItemKind;
+      if (!canEatItem(body.feastScore, kind)) return;
+      const dist = Math.hypot(e.x - body.x, e.z - body.z) - (kind === 'golden_star' ? 4 : 0);
+      if (dist < bestScore) {
+        bestScore = dist;
+        best = e;
+      }
+    });
+    if (!best) return { moveX: 0, moveZ: 0, jump: false };
+    const target = best as MockEntity;
+    const dist = Math.hypot(target.x - body.x, target.z - body.z) || 1;
+    return { moveX: (target.x - body.x) / dist, moveZ: (target.z - body.z) / dist, jump: false };
   }
 
   private stepDownhill(dt: number): void {
@@ -498,6 +735,19 @@ export class MockServer {
                   steer: b.steer,
                   kickX: b.kickX,
                   kickZ: b.kickZ,
+                };
+              })()
+            : undefined,
+        feast:
+          this.minigameId === 'feast_square'
+            ? (() => {
+                const b = p.body as FeastBody;
+                return {
+                  score: b.feastScore,
+                  tier: feastTierForScore(b.feastScore),
+                  dashLeft: Math.max(0, b.dashUntil - this.now),
+                  dashCooldownLeft: Math.max(0, b.dashCooldownUntil - this.now),
+                  buffLeft: Math.max(0, b.buffUntil - this.now),
                 };
               })()
             : undefined,

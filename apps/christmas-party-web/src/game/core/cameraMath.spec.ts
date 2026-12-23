@@ -4,6 +4,7 @@ import {
   createCameraPlan,
   overviewDistance,
   overviewFov,
+  planFeast,
   planFollow,
   planOverview,
 } from './cameraMath';
@@ -57,5 +58,19 @@ describe('follow camera', () => {
     const plan = planFollow(4, 0, 0, 1.5, createCameraPlan());
     expect(plan.px).toBeGreaterThan(0);
     expect(plan.px).toBeLessThan(4);
+  });
+});
+
+describe('feast camera', () => {
+  it('pulls back smoothly as player scale grows and widens on portrait', () => {
+    const small = planFeast(2, 0, -3, 1, 16 / 9, createCameraPlan());
+    const giant = planFeast(2, 0, -3, 2.5, 16 / 9, createCameraPlan());
+    const portrait = planFeast(2, 0, -3, 1, 0.5, createCameraPlan());
+    expect(giant.py).toBeGreaterThan(small.py);
+    expect(giant.pz).toBeGreaterThan(small.pz);
+    expect(portrait.fov).toBeGreaterThan(small.fov);
+    expect(portrait.pz).toBeGreaterThan(small.pz);
+    expect(small.lx).toBe(2);
+    expect(small.lz).toBeLessThan(-3);
   });
 });

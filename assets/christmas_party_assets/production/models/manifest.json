@@ -181,6 +181,26 @@
       "type": "model",
       "bytes": 11636
     },
+    "peppermint": {
+      "file": "maps/peppermint.glb",
+      "type": "model",
+      "bytes": 10228
+    },
+    "ginger_cookie": {
+      "file": "maps/ginger_cookie.glb",
+      "type": "model",
+      "bytes": 15648
+    },
+    "marshmallow": {
+      "file": "maps/marshmallow.glb",
+      "type": "model",
+      "bytes": 12384
+    },
+    "cocoa_mug": {
+      "file": "maps/cocoa_mug.glb",
+      "type": "model",
+      "bytes": 17552
+    },
     "thumb_gingerbread": {
       "file": "thumbnails/gingerbread.png",
       "type": "thumbnail",

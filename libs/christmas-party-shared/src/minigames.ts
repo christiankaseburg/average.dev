@@ -1,8 +1,14 @@
-export const MINIGAME_IDS = ['frosty_tiles', 'candy_cane_dash', 'sleigh_race', 'downhill_sleigh'] as const;
+export const MINIGAME_IDS = [
+  'frosty_tiles',
+  'candy_cane_dash',
+  'sleigh_race',
+  'downhill_sleigh',
+  'feast_square',
+] as const;
 export type MinigameId = (typeof MINIGAME_IDS)[number];
 
-export type CameraPreset = 'arena-overview' | 'follow' | 'chase';
-export type ControlScheme = 'on_foot' | 'sleigh' | 'downhill_sleigh';
+export type CameraPreset = 'arena-overview' | 'follow' | 'chase' | 'feast';
+export type ControlScheme = 'on_foot' | 'sleigh' | 'downhill_sleigh' | 'feast_square';
 
 export interface MinigameDefinition {
   id: MinigameId;
@@ -52,6 +58,15 @@ export const MINIGAME_REGISTRY: Readonly<Record<MinigameId, MinigameDefinition>>
     minPlayers: 1,
     howToPlay: 'Steer with ← →, tuck ↑ / brake ↓, Space to jump off ramps, and E to use power-ups!',
     controls: 'downhill_sleigh',
+  },
+  feast_square: {
+    id: 'feast_square',
+    name: 'Feast Square',
+    blurb: 'Gobble up holiday treats to grow huge, dash past rivals, and eat smaller players!',
+    icon: '🍪',
+    minPlayers: 1,
+    howToPlay: 'Eat small treats to grow bigger! Press Shift/E to Sugar Dash, swallow smaller rivals, and dodge giants!',
+    controls: 'feast_square',
   },
 };
 

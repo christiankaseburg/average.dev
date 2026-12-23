@@ -7,7 +7,15 @@ import type { GameRuntime } from '../runtime';
  *  2. add a component to `EFFECT_REGISTRY` (EffectRegistry.ts),
  *  3. reference it from `EVENT_MAP` (events/eventMap.ts).
  */
-export type EffectKey = 'dizzy_stars' | 'snow_puff' | 'cocoa_splash' | 'confetti' | 'sparkle' | 'boost_burst' | 'shield_shatter';
+export type EffectKey =
+  | 'dizzy_stars'
+  | 'snow_puff'
+  | 'cocoa_splash'
+  | 'confetti'
+  | 'sparkle'
+  | 'boost_burst'
+  | 'shield_shatter'
+  | 'feast_crumbs';
 
 export interface EffectTrigger {
   /** World position of the effect origin (feet / surface). */

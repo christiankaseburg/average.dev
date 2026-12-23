@@ -2,7 +2,7 @@ import { useFrame } from '@react-three/fiber';
 import { useMemo } from 'react';
 import { PerspectiveCamera, Vector3 } from 'three';
 import type { CameraPreset } from '@average.dev/christmas-party-shared';
-import { createCameraPlan, lerpAngle, planChase, planFollow, planOverview } from './cameraMath';
+import { createCameraPlan, lerpAngle, planChase, planFeast, planFollow, planOverview } from './cameraMath';
 import type { AvatarPose } from './poses';
 import { useGameRuntime } from './runtime';
 
@@ -32,6 +32,7 @@ export function CameraRig({ preset }: CameraRigProps) {
       fov: 0,
       getPose: (id: string): AvatarPose | undefined => runtime.poses.get(id),
       findLeader: (): AvatarPose | null => runtime.poses.findLeader(),
+      findBiggest: (): AvatarPose | null => runtime.poses.findBiggest(),
     }),
     [runtime],
   );
@@ -51,7 +52,7 @@ export function CameraRig({ preset }: CameraRigProps) {
     const target = pickFollowTarget(
       runtime.store.getSnapshot().selfSessionId,
       rig.getPose,
-      rig.findLeader,
+      preset === 'feast' ? rig.findBiggest : rig.findLeader,
     );
     if (!target) return;
     if (preset === 'chase') {
@@ -63,6 +64,8 @@ export function CameraRig({ preset }: CameraRigProps) {
       const yawK = rig.initialized ? 1 - Math.exp(-CHASE_YAW_DAMPING * Math.min(dt, 0.1)) : 1;
       rig.yaw = lerpAngle(rig.yaw, target.rotY, yawK);
       planChase(target.x, target.y, target.z, rig.yaw, Math.min(1, speed / 17), rig.boost, aspect, rig.plan);
+    } else if (preset === 'feast') {
+      planFeast(target.x, target.y, target.z, target.scale || 1, aspect, rig.plan);
     } else {
       planFollow(target.x, target.y, target.z, aspect, rig.plan);
     }

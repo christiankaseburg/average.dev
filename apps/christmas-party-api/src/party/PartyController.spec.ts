@@ -3,12 +3,14 @@ import {
   CANDY_CANE_DASH,
   CANDY_SWEEPERS,
   DEFAULT_DOWNHILL_SLOPE_ID,
+  DEFAULT_FEAST_MAP_ID,
   FROSTY_TILES,
   RACE,
   SIM_DT,
   TIMINGS,
   buildDownhillTrack,
   getDownhillSlope,
+  getFeastMap,
   pointAtDownhill,
   sweeperBalls,
   type GameEvent,
@@ -431,7 +433,7 @@ describe('tournament', () => {
     const h = twoPlayers();
     readyUp(h, ['a', 'b']);
     h.controller.startParty('a');
-    expect(h.state.roundCount).toBe(4);
+    expect(h.state.roundCount).toBe(5);
     expect(h.state.currentMinigameId).toBe('frosty_tiles');
 
     // Round 1: b falls off, a wins.
@@ -498,9 +500,24 @@ describe('tournament', () => {
       sledB.z = finishPt.z;
       sledB.trackIndex = -1;
     }
-    tickUntil(h, () => h.state.phase === 'tournament_results', TIMINGS.roundResultsSeconds + 5);
+    tickUntil(h, () => h.state.phase === 'round_results', TIMINGS.roundResultsSeconds + 5);
     expect(h.state.scores.get('a')).toBe(4 + 3 + 4 + 4);
     expect(h.state.scores.get('b')).toBe(3 + 4 + 3 + 3);
+
+    // Round 5: Feast Square (a eats more than b, timer expires).
+    tickUntil(h, () => h.state.phase === 'loading', TIMINGS.roundResultsSeconds + 1);
+    expect(h.state.currentMinigameId).toBe('feast_square');
+    expect(h.state.roundIndex).toBe(4);
+    ['a', 'b'].forEach((id) => h.controller.assetsLoaded(id));
+    tickUntil(h, () => h.state.phase === 'playing', 10);
+    const feastA = h.controller.sim.bodies.get('a') as { feastScore: number } | undefined;
+    const feastB = h.controller.sim.bodies.get('b') as { feastScore: number } | undefined;
+    if (feastA) feastA.feastScore = 25;
+    if (feastB) feastB.feastScore = 10;
+    const feastMap = getFeastMap(DEFAULT_FEAST_MAP_ID);
+    tickUntil(h, () => h.state.phase === 'tournament_results', feastMap.matchDurationSeconds + TIMINGS.roundResultsSeconds + 5);
+    expect(h.state.scores.get('a')).toBe(4 + 3 + 4 + 4 + 4);
+    expect(h.state.scores.get('b')).toBe(3 + 4 + 3 + 3 + 3);
     h.controller.returnToLobby('a');
     expect(h.state.phase).toBe('lobby');
     expect(h.state.scores.size).toBe(0);

@@ -27,6 +27,21 @@ const SAMPLES: { [K in GameEvent['type']]: Extract<GameEvent, { type: K }> } = {
   shield_block: { type: 'shield_block', sessionId: 'a' },
   bump: { type: 'bump', sessionId: 'a', otherId: 'b', strength: 5 },
   lap: { type: 'lap', sessionId: 'a', lap: 2, final: false },
+  feast_eat_item: {
+    type: 'feast_eat_item',
+    sessionId: 'a',
+    entityId: 't1_0',
+    kind: 'peppermint',
+    tier: 1,
+    points: 1,
+    eaterX: 0,
+    eaterZ: 0,
+  },
+  feast_eat_player: { type: 'feast_eat_player', eaterId: 'a', victimId: 'b', points: 8 },
+  feast_tier_up: { type: 'feast_tier_up', sessionId: 'a', tier: 2 },
+  feast_dash: { type: 'feast_dash', sessionId: 'a' },
+  feast_star_buff: { type: 'feast_star_buff', sessionId: 'a' },
+  feast_drop: { type: 'feast_drop', count: 3 },
 };
 
 interface MockDeps extends EventDispatchDeps {

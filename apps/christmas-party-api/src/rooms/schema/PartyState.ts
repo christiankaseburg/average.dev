@@ -23,6 +23,15 @@ export class RacerState extends Schema {
   @type('float32') kickZ = 0;
 }
 
+/** Feast Square per-player state (remaining times are seconds left). */
+export class FeastPlayerState extends Schema {
+  @type('uint16') score = 0;
+  @type('uint8') tier = 1;
+  @type('float32') dashLeft = 0;
+  @type('float32') dashCooldownLeft = 0;
+  @type('float32') buffLeft = 0;
+}
+
 export class PlayerState extends Schema {
   @type('string') sessionId = '';
   @type('string') name = '';
@@ -48,6 +57,8 @@ export class PlayerState extends Schema {
   @type('uint8') joinOrder = 0;
   /** Sleigh Race only. */
   @type(RacerState) racer = new RacerState();
+  /** Feast Square only. */
+  @type(FeastPlayerState) feast = new FeastPlayerState();
 }
 
 export class EntityState extends Schema {

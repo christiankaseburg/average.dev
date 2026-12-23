@@ -152,3 +152,43 @@ export function lerpAngle(current: number, target: number, k: number): number {
   while (d < -Math.PI) d += Math.PI * 2;
   return current + d * k;
 }
+
+export const FEAST_CAMERA_CONFIG = {
+  baseDistance: 13.5,
+  scaleDistanceFactor: 5.8,
+  portraitDistanceBonus: 3.5,
+  pitchDeg: 48,
+  lookAhead: 1.2,
+  baseFov: 48,
+  portraitFov: 58,
+} as const;
+
+/**
+ * Scale-aware overhead 3/4 camera for Feast Square looking along -Z so movement stays
+ * camera-aligned. Smoothly pulls back as the followed player grows bigger.
+ */
+export function planFeast(
+  x: number,
+  y: number,
+  z: number,
+  scale: number,
+  aspect: number,
+  out: CameraPlan,
+): CameraPlan {
+  const safeScale = Math.max(1, scale);
+  const portrait = aspect < 1;
+  const dist =
+    FEAST_CAMERA_CONFIG.baseDistance +
+    (safeScale - 1) * FEAST_CAMERA_CONFIG.scaleDistanceFactor +
+    (portrait ? FEAST_CAMERA_CONFIG.portraitDistanceBonus : 0);
+  const pitch = FEAST_CAMERA_CONFIG.pitchDeg * DEG;
+  const focusY = y + 0.5 * safeScale;
+  out.px = x;
+  out.py = focusY + dist * Math.sin(pitch);
+  out.pz = z + dist * Math.cos(pitch);
+  out.lx = x;
+  out.ly = focusY;
+  out.lz = z - FEAST_CAMERA_CONFIG.lookAhead;
+  out.fov = portrait ? FEAST_CAMERA_CONFIG.portraitFov : FEAST_CAMERA_CONFIG.baseFov;
+  return out;
+}

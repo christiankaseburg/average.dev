@@ -4,6 +4,7 @@ import {
   angleDiff,
   WALK_MOVEMENT,
   type Collider,
+  type FeastPlayerSnapshot,
   type MoveInput,
   type MovementModel,
   type PlayerAnimState,
@@ -24,6 +25,7 @@ export interface ServerSample {
   active: boolean;
   lastInputSeq: number;
   racer?: RacerSnapshot;
+  feast?: FeastPlayerSnapshot;
 }
 
 export interface PredictedInput extends MoveInput {
@@ -281,12 +283,13 @@ export class LocalPredictor {
     body.vy = vy;
     body.faceY = sample.rotY;
     const airborne =
-      (this.movement.id === 'walk' || this.movement.id === 'downhill_sleigh') &&
+      (this.movement.id === 'walk' || this.movement.id === 'downhill_sleigh' || this.movement.id === 'feast') &&
       (sample.anim === 'jump' || sample.anim === 'fall');
     body.grounded = !airborne;
     body.knockedUntil = NEVER;
     body.stunUntil = NEVER;
     if (sample.racer && this.movement.hydrate) this.movement.hydrate(body, sample.racer, this.now);
+    if (sample.feast && this.movement.hydrateFeast) this.movement.hydrateFeast(body, sample.feast, this.now);
     this.lastSampleT = sample.t;
     this.lastSampleY = sample.y;
   }

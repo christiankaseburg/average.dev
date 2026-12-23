@@ -34,6 +34,10 @@ describe('placeholders', () => {
     'jump_ramp',
     'slalom_gate',
     'snow_rock',
+    'peppermint',
+    'ginger_cookie',
+    'marshmallow',
+    'cocoa_mug',
   ];
 
   it('provides primitive parts for every logical key used by the game', () => {

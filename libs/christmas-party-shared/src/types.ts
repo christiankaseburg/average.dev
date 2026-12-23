@@ -36,7 +36,8 @@ export type GameEvent =
   | { type: 'countdown'; value: number }
   | { type: 'go' }
   | { type: 'round_end'; minigameId: MinigameId }
-  | SleighGameEvent;
+  | SleighGameEvent
+  | FeastGameEvent;
 
 export interface LobbyMetadata {
   lobbyName: string;
@@ -127,3 +128,45 @@ export type SleighGameEvent =
   | { type: 'shield_block'; sessionId: string }
   | { type: 'bump'; sessionId: string; otherId: string; strength: number }
   | { type: 'lap'; sessionId: string; lap: number; final: boolean };
+
+export type FeastTier = 1 | 2 | 3 | 4;
+
+export type FeastItemKind =
+  | 'peppermint'
+  | 'ginger_cookie'
+  | 'marshmallow'
+  | 'cocoa_mug'
+  | 'candy_cane'
+  | 'present_stack'
+  | 'snow_pile'
+  | 'lamp_post'
+  | 'bumper_snowman'
+  | 'christmas_tree'
+  | 'gingerbread_house'
+  | 'golden_star';
+
+/** Feast Square per-player state as synced by the server. */
+export interface FeastPlayerSnapshot {
+  score: number;
+  tier: number;
+  dashLeft: number;
+  dashCooldownLeft: number;
+  buffLeft: number;
+}
+
+export type FeastGameEvent =
+  | {
+      type: 'feast_eat_item';
+      sessionId: string;
+      entityId: string;
+      kind: FeastItemKind;
+      tier: FeastTier;
+      points: number;
+      eaterX: number;
+      eaterZ: number;
+    }
+  | { type: 'feast_eat_player'; eaterId: string; victimId: string; points: number }
+  | { type: 'feast_tier_up'; sessionId: string; tier: FeastTier }
+  | { type: 'feast_dash'; sessionId: string }
+  | { type: 'feast_star_buff'; sessionId: string }
+  | { type: 'feast_drop'; count: number };

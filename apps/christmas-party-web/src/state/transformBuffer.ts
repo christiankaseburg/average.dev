@@ -1,4 +1,4 @@
-import type { PlayerAnimState, RacerSnapshot } from '@average.dev/christmas-party-shared';
+import type { FeastPlayerSnapshot, PlayerAnimState, RacerSnapshot } from '@average.dev/christmas-party-shared';
 
 export interface TransformSample {
   /** Local receive time in seconds (performance.now()/1000). */
@@ -12,10 +12,13 @@ export interface TransformSample {
   anim: PlayerAnimState | '';
   state: string;
   stateTimer: number;
+  kind?: string;
   lastInputSeq: number;
   active: boolean;
   /** Sleigh Race only. */
   racer?: RacerSnapshot;
+  /** Feast Square only. */
+  feast?: FeastPlayerSnapshot;
 }
 
 export interface SampledTransform {
@@ -28,9 +31,11 @@ export interface SampledTransform {
   anim: PlayerAnimState | '';
   state: string;
   stateTimer: number;
+  kind?: string;
   lastInputSeq: number;
   active: boolean;
   racer?: RacerSnapshot;
+  feast?: FeastPlayerSnapshot;
 }
 
 const MAX_SAMPLES = 12;
@@ -112,9 +117,11 @@ export class TransformBuffer {
           anim: b.anim,
           state: b.state,
           stateTimer: b.stateTimer,
+          kind: b.kind,
           lastInputSeq: b.lastInputSeq,
           active: b.active,
           racer: b.racer,
+          feast: b.feast,
         };
       }
     }

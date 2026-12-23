@@ -2,6 +2,7 @@ import type { MinigameId } from '@average.dev/christmas-party-shared';
 import type { ClientMinigameModule } from './ClientMinigameModule';
 import { candyCaneDashModule } from './candy-cane-dash';
 import { downhillSleighModule } from './downhill-sleigh';
+import { feastSquareModule } from './feast-square';
 import { frostyTilesModule } from './frosty-tiles';
 import { sleighRaceModule } from './sleigh-race';
 
@@ -14,6 +15,7 @@ export const CLIENT_MINIGAMES: Readonly<Record<MinigameId, ClientMinigameModule>
   candy_cane_dash: candyCaneDashModule,
   sleigh_race: sleighRaceModule,
   downhill_sleigh: downhillSleighModule,
+  feast_square: feastSquareModule,
 };
 
 export function getClientMinigame(id: string): ClientMinigameModule | null {

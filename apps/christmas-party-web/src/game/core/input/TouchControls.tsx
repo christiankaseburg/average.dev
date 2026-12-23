@@ -148,6 +148,7 @@ interface StickOrigin {
 export function TouchControls({ controller, onPause, scheme = 'on_foot' }: TouchControlsProps) {
   const sleigh = scheme === 'sleigh';
   const downhill = scheme === 'downhill_sleigh';
+  const feast = scheme === 'feast_square';
   const vehicle = sleigh || downhill;
   const zoneRef = useRef<HTMLDivElement>(null);
   const baseRef = useRef<HTMLDivElement>(null);
@@ -312,12 +313,18 @@ export function TouchControls({ controller, onPause, scheme = 'on_foot' }: Touch
       ) : (
         <>
           <div
-            style={actionButtonStyle('linear-gradient(160deg,#ff5a6e,#c3162f)', 92, 22, bottomInset)}
-            aria-label="Push"
+            style={actionButtonStyle(
+              feast ? 'linear-gradient(160deg,#ffc933,#e07a1f)' : 'linear-gradient(160deg,#ff5a6e,#c3162f)',
+              92,
+              22,
+              bottomInset,
+            )}
+            aria-label={feast ? 'Dash' : 'Push'}
             role="button"
             {...hold((down) => controller.setTouchPush(down))}
           >
-            <span style={{ fontSize: 30 }}>✋</span>Push
+            <span style={{ fontSize: 30 }}>{feast ? '⚡' : '✋'}</span>
+            {feast ? 'Dash' : 'Push'}
           </div>
           <div
             style={actionButtonStyle(

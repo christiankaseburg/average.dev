@@ -52,6 +52,7 @@ function PlayerAvatarImpl({
   const def = CHARACTER_REGISTRY[characterId];
   const pose = useMemo(() => runtime.poses.ensure(sessionId), [runtime, sessionId]);
   const groupRef = useRef<Group>(null);
+  const tagRef = useRef<Group>(null);
   const blobRef = useRef<Mesh>(null);
   const air = useRef<AirState>({ airborne: false, airSince: 0 });
   const useBlob = !runtime.quality.shadows;
@@ -69,6 +70,10 @@ function PlayerAvatarImpl({
 
     group.position.set(pose.x, pose.y, pose.z);
     group.rotation.y = pose.rotY;
+    if (tagRef.current) {
+      const baseHeight = nameTagHeight ?? 1.85;
+      tagRef.current.position.y = (Math.max(1, pose.scale || 1) - 1) * baseHeight;
+    }
     trackAirborne(clock.elapsedTime);
     placeBlob();
   }, -20);
@@ -91,7 +96,7 @@ function PlayerAvatarImpl({
     const ground = groundHeightAt(world.colliders, pose.x, pose.z, pose.y);
     if (ground === Number.NEGATIVE_INFINITY) return;
     const height = Math.max(0, pose.y - ground);
-    const scale = Math.max(0.35, 1 - height / BLOB_FADE_HEIGHT);
+    const scale = Math.max(0.35, 1 - height / BLOB_FADE_HEIGHT) * (pose.scale || 1);
     blob.position.set(pose.x, ground + BLOB_LIFT, pose.z);
     blob.scale.set(scale, 1, scale);
     blob.visible = true;
@@ -111,7 +116,9 @@ function PlayerAvatarImpl({
         ) : (
           <CharacterModel modelKey={def.modelKey} pose={pose} castShadow={runtime.quality.shadows} />
         )}
-        <NameTag name={name} accent={def.accent} isSelf={isSelf} height={nameTagHeight} />
+        <group ref={tagRef}>
+          <NameTag name={name} accent={def.accent} isSelf={isSelf} height={nameTagHeight} />
+        </group>
       </group>
       {useBlob ? <BlobShadow meshRef={blobRef} /> : null}
     </>

@@ -82,7 +82,9 @@ function Overlay() {
       {phase === 'countdown' ? ` · ${seconds}` : ''} ·{' '}
       {gameId === 'downhill_sleigh'
         ? 'A/D or ←/→ steer, W/S tuck/brake, Space jump, E use power-up'
-        : 'WASD/arrows, Space jump, Shift/J/click push'}
+        : gameId === 'feast_square'
+          ? 'WASD/arrows move, Space jump, Shift/J/E Sugar Dash'
+          : 'WASD/arrows, Space jump, Shift/J/click push'}
     </div>
   );
 }

@@ -44,6 +44,12 @@ export const EVENT_MAP: EventMap = {
   shield_block: { sound: 'shield_break', effect: 'shield_shatter', anchor: (e) => `p:${e.sessionId}` },
   bump: { sound: 'bump', effect: 'snow_puff', anchor: (e) => `p:${e.sessionId}` },
   lap: { sound: 'lap', effect: 'sparkle', anchor: (e) => `p:${e.sessionId}` },
+  feast_eat_item: { sound: 'feast_chomp', effect: 'feast_crumbs', anchor: (e) => `e:${e.entityId}` },
+  feast_eat_player: { sound: 'feast_big_eat', effect: ['confetti', 'sparkle'], anchor: (e) => `p:${e.eaterId}` },
+  feast_tier_up: { sound: 'feast_tier_up', effect: ['sparkle', 'confetti'], anchor: (e) => `p:${e.sessionId}` },
+  feast_dash: { sound: 'feast_dash', effect: 'snow_puff', anchor: (e) => `p:${e.sessionId}` },
+  feast_star_buff: { sound: 'feast_star', effect: 'sparkle', anchor: (e) => `p:${e.sessionId}` },
+  feast_drop: { sound: 'item_get' },
 };
 
 /** Looks up the mapping for an event (typed access across the discriminated union). */

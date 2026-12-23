@@ -39,7 +39,11 @@
     {"key": "downhill_sled", "file": "vehicles/downhill_sled.glb", "out": "vehicles/downhill_sled.glb", "budgetKb": 70, "requiredNodes": ["Seat"]},
     {"key": "jump_ramp", "file": "maps/jump_ramp.glb", "out": "maps/jump_ramp.glb", "budgetKb": 35},
     {"key": "slalom_gate", "file": "maps/slalom_gate.glb", "out": "maps/slalom_gate.glb", "budgetKb": 25},
-    {"key": "snow_rock", "file": "maps/snow_rock.glb", "out": "maps/snow_rock.glb", "budgetKb": 25}
+    {"key": "snow_rock", "file": "maps/snow_rock.glb", "out": "maps/snow_rock.glb", "budgetKb": 25},
+    {"key": "peppermint", "file": "maps/peppermint.glb", "out": "maps/peppermint.glb", "budgetKb": 25},
+    {"key": "ginger_cookie", "file": "maps/ginger_cookie.glb", "out": "maps/ginger_cookie.glb", "budgetKb": 30},
+    {"key": "marshmallow", "file": "maps/marshmallow.glb", "out": "maps/marshmallow.glb", "budgetKb": 25},
+    {"key": "cocoa_mug", "file": "maps/cocoa_mug.glb", "out": "maps/cocoa_mug.glb", "budgetKb": 35}
   ],
   "thumbnails": [
     {"key": "thumb_gingerbread", "file": "characters/thumbnails/gingerbread.png", "out": "thumbnails/gingerbread.png", "size": 192},

@@ -19,9 +19,11 @@ describe('client minigame registry', () => {
     expect(CLIENT_MINIGAMES.frosty_tiles.camera).toBe('arena-overview');
     expect(CLIENT_MINIGAMES.candy_cane_dash.camera).toBe('follow');
     expect(CLIENT_MINIGAMES.downhill_sleigh.camera).toBe('chase');
+    expect(CLIENT_MINIGAMES.feast_square.camera).toBe('feast');
     expect(CLIENT_MINIGAMES.frosty_tiles.hideInactiveAvatars).toBe(true);
     expect(CLIENT_MINIGAMES.candy_cane_dash.hideInactiveAvatars).toBe(false);
     expect(CLIENT_MINIGAMES.downhill_sleigh.hideInactiveAvatars).toBe(false);
+    expect(CLIENT_MINIGAMES.feast_square.hideInactiveAvatars).toBe(true);
   });
 
   it('returns null for unknown ids and builds fresh colliders each round', () => {

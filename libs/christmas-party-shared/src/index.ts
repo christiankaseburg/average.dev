@@ -7,3 +7,4 @@ export * from './scoring';
 export * from './physics';
 export * from './layouts';
 export * from './racing';
+export * from './feast';

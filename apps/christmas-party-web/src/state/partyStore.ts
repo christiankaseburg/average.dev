@@ -4,6 +4,7 @@ import {
   isCharacterId,
   type CharacterId,
   type ErrorPayload,
+  type FeastPlayerSnapshot,
   type GameEvent,
   type KickedPayload,
   type PartyPhase,
@@ -28,6 +29,18 @@ export interface PlayerView {
   progress: number;
   /** Sleigh Race summary (rarely changing fields only). */
   racer?: RacerSummary | null;
+  /** Feast Square summary. */
+  feast?: FeastPlayerSnapshot | null;
+}
+
+export function readFeastSnapshot(f: any): FeastPlayerSnapshot {
+  return {
+    score: Number(f.score ?? 0),
+    tier: Number(f.tier ?? 1),
+    dashLeft: Number(f.dashLeft ?? 0),
+    dashCooldownLeft: Number(f.dashCooldownLeft ?? 0),
+    buffLeft: Number(f.buffLeft ?? 0),
+  };
 }
 
 export interface RacerSummary {
@@ -169,6 +182,15 @@ export function buildSnapshot(
             item: String(p.racer.item),
             itemCharges: Number(p.racer.itemCharges),
             finishTime: Math.round(Number(p.racer.finishTime) * 10) / 10,
+          }
+        : null,
+      feast: p.feast
+        ? {
+            score: Number(p.feast.score ?? 0),
+            tier: Number(p.feast.tier ?? 1),
+            dashLeft: Math.round(Number(p.feast.dashLeft ?? 0) * 10) / 10,
+            dashCooldownLeft: Math.round(Number(p.feast.dashCooldownLeft ?? 0) * 10) / 10,
+            buffLeft: Math.round(Number(p.feast.buffLeft ?? 0) * 10) / 10,
           }
         : null,
     }))
@@ -345,6 +367,7 @@ export class PartyStore {
         lastInputSeq: p.lastInputSeq,
         active: p.active,
         racer: p.racer ? readRacerSnapshot(p.racer) : undefined,
+        feast: p.feast ? readFeastSnapshot(p.feast) : undefined,
       });
     });
     state.entities?.forEach((e: any, id: string) => {
@@ -360,6 +383,7 @@ export class PartyStore {
         anim: '',
         state: e.state,
         stateTimer: e.stateTimer,
+        kind: String(e.kind ?? ''),
         lastInputSeq: 0,
         active: true,
       });

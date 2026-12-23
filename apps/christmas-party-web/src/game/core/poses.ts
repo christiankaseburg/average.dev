@@ -16,10 +16,12 @@ export interface AvatarPose {
   anim: PlayerAnimState | '';
   active: boolean;
   grounded: boolean;
+  /** Visual scale multiplier (default 1; Feast Square grows players dynamically). */
+  scale: number;
 }
 
 export function createPose(): AvatarPose {
-  return { valid: false, x: 0, y: 0, z: 0, rotY: 0, vx: 0, vz: 0, anim: '', active: true, grounded: true };
+  return { valid: false, x: 0, y: 0, z: 0, rotY: 0, vx: 0, vz: 0, anim: '', active: true, grounded: true, scale: 1 };
 }
 
 export class PoseRegistry {
@@ -49,6 +51,16 @@ export class PoseRegistry {
     for (const pose of this.poses.values()) {
       if (!pose.valid || !pose.active) continue;
       if (!best || pose.z < best.z) best = pose;
+    }
+    return best;
+  }
+
+  /** The valid, active pose with the largest visual scale (used for Feast spectating), or null. */
+  findBiggest(): AvatarPose | null {
+    let best: AvatarPose | null = null;
+    for (const pose of this.poses.values()) {
+      if (!pose.valid || !pose.active) continue;
+      if (!best || pose.scale > best.scale) best = pose;
     }
     return best;
   }

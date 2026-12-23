@@ -12,7 +12,12 @@ export type SynthKey =
   | 'jingle'
   | 'blip'
   | 'go'
-  | 'cheer';
+  | 'cheer'
+  | 'feast_chomp'
+  | 'feast_big_eat'
+  | 'feast_tier_up'
+  | 'feast_dash'
+  | 'feast_star';
 
 export type SynthFn = (ctx: AudioContext, out: AudioNode, t: number) => void;
 
@@ -125,6 +130,31 @@ export const SYNTHS: Readonly<Record<SynthKey, SynthFn>> = {
     noise(ctx, out, { filter: 'bandpass', from: 900, to: 1600, q: 0.6, start: t, duration: 0.7, gain: 0.45 });
     [523, 659, 784].forEach((freq, i) => {
       tone(ctx, out, { type: 'triangle', from: freq, to: freq * 1.5, start: t + i * 0.06, duration: 0.5, gain: 0.2 });
+    });
+  },
+  feast_chomp: (ctx, out, t) => {
+    tone(ctx, out, { type: 'sine', from: 420, to: 880, start: t, duration: 0.07, gain: 0.45 });
+    tone(ctx, out, { type: 'triangle', from: 660, to: 280, start: t + 0.05, duration: 0.09, gain: 0.35 });
+    noise(ctx, out, { filter: 'bandpass', from: 1400, to: 600, q: 1.2, start: t, duration: 0.06, gain: 0.22 });
+  },
+  feast_big_eat: (ctx, out, t) => {
+    tone(ctx, out, { type: 'sine', from: 260, to: 110, start: t, duration: 0.14, gain: 0.55 });
+    tone(ctx, out, { type: 'triangle', from: 523, to: 1046, start: t + 0.08, duration: 0.22, gain: 0.4 });
+    tone(ctx, out, { type: 'sine', from: 1318, start: t + 0.18, duration: 0.25, gain: 0.25 });
+  },
+  feast_tier_up: (ctx, out, t) => {
+    [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((freq, i) => {
+      tone(ctx, out, { type: 'triangle', from: freq, start: t + i * 0.075, duration: 0.32, gain: 0.38 });
+      tone(ctx, out, { type: 'sine', from: freq * 2, start: t + i * 0.075, duration: 0.2, gain: 0.12 });
+    });
+  },
+  feast_dash: (ctx, out, t) => {
+    noise(ctx, out, { filter: 'bandpass', from: 700, to: 2800, q: 0.7, start: t, duration: 0.18, gain: 0.5 });
+    tone(ctx, out, { type: 'sine', from: 320, to: 760, start: t, duration: 0.14, gain: 0.22 });
+  },
+  feast_star: (ctx, out, t) => {
+    [NOTE.E6, NOTE.G6, NOTE.C7, NOTE.G6, NOTE.C7].forEach((freq, i) => {
+      tone(ctx, out, { type: 'sine', from: freq, start: t + i * 0.055, duration: 0.24, gain: 0.28 });
     });
   },
 };

@@ -1,4 +1,4 @@
-import type { PlayerAnimState, RacerSnapshot } from '../types';
+import type { FeastPlayerSnapshot, PlayerAnimState, RacerSnapshot } from '../types';
 import { createBody, deriveAnim, type PlayerBody } from './body';
 import { PLAYER_RADIUS } from './constants';
 import type { Collider } from './colliders';
@@ -17,7 +17,7 @@ export interface BodyCollision {
 }
 
 export interface MovementModel<B extends PlayerBody = PlayerBody> {
-  readonly id: 'walk' | 'sleigh' | 'downhill_sleigh';
+  readonly id: 'walk' | 'sleigh' | 'downhill_sleigh' | 'feast';
   createBody(x: number, y: number, z: number, faceY: number): B;
   step(body: B, input: MoveInput, world: readonly Collider[], dt: number, now: number): void;
   deriveAnim(body: B, now: number): PlayerAnimState;
@@ -29,6 +29,8 @@ export interface MovementModel<B extends PlayerBody = PlayerBody> {
   allowsPush: boolean;
   /** Restores model-specific body fields from a server racer snapshot (client reconciliation). */
   hydrate?(body: B, snapshot: RacerSnapshot, now: number): void;
+  /** Restores Feast Square body fields from a server feast snapshot (client reconciliation). */
+  hydrateFeast?(body: B, snapshot: FeastPlayerSnapshot, now: number): void;
 }
 
 export const WALK_MOVEMENT: MovementModel = {

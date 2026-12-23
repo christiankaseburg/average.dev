@@ -3,6 +3,7 @@ import { isMinigameId, type MinigameId } from '@average.dev/christmas-party-shar
 import type { ComponentType } from 'react';
 import { CandyCaneDashHud } from './CandyCaneDashHud';
 import { DownhillSleighHud } from './DownhillSleighHud';
+import { FeastSquareHud } from './FeastSquareHud';
 import { FrostyTilesHud } from './FrostyTilesHud';
 import { RoundInfoCard } from './RoundInfoCard';
 import { SleighRaceHud } from './SleighRaceHud';
@@ -14,6 +15,7 @@ export const HUD_BY_MINIGAME: Readonly<Record<MinigameId, ComponentType<HudProps
   candy_cane_dash: CandyCaneDashHud,
   sleigh_race: SleighRaceHud,
   downhill_sleigh: DownhillSleighHud,
+  feast_square: FeastSquareHud,
 };
 
 /** Overlay HUD for the countdown/playing phases. Never intercepts pointer events. */
