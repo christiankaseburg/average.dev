@@ -139,14 +139,72 @@ describe('lobby rules', () => {
     expect(h.state.singleMinigameId).toBe('candy_cane_dash');
     h.controller.kickPlayer('a', 'b');
     expect(h.kicked).toEqual([{ sessionId: 'b', reason: expect.any(String) }]);
+    expect(h.state.players.has('b')).toBe(false);
     h.controller.disbandParty('a');
     expect(h.disbanded.count).toBe(1);
+  });
+
+  it('removes disconnected players immediately when kicked', () => {
+    const h = twoPlayers();
+    h.controller.markDisconnected('b');
+    expect(h.state.players.get('b')?.connected).toBe(false);
+    h.controller.kickPlayer('a', 'b');
+    expect(h.kicked).toEqual([{ sessionId: 'b', reason: expect.any(String) }]);
+    expect(h.state.players.has('b')).toBe(false);
   });
 
   it('cannot kick yourself', () => {
     const h = twoPlayers();
     h.controller.kickPlayer('a', 'a');
     expect(h.kicked).toHaveLength(0);
+  });
+
+  it('transfers leadership to a connected player in the lobby', () => {
+    let changes = 0;
+    const state = new PartyState();
+    const errors: { sessionId: string; message: string }[] = [];
+    const controller = new PartyController(state, {
+      emit: () => undefined,
+      sendError: (sessionId, message) => errors.push({ sessionId, message }),
+      kick: () => undefined,
+      disband: () => undefined,
+      onChange: () => {
+        changes += 1;
+      },
+    });
+    controller.addPlayer('a', 'Alice');
+    controller.addPlayer('b', 'Bob');
+    const before = changes;
+
+    controller.transferLeader('b', 'a');
+    expect(state.players.get('a')?.isLeader).toBe(true);
+    expect(errors.at(-1)?.message).toMatch(/leader/i);
+
+    controller.transferLeader('a', 'a');
+    expect(state.players.get('a')?.isLeader).toBe(true);
+
+    controller.transferLeader('a', 'missing');
+    expect(state.players.get('a')?.isLeader).toBe(true);
+
+    controller.markDisconnected('b');
+    controller.transferLeader('a', 'b');
+    expect(state.players.get('a')?.isLeader).toBe(true);
+    expect(errors.at(-1)?.message).toMatch(/reconnecting/i);
+
+    controller.markReconnected('b');
+    controller.transferLeader('a', 'b');
+    expect(state.players.get('a')?.isLeader).toBe(false);
+    expect(state.players.get('b')?.isLeader).toBe(true);
+    expect(changes).toBeGreaterThan(before);
+  });
+
+  it('refuses leadership transfer outside the lobby', () => {
+    const h = twoPlayers();
+    startAndGoLive(h, 'a', ['a', 'b']);
+    h.controller.transferLeader('a', 'b');
+    expect(h.state.players.get('a')?.isLeader).toBe(true);
+    expect(h.state.players.get('b')?.isLeader).toBe(false);
+    expect(h.errors.at(-1)?.message).toMatch(/lobby/i);
   });
 
   it('gates starting on characters and ready flags', () => {

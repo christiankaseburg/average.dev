@@ -43,6 +43,11 @@ describe('LandingPage', () => {
     expect(screen.getByLabelText('Game room code')).toBeInTheDocument();
     expect(screen.getByTestId('seasonal-date-badge')).toHaveTextContent(/Season Theme/);
     expect(screen.getByTestId('seasonal-date-badge')).not.toHaveTextContent(/\b(January|February|March|April|May|June|July|August|September|October|November|December)\s+\d+/);
+    const header = screen.getByRole('banner');
+    expect(header.contains(screen.getByTestId('seasonal-date-badge'))).toBe(false);
+    expect(header.contains(screen.getByRole('tab', { name: /^Play$/ }))).toBe(true);
+    expect(header.contains(screen.getByRole('tab', { name: /Open Parties/ }))).toBe(true);
+    expect(header.contains(screen.getByRole('tab', { name: /How to Play/ }))).toBe(true);
     expect(screen.getByTestId('seasonal-scenery')).toBeInTheDocument();
     expect(screen.getByRole('heading', { name: 'Ready to Play?' })).toBeInTheDocument();
     expect(screen.getByAltText('Jolly Jammin')).toBeInTheDocument();

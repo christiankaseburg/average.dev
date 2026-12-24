@@ -156,6 +156,76 @@ describe('PartyRoom (real Colyseus server)', () => {
     await waitFor(() => disbanded);
   }, 15000);
 
+  it('kicks a reconnecting player immediately without waiting for the reconnect timeout', async () => {
+    const host: Room<any, any> = await new Client(baseWs).create(ROOM_NAME, { playerName: 'Host' });
+    const guest: Room<any, any> = await new Client(baseWs).joinById(host.roomId, { playerName: 'Guest' });
+    await waitFor(() => stateReady(host) && host.state.players.size === 2);
+    const guestSessionId = guest.sessionId;
+    const guestToken = guest.reconnectionToken;
+    const roomId = host.roomId;
+
+    // Simulate an abrupt disconnect so the server enters allowReconnection.
+    (guest as any).connection.close(4900);
+    await waitFor(() => host.state.players.get(guestSessionId)?.connected === false);
+
+    const start = Date.now();
+    host.send(MESSAGE_TYPES.KICK_PLAYER, { sessionId: guestSessionId });
+    await waitFor(() => !host.state.players.has(guestSessionId), 2000);
+    expect(Date.now() - start).toBeLessThan(2000);
+
+    const pollStart = Date.now();
+    let count = 2;
+    while (count !== 1) {
+      const res = (await (await fetch(`${baseHttp}/api/lobbies`)).json()) as {
+        lobbies: { roomId: string; playerCount: number }[];
+      };
+      count = res.lobbies.find((l) => l.roomId === roomId)?.playerCount ?? 0;
+      if (count !== 1) {
+        if (Date.now() - pollStart > 2000) throw new Error(`lobby playerCount stayed at ${count}`);
+        await new Promise((resolve) => setTimeout(resolve, 25));
+      }
+    }
+
+    await expect(new Client(baseWs).reconnect(guestToken)).rejects.toBeDefined();
+    await host.leave();
+  }, 15000);
+
+  it('transfers leadership and updates lobby metadata and permissions', async () => {
+    const host: Room<any, any> = await new Client(baseWs).create(ROOM_NAME, { playerName: 'Host' });
+    const guest: Room<any, any> = await new Client(baseWs).joinById(host.roomId, { playerName: 'Guest' });
+    await waitFor(() => stateReady(host) && stateReady(guest) && host.state.players.size === 2);
+
+    const hostErrors: string[] = [];
+    const guestErrors: string[] = [];
+    host.onMessage(MESSAGE_TYPES.ERROR, (m: { message: string }) => hostErrors.push(m.message));
+    guest.onMessage(MESSAGE_TYPES.ERROR, (m: { message: string }) => guestErrors.push(m.message));
+
+    host.send(MESSAGE_TYPES.TRANSFER_LEADER, { sessionId: guest.sessionId });
+    await waitFor(
+      () =>
+        host.state.players.get(guest.sessionId)?.isLeader === true &&
+        host.state.players.get(host.sessionId)?.isLeader === false &&
+        guest.state.players.get(guest.sessionId)?.isLeader === true &&
+        guest.state.players.get(host.sessionId)?.isLeader === false,
+    );
+
+    const listing = (await (await fetch(`${baseHttp}/api/lobbies`)).json()) as {
+      lobbies: { roomId: string; leaderName: string }[];
+    };
+    expect(listing.lobbies.find((l) => l.roomId === host.roomId)?.leaderName).toBe('Guest');
+
+    host.send(MESSAGE_TYPES.SET_MODE, { kind: 'single', minigameId: 'frosty_tiles' });
+    await waitFor(() => hostErrors.some((e) => /leader/i.test(e)));
+    expect(host.state.modeKind).toBe('tournament');
+
+    guest.send(MESSAGE_TYPES.SET_MODE, { kind: 'single', minigameId: 'frosty_tiles' });
+    await waitFor(() => host.state.modeKind === 'single' && host.state.singleMinigameId === 'frosty_tiles');
+    expect(guestErrors).toHaveLength(0);
+
+    await host.leave();
+    await guest.leave();
+  }, 15000);
+
   it('removes a lobby immediately when its only player drops without leaving', async () => {
     const host: Room<any, any> = await new Client(baseWs).create(ROOM_NAME, { playerName: 'Ghost' });
     await waitFor(() => stateReady(host));

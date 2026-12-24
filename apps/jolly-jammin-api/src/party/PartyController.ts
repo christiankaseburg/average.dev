@@ -377,6 +377,26 @@ export class PartyController {
     }
     if (typeof targetId !== 'string' || targetId === sessionId || !this.state.players.has(targetId)) return;
     this.deps.kick(targetId, 'You were removed from the party by the leader.');
+    this.removePlayer(targetId);
+  }
+
+  transferLeader(sessionId: string, targetId: unknown): void {
+    if (this.state.phase !== 'lobby') {
+      return this.deps.sendError(sessionId, 'Leadership can only be transferred in the lobby.');
+    }
+    if (!this.isLeader(sessionId)) {
+      return this.deps.sendError(sessionId, 'Only the party leader can transfer leadership.');
+    }
+    if (typeof targetId !== 'string' || targetId === sessionId) return;
+    const current = this.state.players.get(sessionId);
+    const target = this.state.players.get(targetId);
+    if (!current || !target) return;
+    if (!target.connected) {
+      return this.deps.sendError(sessionId, 'Cannot make a reconnecting player the party leader.');
+    }
+    current.isLeader = false;
+    target.isLeader = true;
+    this.deps.onChange();
   }
 
   disbandParty(sessionId: string): void {

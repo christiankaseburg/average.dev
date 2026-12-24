@@ -9,12 +9,22 @@ import { SeasonalScenery } from './SeasonalScenery';
 import type { CharacterId } from '@average.dev/jolly-jammin-shared';
 
 /** Compact brand logo lockup shared by the Home and Lobby headers. */
-export function JollyWordmark({ onClick }: { onClick?: () => void }) {
+export function JollyWordmark({
+  onClick,
+  ariaLabel,
+  title,
+}: {
+  onClick?: () => void;
+  ariaLabel?: string;
+  title?: string;
+}) {
   const Wrapper = onClick ? 'button' : 'div';
   return (
     <Wrapper
       type={onClick ? 'button' : undefined}
       onClick={onClick}
+      aria-label={onClick ? ariaLabel : undefined}
+      title={onClick ? title : undefined}
       style={{
         background: 'transparent',
         border: 'none',

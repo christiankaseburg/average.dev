@@ -14,6 +14,7 @@ export interface PlayerListProps {
   selfSessionId: string;
   isLeader: boolean;
   onKick: (sessionId: string) => void;
+  onTransferLeader?: (sessionId: string) => void;
 }
 
 const CONNECTION_META: Readonly<Record<ConnectionHealth, { color: string; label: string }>> = {
@@ -53,7 +54,13 @@ const PULSE_KEYFRAMES = `
 }
 `;
 
-export function PlayerList({ players, selfSessionId, isLeader, onKick }: PlayerListProps) {
+export function PlayerList({
+  players,
+  selfSessionId,
+  isLeader,
+  onKick,
+  onTransferLeader,
+}: PlayerListProps) {
   const emptySlots = Math.max(0, MAX_PLAYERS - players.length);
   return (
     <SectionCard
@@ -89,6 +96,7 @@ export function PlayerList({ players, selfSessionId, isLeader, onKick }: PlayerL
           const character = isCharacterId(player.characterId) ? CHARACTER_REGISTRY[player.characterId] : null;
           const isSelf = player.sessionId === selfSessionId;
           const canKick = isLeader && player.sessionId !== selfSessionId;
+          const canTransferLeader = Boolean(onTransferLeader) && canKick && player.connected;
           const health: ConnectionHealth = !player.connected
             ? 'reconnecting'
             : (player.connectionHealth ?? 'healthy');
@@ -119,9 +127,23 @@ export function PlayerList({ players, selfSessionId, isLeader, onKick }: PlayerL
                       size={24}
                       title={player.isReady ? 'Ready' : 'Not ready'}
                     />
+                    {canTransferLeader ? (
+                      <IconButton
+                        aria-label={`Make ${player.name} leader`}
+                        title={`Make ${player.name} leader`}
+                        size="sm"
+                        variant="ghost"
+                        colorPalette="gold"
+                        borderRadius="full"
+                        onClick={() => onTransferLeader?.(player.sessionId)}
+                      >
+                        <GameIcon name="crown" size={16} />
+                      </IconButton>
+                    ) : null}
                     {canKick ? (
                       <IconButton
                         aria-label={`Kick ${player.name}`}
+                        title={`Kick ${player.name}`}
                         size="sm"
                         variant="ghost"
                         colorPalette="cranberry"

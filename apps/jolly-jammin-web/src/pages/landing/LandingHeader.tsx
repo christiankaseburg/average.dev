@@ -1,13 +1,10 @@
-import { Badge, Box, Flex, IconButton, Text, chakra } from '@chakra-ui/react';
-import type { SeasonId } from '../../season/season';
+import { Badge, Flex, Grid, IconButton, Text, chakra } from '@chakra-ui/react';
 import { GameIcon } from '../../ui/GameIcon';
 import { JollyWordmark } from '../../ui/LobbyPrimitives';
-import { SeasonalDateBadge } from './SeasonalDateBadge';
 
 export type LandingTab = 'play' | 'parties' | 'how-to-play';
 
 export interface LandingHeaderProps {
-  season: SeasonId;
   activeTab: LandingTab;
   openPartyCount: number;
   playerName: string;
@@ -28,7 +25,6 @@ const TABS: readonly { id: LandingTab; label: string }[] = [
 ];
 
 export function LandingHeader({
-  season,
   activeTab,
   openPartyCount,
   playerName,
@@ -41,28 +37,24 @@ export function LandingHeader({
   const hasName = playerName.trim().length > 0;
 
   return (
-    <Flex
+    <Grid
       as="header"
       w="full"
       maxW="1320px"
       mx="auto"
-      align="center"
-      justify="space-between"
+      alignItems="center"
       gap={{ base: '2', md: '3' }}
-      wrap={{ base: 'wrap', lg: 'nowrap' }}
+      gridTemplateColumns={{ base: '1fr auto', lg: '1fr auto 1fr' }}
       px={{ base: '3', md: '6' }}
       pt="max(0.75rem, env(safe-area-inset-top))"
       pb="2"
     >
-      {/* Left: Brand wordmark + seasonal theme badge (hidden on narrow mobile) */}
-      <Flex align="center" gap={{ base: '2', md: '3.5' }} flexShrink={0}>
+      {/* Left: Brand wordmark */}
+      <Flex align="center" justifySelf="start">
         <JollyWordmark onClick={() => onSelectTab('play')} />
-        <Box display={{ base: 'none', md: 'inline-flex' }}>
-          <SeasonalDateBadge season={season} compact />
-        </Box>
       </Flex>
 
-      {/* Center: Floating white pill navigation (non-wrapping row) */}
+      {/* Center: Floating white pill navigation (dead-center with the card below on lg+) */}
       <Flex
         as="nav"
         aria-label="Main navigation"
@@ -75,7 +67,9 @@ export function LandingHeader({
         boxShadow="0 10px 26px -14px rgba(24, 67, 94, 0.35)"
         borderWidth="1px"
         borderColor="rgba(255,255,255,0.98)"
+        gridColumn={{ base: '1 / -1', lg: 'auto' }}
         order={{ base: 3, lg: 2 }}
+        justifySelf="center"
         w={{ base: 'full', lg: 'auto' }}
         justify="center"
         flexWrap="nowrap"
@@ -121,7 +115,7 @@ export function LandingHeader({
       </Flex>
 
       {/* Right: Compact non-wrapping player pill + Sound toggle + Settings pill */}
-      <Flex align="center" gap="1.5" order={{ base: 2, lg: 3 }} flexShrink={0} flexWrap="nowrap">
+      <Flex align="center" gap="1.5" order={{ base: 2, lg: 3 }} justifySelf="end" flexWrap="nowrap">
         <PillButton
           type="button"
           onClick={onEditName}
@@ -206,6 +200,6 @@ export function LandingHeader({
           <GameIcon name="settings" size={17} />
         </PillButton>
       </Flex>
-    </Flex>
+    </Grid>
   );
 }

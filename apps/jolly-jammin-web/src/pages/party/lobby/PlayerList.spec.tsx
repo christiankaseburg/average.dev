@@ -38,4 +38,33 @@ describe('PlayerList', () => {
     renderWithChakra(<PlayerList players={players} selfSessionId="bob" isLeader={false} onKick={onKick} />);
     expect(screen.queryByRole('button', { name: /Kick/ })).not.toBeInTheDocument();
   });
+
+  it('shows the make leader button only to the leader, and only for other connected players', () => {
+    const onTransferLeader = vi.fn();
+    const { unmount } = renderWithChakra(
+      <PlayerList
+        players={players}
+        selfSessionId="me"
+        isLeader
+        onKick={() => undefined}
+        onTransferLeader={onTransferLeader}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: 'Make Me leader' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Make Bob leader' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Make Sam leader' }));
+    expect(onTransferLeader).toHaveBeenCalledWith('sam');
+    unmount();
+
+    renderWithChakra(
+      <PlayerList
+        players={players}
+        selfSessionId="sam"
+        isLeader={false}
+        onKick={() => undefined}
+        onTransferLeader={onTransferLeader}
+      />,
+    );
+    expect(screen.queryByRole('button', { name: /Make .* leader/ })).not.toBeInTheDocument();
+  });
 });

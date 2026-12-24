@@ -1,16 +1,14 @@
-import { Box, Button, Flex, Heading, Text, chakra } from '@chakra-ui/react';
-import type { SeasonId } from '../../../season/season';
+import { Button, Flex, Heading, Text, chakra } from '@chakra-ui/react';
 import { GameIcon } from '../../../ui/GameIcon';
 import { JollyWordmark } from '../../../ui/LobbyPrimitives';
 import { toaster } from '../../../ui/toaster';
-import { SeasonalDateBadge } from '../../landing/SeasonalDateBadge';
 
 export interface InviteCardProps {
   lobbyName: string;
   roomId: string;
   /** e.g. `https://jollyjammin.com`. */
   origin: string;
-  season?: SeasonId;
+  onGoHome?: () => void;
   onOpenSettings?: () => void;
 }
 
@@ -30,7 +28,7 @@ async function copyText(text: string): Promise<void> {
 const PillButton = chakra('button');
 
 /** Floating single-row lobby header bar matching the Home page aesthetic. */
-export function InviteCard({ lobbyName, roomId, origin, season = 'winter', onOpenSettings }: InviteCardProps) {
+export function InviteCard({ lobbyName, roomId, origin, onGoHome, onOpenSettings }: InviteCardProps) {
   const joinUrl = buildJoinUrl(origin, roomId);
   return (
     <Flex
@@ -42,9 +40,13 @@ export function InviteCard({ lobbyName, roomId, origin, season = 'winter', onOpe
       flexWrap="nowrap"
       flexShrink={0}
     >
-      {/* Left: brand + room name pill + theme badge (xl+ only) */}
+      {/* Left: brand + room name pill */}
       <Flex align="center" gap={{ base: '2', md: '3' }} minW="0" flex="1" flexWrap="nowrap">
-        <JollyWordmark />
+        <JollyWordmark
+          onClick={onGoHome}
+          ariaLabel={onGoHome ? 'Back to home' : undefined}
+          title={onGoHome ? 'Back to home' : undefined}
+        />
         <Flex
           align="center"
           bg="rgba(255,255,255,0.95)"
@@ -61,9 +63,6 @@ export function InviteCard({ lobbyName, roomId, origin, season = 'winter', onOpe
             {lobbyName || 'Jolly Jammin'}
           </Heading>
         </Flex>
-        <Box display={{ base: 'none', xl: 'block' }} flexShrink={0}>
-          <SeasonalDateBadge season={season} compact />
-        </Box>
       </Flex>
 
       {/* Right: compact non-wrapping room code + copy link + settings */}

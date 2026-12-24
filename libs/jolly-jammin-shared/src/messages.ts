@@ -11,6 +11,7 @@ export const MESSAGE_TYPES = {
   TRY_AGAIN: 'try_again',
   SET_AUTO_RETRY: 'set_auto_retry',
   KICK_PLAYER: 'kick_player',
+  TRANSFER_LEADER: 'transfer_leader',
   DISBAND_PARTY: 'disband_party',
   END_GAME: 'end_game',
   ASSETS_LOADED: 'assets_loaded',
@@ -61,6 +62,10 @@ export interface SetAutoRetryPayload {
 }
 
 export interface KickPlayerPayload {
+  sessionId: string;
+}
+
+export interface TransferLeaderPayload {
   sessionId: string;
 }
 

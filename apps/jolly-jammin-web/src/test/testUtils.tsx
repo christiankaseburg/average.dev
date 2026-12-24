@@ -101,6 +101,7 @@ export function createTestStore(initial: PartySnapshot = makeSnapshot()): TestSt
     tryAgain: vi.fn(),
     setAutoRetry: vi.fn(),
     kickPlayer: vi.fn(),
+    transferLeader: vi.fn(),
     disbandParty: vi.fn(),
     endGame: vi.fn(),
     pauseGame: vi.fn(),

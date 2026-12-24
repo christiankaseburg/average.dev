@@ -15,6 +15,7 @@ import { LandingHeader, type LandingTab } from './LandingHeader';
 import { LandingHero } from './LandingHero';
 import { LobbyListCard, isLobbyJoinable } from './LobbyListCard';
 import { SceneMiniArt } from './SceneMiniArt';
+import { SeasonalDateBadge } from './SeasonalDateBadge';
 import { useLobbyList, type LobbyListState } from './useLobbyList';
 
 type PendingAction = { kind: 'host' } | { kind: 'join'; roomId: string } | { kind: 'edit-name' };
@@ -222,7 +223,6 @@ export function LandingPage() {
     <PartyPageShell season={season} particleCount={22}>
       <Flex direction="column" minH="100dvh">
         <LandingHeader
-          season={season}
           activeTab={activeTab}
           openPartyCount={openPartyCount}
           playerName={settings.playerName}
@@ -419,6 +419,19 @@ export function LandingPage() {
             )}
           </Box>
         </Flex>
+
+        <Box
+          alignSelf="flex-end"
+          px={{ base: '3', md: '6' }}
+          pb={{ base: '3', xl: '0' }}
+          position={{ base: 'static', xl: 'fixed' }}
+          bottom={{ xl: '4' }}
+          right={{ xl: '5' }}
+          zIndex={2}
+          pointerEvents="none"
+        >
+          <SeasonalDateBadge season={season} compact />
+        </Box>
       </Flex>
 
       <HostDialog

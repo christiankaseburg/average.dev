@@ -19,6 +19,7 @@ import {
   type SetGameSettingPayload,
   type SetModePayload,
   type SetReadyPayload,
+  type TransferLeaderPayload,
 } from '@average.dev/jolly-jammin-shared';
 import { PartyController } from '../party/PartyController';
 import { PartyState } from './schema/PartyState';
@@ -32,6 +33,8 @@ export class PartyRoom extends Room<{
   private controller!: PartyController;
   private metadataKey = '';
   private readonly createdAt = Date.now();
+  private readonly pendingReconnections = new Map<string, ReturnType<Room['allowReconnection']>>();
+  private readonly kickedSessions = new Set<string>();
 
   onCreate(options: Partial<CreatePartyOptions> = {}): void {
     this.setState(new PartyState());
@@ -45,10 +48,25 @@ export class PartyRoom extends Room<{
       emit: (event) => this.broadcast(MESSAGE_TYPES.GAME_EVENT, event),
       sendError: (sessionId, message) => this.sendTo(sessionId, MESSAGE_TYPES.ERROR, { message } satisfies ErrorPayload),
       kick: (sessionId, reason) => {
+        const pending = this.pendingReconnections.get(sessionId);
+        if (pending) {
+          this.pendingReconnections.delete(sessionId);
+          pending.reject(new Error(reason));
+        }
         const client = this.clients.find((c) => c.sessionId === sessionId);
         if (!client) return;
+        this.kickedSessions.add(sessionId);
         client.send(MESSAGE_TYPES.KICKED, { reason } satisfies KickedPayload);
         client.leave(CLOSE_CODES.KICKED, reason);
+        // Dead/half-open sockets can stall on ws.close() waiting for the peer's close frame.
+        // Force-terminate after a short grace window so reachable clients still receive KICKED + 4501.
+        const ref = (client as unknown as { ref?: { readyState?: number; terminate?: () => void } }).ref;
+        if (ref && typeof ref.terminate === 'function') {
+          const timer = setTimeout(() => {
+            if (ref.readyState !== 3) ref.terminate?.();
+          }, 300);
+          timer.unref?.();
+        }
       },
       disband: () => {
         this.broadcast(MESSAGE_TYPES.PARTY_DISBANDED, {});
@@ -95,6 +113,9 @@ export class PartyRoom extends Room<{
     this.on(MESSAGE_TYPES.KICK_PLAYER, (client, payload: KickPlayerPayload) =>
       this.controller.kickPlayer(client.sessionId, payload?.sessionId)
     );
+    this.on(MESSAGE_TYPES.TRANSFER_LEADER, (client, payload: TransferLeaderPayload) =>
+      this.controller.transferLeader(client.sessionId, payload?.sessionId)
+    );
     this.on(MESSAGE_TYPES.DISBAND_PARTY, (client) => this.controller.disbandParty(client.sessionId));
     this.on(MESSAGE_TYPES.END_GAME, (client) => this.controller.endGame(client.sessionId));
     this.on(MESSAGE_TYPES.ASSETS_LOADED, (client) => this.controller.assetsLoaded(client.sessionId));
@@ -122,7 +143,9 @@ export class PartyRoom extends Room<{
   }
 
   async onLeave(client: Client, code?: number): Promise<void> {
+    const wasKicked = this.kickedSessions.delete(client.sessionId);
     const consented =
+      wasKicked ||
       code === CLOSE_CODES.KICKED ||
       code === CLOSE_CODES.DISBANDED ||
       code === CLOSE_CODES.CONSENTED ||
@@ -134,12 +157,16 @@ export class PartyRoom extends Room<{
     const holdSeat = !consented && (this.state.phase !== 'lobby' || this.state.players.size > 1);
     if (holdSeat) {
       this.controller.markDisconnected(client.sessionId);
+      const reconnection = this.allowReconnection(client, TIMINGS.reconnectSeconds);
+      this.pendingReconnections.set(client.sessionId, reconnection);
       try {
-        await this.allowReconnection(client, TIMINGS.reconnectSeconds);
+        await reconnection;
+        this.pendingReconnections.delete(client.sessionId);
         this.controller.markReconnected(client.sessionId);
         return;
       } catch {
-        /* reconnection window expired */
+        this.pendingReconnections.delete(client.sessionId);
+        /* reconnection window expired or cancelled (e.g. kicked) */
       }
     }
     this.controller.removePlayer(client.sessionId);

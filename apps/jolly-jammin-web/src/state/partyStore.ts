@@ -527,6 +527,9 @@ export class PartyStore {
   kickPlayer(sessionId: string): void {
     this.send(MESSAGE_TYPES.KICK_PLAYER, { sessionId });
   }
+  transferLeader(sessionId: string): void {
+    this.send(MESSAGE_TYPES.TRANSFER_LEADER, { sessionId });
+  }
   disbandParty(): void {
     this.send(MESSAGE_TYPES.DISBAND_PARTY);
   }
