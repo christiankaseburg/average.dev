@@ -7,17 +7,28 @@ export const SLEIGH = {
   brake: 26,
   coastDecel: 6,
   /** Radians per second at full steering. */
-  turnRate: 2.4,
+  turnRate: 2.2,
   /** Below this speed (m/s) steering is scaled down so you cannot spin on the spot. */
   minSteerSpeed: 2,
   offroadFactor: 0.55,
   /** How quickly velocity follows the heading (higher = grippier). */
   grip: 8,
-  driftGrip: 2.6,
-  driftTurnMul: 1.05,
-  driftMinSpeedFactor: 0.6,
-  /** Seconds of drifting for the sparks to turn blue (charged). */
-  driftChargeSeconds: 0.9,
+  driftGrip: 3.1,
+  driftTurnMul: 1,
+  /** Neutral drift turn ratio (0.58 => smooth sweeping arc). */
+  driftTurnBase: 0.58,
+  /** Steering modulation during drift (steer * driftDir => 0.18 wide .. 0.98 tight). */
+  driftTurnSteer: 0.4,
+  /** Minimum |moveX| required to lock into a drift when Drift is held. */
+  driftSteerStartThreshold: 0.15,
+  /** Lateral velocity slide angle (radians) while drifting. */
+  driftSlideAngle: 0.28,
+  driftMinSpeedFactor: 0.45,
+  /** Seconds of drifting for the rails/sparks to turn electric blue (charged). */
+  driftChargeSeconds: 0.85,
+  /** Drift charge rate bonus when steering into the turn (and minimum while counter-steering). */
+  driftChargeTightBonus: 0.25,
+  driftChargeMinRate: 0.65,
   driftBoostSeconds: 0.8,
   driftBoostPower: 1.3,
   boostAccelMul: 3,
@@ -32,9 +43,9 @@ export const SLEIGH = {
   /** Fraction of turn rate lost at top speed (steadier at speed). */
   highSpeedTurnLoss: 0.2,
   /** Once drifting, it holds until speed falls under this fraction of top speed. */
-  driftHoldSpeedFactor: 0.4,
+  driftHoldSpeedFactor: 0.3,
   /** Braking (S / down) in a drift tightens the arc by this much and bleeds speed gently. */
-  driftBrakeTighten: 0.3,
+  driftBrakeTighten: 0.22,
   driftBrakeDecelMul: 0.4,
   driftBrakeSpeedFactor: 0.55,
 } as const;
@@ -90,10 +101,11 @@ export const RACE = {
 export const DOWNHILL = {
   radius: 1.0,
   baseSpeed: 16,
-  tuckSpeed: 21,
+  tuckSpeed: 23.5,
   brakeSpeed: 9,
   accel: 12,
-  tuckAccel: 15,
+  tuckAccel: 24,
+  tuckTurnMul: 0.85,
   brakeDecel: 18,
   coastDecel: 6,
   turnRate: 2.3,

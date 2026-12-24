@@ -6,6 +6,14 @@ import { DECOR_ASSET, layoutDecor } from './decorLayout';
 import { getSleighTrackBundle } from './sleighWorld';
 import { buildCheckerStrip, buildRibbon, trackProfiles } from './trackGeometry';
 import {
+  createDriftSparkMaterial,
+  createRailGlowMaterial,
+  driftChargeRatio,
+  driftStageFor,
+} from './effects/driftShaders';
+import {
+  driftEntryHop,
+  driftVisualYaw,
   gallopTimeScale,
   hopHeight,
   leanFromYawRate,
@@ -37,9 +45,31 @@ describe('sleighVisualState', () => {
     expect(spinAngle(SLEIGH.spinSeconds / 2)).toBeGreaterThan(spinAngle(SLEIGH.spinSeconds * 0.9));
   });
 
-  it('hops only while drifting', () => {
+  it('hops only while drifting and computes Mario-Kart entry hop + slip yaw', () => {
     expect(hopHeight(0, 1)).toBe(0);
     expect(hopHeight(1, 1)).toBeGreaterThan(0);
+    expect(driftEntryHop(-0.1)).toBe(0);
+    expect(driftEntryHop(0.09)).toBeGreaterThan(0.1);
+    expect(driftEntryHop(0.2)).toBe(0);
+    expect(driftVisualYaw(0)).toBe(0);
+    expect(driftVisualYaw(1)).toBeLessThan(0);
+    expect(driftVisualYaw(-1)).toBeGreaterThan(0);
+  });
+
+  it('maps drift charge into yellow -> orange -> blue stages and creates rail/spark shaders', () => {
+    expect(driftChargeRatio(0, 1)).toBe(0);
+    expect(driftStageFor(0, 1)).toBe('none');
+    expect(driftStageFor(1, SLEIGH.driftChargeSeconds * 0.2)).toBe('yellow');
+    expect(driftStageFor(1, SLEIGH.driftChargeSeconds * 0.65)).toBe('orange');
+    expect(driftStageFor(1, SLEIGH.driftChargeSeconds)).toBe('blue');
+    expect(driftChargeRatio(1, SLEIGH.driftChargeSeconds)).toBeCloseTo(1, 4);
+
+    const spark = createDriftSparkMaterial();
+    const rail = createRailGlowMaterial();
+    expect(spark.uniforms.uCharge.value).toBe(0);
+    expect(rail.uniforms.uIntensity.value).toBe(0);
+    spark.dispose();
+    rail.dispose();
   });
 
   it('smooths toward the target without overshooting', () => {

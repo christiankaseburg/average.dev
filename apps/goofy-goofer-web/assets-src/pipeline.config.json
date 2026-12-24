@@ -24,7 +24,7 @@
     {"key": "lamp_post", "file": "props/lamp_post.glb", "out": "props/lamp_post.glb", "budgetKb": 40},
     {"key": "star", "file": "fx/star.glb", "out": "fx/star.glb", "budgetKb": 10},
     {"key": "snowflake", "file": "fx/snowflake.glb", "out": "fx/snowflake.glb", "budgetKb": 30},
-    {"key": "sleigh", "file": "vehicles/sleigh.glb", "out": "vehicles/sleigh.glb", "budgetKb": 80, "requiredNodes": ["Seat", "Harness"]},
+    {"key": "sleigh", "file": "vehicles/sleigh.glb", "out": "vehicles/sleigh.glb", "budgetKb": 80, "requiredNodes": ["Seat", "Harness", "SparkLeft", "SparkRight"]},
     {"key": "reindeer", "file": "vehicles/reindeer.glb", "out": "vehicles/reindeer.glb", "budgetKb": 110, "skinned": true, "requireClips": true, "requiredClips": ["Idle", "Gallop", "Dizzy", "Cheer"]},
     {"key": "reindeer_lead", "file": "vehicles/reindeer_lead.glb", "out": "vehicles/reindeer_lead.glb", "budgetKb": 110, "skinned": true, "requireClips": true, "requiredClips": ["Idle", "Gallop", "Dizzy", "Cheer"]},
     {"key": "item_box", "file": "maps/item_box.glb", "out": "maps/item_box.glb", "budgetKb": 40},

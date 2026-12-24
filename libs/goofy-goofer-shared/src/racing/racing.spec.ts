@@ -63,23 +63,30 @@ describe('track', () => {
 });
 
 describe('stepSleigh', () => {
-  const full = { moveX: 0, moveZ: -1, jump: false };
+  const neutral = { moveX: 0, moveZ: 0, jump: false };
 
-  it('accelerates to top speed on the track', () => {
+  it('auto-accelerates to top speed without holding gas', () => {
     const body = bodyAt(10);
-    drive(body, full, 4);
+    drive(body, neutral, 4);
     expect(body.speed).toBeGreaterThan(SLEIGH.topSpeed * 0.95);
+  });
+
+  it('brakes and reverses when holding down', () => {
+    const body = bodyAt(10);
+    const now = drive(body, neutral, 3);
+    drive(body, { moveX: 0, moveZ: 1, jump: false }, 2, now);
+    expect(body.speed).toBeLessThan(0);
   });
 
   it('is slower offroad and stops at the snowbank', () => {
     const on = bodyAt(10);
     const off = bodyAt(10, 9);
-    drive(on, full, 1.5);
-    drive(off, full, 1.5);
+    drive(on, neutral, 1.5);
+    drive(off, neutral, 1.5);
     expect(off.speed).toBeLessThan(on.speed);
     const bank = bodyAt(10, 9);
     bank.faceY += Math.PI / 2;
-    drive(bank, full, 5);
+    drive(bank, neutral, 5);
     const proj = projectOnTrack(track, bank.x, bank.z);
     expect(Math.abs(proj.lateral)).toBeLessThanOrEqual(SNOWY_VILLAGE.width / 2 + SNOWY_VILLAGE.shoulder + 0.5);
   });
@@ -87,14 +94,14 @@ describe('stepSleigh', () => {
   it('steers right when moveX is positive', () => {
     const body = bodyAt(10);
     const before = body.faceY;
-    drive(body, { moveX: 1, moveZ: -1, jump: false }, 1);
+    drive(body, { moveX: 1, moveZ: 0, jump: false }, 1);
     expect(body.faceY).toBeLessThan(before);
   });
 
   it('charges a drift and fires a mini-turbo on release', () => {
     const body = bodyAt(10);
-    let now = drive(body, full, 3);
-    // Hold speed constant so leaving the road in the (tight) turn cannot cancel the drift in this test.
+    let now = drive(body, neutral, 3);
+    // Hold speed constant so leaving the road in the turn cannot cancel the drift in this test.
     const hold = (input: { moveX: number; moveZ: number; jump: boolean }, seconds: number): void => {
       for (let i = 0; i < seconds * 30; i += 1) {
         now += DT;
@@ -102,34 +109,34 @@ describe('stepSleigh', () => {
         stepSleigh(body, input, world, track, DT, now);
       }
     };
-    hold({ moveX: 1, moveZ: -1, jump: true }, SLEIGH.driftChargeSeconds + 0.4);
+    hold({ moveX: 1, moveZ: 0, jump: true }, SLEIGH.driftChargeSeconds + 0.3);
     expect(body.driftDir).toBe(1);
-    hold({ moveX: 0, moveZ: -1, jump: false }, DT * 2);
+    hold({ moveX: 0, moveZ: 0, jump: false }, DT * 2);
     expect(body.boostUntil).toBeGreaterThan(now);
     expect(body.driftBoostAt).toBeGreaterThan(0);
   });
 
   it('removes steering control while spinning out', () => {
     const body = bodyAt(10);
-    drive(body, full, 2);
+    drive(body, neutral, 2);
     spinOut(body, 2);
     const heading = body.faceY;
-    drive(body, { moveX: 1, moveZ: -1, jump: false }, 0.5, 2);
+    drive(body, { moveX: 1, moveZ: 0, jump: false }, 0.5, 2);
     expect(body.faceY).toBe(heading);
   });
 
   it('boosts above top speed', () => {
     const body = bodyAt(10);
-    const now = drive(body, full, 3);
+    const now = drive(body, neutral, 3);
     applyBoost(body, now, 1.6, 1.45);
-    drive(body, full, 0.6, now);
+    drive(body, neutral, 0.6, now);
     expect(body.speed).toBeGreaterThan(SLEIGH.topSpeed * 1.2);
   });
 
   it('is deterministic', () => {
     const a = bodyAt(10);
     const b = bodyAt(10);
-    const input = { moveX: 0.4, moveZ: -1, jump: false };
+    const input = { moveX: 0.4, moveZ: 0, jump: false };
     drive(a, input, 3);
     drive(b, input, 3);
     expect(a.x).toBe(b.x);
@@ -143,46 +150,61 @@ describe('stepSleigh', () => {
   });
 });
 
-describe('smooth steering and controlled drifting', () => {
-  const full = { moveX: 0, moveZ: -1, jump: false };
+describe('smooth steering and Mario-Kart drifting', () => {
+  const neutral = { moveX: 0, moveZ: 0, jump: false };
 
   it('eases steering in instead of snapping to full lock', () => {
     const body = bodyAt(10);
-    drive(body, full, 3);
+    drive(body, neutral, 3);
     const now = 3;
-    stepSleigh(body, { moveX: 1, moveZ: -1, jump: false }, world, track, DT, now + DT);
+    stepSleigh(body, { moveX: 1, moveZ: 0, jump: false }, world, track, DT, now + DT);
     expect(body.steer).toBeGreaterThan(0);
     expect(body.steer).toBeLessThan(0.5);
-    drive(body, { moveX: 1, moveZ: -1, jump: false }, 0.5, now);
+    drive(body, { moveX: 1, moveZ: 0, jump: false }, 0.5, now);
     expect(body.steer).toBe(1);
-    drive(body, full, 0.5, now + 0.5);
+    drive(body, neutral, 0.5, now + 0.5);
     expect(body.steer).toBe(0);
   });
 
-  it('needs gas to start a drift', () => {
-    const noGas = bodyAt(10);
-    let now = drive(noGas, full, 3);
-    for (let i = 0; i < 10; i += 1) {
-      now += DT;
-      noGas.speed = SLEIGH.topSpeed;
-      stepSleigh(noGas, { moveX: 1, moveZ: 0, jump: true }, world, track, DT, now);
-    }
-    expect(noGas.driftDir).toBe(0);
-    const gas = bodyAt(10);
-    now = drive(gas, full, 3);
-    stepSleigh(gas, { moveX: 1, moveZ: -1, jump: true }, world, track, DT, now + DT);
-    expect(gas.driftDir).toBe(1);
+  it('starts a drift without gas and buffers Space pressed before steering', () => {
+    const body = bodyAt(10);
+    let now = drive(body, neutral, 3);
+    stepSleigh(body, { moveX: 0, moveZ: 0, jump: true }, world, track, DT, (now += DT));
+    expect(body.driftDir).toBe(0);
+    stepSleigh(body, { moveX: 0.5, moveZ: 0, jump: true }, world, track, DT, (now += DT));
+    expect(body.driftDir).toBe(1);
   });
 
-  it('keeps drifting without gas until speed falls, and braking tightens the arc', () => {
+  it('modulates drift arc smoothly: counter-steer wide < neutral < turn-in tight', () => {
+    const runDrift = (steerX: number) => {
+      const body = bodyAt(10);
+      let now = drive(body, neutral, 3);
+      stepSleigh(body, { moveX: 1, moveZ: 0, jump: true }, world, track, DT, (now += DT));
+      const start = body.faceY;
+      for (let i = 0; i < 18; i += 1) {
+        now += DT;
+        body.speed = SLEIGH.topSpeed;
+        stepSleigh(body, { moveX: steerX, moveZ: 0, jump: true }, world, track, DT, now);
+      }
+      return { body, turned: Math.abs(body.faceY - start) };
+    };
+    const wide = runDrift(-1);
+    const mid = runDrift(0);
+    const tight = runDrift(1);
+    expect(wide.turned).toBeLessThan(mid.turned);
+    expect(mid.turned).toBeLessThan(tight.turned);
+    expect(tight.body.driftCharge).toBeGreaterThan(wide.body.driftCharge);
+  });
+
+  it('keeps drifting smoothly and braking tightens the arc', () => {
     const make = (brake: boolean) => {
       const body = bodyAt(10);
-      let now = drive(body, full, 3);
-      stepSleigh(body, { moveX: 1, moveZ: -1, jump: true }, world, track, DT, (now += DT));
+      let now = drive(body, neutral, 3);
+      stepSleigh(body, { moveX: 1, moveZ: 0, jump: true }, world, track, DT, (now += DT));
       const start = body.faceY;
       for (let i = 0; i < 12; i += 1) {
         now += DT;
-        stepSleigh(body, { moveX: 0, moveZ: brake ? 1 : -1, jump: true }, world, track, DT, now);
+        stepSleigh(body, { moveX: 0, moveZ: brake ? 1 : 0, jump: true }, world, track, DT, now);
       }
       return { body, turned: Math.abs(body.faceY - start) };
     };

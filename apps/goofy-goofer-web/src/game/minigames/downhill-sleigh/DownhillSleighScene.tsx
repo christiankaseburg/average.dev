@@ -1,4 +1,3 @@
-import { useGameRuntime } from '../../core/runtime';
 import { SpeedLines } from '../sleigh-race/effects/SpeedLines';
 import {
   DownhillBoostPads,
@@ -11,10 +10,8 @@ import {
 } from './DownhillObjects';
 import { DownhillTrackSurface } from './DownhillTrackSurface';
 
-/** Downhill Sleigh scene: 3D alpine slope, ski-jump ramps, obstacles, items, decor, and spray. */
+/** Downhill Sleigh scene: 3D alpine slope, ski-jump ramps, obstacles, items, decor, spray, and speed lines. */
 export function DownhillSleighScene() {
-  const runtime = useGameRuntime();
-  const rich = runtime.quality.tier === 'high';
   return (
     <>
       <DownhillTrackSurface />
@@ -25,7 +22,7 @@ export function DownhillSleighScene() {
       <DownhillDynamicEntities />
       <DownhillDecor />
       <DownhillParticles />
-      {rich ? <SpeedLines /> : null}
+      <SpeedLines />
     </>
   );
 }

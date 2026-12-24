@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { pointAtDownhill, projectOnDownhill } from '@average.dev/goofy-goofer-shared';
-import { downhillPitchFor } from './DownhillSledVehicle';
+import { downhillPitchFor, tuckRiderTransform } from './DownhillSledVehicle';
 import { buildDownhillCheckerStrip, buildDownhillRibbon, downhillProfiles } from './downhillTrackGeometry';
 import { getDownhillTrackBundle } from './downhillWorld';
 
@@ -47,5 +47,22 @@ describe('downhillPitchFor', () => {
     expect(groundedPitch).toBeGreaterThan(0);
     expect(downhillPitchFor(-0.15, false, 'jump')).toBeLessThan(groundedPitch);
     expect(downhillPitchFor(-0.15, false, 'fall')).toBeGreaterThan(groundedPitch);
+  });
+});
+
+describe('tuckRiderTransform', () => {
+  it('is identity when not tucking and ducks forward with aero squash when tucked', () => {
+    expect(tuckRiderTransform(0)).toEqual({
+      offsetY: 0,
+      pitchX: 0,
+      scaleX: 1,
+      scaleY: 1,
+      scaleZ: 1,
+    });
+    const tucked = tuckRiderTransform(1);
+    expect(tucked.offsetY).toBeLessThan(-0.15);
+    expect(tucked.pitchX).toBeGreaterThan(0.4);
+    expect(tucked.scaleY).toBeLessThan(1);
+    expect(tucked.scaleZ).toBeGreaterThan(1);
   });
 });

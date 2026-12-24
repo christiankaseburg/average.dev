@@ -17,7 +17,7 @@ function setup() {
 }
 
 describe('TouchControls sleigh scheme', () => {
-  it('Drift also holds gas, because drifting still needs it', () => {
+  it('omits the Gas button and drives Drift (green) and Item (red) independently', () => {
     const sent: PlayerInputPayload[] = [];
     let seq = 0;
     const controller = new InputController({
@@ -25,14 +25,43 @@ describe('TouchControls sleigh scheme', () => {
     });
     controller.setEnabled(true);
     render(<TouchControls controller={controller} onPause={vi.fn()} scheme="sleigh" />);
-    fireEvent.pointerDown(screen.getByLabelText('Drift'), { pointerId: 3 });
+    expect(screen.queryByLabelText('Gas')).toBeNull();
+    const drift = screen.getByLabelText('Drift');
+    const item = screen.getByLabelText('Item');
+    expect(drift.getAttribute('data-button-color')).toBe('green');
+    expect(item.getAttribute('data-button-color')).toBe('red');
+
+    fireEvent.pointerDown(drift, { pointerId: 3 });
     const down = sent[sent.length - 1];
     expect(down.jump).toBe(true);
-    expect(down.moveZ).toBe(-1);
-    fireEvent.pointerUp(screen.getByLabelText('Drift'), { pointerId: 3 });
-    const up = sent[sent.length - 1];
-    expect(up.jump).toBe(false);
-    expect(up.moveZ).toBe(0);
+    expect(down.moveZ).toBe(0);
+    fireEvent.pointerUp(drift, { pointerId: 3 });
+    expect(sent[sent.length - 1].jump).toBe(false);
+
+    fireEvent.pointerDown(item, { pointerId: 4 });
+    expect(sent[sent.length - 1].push).toBe(true);
+    fireEvent.pointerUp(item, { pointerId: 4 });
+    expect(sent[sent.length - 1].push).toBe(false);
+  });
+});
+
+describe('TouchControls downhill_sleigh scheme', () => {
+  it('drives Tuck throttle (moveZ = -1) with visual pressed feedback', () => {
+    const sent: PlayerInputPayload[] = [];
+    let seq = 0;
+    const controller = new InputController({
+      sink: { nextInputSeq: () => (seq += 1), sendInput: (i) => void sent.push(i) },
+    });
+    controller.setEnabled(true);
+    render(<TouchControls controller={controller} onPause={vi.fn()} scheme="downhill_sleigh" />);
+    const tuck = screen.getByLabelText('Tuck');
+    expect(tuck.getAttribute('data-pressed')).toBe('false');
+    fireEvent.pointerDown(tuck, { pointerId: 5 });
+    expect(tuck.getAttribute('data-pressed')).toBe('true');
+    expect(sent[sent.length - 1].moveZ).toBe(-1);
+    fireEvent.pointerUp(tuck, { pointerId: 5 });
+    expect(tuck.getAttribute('data-pressed')).toBe('false');
+    expect(sent[sent.length - 1].moveZ).toBe(0);
   });
 });
 

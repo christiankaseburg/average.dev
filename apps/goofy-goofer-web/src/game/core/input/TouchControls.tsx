@@ -88,7 +88,13 @@ const stickThumbStyle: CSSProperties = {
   boxShadow: '0 3px 10px rgba(20,40,90,0.3)',
 };
 
-function actionButtonStyle(color: string, size: number, right: number, bottom: string): CSSProperties {
+function actionButtonStyle(
+  color: string,
+  size: number,
+  right: number,
+  bottom: string,
+  pressed = false,
+): CSSProperties {
   return {
     position: 'absolute',
     right,
@@ -107,7 +113,11 @@ function actionButtonStyle(color: string, size: number, right: number, bottom: s
     fontSize: size >= 92 ? 20 : 16,
     letterSpacing: '0.02em',
     textShadow: '0 2px 3px rgba(0,0,0,0.28)',
-    boxShadow: '0 6px 16px rgba(10,20,60,0.32)',
+    boxShadow: pressed
+      ? '0 0 0 4px rgba(255,255,255,0.65), 0 3px 10px rgba(10,20,60,0.38)'
+      : '0 6px 16px rgba(10,20,60,0.32)',
+    transform: pressed ? 'scale(0.92)' : 'scale(1)',
+    transition: 'transform 80ms ease, box-shadow 80ms ease',
     pointerEvents: 'auto',
     touchAction: 'none',
     cursor: 'pointer',
@@ -155,6 +165,11 @@ export function TouchControls({ controller, onPause, scheme = 'on_foot' }: Touch
   const baseRef = useRef<HTMLDivElement>(null);
   const thumbRef = useRef<HTMLDivElement>(null);
   const originRef = useRef<StickOrigin | null>(null);
+  const [pressed, setPressed] = useState<Readonly<Record<string, boolean>>>({});
+
+  const setBtnPressed = (id: string, down: boolean): void => {
+    setPressed((prev) => (prev[id] === down ? prev : { ...prev, [id]: down }));
+  };
 
   const placeBase = (x: number, y: number): void => {
     const base = baseRef.current;
@@ -207,15 +222,27 @@ export function TouchControls({ controller, onPause, scheme = 'on_foot' }: Touch
     if (originRef.current?.pointerId === e.pointerId) resetStick();
   };
 
-  const hold = (apply: (down: boolean) => void) => ({
+  const hold = (id: string, apply: (down: boolean) => void) => ({
+    'data-pressed': pressed[id] ? 'true' : 'false',
     onPointerDown: (e: ReactPointerEvent<HTMLDivElement>) => {
       e.preventDefault();
+      e.stopPropagation();
       capturePointer(e.currentTarget, e.pointerId);
+      setBtnPressed(id, true);
       apply(true);
     },
-    onPointerUp: () => apply(false),
-    onPointerCancel: () => apply(false),
-    onLostPointerCapture: () => apply(false),
+    onPointerUp: () => {
+      setBtnPressed(id, false);
+      apply(false);
+    },
+    onPointerCancel: () => {
+      setBtnPressed(id, false);
+      apply(false);
+    },
+    onLostPointerCapture: () => {
+      setBtnPressed(id, false);
+      apply(false);
+    },
   });
 
   return (
@@ -237,25 +264,26 @@ export function TouchControls({ controller, onPause, scheme = 'on_foot' }: Touch
       {downhill ? (
         <>
           <div
-            style={actionButtonStyle(GREEN_BUTTON, 96, 22, bottomInset)}
+            style={actionButtonStyle(GREEN_BUTTON, 96, 22, bottomInset, pressed.jump)}
             aria-label="Jump"
             data-button-color="green"
             role="button"
-            {...hold((down) => controller.setTouchJump(down))}
+            {...hold('jump', (down) => controller.setTouchJump(down))}
           >
             Jump
           </div>
           <div
             style={actionButtonStyle(
               GREEN_BUTTON,
-              78,
-              134,
-              'calc(30px + env(safe-area-inset-bottom, 0px))',
+              82,
+              126,
+              'calc(26px + env(safe-area-inset-bottom, 0px))',
+              pressed.tuck,
             )}
             aria-label="Tuck"
             data-button-color="green"
             role="button"
-            {...hold((down) => controller.setTouchThrottle(down))}
+            {...hold('tuck', (down) => controller.setTouchThrottle(down))}
           >
             Tuck
           </div>
@@ -265,11 +293,12 @@ export function TouchControls({ controller, onPause, scheme = 'on_foot' }: Touch
               82,
               32,
               'calc(134px + env(safe-area-inset-bottom, 0px))',
+              pressed.item,
             )}
             aria-label="Item"
             data-button-color="red"
             role="button"
-            {...hold((down) => controller.setTouchPush(down))}
+            {...hold('item', (down) => controller.setTouchPush(down))}
           >
             Item
           </div>
@@ -277,42 +306,26 @@ export function TouchControls({ controller, onPause, scheme = 'on_foot' }: Touch
       ) : sleigh ? (
         <>
           <div
-            style={actionButtonStyle(GREEN_BUTTON, 100, 22, bottomInset)}
-            aria-label="Gas"
+            style={actionButtonStyle(GREEN_BUTTON, 96, 22, bottomInset, pressed.drift)}
+            aria-label="Drift"
             data-button-color="green"
             role="button"
-            {...hold((down) => controller.setTouchThrottle(down))}
-          >
-            Go!
-          </div>
-          <div
-            style={actionButtonStyle(
-              RED_BUTTON,
-              78,
-              138,
-              'calc(30px + env(safe-area-inset-bottom, 0px))',
-            )}
-            aria-label="Drift"
-            data-button-color="red"
-            role="button"
-            {...hold((down) => {
-              controller.setTouchJump(down);
-              controller.setTouchDriftGas(down);
-            })}
+            {...hold('drift', (down) => controller.setTouchJump(down))}
           >
             Drift
           </div>
           <div
             style={actionButtonStyle(
               RED_BUTTON,
-              82,
-              32,
-              'calc(138px + env(safe-area-inset-bottom, 0px))',
+              86,
+              124,
+              'calc(112px + env(safe-area-inset-bottom, 0px))',
+              pressed.item,
             )}
             aria-label="Item"
             data-button-color="red"
             role="button"
-            {...hold((down) => controller.setTouchPush(down))}
+            {...hold('item', (down) => controller.setTouchPush(down))}
           >
             Item
           </div>
@@ -320,11 +333,11 @@ export function TouchControls({ controller, onPause, scheme = 'on_foot' }: Touch
       ) : (
         <>
           <div
-            style={actionButtonStyle(RED_BUTTON, 92, 22, bottomInset)}
+            style={actionButtonStyle(RED_BUTTON, 92, 22, bottomInset, pressed.action)}
             aria-label={feast ? 'Dash' : 'Push'}
             data-button-color="red"
             role="button"
-            {...hold((down) => controller.setTouchPush(down))}
+            {...hold('action', (down) => controller.setTouchPush(down))}
           >
             {feast ? 'Dash' : 'Push'}
           </div>
@@ -334,11 +347,12 @@ export function TouchControls({ controller, onPause, scheme = 'on_foot' }: Touch
               86,
               124,
               'calc(112px + env(safe-area-inset-bottom, 0px))',
+              pressed.jump,
             )}
             aria-label="Jump"
             data-button-color="green"
             role="button"
-            {...hold((down) => controller.setTouchJump(down))}
+            {...hold('jump', (down) => controller.setTouchJump(down))}
           >
             Jump
           </div>

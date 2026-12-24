@@ -21,6 +21,8 @@ export interface DownhillBody extends SleighBody {
   lastRampS: number;
   lastRampLaunchVy: number;
   lastRampBoostPower: number;
+  /** True while holding forward/Tuck (not spinning out). */
+  tucking: boolean;
 }
 
 export function createDownhillBody(x = 0, y = 0, z = 0, faceY = 0): DownhillBody {
@@ -31,6 +33,7 @@ export function createDownhillBody(x = 0, y = 0, z = 0, faceY = 0): DownhillBody
     lastRampS: 0,
     lastRampLaunchVy: 0,
     lastRampBoostPower: 1,
+    tucking: false,
   };
 }
 
@@ -149,8 +152,10 @@ export function stepDownhillSleigh(
   );
 
   if (spinning) {
+    body.tucking = false;
     body.speed = approach(body.speed, 0, DOWNHILL.brakeDecel * dt);
   } else {
+    body.tucking = throttle > 0.05;
     const { target, rate } = currentDownhillTargetSpeed(body, throttle, now);
     const effectiveRate = body.speed > target ? Math.max(rate, DOWNHILL.coastDecel * 2) : rate;
     body.speed = approach(body.speed, target, effectiveRate * dt);
@@ -158,7 +163,8 @@ export function stepDownhillSleigh(
     const speedFactor = Math.min(1, Math.abs(body.speed) / DOWNHILL.minSteerSpeed);
     const speedLoss = 1 - DOWNHILL.highSpeedTurnLoss * Math.min(1, Math.abs(body.speed) / DOWNHILL.tuckSpeed);
     const airMul = body.grounded ? 1 : DOWNHILL.airSteerFactor;
-    body.faceY -= body.steer * DOWNHILL.turnRate * speedFactor * speedLoss * airMul * dt;
+    const tuckMul = body.tucking ? DOWNHILL.tuckTurnMul : 1;
+    body.faceY -= body.steer * DOWNHILL.turnRate * speedFactor * speedLoss * airMul * tuckMul * dt;
   }
 
   // Keep heading roughly downhill so players cannot accidentally turn back uphill.

@@ -59,11 +59,11 @@ export function CameraRig({ preset }: CameraRigProps) {
       const speed = Math.hypot(target.vx, target.vz);
       const selfId = runtime.store.getSnapshot().selfSessionId;
       const racer = runtime.store.transforms.latest(`p:${selfId}`)?.racer;
-      const boostTarget = racer && racer.boostLeft > 0 ? 1 : 0;
+      const boostTarget = racer && racer.boostLeft > 0 ? 1 : target.tucking ? 0.55 : 0;
       rig.boost += (boostTarget - rig.boost) * (1 - Math.exp(-6 * Math.min(dt, 0.1)));
       const yawK = rig.initialized ? 1 - Math.exp(-CHASE_YAW_DAMPING * Math.min(dt, 0.1)) : 1;
       rig.yaw = lerpAngle(rig.yaw, target.rotY, yawK);
-      planChase(target.x, target.y, target.z, rig.yaw, Math.min(1, speed / 17), rig.boost, aspect, rig.plan);
+      planChase(target.x, target.y, target.z, rig.yaw, Math.min(1, speed / 23.5), rig.boost, aspect, rig.plan);
     } else if (preset === 'feast') {
       planFeast(target.x, target.y, target.z, target.scale || 1, aspect, rig.plan);
     } else {

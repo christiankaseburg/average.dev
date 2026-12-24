@@ -73,12 +73,29 @@ const GOLD_FRAGMENT = /* glsl */ `
   }
 `;
 
-export type ShellKind = 'boost' | 'shield' | 'gold';
+const DRIFT_READY_FRAGMENT = /* glsl */ `
+  uniform float uTime;
+  uniform float uIntensity;
+  varying vec3 vNormalView;
+  varying vec3 vViewDir;
+  varying vec3 vLocal;
+  void main() {
+    float fres = pow(1.0 - abs(dot(normalize(vNormalView), normalize(vViewDir))), 2.2);
+    float band = smoothstep(0.35, -0.75, vLocal.y);
+    float shimmer = 0.72 + 0.28 * sin(uTime * 24.0 + vLocal.z * 6.0);
+    vec3 col = mix(vec3(0.05, 0.55, 1.0), vec3(0.3, 0.92, 1.0), fres);
+    float alpha = (0.08 + fres * 0.85) * band * shimmer * uIntensity;
+    gl_FragColor = vec4(col, alpha);
+  }
+`;
+
+export type ShellKind = 'boost' | 'shield' | 'gold' | 'driftReady';
 
 const FRAGMENTS: Readonly<Record<ShellKind, string>> = {
   boost: BOOST_FRAGMENT,
   shield: SHIELD_FRAGMENT,
   gold: GOLD_FRAGMENT,
+  driftReady: DRIFT_READY_FRAGMENT,
 };
 
 export interface ShellUniforms {

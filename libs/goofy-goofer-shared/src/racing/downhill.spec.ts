@@ -83,7 +83,10 @@ describe('stepDownhillSleigh', () => {
     }
 
     expect(coast.speed).toBeGreaterThan(DOWNHILL.baseSpeed * 0.9);
-    expect(tuck.speed).toBeGreaterThan(coast.speed);
+    expect(tuck.speed).toBeGreaterThan(22);
+    expect(tuck.tucking).toBe(true);
+    expect(coast.tucking).toBe(false);
+    expect(brake.tucking).toBe(false);
     expect(brake.speed).toBeLessThan(coast.speed);
     expect(coast.y).toBeLessThan(spawn.y);
   });

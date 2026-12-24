@@ -48,7 +48,7 @@ export const MINIGAME_REGISTRY: Readonly<Record<MinigameId, MinigameDefinition>>
     blurb: 'Race your reindeer sleigh 3 laps around the village. Grab presents for power-ups!',
     iconKey: 'sleigh_race',
     minPlayers: 1,
-    howToPlay: 'Hold Up to go, steer with Left / Right, hold Space to drift and press E to use presents!',
+    howToPlay: 'Steer Left / Right (your sleigh goes automatically!), hold Space to drift for yellow-orange-blue rails & sparks, and press E to use presents!',
     controls: 'sleigh',
   },
   downhill_sleigh: {

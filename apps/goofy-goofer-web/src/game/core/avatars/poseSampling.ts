@@ -1,4 +1,4 @@
-import type { Collider } from '@average.dev/goofy-goofer-shared';
+import { DOWNHILL, type Collider } from '@average.dev/goofy-goofer-shared';
 import type { TransformBuffer } from '../../../state/transformBuffer';
 import type { AvatarPose } from '../poses';
 
@@ -24,6 +24,9 @@ export function writeInterpolatedPose(
   pose.anim = s.anim;
   pose.active = s.active;
   pose.grounded = s.anim !== 'jump' && s.anim !== 'fall';
+  pose.driftDir = s.racer?.driftDir ?? 0;
+  pose.driftCharge = s.racer?.driftCharge ?? 0;
+  pose.tucking = Math.hypot(s.vx, s.vz) > DOWNHILL.baseSpeed + 2.5 && (s.racer?.boostLeft ?? 0) <= 0;
   return true;
 }
 

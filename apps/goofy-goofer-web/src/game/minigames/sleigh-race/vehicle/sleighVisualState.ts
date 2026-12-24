@@ -7,6 +7,9 @@ export const VEHICLE_LAYOUT = {
   /** Reindeer origins (hooves). The lead reindeer (red nose) runs on the -X side. */
   reindeerZ: 2.7,
   reindeerX: 0.62,
+  /** Rear runner tips where drift spark plumes emit (matches `SparkLeft`/`SparkRight` empties). */
+  sparkLeft: [-0.5, 0.08, -1.15],
+  sparkRight: [0.5, 0.08, -1.15],
   /** Shifts the whole vehicle back so the physics centre sits mid-vehicle. */
   centreOffsetZ: -1.3,
   /** Visual height of the status auras. */
@@ -34,10 +37,24 @@ export function spinAngle(spinLeft: number, total: number = SLEIGH.spinSeconds):
   return eased * Math.PI * 4;
 }
 
-/** Little hop while drifting (metres), driven by the drift charge. */
+/** Visual yaw slip angle (radians) kicking the sleigh tail outward during a drift. */
+export function driftVisualYaw(driftDir: number): number {
+  if (driftDir === 0) return 0;
+  return -Math.sign(driftDir) * 0.22;
+}
+
+/** Crisp Mario-Kart entry hop (metres) lasting 0.18s when a drift engages. */
+export function driftEntryHop(elapsedSinceStart: number): number {
+  const duration = 0.18;
+  if (elapsedSinceStart < 0 || elapsedSinceStart >= duration) return 0;
+  const t = elapsedSinceStart / duration;
+  return Math.sin(t * Math.PI) * 0.18;
+}
+
+/** Little hop while drifting (metres), driven by the drift state. */
 export function hopHeight(driftDir: number, time: number): number {
   if (driftDir === 0) return 0;
-  return 0.05 + Math.abs(Math.sin(time * 14)) * 0.05;
+  return 0.04 + Math.abs(Math.sin(time * 14)) * 0.04;
 }
 
 /** Exponential smoothing toward a target (frame-rate independent). */

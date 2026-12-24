@@ -69,15 +69,7 @@ function ControlColumn({
 
 const SLEIGH_DESKTOP_ROWS: readonly ControlRow[] = [
   {
-    action: 'Go / Brake',
-    keys: (
-      <>
-        <Kbd>W</Kbd> / <Kbd>S</Kbd> or Up / Down
-      </>
-    ),
-  },
-  {
-    action: 'Steer',
+    action: 'Steer (auto-drives!)',
     keys: (
       <>
         <Kbd>A</Kbd> <Kbd>D</Kbd> or Left / Right
@@ -85,14 +77,21 @@ const SLEIGH_DESKTOP_ROWS: readonly ControlRow[] = [
     ),
   },
   { action: 'Drift (hold in a turn)', keys: <Kbd>Space</Kbd> },
+  {
+    action: 'Brake / Reverse (optional)',
+    keys: (
+      <>
+        <Kbd>S</Kbd> or Down
+      </>
+    ),
+  },
   { action: 'Use present', keys: <Kbd>E</Kbd> },
   { action: 'Pause', keys: <Kbd>Esc</Kbd> },
 ];
 
 const SLEIGH_MOBILE_ROWS: readonly ControlRow[] = [
-  { action: 'Steer', keys: 'Drag the left joystick' },
-  { action: 'Go', keys: 'Hold the green Go! button' },
-  { action: 'Drift', keys: 'Hold the red Drift button in a turn' },
+  { action: 'Steer (auto-drives!)', keys: 'Point left / right on the joystick' },
+  { action: 'Drift', keys: 'Hold the green Drift button in a turn' },
   { action: 'Use present', keys: 'Tap the red Item button' },
   { action: 'Pause', keys: 'Tap Pause at the top' },
 ];

@@ -14,11 +14,13 @@ import { CharacterModel } from '../../../core/avatars/CharacterModel';
 import type { AvatarPose } from '../../../core/poses';
 import { useGameRuntime } from '../../../core/runtime';
 import type { AvatarBodyProps } from '../../ClientMinigameModule';
+import { DriftSparks } from '../effects/DriftSparks';
 import { StatusAuras } from '../effects/StatusAuras';
 import {
   VEHICLE_LAYOUT,
+  driftEntryHop,
+  driftVisualYaw,
   gallopTimeScale,
-  hopHeight,
   leanFromYawRate,
   reindeerStateFor,
   smoothTo,
@@ -153,7 +155,14 @@ function Reindeer({ modelKey, pose, castShadow, phase }: ReindeerProps) {
 export function SleighVehicle({ sessionId, modelKey, pose, castShadow }: AvatarBodyProps) {
   const runtime = useGameRuntime();
   const bodyRef = useRef<Group>(null);
-  const motion = useRef({ prevRot: 0, yawRate: 0, initialized: false });
+  const motion = useRef({
+    prevRot: 0,
+    yawRate: 0,
+    driftYaw: 0,
+    prevDriftDir: 0,
+    driftStartedAt: -10,
+    initialized: false,
+  });
   const sleighModel = useModel('sleigh');
   const sleighRoot = useMemo(() => {
     if (!sleighModel) return null;
@@ -174,10 +183,17 @@ export function SleighVehicle({ sessionId, modelKey, pose, castShadow }: AvatarB
     m.prevRot = pose.rotY;
     m.yawRate = smoothTo(m.yawRate, dt > 0 ? delta / dt : 0, dt, 10);
     const racer = runtime.store.transforms.latest(`p:${sessionId}`)?.racer;
+    const driftDir = pose.driftDir ?? racer?.driftDir ?? 0;
+    if (driftDir !== 0 && m.prevDriftDir === 0) {
+      m.driftStartedAt = clock.elapsedTime;
+    }
+    m.prevDriftDir = driftDir;
+    m.driftYaw = smoothTo(m.driftYaw, driftVisualYaw(driftDir), dt, 10);
+
     const speedScale = Math.min(1, Math.hypot(pose.vx, pose.vz) / 10);
     group.rotation.z = leanFromYawRate(m.yawRate) * speedScale;
-    group.rotation.y = spinAngle(racer?.spinLeft ?? 0);
-    group.position.y = hopHeight(racer?.driftDir ?? 0, clock.elapsedTime);
+    group.rotation.y = spinAngle(racer?.spinLeft ?? 0) + m.driftYaw;
+    group.position.y = driftEntryHop(clock.elapsedTime - m.driftStartedAt);
   });
 
   const [seatX, seatY, seatZ] = VEHICLE_LAYOUT.seat;
@@ -186,6 +202,7 @@ export function SleighVehicle({ sessionId, modelKey, pose, castShadow }: AvatarB
     <group ref={bodyRef}>
       <group position={[0, 0, centreOffsetZ]}>
         {sleighRoot ? <primitive object={sleighRoot} /> : <PlaceholderSleigh />}
+        <DriftSparks pose={pose} />
         <group position={[seatX, seatY, seatZ]}>
           <CharacterModel modelKey={modelKey} pose={pose} castShadow={castShadow} seated />
         </group>
@@ -196,7 +213,7 @@ export function SleighVehicle({ sessionId, modelKey, pose, castShadow }: AvatarB
           <Reindeer modelKey="reindeer" pose={pose} castShadow={castShadow} phase={0.18} />
         </group>
       </group>
-      <StatusAuras sessionId={sessionId} />
+      <StatusAuras sessionId={sessionId} pose={pose} />
     </group>
   );
 }

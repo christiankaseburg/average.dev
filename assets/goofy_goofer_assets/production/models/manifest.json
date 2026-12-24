@@ -104,17 +104,17 @@
     "sleigh": {
       "file": "vehicles/sleigh.glb",
       "type": "model",
-      "bytes": 56776
+      "bytes": 59156
     },
     "reindeer": {
       "file": "vehicles/reindeer.glb",
       "type": "model",
-      "bytes": 73068
+      "bytes": 73048
     },
     "reindeer_lead": {
       "file": "vehicles/reindeer_lead.glb",
       "type": "model",
-      "bytes": 73940
+      "bytes": 73960
     },
     "item_box": {
       "file": "maps/item_box.glb",

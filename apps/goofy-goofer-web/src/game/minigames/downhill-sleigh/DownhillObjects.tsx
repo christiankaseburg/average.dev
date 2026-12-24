@@ -289,6 +289,16 @@ const SNOW_SPRAY: BurstConfig = {
   radius: 0.38,
   grow: 0.5,
 };
+const TUCK_SNOW_SPRAY: BurstConfig = {
+  count: 4,
+  speed: [0.9, 2.5],
+  up: [1.0, 2.6],
+  life: [0.35, 0.65],
+  size: [0.24, 0.44],
+  palette: makePalette(['#ffffff', '#d6f1ff', '#9ad7f5']),
+  radius: 0.28,
+  grow: 0.72,
+};
 const BOOST_TRAIL: BurstConfig = {
   count: 2,
   speed: [0.2, 0.9],
@@ -320,11 +330,18 @@ export function DownhillParticles() {
         return;
       }
       timers.set(id, 0);
-      const backX = pose.x - Math.sin(pose.rotY) * 1.1;
-      const backZ = pose.z - Math.cos(pose.rotY) * 1.1;
+      const sin = Math.sin(pose.rotY);
+      const cos = Math.cos(pose.rotY);
+      const backX = pose.x - sin * 1.1;
+      const backZ = pose.z - cos * 1.1;
+      const rightX = -cos;
+      const rightZ = sin;
       const racer = runtime.store.transforms.latest(`p:${id}`)?.racer;
       if (racer && racer.boostLeft > 0) {
         system.emit(backX, pose.y + 0.45, backZ, BOOST_TRAIL);
+      } else if (pose.tucking && pose.grounded) {
+        system.emit(backX + rightX * 0.48, pose.y + 0.14, backZ + rightZ * 0.48, TUCK_SNOW_SPRAY);
+        system.emit(backX - rightX * 0.48, pose.y + 0.14, backZ - rightZ * 0.48, TUCK_SNOW_SPRAY);
       } else if (pose.grounded && Math.hypot(pose.vx, pose.vz) > 6) {
         system.emit(backX, pose.y + 0.12, backZ, SNOW_SPRAY);
       }

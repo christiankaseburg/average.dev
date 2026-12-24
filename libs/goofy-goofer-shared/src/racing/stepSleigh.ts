@@ -95,9 +95,11 @@ function clampToSnowbank(body: SleighBody, track: BuiltTrack): void {
 }
 
 /**
- * One fixed step of the arcade sleigh. Input: steer = moveX, throttle = -moveZ, `jump` = drift held.
- * Steering is eased (smooth turns on a keyboard). Drifting needs gas to start, holds while the
- * button is held, and can be shaped: steer in/out to widen or tighten, brake to tighten the arc.
+ * One fixed step of the Mario-Kart-style arcade sleigh. Input: steer = moveX, brake = moveZ > 0,
+ * `jump` = drift held. The sleigh auto-accelerates up to top speed with no gas key required.
+ * Steering is eased (smooth turns on a keyboard). Drifting locks in while Drift is held and
+ * steering crosses the threshold (buffering Space-before-steer), holds while Drift stays held,
+ * and scales smoothly between wide counter-steer and tight turn-in arcs.
  * Pure + deterministic: used by the server for every racer and by the client to predict the local one.
  */
 export function stepSleigh(
@@ -110,6 +112,7 @@ export function stepSleigh(
 ): void {
   const input = sanitizeAxes(rawInput);
   const throttle = -input.moveZ;
+  const braking = throttle < -0.05;
   const spinning = isSpinning(body, now);
   body.bumped = false;
 
@@ -120,11 +123,11 @@ export function stepSleigh(
   const steer = body.steer;
 
   const top = currentTopSpeed(body, now);
-  // Drift: starts with gas + steering at speed, then holds (with a lower speed floor) while Space is held.
+  // Drift: auto-accelerates so no gas key is needed; holding Drift buffers until steering crosses the threshold.
   const startSpeed = SLEIGH.topSpeed * SLEIGH.driftMinSpeedFactor;
   const holdSpeed = SLEIGH.topSpeed * SLEIGH.driftHoldSpeedFactor;
   if (body.driftDir === 0) {
-    if (input.jump && !spinning && throttle > 0.05 && body.speed > startSpeed && Math.abs(input.moveX) > 0.2) {
+    if (input.jump && !spinning && body.speed > startSpeed && Math.abs(input.moveX) > SLEIGH.driftSteerStartThreshold) {
       body.driftDir = Math.sign(input.moveX);
       body.driftCharge = 0;
     }
@@ -136,7 +139,9 @@ export function stepSleigh(
     body.driftDir = 0;
     body.driftCharge = 0;
   } else {
-    body.driftCharge += dt;
+    const bias = steer * body.driftDir;
+    const chargeRate = Math.max(SLEIGH.driftChargeMinRate, 1 + SLEIGH.driftChargeTightBonus * bias);
+    body.driftCharge += dt * chargeRate;
   }
   body.driftHeld = input.jump;
 
@@ -144,12 +149,9 @@ export function stepSleigh(
   if (spinning) {
     body.speed = approach(body.speed, 0, SLEIGH.brake * dt);
   } else {
-    let target = 0;
-    let rate: number = SLEIGH.coastDecel;
-    if (throttle > 0.05) {
-      target = top * throttle;
-      rate = SLEIGH.accel * (isBoosting(body, now) ? SLEIGH.boostAccelMul : 1);
-    } else if (throttle < -0.05) {
+    let target: number = top;
+    let rate: number = SLEIGH.accel * (isBoosting(body, now) ? SLEIGH.boostAccelMul : 1);
+    if (braking) {
       if (drifting) {
         // Feathering the brake in a drift: scrub a little speed, keep it controlled.
         target = top * SLEIGH.driftBrakeSpeedFactor;
@@ -163,8 +165,11 @@ export function stepSleigh(
     if (body.speed > top) rate = Math.max(rate, SLEIGH.coastDecel * 2);
     body.speed = approach(body.speed, target, rate * dt);
 
-    const brakeTighten = drifting && throttle < -0.05 ? SLEIGH.driftBrakeTighten : 0;
-    const driftTurn = drifting ? body.driftDir * (0.85 + 0.45 * steer * body.driftDir + brakeTighten) * SLEIGH.driftTurnMul : steer;
+    const driftBias = steer * body.driftDir;
+    const brakeTighten = drifting && braking ? SLEIGH.driftBrakeTighten : 0;
+    const driftTurn = drifting
+      ? body.driftDir * (SLEIGH.driftTurnBase + SLEIGH.driftTurnSteer * driftBias + brakeTighten) * SLEIGH.driftTurnMul
+      : steer;
     const direction = body.speed < -0.1 ? -1 : 1;
     const speedLoss = 1 - SLEIGH.highSpeedTurnLoss * Math.min(1, Math.abs(body.speed) / SLEIGH.topSpeed);
     body.faceY -= driftTurn * SLEIGH.turnRate * steerFactor(body.speed) * speedLoss * direction * dt;
@@ -173,7 +178,7 @@ export function stepSleigh(
   const grip = drifting ? SLEIGH.driftGrip : SLEIGH.grip;
   const k = Math.min(1, grip * dt);
   // While drifting the sleigh keeps sliding a little outside the heading.
-  const slide = drifting ? body.driftDir * 0.35 : 0;
+  const slide = drifting ? body.driftDir * SLEIGH.driftSlideAngle : 0;
   const moveAngle = body.faceY + slide;
   body.vx += (Math.sin(moveAngle) * body.speed - body.vx) * k;
   body.vz += (Math.cos(moveAngle) * body.speed - body.vz) * k;

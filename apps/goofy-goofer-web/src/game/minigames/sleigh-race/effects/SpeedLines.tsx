@@ -28,7 +28,8 @@ export function SpeedLines() {
   useFrame(({ clock, size }, dt) => {
     const selfId = runtime.store.getSnapshot().selfSessionId;
     const racer = runtime.store.transforms.latest(`p:${selfId}`)?.racer;
-    const target = racer && racer.boostLeft > 0 ? 1 : 0;
+    const pose = runtime.poses.get(selfId);
+    const target = racer && racer.boostLeft > 0 ? 1 : pose?.tucking ? 0.5 : 0;
     level.current = smoothTo(level.current, target, dt, target > level.current ? 14 : 6);
     uniforms.uIntensity.value = level.current;
     uniforms.uTime.value = clock.elapsedTime;

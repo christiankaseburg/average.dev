@@ -18,10 +18,31 @@ export interface AvatarPose {
   grounded: boolean;
   /** Visual scale multiplier (default 1; Feast Square grows players dynamically). */
   scale: number;
+  /** Active sleigh drift direction (-1/0/1) for zero-latency local rail/spark feedback. */
+  driftDir?: number;
+  /** Active sleigh drift charge (seconds) for zero-latency local rail/spark feedback. */
+  driftCharge?: number;
+  /** True while holding Tuck in Downhill Sleigh for aero crouch, wind streaks & speed rush. */
+  tucking?: boolean;
 }
 
 export function createPose(): AvatarPose {
-  return { valid: false, x: 0, y: 0, z: 0, rotY: 0, vx: 0, vz: 0, anim: '', active: true, grounded: true, scale: 1 };
+  return {
+    valid: false,
+    x: 0,
+    y: 0,
+    z: 0,
+    rotY: 0,
+    vx: 0,
+    vz: 0,
+    anim: '',
+    active: true,
+    grounded: true,
+    scale: 1,
+    driftDir: 0,
+    driftCharge: 0,
+    tucking: false,
+  };
 }
 
 export class PoseRegistry {

@@ -33,6 +33,8 @@ PI = math.pi
 # Layout constants shared with the SKILL.md / client code.
 SEAT = (0.0, 0.3, 0.55)  # character origin (feet) when seated; cushion top surface
 HARNESS = (0.0, -2.7, 0.0)  # midpoint on the ground between the reindeer
+SPARK_LEFT = (-0.5, 1.15, 0.08)  # rear tip of the left runner (glTF -0.5, 0.08, -1.15)
+SPARK_RIGHT = (0.5, 1.15, 0.08)  # rear tip of the right runner (glTF +0.5, 0.08, -1.15)
 REINDEER_X = 0.62  # reindeer sit at x = +-REINDEER_X, y = HARNESS.y
 BUDGETS = {
     "sleigh": 1800,
@@ -143,6 +145,9 @@ def build_sleigh(scene, m):
         pts = [(sx * 0.5, y, z) for y, z in curve]
         curve_struts(b, pts, 0.055, [m["gold"]], seg=5)
         b.box((0.11, 1.9, 0.06), (sx * 0.5, 0.0, 0.03), m["gold_dark"])  # flat sole
+        # Swept-back runner tail fin cap where drift spark flares originate.
+        b.box((0.09, 0.22, 0.14), (sx * 0.5, 1.16, 0.16), m["gold"], rot=(-0.45, 0, 0))
+        b.sphere(0.065, (sx * 0.5, 1.24, 0.24), m["gold"], seg=5, rings=3)
         for y in (0.7, -0.55):
             b.strut((sx * 0.5, y, 0.05), (sx * 0.48, y, 0.36), 0.05, m["wood"], seg=4)
     # Hull
@@ -189,10 +194,18 @@ def build_sleigh(scene, m):
     harness.empty_display_type = "ARROWS"
     harness.empty_display_size = 0.3
     harness.location = HARNESS
-    for e in (seat, harness):
+    spark_left = bpy.data.objects.new("SparkLeft", None)
+    spark_left.empty_display_type = "ARROWS"
+    spark_left.empty_display_size = 0.2
+    spark_left.location = SPARK_LEFT
+    spark_right = bpy.data.objects.new("SparkRight", None)
+    spark_right.empty_display_type = "ARROWS"
+    spark_right.empty_display_size = 0.2
+    spark_right.location = SPARK_RIGHT
+    for e in (seat, harness, spark_left, spark_right):
         cp.link(scene, e)
         e.parent = obj
-    return [obj, seat, harness]
+    return [obj, seat, harness, spark_left, spark_right]
 
 
 # --------------------------------------------------------------------------- reindeer

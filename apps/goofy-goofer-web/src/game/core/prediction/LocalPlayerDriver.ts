@@ -1,4 +1,4 @@
-import { SIM_DT } from '@average.dev/goofy-goofer-shared';
+import { SIM_DT, type DownhillBody, type SleighBody } from '@average.dev/goofy-goofer-shared';
 import type { PartyStore } from '../../../state/partyStore';
 import { INTERPOLATION_DELAY } from '../../../state/transformBuffer';
 import type { ClientWorld } from '../../minigames/ClientMinigameModule';
@@ -94,6 +94,20 @@ export class LocalPlayerDriver {
     pose.vz = this.scratch.vz;
     pose.active = sample.active;
     pose.grounded = this.scratch.grounded;
+    if (predictor.movement.id === 'sleigh') {
+      const sleigh = predictor.body as SleighBody;
+      pose.driftDir = sleigh.driftDir;
+      pose.driftCharge = sleigh.driftCharge;
+      pose.tucking = false;
+    } else if (predictor.movement.id === 'downhill_sleigh') {
+      pose.driftDir = 0;
+      pose.driftCharge = 0;
+      pose.tucking = (predictor.body as DownhillBody).tucking;
+    } else {
+      pose.driftDir = 0;
+      pose.driftCharge = 0;
+      pose.tucking = false;
+    }
     pose.anim = sample.anim !== '' && SERVER_ANIMS.has(sample.anim) ? sample.anim : predictor.movement.deriveAnim(predictor.body, predictor.now);
   }
 }

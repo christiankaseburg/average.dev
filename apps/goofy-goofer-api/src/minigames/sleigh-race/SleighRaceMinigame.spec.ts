@@ -97,11 +97,12 @@ describe('sleigh race server', () => {
     }
   });
 
-  it('drives forward with throttle and assigns live places', () => {
+  it('auto-accelerates forward without gas and assigns live places', () => {
     const h = startRace(['a', 'b']);
-    h.controller.handleInput('a', { seq: 1, moveX: 0, moveZ: -1, jump: false, push: false });
+    h.controller.handleInput('b', { seq: 1, moveX: 0, moveZ: 1, jump: false, push: false });
     tick(h, 3);
     expect(bodyOf(h, 'a').speed).toBeGreaterThan(8);
+    expect(bodyOf(h, 'b').speed).toBeLessThan(bodyOf(h, 'a').speed);
     expect(h.state.players.get('a')?.racer.place).toBe(1);
     expect(h.state.players.get('b')?.racer.place).toBe(2);
     expect(h.state.players.get('a')?.racer.lap).toBe(1);
