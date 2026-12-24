@@ -18,6 +18,21 @@ export interface SeasonModalTheme {
   buttonPalette: PaletteName;
 }
 
+export interface SeasonListTheme {
+  trayBg: string;
+  trayBorder: string;
+  headingColor: string;
+  pillBg: string;
+  pillBorder: string;
+  pillText: string;
+  countBg: string;
+  countBorder: string;
+  countText: string;
+  rowBorder: string;
+  slotColors: readonly [string, string, string, string];
+  emptyDotBorder: string;
+}
+
 export interface SeasonTheme {
   id: SeasonId;
   label: string;
@@ -31,6 +46,7 @@ export interface SeasonTheme {
   backgroundGradient: string;
   particleKind: SeasonalParticleKind;
   modal: SeasonModalTheme;
+  list: SeasonListTheme;
 }
 
 export const SEASON_THEMES: Readonly<Record<SeasonId, SeasonTheme>> = {
@@ -56,6 +72,20 @@ export const SEASON_THEMES: Readonly<Record<SeasonId, SeasonTheme>> = {
       accentText: '#144B6E',
       buttonPalette: 'ice',
     },
+    list: {
+      trayBg: '#EEF7FF',
+      trayBorder: '#9ED3F5',
+      headingColor: '#16324F',
+      pillBg: '#E3F2FD',
+      pillBorder: '#A9D6F5',
+      pillText: '#144B6E',
+      countBg: '#E8F7EE',
+      countBorder: '#7FC495',
+      countText: '#15542F',
+      rowBorder: '#CFE6F7',
+      slotColors: ['#2E8B57', '#3BA5DE', '#F5B731', '#D7263D'],
+      emptyDotBorder: '#9BBCD4',
+    },
   },
   spring: {
     id: 'spring',
@@ -78,6 +108,20 @@ export const SEASON_THEMES: Readonly<Record<SeasonId, SeasonTheme>> = {
       footerBg: 'rgba(214, 238, 220, 0.55)',
       accentText: '#15542F',
       buttonPalette: 'pine',
+    },
+    list: {
+      trayBg: '#EFFAF3',
+      trayBorder: '#8AD9A4',
+      headingColor: '#154A2F',
+      pillBg: '#E2F6E9',
+      pillBorder: '#95D9AC',
+      pillText: '#15542F',
+      countBg: '#FFF0F6',
+      countBorder: '#F59CC0',
+      countText: '#8C234E',
+      rowBorder: '#C7EAD3',
+      slotColors: ['#3BA55D', '#F472B6', '#F5B731', '#5FBBEC'],
+      emptyDotBorder: '#98C4A6',
     },
   },
   summer: {
@@ -102,6 +146,20 @@ export const SEASON_THEMES: Readonly<Record<SeasonId, SeasonTheme>> = {
       accentText: '#6E4505',
       buttonPalette: 'gold',
     },
+    list: {
+      trayBg: '#FFF9E8',
+      trayBorder: '#F6CC60',
+      headingColor: '#5C3B08',
+      pillBg: '#FFF1C7',
+      pillBorder: '#F4C95D',
+      pillText: '#6E4505',
+      countBg: '#E8F7EE',
+      countBorder: '#7FC495',
+      countText: '#15542F',
+      rowBorder: '#F2DFAB',
+      slotColors: ['#2E8B57', '#F59E0B', '#3BA5DE', '#F2556D'],
+      emptyDotBorder: '#CBB887',
+    },
   },
   fall: {
     id: 'fall',
@@ -124,6 +182,20 @@ export const SEASON_THEMES: Readonly<Record<SeasonId, SeasonTheme>> = {
       footerBg: 'rgba(255, 232, 211, 0.65)',
       accentText: '#6E3208',
       buttonPalette: 'cranberry',
+    },
+    list: {
+      trayBg: '#FFF4E8',
+      trayBorder: '#EEAB72',
+      headingColor: '#5A2A0A',
+      pillBg: '#FFE8D3',
+      pillBorder: '#EBB180',
+      pillText: '#6E3208',
+      countBg: '#EBF8F0',
+      countBorder: '#7FC495',
+      countText: '#15542F',
+      rowBorder: '#F0D3B8',
+      slotColors: ['#2E8B57', '#D96B27', '#F5B731', '#D7263D'],
+      emptyDotBorder: '#C9A88C',
     },
   },
 };

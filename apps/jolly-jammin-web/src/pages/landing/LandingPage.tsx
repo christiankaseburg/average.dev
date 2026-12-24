@@ -1,4 +1,4 @@
-import { Badge, Box, Button, Flex, Heading, Input, SimpleGrid, Stack, Text, chakra } from '@chakra-ui/react';
+import { Badge, Box, Button, Flex, Heading, IconButton, Input, SimpleGrid, Stack, Text, chakra } from '@chakra-ui/react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { clearReconnect } from '../../network/colyseusClient';
 import { usePartyActions } from '../../providers/partyActionsContext';
@@ -122,7 +122,7 @@ export function LandingPage() {
   const store = usePartyStoreInstance();
   const actions = usePartyActions();
   const settings = useSettings();
-  const lobbyState = useLobbyList();
+  const { state: lobbyState, refreshing: refreshingLobbies, refresh: refreshLobbies } = useLobbyList();
   const season = resolveActiveSeason(settings.seasonPreview);
 
   const [activeTab, setActiveTab] = useState<LandingTab>('play');
@@ -305,10 +305,27 @@ export function LandingPage() {
                     <Flex gap="4" align="flex-start">
                       <SceneMiniArt kind="parties" season={season} />
                       <Box flex="1" minW="0">
-                        <Badge colorPalette="pine" variant="subtle" borderRadius="full" px="2.5" mb="1.5" gap="1">
-                          <Box w="7px" h="7px" borderRadius="full" bg="#22C55E" />
-                          Active Parties
-                        </Badge>
+                        <Flex align="center" justify="space-between" gap="2" mb="1.5">
+                          <Badge colorPalette="pine" variant="subtle" borderRadius="full" px="2.5" gap="1">
+                            <Box w="7px" h="7px" borderRadius="full" bg="#22C55E" />
+                            Active Parties
+                          </Badge>
+                          <IconButton
+                            aria-label="Refresh active parties"
+                            title="Refresh active parties"
+                            size="sm"
+                            minW="32px"
+                            minH="32px"
+                            variant="ghost"
+                            colorPalette="ice"
+                            borderRadius="full"
+                            loading={refreshingLobbies}
+                            disabled={refreshingLobbies || lobbyState.status === 'loading'}
+                            onClick={refreshLobbies}
+                          >
+                            <GameIcon name="repeat" size={15} />
+                          </IconButton>
+                        </Flex>
                         <Heading size="lg" color="#16324F" fontWeight="800" lineHeight="1.1">
                           VIEW GAMES LIST
                         </Heading>
@@ -395,6 +412,8 @@ export function LandingPage() {
                   state={lobbyState}
                   joiningId={joiningId}
                   season={season}
+                  refreshing={refreshingLobbies}
+                  onRefresh={refreshLobbies}
                   onJoin={requestJoin}
                 />
                 <Flex justify="space-between" wrap="wrap" gap="3">

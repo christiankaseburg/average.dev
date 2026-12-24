@@ -142,4 +142,27 @@ describe('LandingPage', () => {
     renderWithProviders(<LandingPage />, { store });
     expect(store.leave).toHaveBeenCalled();
   });
+
+  it('refreshes open parties manually from the Open Parties tab', async () => {
+    fetchLobbies.mockResolvedValueOnce([]).mockResolvedValueOnce([lobby]);
+    renderWithProviders(<LandingPage />);
+
+    expect(await screen.findByText('No parties yet — host one!')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('tab', { name: /Open Parties/ }));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh parties' }));
+    expect(await screen.findByText("Alice's Party")).toBeInTheDocument();
+    expect(fetchLobbies).toHaveBeenCalledTimes(2);
+  });
+
+  it('refreshes active parties manually from the Play tab and recovers from errors', async () => {
+    fetchLobbies.mockRejectedValueOnce(new Error('down')).mockResolvedValueOnce([lobby]);
+    fetchServerHealth.mockRejectedValueOnce(new Error('down'));
+    renderWithProviders(<LandingPage />);
+
+    expect(await screen.findByText("Can't reach the party server")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Refresh active parties' }));
+    expect(await screen.findByText("Alice's Party")).toBeInTheDocument();
+    expect(fetchLobbies).toHaveBeenCalledTimes(2);
+  });
 });
