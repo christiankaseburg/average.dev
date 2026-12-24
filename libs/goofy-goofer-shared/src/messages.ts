@@ -6,6 +6,7 @@ export const MESSAGE_TYPES = {
   SELECT_CHARACTER: 'select_character',
   SET_READY: 'set_ready',
   SET_MODE: 'set_mode',
+  SET_GAME_SETTING: 'set_game_setting',
   START_PARTY: 'start_party',
   TRY_AGAIN: 'try_again',
   SET_AUTO_RETRY: 'set_auto_retry',
@@ -47,6 +48,12 @@ export interface SetReadyPayload {
 export type SetModePayload =
   | { kind: 'tournament'; minigameIds?: MinigameId[] }
   | { kind: 'single'; minigameId: MinigameId };
+
+export interface SetGameSettingPayload {
+  minigameId: MinigameId;
+  key: string;
+  value: string;
+}
 
 export interface SetAutoRetryPayload {
   enabled: boolean;

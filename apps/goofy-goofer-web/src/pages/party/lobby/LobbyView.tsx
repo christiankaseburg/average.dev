@@ -78,8 +78,10 @@ export function LobbyView() {
             modeKind={snapshot.modeKind}
             singleMinigameId={snapshot.singleMinigameId}
             tournamentMinigameIds={snapshot.tournamentMinigameIds}
+            gameSettings={snapshot.gameSettings}
             isLeader={isLeader}
             onSelect={(mode) => store.setMode(mode)}
+            onSetGameSetting={(payload) => store.setGameSetting(payload)}
           />
         </Stack>
 

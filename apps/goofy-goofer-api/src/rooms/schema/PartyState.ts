@@ -97,6 +97,8 @@ export class PartyState extends Schema {
   @type('string') singleMinigameId = '';
   /** Selected minigames for custom tournament mode (synced to every client). */
   @type(['string']) tournamentMinigameIds = new ArraySchema<string>(...MINIGAME_IDS);
+  /** Extensible per-minigame lobby settings keyed by "<minigameId>:<settingKey>". */
+  @type({ map: 'string' }) gameSettings = new MapSchema<string>();
   /** Single-game auto-loop toggle and countdown delay (strictly >= 5s). */
   @type('boolean') autoRetryEnabled = false;
   @type('uint8') autoRetryDelaySeconds: number = TIMINGS.defaultAutoRetrySeconds;

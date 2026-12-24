@@ -1,5 +1,7 @@
+import { ChakraProvider } from '@chakra-ui/react';
 import { fireEvent, screen, within } from '@testing-library/react';
 import { renderWithChakra } from '../../../test/testUtils';
+import { system } from '../../../theme';
 import { ModePicker } from './ModePicker';
 
 describe('ModePicker', () => {
@@ -101,5 +103,79 @@ describe('ModePicker', () => {
 
     fireEvent.click(screen.getByTestId('mode-picker-dropdown'));
     expect(screen.getByRole('checkbox', { name: /Frosty Tiles/ })).toBeDisabled();
+  });
+
+  it('shows Frosty Tiles fall speed settings below the selected game and hides for games without settings', () => {
+    const onSetGameSetting = vi.fn();
+    const { rerender } = renderWithChakra(
+      <ModePicker
+        modeKind="single"
+        singleMinigameId="frosty_tiles"
+        gameSettings={{ 'frosty_tiles:dropSpeed': 'normal' }}
+        isLeader
+        onSelect={vi.fn()}
+        onSetGameSetting={onSetGameSetting}
+      />,
+    );
+    const panel = screen.getByTestId('game-settings-panel');
+    expect(within(panel).getByText('Tile fall speed')).toBeInTheDocument();
+    expect(within(panel).getByRole('radio', { name: 'Normal' })).toHaveAttribute('aria-checked', 'true');
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Fast' }));
+    expect(onSetGameSetting).toHaveBeenCalledWith({
+      minigameId: 'frosty_tiles',
+      key: 'dropSpeed',
+      value: 'fast',
+    });
+
+    // Games without custom settings keep the card clean.
+    rerender(
+      <ChakraProvider value={system}>
+        <ModePicker
+          modeKind="single"
+          singleMinigameId="candy_cane_dash"
+          gameSettings={{}}
+          isLeader
+          onSelect={vi.fn()}
+          onSetGameSetting={onSetGameSetting}
+        />
+      </ChakraProvider>,
+    );
+    expect(screen.queryByTestId('game-settings-panel')).not.toBeInTheDocument();
+  });
+
+  it('shows Frosty Tiles settings in Tournament mode only while included, and keeps them read-only for members', () => {
+    const onSetGameSetting = vi.fn();
+    const { rerender } = renderWithChakra(
+      <ModePicker
+        modeKind="tournament"
+        singleMinigameId=""
+        tournamentMinigameIds={['frosty_tiles', 'sleigh_race']}
+        gameSettings={{ 'frosty_tiles:dropSpeed': 'chaos' }}
+        isLeader={false}
+        onSelect={vi.fn()}
+        onSetGameSetting={onSetGameSetting}
+      />,
+    );
+    const panel = screen.getByTestId('game-settings-panel');
+    expect(within(panel).getByText('Frosty Tiles')).toBeInTheDocument();
+    expect(within(panel).getByRole('radio', { name: 'Chaos' })).toHaveAttribute('aria-checked', 'true');
+    expect(within(panel).getByRole('radio', { name: 'Slow' })).toBeDisabled();
+    fireEvent.click(within(panel).getByRole('radio', { name: 'Slow' }));
+    expect(onSetGameSetting).not.toHaveBeenCalled();
+
+    rerender(
+      <ChakraProvider value={system}>
+        <ModePicker
+          modeKind="tournament"
+          singleMinigameId=""
+          tournamentMinigameIds={['candy_cane_dash', 'sleigh_race']}
+          gameSettings={{}}
+          isLeader
+          onSelect={vi.fn()}
+          onSetGameSetting={onSetGameSetting}
+        />
+      </ChakraProvider>,
+    );
+    expect(screen.queryByTestId('game-settings-panel')).not.toBeInTheDocument();
   });
 });

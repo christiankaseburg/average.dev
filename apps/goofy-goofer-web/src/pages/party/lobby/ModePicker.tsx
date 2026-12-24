@@ -3,19 +3,24 @@ import {
   MINIGAME_IDS,
   MINIGAME_REGISTRY,
   isMinigameId,
+  type GameSettingsValues,
   type MinigameId,
+  type SetGameSettingPayload,
   type SetModePayload,
 } from '@average.dev/goofy-goofer-shared';
 import { useState } from 'react';
 import { GameIcon } from '../../../ui/GameIcon';
 import { SectionCard, SelectableTile } from '../../../ui/LobbyPrimitives';
+import { GameSettingsPanel } from './GameSettingsPanel';
 
 export interface ModePickerProps {
   modeKind: 'tournament' | 'single';
   singleMinigameId: string;
   tournamentMinigameIds?: readonly MinigameId[];
+  gameSettings?: GameSettingsValues;
   isLeader: boolean;
   onSelect: (mode: SetModePayload) => void;
+  onSetGameSetting?: (payload: SetGameSettingPayload) => void;
 }
 
 const ModeTabButton = chakra('button');
@@ -29,8 +34,10 @@ export function ModePicker({
   modeKind,
   singleMinigameId,
   tournamentMinigameIds = MINIGAME_IDS,
+  gameSettings = {},
   isLeader,
   onSelect,
+  onSetGameSetting,
 }: ModePickerProps) {
   const [expanded, setExpanded] = useState(false);
 
@@ -346,6 +353,14 @@ export function ModePicker({
           </Stack>
         </Box>
       ) : null}
+
+      <GameSettingsPanel
+        minigameIds={isTournament ? currentTournamentIds : [fallbackSingleId]}
+        gameSettings={gameSettings}
+        isLeader={isLeader}
+        showGameHeaders={isTournament}
+        onChange={(payload) => onSetGameSetting?.(payload)}
+      />
 
       {isLeader ? null : (
         <Flex mt="2.5" align="center" justify="center" gap="1.5" color="text.muted" fontSize="xs">

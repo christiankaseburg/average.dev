@@ -12,6 +12,8 @@ export interface MinigameContext {
   elapsed: number;
   /** Session ids of round participants in join order. */
   participantIds(): string[];
+  /** Returns the validated lobby setting value (or declared default) for the active minigame. */
+  getSetting(key: string): string;
 }
 
 /**

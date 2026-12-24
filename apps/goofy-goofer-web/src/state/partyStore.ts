@@ -5,12 +5,14 @@ import {
   MINIGAME_IDS,
   TIMINGS,
   isCharacterId,
+  normalizeGameSettings,
   normalizeTournamentPlaylist,
   type CharacterId,
   type ConnectionHealth,
   type ErrorPayload,
   type FeastPlayerSnapshot,
   type GameEvent,
+  type GameSettingsValues,
   type KickedPayload,
   type MinigameId,
   type PartyPhase,
@@ -20,6 +22,7 @@ import {
   type PongPayload,
   type RacerSnapshot,
   type SetAutoRetryPayload,
+  type SetGameSettingPayload,
   type SetModePayload,
 } from '@average.dev/goofy-goofer-shared';
 import type { PartyRoom } from '../network/colyseusClient';
@@ -104,6 +107,7 @@ export interface PartySnapshot {
   modeKind: 'tournament' | 'single';
   singleMinigameId: string;
   tournamentMinigameIds: MinigameId[];
+  gameSettings: GameSettingsValues;
   autoRetryEnabled: boolean;
   autoRetryDelaySeconds: number;
   currentMinigameId: string;
@@ -131,6 +135,7 @@ export const INITIAL_SNAPSHOT: PartySnapshot = {
   modeKind: 'tournament',
   singleMinigameId: '',
   tournamentMinigameIds: [...MINIGAME_IDS],
+  gameSettings: {},
   autoRetryEnabled: false,
   autoRetryDelaySeconds: TIMINGS.defaultAutoRetrySeconds,
   currentMinigameId: '',
@@ -248,6 +253,12 @@ export function buildSnapshot(
     ? Math.max(TIMINGS.minAutoRetrySeconds, Math.min(TIMINGS.maxAutoRetrySeconds, Math.round(rawAutoDelay)))
     : TIMINGS.defaultAutoRetrySeconds;
 
+  const rawGameSettings: Record<string, string> = {};
+  for (const [key, value] of mapEntries<string>(state.gameSettings)) {
+    rawGameSettings[key] = String(value);
+  }
+  const gameSettings = normalizeGameSettings(rawGameSettings);
+
   return {
     ...base,
     lobbyName: state.lobbyName,
@@ -255,6 +266,7 @@ export function buildSnapshot(
     modeKind: state.modeKind === 'single' ? 'single' : 'tournament',
     singleMinigameId: state.singleMinigameId,
     tournamentMinigameIds,
+    gameSettings,
     autoRetryEnabled: Boolean(state.autoRetryEnabled),
     autoRetryDelaySeconds,
     currentMinigameId: state.currentMinigameId,
@@ -492,6 +504,9 @@ export class PartyStore {
   }
   setMode(mode: SetModePayload): void {
     this.send(MESSAGE_TYPES.SET_MODE, mode);
+  }
+  setGameSetting(payload: SetGameSettingPayload): void {
+    this.send(MESSAGE_TYPES.SET_GAME_SETTING, payload);
   }
   startParty(): void {
     this.send(MESSAGE_TYPES.START_PARTY);

@@ -605,4 +605,33 @@ describe('tournament', () => {
     h.controller.markDisconnected(h.a);
     expect(h.state.players.get(h.a)?.connectionHealth).toBe('reconnecting');
   });
+
+  it('validates leader-only game settings, un-readies players, and accelerates Frosty Tiles in chaos mode', () => {
+    const h = twoPlayers();
+    readyUp(h, [h.a, h.b]);
+    expect(h.state.players.get(h.a)?.isReady).toBe(true);
+
+    // Non-leader cannot change settings.
+    h.controller.setGameSetting(h.b, { minigameId: 'frosty_tiles', key: 'dropSpeed', value: 'chaos' });
+    expect(h.state.gameSettings.get('frosty_tiles:dropSpeed')).toBeUndefined();
+    expect(h.errors.at(-1)?.message).toMatch(/leader/i);
+
+    // Invalid option is rejected.
+    h.controller.setGameSetting(h.a, { minigameId: 'frosty_tiles', key: 'dropSpeed', value: 'turbo' });
+    expect(h.state.gameSettings.get('frosty_tiles:dropSpeed')).toBeUndefined();
+
+    // Leader sets chaos -> stored & un-readies players.
+    h.controller.setGameSetting(h.a, { minigameId: 'frosty_tiles', key: 'dropSpeed', value: 'chaos' });
+    expect(h.state.gameSettings.get('frosty_tiles:dropSpeed')).toBe('chaos');
+    expect(h.state.players.get(h.a)?.isReady).toBe(false);
+    expect(h.state.players.get(h.b)?.isReady).toBe(false);
+
+    // In chaos mode the first tile shakes around 0.8s and falls quickly (vs 3.0s delay in normal).
+    h.controller.setMode(h.a, { kind: 'single', minigameId: 'frosty_tiles' });
+    startAndGoLive(h, h.a, [h.a, h.b]);
+    tickFor(h, 1.0);
+    expect(h.events.some((e) => e.type === 'tile_shake')).toBe(true);
+    tickFor(h, 0.8);
+    expect(h.events.some((e) => e.type === 'tile_fall')).toBe(true);
+  });
 });

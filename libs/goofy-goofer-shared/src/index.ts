@@ -1,6 +1,7 @@
 export * from './constants';
 export * from './characters';
 export * from './minigames';
+export * from './minigameSettings';
 export * from './types';
 export * from './messages';
 export * from './scoring';

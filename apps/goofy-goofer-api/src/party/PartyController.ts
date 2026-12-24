@@ -6,17 +6,22 @@ import {
   MIN_PLAYERS,
   SIM_DT,
   TIMINGS,
+  gameSettingCompositeKey,
   getTournamentPlaylist,
   isCharacterId,
   isMinigameId,
+  isValidMinigameSetting,
   mergeScores,
   normalizeTournamentPlaylist,
   placementsToEntries,
+  resolveGameSetting,
   type GameEvent,
+  type GameSettingsValues,
   type MinigameId,
   type PartyPhase,
   type PlayerInputPayload,
   type SetAutoRetryPayload,
+  type SetGameSettingPayload,
   type SetModePayload,
 } from '@average.dev/goofy-goofer-shared';
 import { PlayerSimulation } from '../minigames/PlayerSimulation';
@@ -266,6 +271,33 @@ export class PartyController {
     this.deps.onChange();
   }
 
+  private readGameSettings(): GameSettingsValues {
+    const out: GameSettingsValues = {};
+    this.state.gameSettings.forEach((value, key) => {
+      out[key] = value;
+    });
+    return out;
+  }
+
+  /** Leader-only: updates a validated per-minigame lobby setting and un-readies players. */
+  setGameSetting(sessionId: string, payload: SetGameSettingPayload | undefined): void {
+    if (this.state.phase !== 'lobby') return;
+    if (!this.isLeader(sessionId)) {
+      return this.deps.sendError(sessionId, 'Only the party leader can change game settings.');
+    }
+    if (!payload || !isValidMinigameSetting(payload.minigameId, payload.key, payload.value)) {
+      return this.deps.sendError(sessionId, 'Unknown game setting.');
+    }
+    this.state.gameSettings.set(
+      gameSettingCompositeKey(payload.minigameId, payload.key),
+      payload.value
+    );
+    this.state.players.forEach((p) => {
+      p.isReady = false;
+    });
+    this.deps.onChange();
+  }
+
   getStartBlockReason(): string | null {
     if (this.state.phase !== 'lobby') return 'A game is already running.';
     const players: PlayerState[] = [];
@@ -370,6 +402,10 @@ export class PartyController {
       rng: this.rng,
       elapsed: this.state.roundElapsed,
       participantIds: () => this.participantIds(),
+      getSetting: (key) =>
+        isMinigameId(this.state.currentMinigameId)
+          ? resolveGameSetting(this.readGameSettings(), this.state.currentMinigameId, key)
+          : '',
     };
   }
 

@@ -16,6 +16,7 @@ import {
   type PongPayload,
   type SelectCharacterPayload,
   type SetAutoRetryPayload,
+  type SetGameSettingPayload,
   type SetModePayload,
   type SetReadyPayload,
 } from '@average.dev/goofy-goofer-shared';
@@ -82,6 +83,9 @@ export class PartyRoom extends Room<{
     );
     this.on(MESSAGE_TYPES.SET_MODE, (client, payload: SetModePayload) =>
       this.controller.setMode(client.sessionId, payload)
+    );
+    this.on(MESSAGE_TYPES.SET_GAME_SETTING, (client, payload: SetGameSettingPayload) =>
+      this.controller.setGameSetting(client.sessionId, payload)
     );
     this.on(MESSAGE_TYPES.START_PARTY, (client) => this.controller.startParty(client.sessionId));
     this.on(MESSAGE_TYPES.TRY_AGAIN, (client) => this.controller.tryAgain(client.sessionId));

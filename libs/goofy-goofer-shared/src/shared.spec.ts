@@ -11,11 +11,19 @@ import {
   sweeperBalls,
 } from './layouts/candyCaneDash';
 import {
+  FROSTY_DROP_PRESETS,
   FROSTY_TILES,
   createFrostyColliders,
   frostyDropInterval,
   frostySpawnPoints,
+  getFrostyDropPreset,
 } from './layouts/frostyTiles';
+import {
+  gameSettingCompositeKey,
+  isValidMinigameSetting,
+  normalizeGameSettings,
+  resolveGameSetting,
+} from './minigameSettings';
 import { CHARACTER_IDS, CHARACTER_REGISTRY } from './characters';
 import { MINIGAME_IDS, MINIGAME_REGISTRY, normalizeTournamentPlaylist } from './minigames';
 import { TIMINGS } from './constants';
@@ -89,6 +97,34 @@ describe('frosty tiles layout', () => {
     expect(frostyDropInterval(0)).toBeCloseTo(FROSTY_TILES.startDropInterval);
     expect(frostyDropInterval(1000)).toBeCloseTo(FROSTY_TILES.endDropInterval);
     expect(frostyDropInterval(30)).toBeLessThan(frostyDropInterval(10));
+  });
+
+  it('supports Slow, Normal, Fast, and Chaos drop presets and validates settings', () => {
+    const slow = getFrostyDropPreset('slow');
+    const normal = getFrostyDropPreset('normal');
+    const fast = getFrostyDropPreset('fast');
+    const chaos = getFrostyDropPreset('chaos');
+    expect(slow.firstDropDelaySeconds).toBeGreaterThan(normal.firstDropDelaySeconds);
+    expect(fast.firstDropDelaySeconds).toBeLessThan(normal.firstDropDelaySeconds);
+    expect(chaos.firstDropDelaySeconds).toBeLessThan(fast.firstDropDelaySeconds);
+    expect(frostyDropInterval(0, chaos)).toBeLessThan(frostyDropInterval(0, fast));
+    expect(frostyDropInterval(0, fast)).toBeLessThan(frostyDropInterval(0, normal));
+    expect(getFrostyDropPreset('unknown')).toEqual(FROSTY_DROP_PRESETS.normal);
+
+    expect(isValidMinigameSetting('frosty_tiles', 'dropSpeed', 'chaos')).toBe(true);
+    expect(isValidMinigameSetting('frosty_tiles', 'dropSpeed', 'ludicrous')).toBe(false);
+    expect(isValidMinigameSetting('candy_cane_dash', 'dropSpeed', 'fast')).toBe(false);
+    expect(resolveGameSetting(undefined, 'frosty_tiles', 'dropSpeed')).toBe('normal');
+    expect(
+      resolveGameSetting({ [gameSettingCompositeKey('frosty_tiles', 'dropSpeed')]: 'fast' }, 'frosty_tiles', 'dropSpeed'),
+    ).toBe('fast');
+    expect(
+      normalizeGameSettings({
+        'frosty_tiles:dropSpeed': 'chaos',
+        'frosty_tiles:dropSpeed_bad': 'fast',
+        'candy_cane_dash:dropSpeed': 'fast',
+      }),
+    ).toEqual({ 'frosty_tiles:dropSpeed': 'chaos' });
   });
 });
 

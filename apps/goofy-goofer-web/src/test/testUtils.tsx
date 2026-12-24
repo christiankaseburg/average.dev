@@ -96,6 +96,7 @@ export function createTestStore(initial: PartySnapshot = makeSnapshot()): TestSt
     selectCharacter: vi.fn(),
     setReady: vi.fn(),
     setMode: vi.fn(),
+    setGameSetting: vi.fn(),
     startParty: vi.fn(),
     tryAgain: vi.fn(),
     setAutoRetry: vi.fn(),

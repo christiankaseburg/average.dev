@@ -1,11 +1,14 @@
 import {
+  FROSTY_DROP_PRESETS,
   FROSTY_TILES,
   createFrostyColliders,
   frostyDropInterval,
   frostySpawnPoints,
   frostyTileCenter,
   frostyTileId,
+  getFrostyDropPreset,
   type BoxCollider,
+  type FrostyDropPreset,
   type FrostyTileState,
   type MinigameId,
 } from '@average.dev/goofy-goofer-shared';
@@ -29,14 +32,16 @@ export class FrostyTilesMinigame implements Minigame {
   /** Elimination groups in the order they happened (earliest first). */
   private readonly eliminations: string[][] = [];
   private initialPlayers = 0;
-  private nextDropAt: number = FROSTY_TILES.firstDropDelaySeconds;
+  private dropPreset: FrostyDropPreset = FROSTY_DROP_PRESETS.normal;
+  private nextDropAt: number = FROSTY_DROP_PRESETS.normal.firstDropDelaySeconds;
   private lastTileSince: number | null = null;
   private timedOut = false;
 
   setup(ctx: MinigameContext): void {
     this.tiles.clear();
     this.eliminations.length = 0;
-    this.nextDropAt = FROSTY_TILES.firstDropDelaySeconds;
+    this.dropPreset = getFrostyDropPreset(ctx.getSetting('dropSpeed'));
+    this.nextDropAt = this.dropPreset.firstDropDelaySeconds;
     this.lastTileSince = null;
     this.timedOut = false;
 
@@ -93,7 +98,7 @@ export class FrostyTilesMinigame implements Minigame {
       const state = this.tileStateOf(tile);
       if (state === 'shaking') {
         tile.entity.stateTimer += dt;
-        if (tile.entity.stateTimer >= FROSTY_TILES.shakeSeconds) {
+        if (tile.entity.stateTimer >= this.dropPreset.shakeSeconds) {
           tile.entity.state = 'falling';
           tile.entity.stateTimer = 0;
           tile.collider.active = false;
@@ -121,7 +126,7 @@ export class FrostyTilesMinigame implements Minigame {
     pick.entity.state = 'shaking';
     pick.entity.stateTimer = 0;
     ctx.emit({ type: 'tile_shake', entityId: pick.entity.id });
-    this.nextDropAt = ctx.elapsed + frostyDropInterval(ctx.elapsed);
+    this.nextDropAt = ctx.elapsed + frostyDropInterval(ctx.elapsed, this.dropPreset);
   }
 
   private activeIds(ctx: MinigameContext): string[] {

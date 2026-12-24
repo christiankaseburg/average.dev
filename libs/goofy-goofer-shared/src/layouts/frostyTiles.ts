@@ -1,3 +1,4 @@
+import type { FrostyDropSpeedId } from '../minigameSettings';
 import { createBox, type BoxCollider } from '../physics/colliders';
 
 export const FROSTY_TILES = {
@@ -20,6 +21,52 @@ export const FROSTY_TILES = {
 } as const;
 
 export type FrostyTileState = 'idle' | 'shaking' | 'falling' | 'gone';
+
+export interface FrostyDropPreset {
+  firstDropDelaySeconds: number;
+  shakeSeconds: number;
+  startDropInterval: number;
+  endDropInterval: number;
+  rampSeconds: number;
+}
+
+export const FROSTY_DROP_PRESETS: Readonly<Record<FrostyDropSpeedId, FrostyDropPreset>> = {
+  slow: {
+    firstDropDelaySeconds: 3.5,
+    shakeSeconds: 1.4,
+    startDropInterval: 3.2,
+    endDropInterval: 0.9,
+    rampSeconds: 60,
+  },
+  normal: {
+    firstDropDelaySeconds: FROSTY_TILES.firstDropDelaySeconds,
+    shakeSeconds: FROSTY_TILES.shakeSeconds,
+    startDropInterval: FROSTY_TILES.startDropInterval,
+    endDropInterval: FROSTY_TILES.endDropInterval,
+    rampSeconds: FROSTY_TILES.rampSeconds,
+  },
+  fast: {
+    firstDropDelaySeconds: 1.5,
+    shakeSeconds: 0.9,
+    startDropInterval: 1.5,
+    endDropInterval: 0.35,
+    rampSeconds: 45,
+  },
+  chaos: {
+    firstDropDelaySeconds: 0.8,
+    shakeSeconds: 0.7,
+    startDropInterval: 0.85,
+    endDropInterval: 0.18,
+    rampSeconds: 35,
+  },
+};
+
+export function getFrostyDropPreset(speedId: unknown): FrostyDropPreset {
+  if (speedId === 'slow' || speedId === 'normal' || speedId === 'fast' || speedId === 'chaos') {
+    return FROSTY_DROP_PRESETS[speedId];
+  }
+  return FROSTY_DROP_PRESETS.normal;
+}
 
 export function frostyTileId(row: number, col: number): string {
   return `tile_${row}_${col}`;
@@ -68,8 +115,11 @@ export function frostySpawnPoints(): { x: number; y: number; z: number; faceY: n
   });
 }
 
-/** Seconds between tile drops given elapsed round time. */
-export function frostyDropInterval(elapsedSeconds: number): number {
-  const t = Math.min(Math.max(elapsedSeconds / FROSTY_TILES.rampSeconds, 0), 1);
-  return FROSTY_TILES.startDropInterval + (FROSTY_TILES.endDropInterval - FROSTY_TILES.startDropInterval) * t;
+/** Seconds between tile drops given elapsed round time and active drop preset. */
+export function frostyDropInterval(
+  elapsedSeconds: number,
+  preset: FrostyDropPreset = FROSTY_DROP_PRESETS.normal,
+): number {
+  const t = Math.min(Math.max(elapsedSeconds / preset.rampSeconds, 0), 1);
+  return preset.startDropInterval + (preset.endDropInterval - preset.startDropInterval) * t;
 }
