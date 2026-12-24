@@ -7,7 +7,7 @@ dist
 coverage
 infra
 assets
-apps/goofy-goofer-web/public/assets
+apps/jolly-jammin-web/public/assets
 deploy
 .github
 *.log

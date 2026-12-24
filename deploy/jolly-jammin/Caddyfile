@@ -1,0 +1,3 @@
+api.jollyjammin.com {
+    reverse_proxy jolly-jammin-api:2569
+}

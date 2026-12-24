@@ -26,8 +26,8 @@
       "@average.dev/barrowfolk-shared": [
         "./libs/barrowfolk-shared/src/index.ts"
       ],
-      "@average.dev/goofy-goofer-shared": [
-        "./libs/goofy-goofer-shared/src/index.ts"
+      "@average.dev/jolly-jammin-shared": [
+        "./libs/jolly-jammin-shared/src/index.ts"
       ],
       "@average.dev/pip-client": [
         "./libs/pip-client/src/index.ts"

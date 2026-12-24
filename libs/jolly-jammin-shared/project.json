@@ -1,0 +1,29 @@
+{
+  "name": "jolly-jammin-shared",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "libs/jolly-jammin-shared/src",
+  "projectType": "library",
+  "tags": ["scope:jolly-jammin", "type:util"],
+  "targets": {
+    "lint": {
+      "executor": "@nx/eslint:lint",
+      "options": {
+        "lintFilePatterns": ["libs/jolly-jammin-shared/**/*.ts"]
+      }
+    },
+    "typecheck": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "tsc --noEmit -p tsconfig.json",
+        "cwd": "libs/jolly-jammin-shared"
+      }
+    },
+    "test": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "npx vitest run",
+        "cwd": "libs/jolly-jammin-shared"
+      }
+    }
+  }
+}

@@ -1,0 +1,60 @@
+{
+  "name": "jolly-jammin-web",
+  "$schema": "../../node_modules/nx/schemas/project-schema.json",
+  "sourceRoot": "apps/jolly-jammin-web/src",
+  "projectType": "application",
+  "tags": [
+    "scope:jolly-jammin",
+    "type:app"
+  ],
+  "// targets": "to see all targets run: nx show project jolly-jammin-web --web",
+  "targets": {
+    "optimize-assets": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node apps/jolly-jammin-web/scripts/optimize-assets.mjs"
+      },
+      "cache": true,
+      "inputs": [
+        "{workspaceRoot}/assets/jolly_jammin_assets/staging/**/*.{glb,png}",
+        "{projectRoot}/assets-src/pipeline.config.json",
+        "{projectRoot}/scripts/optimize-assets.mjs"
+      ],
+      "outputs": [
+        "{workspaceRoot}/assets/jolly_jammin_assets/production/models",
+        "{projectRoot}/public/assets/models"
+      ]
+    },
+    "dev": {
+      "dependsOn": [
+        "jolly-jammin-api:dev"
+      ]
+    },
+    "serve": {
+      "dependsOn": [
+        "jolly-jammin-api:dev"
+      ]
+    },
+    "prepare-brand-assets": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node apps/jolly-jammin-web/scripts/prepare-brand-assets.mjs"
+      },
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/assets-src/brand/**/*",
+        "{projectRoot}/scripts/prepare-brand-assets.mjs"
+      ],
+      "outputs": [
+        "{projectRoot}/public/assets/brand",
+        "{projectRoot}/public/android-chrome-192x192.png",
+        "{projectRoot}/public/android-chrome-512x512.png",
+        "{projectRoot}/public/favicon.ico",
+        "{projectRoot}/public/favicon-16x16.png",
+        "{projectRoot}/public/favicon-32x32.png",
+        "{projectRoot}/public/apple-touch-icon.png",
+        "{projectRoot}/public/site.webmanifest"
+      ]
+    }
+  }
+}

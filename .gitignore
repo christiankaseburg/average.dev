@@ -83,6 +83,6 @@ apps/barrowfolk-api/data/
 assets/development/
 assets/staging/
 
-# Goofy Goofer raw development and intermediate staging 3D assets
-assets/goofy_goofer_assets/development/
-assets/goofy_goofer_assets/staging/
+# Jolly Jammin raw development and intermediate staging 3D assets
+assets/jolly_jammin_assets/development/
+assets/jolly_jammin_assets/staging/

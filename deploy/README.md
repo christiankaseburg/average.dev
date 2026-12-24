@@ -12,9 +12,9 @@ deploy/
   home/
     docker-compose.yml   — Home website API + Caddy
     Caddyfile            — Caddy routing rules for home-web
-  goofy-goofer/
-    docker-compose.yml   — Goofy Goofer API (from AWS ECR) + Caddy TLS/WebSocket proxy
-    Caddyfile            — Caddy reverse proxy for api.goofygoofer.com
+  jolly-jammin/
+    docker-compose.yml   — Jolly Jammin API (from AWS ECR) + Caddy TLS/WebSocket proxy
+    Caddyfile            — Caddy reverse proxy for api.jollyjammin.com
 ```
 
 ## Arena Stack

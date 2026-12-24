@@ -1,0 +1,20 @@
+{
+  "name": "Jolly Jammin",
+  "short_name": "JollyJammin",
+  "description": "The Official Home of Silliness! A cozy 3D party game for up to 4 friends.",
+  "theme_color": "#f4fafd",
+  "background_color": "#f4fafd",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png"
+    }
+  ]
+}

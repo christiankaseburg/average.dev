@@ -1,3 +1,0 @@
-api.goofygoofer.com {
-    reverse_proxy goofy-goofer-api:2569
-}
