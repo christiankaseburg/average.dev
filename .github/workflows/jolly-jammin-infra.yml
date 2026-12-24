@@ -4,11 +4,12 @@ on:
   workflow_dispatch:
     inputs:
       stack:
-        description: "Infrastructure stack to manage"
+        description: "Infrastructure stack to manage (run 'dns' first for Squarespace NS delegation, then 'aws'/'droplet'/'all')"
         required: true
         type: choice
-        default: aws
+        default: dns
         options:
+          - dns
           - aws
           - droplet
           - all
@@ -39,6 +40,46 @@ permissions:
   contents: read
 
 jobs:
+  dns-infra:
+    name: Route53 Hosted Zone (Squarespace DNS Handoff)
+    if: inputs.action == 'apply' && inputs.stack == 'dns'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (existing prod deploy role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-deploy-web-prod
+          aws-region: us-east-1
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v1
+
+      - name: Tofu Init and Apply (DNS)
+        working-directory: infra/env/jolly-jammin-dns
+        run: |
+          tofu init
+          tofu apply -auto-approve
+
+      - name: Write DNS Summary (Squarespace Instructions)
+        working-directory: infra/env/jolly-jammin-dns
+        run: |
+          {
+            echo "### Jolly Jammin Route53 Hosted Zone Ready"
+            echo "- **Zone ID**: \`$(tofu output -raw zone_id)\`"
+            echo ""
+            echo "#### Copy these 4 Name Servers into Squarespace"
+            echo "Go to **Squarespace Domains → \`jollyjammin.com\` → DNS → Domain Nameservers → Use custom name servers** and add:"
+            tofu output -json name_servers | jq -r '.[] | "- `" + . + "`"'
+            echo ""
+            echo "Verify propagation before running \`stack: all\`:"
+            echo "\`\`\`bash"
+            echo "dig NS jollyjammin.com +short"
+            echo "\`\`\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
   aws-infra:
     name: Persistent AWS Infra (S3, CloudFront, ECR, OIDC)
     if: inputs.action == 'apply' && (inputs.stack == 'aws' || inputs.stack == 'all')

@@ -1,0 +1,27 @@
+terraform {
+  required_providers {
+    aws = {
+      source  = "hashicorp/aws"
+      version = "~> 5.0"
+    }
+  }
+}
+
+provider "aws" {
+  region = "us-east-1"
+  default_tags {
+    tags = {
+      Project     = "average.dev"
+      Environment = "prod"
+      Application = "jolly-jammin"
+    }
+  }
+}
+
+resource "aws_route53_zone" "jolly_jammin" {
+  name = "jollyjammin.com"
+
+  tags = {
+    Application = "jolly-jammin"
+  }
+}
