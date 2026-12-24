@@ -83,6 +83,6 @@ apps/barrowfolk-api/data/
 assets/development/
 assets/staging/
 
-# Christmas Party raw development and intermediate staging 3D assets
-assets/christmas_party_assets/development/
-assets/christmas_party_assets/staging/
+# Goofy Goofer raw development and intermediate staging 3D assets
+assets/goofy_goofer_assets/development/
+assets/goofy_goofer_assets/staging/

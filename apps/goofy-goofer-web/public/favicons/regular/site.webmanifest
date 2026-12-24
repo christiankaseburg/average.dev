@@ -1,0 +1,23 @@
+{
+  "name": "Goofy Goofer",
+  "short_name": "Goofy Goofer",
+  "description": "The Official Home of Silliness! A cozy 3D party game for up to 4 friends.",
+  "start_url": "/",
+  "display": "standalone",
+  "orientation": "landscape",
+  "theme_color": "#E63956",
+  "background_color": "#FFF7E8",
+  "icons": [
+    {
+      "src": "/favicons/regular/android-chrome-192x192.png",
+      "sizes": "192x192",
+      "type": "image/png"
+    },
+    {
+      "src": "/favicons/regular/android-chrome-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}

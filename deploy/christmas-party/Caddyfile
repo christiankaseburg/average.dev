@@ -1,3 +1,0 @@
-api.christmaspartywithfriends.com {
-    reverse_proxy christmas-party-api:2569
-}

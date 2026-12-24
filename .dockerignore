@@ -7,7 +7,7 @@ dist
 coverage
 infra
 assets
-apps/christmas-party-web/public/assets
+apps/goofy-goofer-web/public/assets
 deploy
 .github
 *.log

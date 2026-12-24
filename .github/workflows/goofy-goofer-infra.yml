@@ -1,0 +1,144 @@
+name: Goofy Goofer Infra
+
+on:
+  workflow_dispatch:
+    inputs:
+      stack:
+        description: "Infrastructure stack to manage"
+        required: true
+        type: choice
+        default: aws
+        options:
+          - aws
+          - droplet
+          - all
+      action:
+        description: "Apply changes or destroy the ephemeral DigitalOcean Droplet"
+        required: true
+        type: choice
+        default: apply
+        options:
+          - apply
+          - destroy-droplet
+      droplet_region:
+        description: "DigitalOcean region slug (sfo3 is closest to Sumner/Federal Way, WA)"
+        required: true
+        type: string
+        default: sfo3
+      droplet_size:
+        description: "DigitalOcean Droplet size slug"
+        required: true
+        type: choice
+        default: s-1vcpu-1gb
+        options:
+          - s-1vcpu-1gb
+          - s-1vcpu-2gb
+
+permissions:
+  id-token: write
+  contents: read
+
+jobs:
+  aws-infra:
+    name: Persistent AWS Infra (S3, CloudFront, ECR, OIDC)
+    if: inputs.action == 'apply' && (inputs.stack == 'aws' || inputs.stack == 'all')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Configure AWS Credentials (existing prod deploy role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-deploy-web-prod
+          aws-region: us-east-1
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v1
+
+      - name: Tofu Init and Apply (AWS)
+        working-directory: infra/env/goofy-goofer
+        run: |
+          tofu init
+          tofu apply -auto-approve
+
+      - name: Write AWS Summary
+        working-directory: infra/env/goofy-goofer
+        run: |
+          {
+            echo "### Goofy Goofer AWS Infrastructure Applied"
+            echo "- **Web Bucket**: \`$(tofu output -raw web_bucket_name)\`"
+            echo "- **CloudFront ID**: \`$(tofu output -raw cloudfront_distribution_id)\`"
+            echo "- **CloudFront Domain**: \`$(tofu output -raw cloudfront_domain_name)\`"
+            echo "- **ECR Repository**: \`$(tofu output -raw ecr_repository_url)\`"
+            echo "- **OIDC Role ARN**: \`$(tofu output -raw github_actions_role_arn)\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  droplet-infra:
+    name: Ephemeral DigitalOcean Droplet & DNS
+    needs: aws-infra
+    if: >-
+      always() &&
+      (needs.aws-infra.result == 'success' || needs.aws-infra.result == 'skipped') &&
+      (inputs.action == 'destroy-droplet' || inputs.stack == 'droplet' || inputs.stack == 'all')
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Validate DigitalOcean Secrets & Variables
+        env:
+          DO_TOKEN: ${{ secrets.DIGITALOCEAN_TOKEN }}
+          DO_SSH_PUB: ${{ vars.DO_SSH_PUBLIC_KEY }}
+        run: |
+          if [ -z "$DO_TOKEN" ]; then
+            echo "::error::Missing repository secret DIGITALOCEAN_TOKEN."
+            exit 1
+          fi
+          if [ -z "$DO_SSH_PUB" ]; then
+            echo "::error::Missing repository variable DO_SSH_PUBLIC_KEY."
+            exit 1
+          fi
+
+      - name: Configure AWS Credentials (Goofy Goofer OIDC Role)
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          role-to-assume: arn:aws:iam::${{ secrets.AWS_ACCOUNT_ID }}:role/github-actions-goofy-goofer
+          aws-region: us-east-1
+
+      - name: Setup OpenTofu
+        uses: opentofu/setup-opentofu@v1
+
+      - name: Tofu Init
+        working-directory: infra/env/goofy-goofer-droplet
+        run: tofu init
+
+      - name: Tofu Apply (Droplet)
+        if: inputs.action == 'apply'
+        working-directory: infra/env/goofy-goofer-droplet
+        env:
+          TF_VAR_do_token: ${{ secrets.DIGITALOCEAN_TOKEN }}
+          TF_VAR_ssh_public_key: ${{ vars.DO_SSH_PUBLIC_KEY }}
+          TF_VAR_region: ${{ inputs.droplet_region }}
+          TF_VAR_size: ${{ inputs.droplet_size }}
+        run: |
+          tofu apply -auto-approve
+          {
+            echo "### Goofy Goofer Droplet Provisioned"
+            echo "- **Droplet ID**: \`$(tofu output -raw droplet_id)\`"
+            echo "- **IPv4**: \`$(tofu output -raw droplet_ipv4)\`"
+            echo "- **API FQDN**: \`$(tofu output -raw api_fqdn)\`"
+            echo "- **Region / Size**: \`${TF_VAR_region}\` / \`${TF_VAR_size}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Tofu Destroy (Droplet)
+        if: inputs.action == 'destroy-droplet'
+        working-directory: infra/env/goofy-goofer-droplet
+        env:
+          TF_VAR_do_token: ${{ secrets.DIGITALOCEAN_TOKEN }}
+          TF_VAR_ssh_public_key: ${{ vars.DO_SSH_PUBLIC_KEY }}
+          TF_VAR_region: ${{ inputs.droplet_region }}
+          TF_VAR_size: ${{ inputs.droplet_size }}
+        run: |
+          tofu destroy -auto-approve
+          echo "### Goofy Goofer Droplet Destroyed" >> "$GITHUB_STEP_SUMMARY"

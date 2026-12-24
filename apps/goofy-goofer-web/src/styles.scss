@@ -1,0 +1,127 @@
+/* Global reset + seasonal backdrop. Component styling lives in the Chakra theme. */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+  padding: 0;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+  -webkit-tap-highlight-color: transparent;
+}
+
+body {
+  overflow: hidden;
+  overscroll-behavior: none;
+  touch-action: manipulation;
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+  background: linear-gradient(180deg, #bfe6ff 0%, #e9f6ff 48%, #ffffff 100%);
+  background-attachment: fixed;
+  font-family: 'Fredoka', 'Nunito', 'Segoe UI', system-ui, sans-serif;
+}
+
+#root {
+  height: 100dvh;
+}
+
+input,
+textarea {
+  -webkit-user-select: text;
+  user-select: text;
+}
+
+canvas {
+  display: block;
+  touch-action: none;
+}
+
+/* Decorative seasonal drifting particles (see ui/SeasonalBackdrop). */
+.seasonal-layer {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.seasonal-particle {
+  position: absolute;
+  top: -16px;
+  animation-name: seasonal-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+  will-change: transform;
+}
+
+.seasonal-particle--winter {
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 0 6px rgba(255, 255, 255, 0.9);
+}
+
+.seasonal-particle--spring {
+  border-radius: 70% 30% 70% 30%;
+  background: linear-gradient(135deg, #ffd1e3 0%, #ff9ec4 100%);
+  box-shadow: 0 0 4px rgba(255, 158, 196, 0.45);
+}
+
+.seasonal-particle--summer {
+  border-radius: 50%;
+  background: radial-gradient(circle, #fff6b3 0%, #ffd458 70%, rgba(255, 212, 88, 0) 100%);
+  box-shadow: 0 0 10px rgba(255, 212, 88, 0.65);
+  animation-name: seasonal-float;
+}
+
+.seasonal-particle--fall {
+  border-radius: 80% 10% 80% 10%;
+  background: linear-gradient(135deg, #f79d42 0%, #d9551e 100%);
+  box-shadow: 0 1px 4px rgba(127, 51, 8, 0.25);
+}
+
+@keyframes seasonal-fall {
+  0% {
+    transform: translate3d(0, -6vh, 0) rotate(0deg);
+  }
+  50% {
+    transform: translate3d(var(--particle-drift, 24px), 55vh, 0) rotate(140deg);
+  }
+  100% {
+    transform: translate3d(calc(var(--particle-drift, 24px) * -0.5), 110vh, 0) rotate(280deg);
+  }
+}
+
+@keyframes seasonal-float {
+  0% {
+    transform: translate3d(0, 108vh, 0) scale(0.8);
+  }
+  50% {
+    transform: translate3d(var(--particle-drift, 20px), 52vh, 0) scale(1.15);
+  }
+  100% {
+    transform: translate3d(calc(var(--particle-drift, 20px) * -0.4), -8vh, 0) scale(0.85);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .seasonal-layer {
+    display: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
