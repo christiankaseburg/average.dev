@@ -1,0 +1,43 @@
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
+import type { StudioToolId } from '@average.dev/palisade-shared';
+import { DevStudioView } from './DevStudioView';
+import { useDevStudio } from './useDevStudio';
+
+export interface DevStudioContainerProps {
+  initialTool?: StudioToolId;
+}
+
+export function DevStudioContainer({ initialTool = 'playground' }: DevStudioContainerProps) {
+  const navigate = useNavigate();
+  const studio = useDevStudio(initialTool);
+  const { isNavOpen, closeNav } = studio;
+
+  useEffect(() => {
+    if (!isNavOpen) {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (event.key === 'Escape') {
+        closeNav();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [isNavOpen, closeNav]);
+
+  return (
+    <DevStudioView
+      tools={studio.tools}
+      activeTool={studio.activeTool}
+      players={studio.previewPlayers}
+      resetCameraSeq={studio.resetCameraSeq}
+      isNavOpen={studio.isNavOpen}
+      onSelectTool={studio.selectTool}
+      onResetCamera={studio.resetCamera}
+      onOpenNav={studio.openNav}
+      onCloseNav={studio.closeNav}
+      onBack={() => navigate('/')}
+    />
+  );
+}

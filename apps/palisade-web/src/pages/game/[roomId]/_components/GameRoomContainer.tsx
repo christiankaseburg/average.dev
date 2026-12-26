@@ -1,0 +1,27 @@
+import { GameRoomView } from './GameRoomView';
+import { useGameRoom } from './useGameRoom';
+
+export interface GameRoomContainerProps {
+  roomId: string;
+}
+
+export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
+  const room = useGameRoom(roomId);
+
+  return (
+    <GameRoomView
+      status={room.state.status}
+      roomId={room.roomId}
+      gameName={room.state.gameName}
+      shareUrl={room.shareUrl}
+      players={room.state.players}
+      error={room.state.error}
+      copied={room.state.copied}
+      resetCameraSeq={room.state.resetCameraSeq}
+      onCopyShareLink={() => void room.handleCopyShareLink()}
+      onLeaveGame={() => void room.handleLeaveGame()}
+      onResetCamera={room.handleResetCamera}
+      onBackToLobby={room.handleBackToLobby}
+    />
+  );
+}
