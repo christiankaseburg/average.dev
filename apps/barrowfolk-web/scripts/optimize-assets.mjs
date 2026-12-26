@@ -430,6 +430,10 @@ async function runOptimizationPipeline(doc, defaults) {
       const existingExtras = mat.getExtras() ?? {};
       mat.setExtras({ ...existingExtras, fixedColor: true });
       mat.setAlphaCutoff(0.5001);
+    } else if (/gorlock[\s_]+gears/i.test(mat.getName())) {
+      const existingExtras = mat.getExtras() ?? {};
+      mat.setExtras({ ...existingExtras, gearFx: true });
+      mat.setAlphaCutoff(0.5002);
     }
   }
 

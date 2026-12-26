@@ -17,6 +17,7 @@ import {
   resolveNpcClips,
   type NpcVisualDefinition,
 } from './npcAssets';
+import { GorlockEffects } from './GorlockEffects';
 
 const LOOPING_NPC_ACTIONS: ReadonlySet<NpcAction> = new Set(['idle', 'walking']);
 
@@ -81,6 +82,8 @@ function GltfNpcVisual({
   const mixerRef = useRef<THREE.AnimationMixer | null>(null);
   const actionsMapRef = useRef<Map<NpcAction, THREE.AnimationAction>>(new Map());
   const activeActionRef = useRef<NpcAction | null>(null);
+  const fxActionRef = useRef<NpcAction>(initialNpc.isAlive ? initialNpc.action : 'dead');
+  const fxAliveRef = useRef<boolean>(initialNpc.isAlive);
   const lastAttackSeqRef = useRef<number>(initialNpc.attackSeq);
   const lastHealthRef = useRef<number>(initialNpc.health);
 
@@ -154,6 +157,8 @@ function GltfNpcVisual({
     const actionsMap = actionsMapRef.current;
     const desiredAction: NpcAction =
       !target.isAlive || target.action === 'dead' ? 'dead' : target.action;
+    fxActionRef.current = desiredAction;
+    fxAliveRef.current = target.isAlive && target.action !== 'dead';
     const isNewAttack =
       target.attackSeq !== lastAttackSeqRef.current && target.isAlive;
     const tookDamage =
@@ -199,7 +204,18 @@ function GltfNpcVisual({
     lastAttackSeqRef.current = target.attackSeq;
   });
 
-  return <primitive object={normalizedGroup} />;
+  return (
+    <>
+      <primitive object={normalizedGroup} />
+      {def.npcType === 'gorlock_boss' && (
+        <GorlockEffects
+          targetGroup={normalizedGroup}
+          actionRef={fxActionRef}
+          aliveRef={fxAliveRef}
+        />
+      )}
+    </>
+  );
 }
 
 function lerpAngle(current: number, target: number, factor: number): number {
@@ -382,7 +398,11 @@ export function NpcEntity({ id, initialNpc, npcsRef }: NpcEntityProps) {
                   width: `${hpPct}%`,
                   height: '100%',
                   background:
-                    initialNpc.npcType === 'minotaur_boss' ? '#dc2626' : '#22c55e',
+                    initialNpc.npcType === 'gorlock_boss'
+                      ? '#0ea5e9'
+                      : initialNpc.npcType === 'minotaur_boss'
+                        ? '#dc2626'
+                        : '#22c55e',
                 }}
               />
             </div>

@@ -14,7 +14,7 @@ export function createEmptyResources(): PlayerResources {
 
 export type WeaponType = 'unarmed' | 'sword' | 'bow' | 'hatchet' | 'pickaxe';
 
-export type NpcType = 'harpy_creep' | 'minotaur_boss';
+export type NpcType = 'harpy_creep' | 'minotaur_boss' | 'gorlock_boss';
 
 export type NpcRole = 'creep' | 'boss';
 

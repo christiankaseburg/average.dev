@@ -98,6 +98,19 @@ export const NPC_REGISTRY: Readonly<Record<NpcType, NpcVisualDefinition>> = {
       dead: 'Death',
     },
   },
+  gorlock_boss: {
+    npcType: 'gorlock_boss',
+    label: SHARED_NPC_REGISTRY.gorlock_boss.label,
+    targetHeight: SHARED_NPC_REGISTRY.gorlock_boss.targetHeight,
+    modelUrl: SHARED_NPC_REGISTRY.gorlock_boss.modelUrl,
+    animations: {
+      idle: 'Idle',
+      walking: 'Walk',
+      attacking: 'Attack',
+      hurt: 'Hurt',
+      dead: 'Death',
+    },
+  },
 };
 
 export function getNpcVisualDefinition(npcType: NpcType): NpcVisualDefinition {

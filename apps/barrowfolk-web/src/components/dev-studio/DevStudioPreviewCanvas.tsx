@@ -60,6 +60,7 @@ import {
   normalizeNpcScene,
   resolveNpcClips,
 } from '../arena/npc/npcAssets';
+import { GorlockEffects } from '../arena/npc/GorlockEffects';
 import { ArenaResourceNodes } from '../arena/resources/ArenaResourceNodes';
 
 export interface DevStudioPreviewCanvasProps {
@@ -334,7 +335,18 @@ function GltfNpcPreview({
     mixerRef.current?.update(delta);
   });
 
-  return <primitive object={group} />;
+  return (
+    <>
+      <primitive object={group} />
+      {npcDef.id === 'gorlock_boss' && (
+        <GorlockEffects
+          targetGroup={group}
+          action={action}
+          isAlive={action !== 'dead'}
+        />
+      )}
+    </>
+  );
 }
 
 function FacingArrow() {

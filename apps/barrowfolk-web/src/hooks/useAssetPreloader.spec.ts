@@ -37,7 +37,8 @@ describe('useAssetPreloader', () => {
     });
 
     const total = ALL_PRELOAD_ASSET_URLS.length;
-    expect(total).toBe(18);
+    expect(total).toBe(19);
+    expect(ALL_PRELOAD_ASSET_URLS).toContain('/assets/models/npcs/GorlockBoss.glb');
     expect(result.current.loadedCount).toBe(total);
     expect(result.current.totalCount).toBe(total);
     expect(result.current.progressPercent).toBe(100);

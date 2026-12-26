@@ -3,6 +3,7 @@ import type { NpcDefinition, NpcType } from './types';
 export const NPC_TYPES: readonly NpcType[] = [
   'harpy_creep',
   'minotaur_boss',
+  'gorlock_boss',
 ] as const;
 
 export const NPC_DEFINITIONS: readonly NpcDefinition[] = [
@@ -35,6 +36,21 @@ export const NPC_DEFINITIONS: readonly NpcDefinition[] = [
     attackRange: 1.9,
     attackCooldownMs: 1450,
     radius: 0.8,
+  },
+  {
+    id: 'gorlock_boss',
+    label: 'Gorlock',
+    description:
+      'Floating clockwork construct wreathed in counter-rotating gears and sparking celestial arcs.',
+    role: 'boss',
+    targetHeight: 2.6,
+    modelUrl: '/assets/models/npcs/GorlockBoss.glb',
+    baseHealth: 220,
+    baseSpeed: 2.4,
+    baseDamage: 24,
+    attackRange: 2.1,
+    attackCooldownMs: 1400,
+    radius: 0.85,
   },
 ];
 

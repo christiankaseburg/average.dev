@@ -16,6 +16,10 @@ describe('npcAssets', () => {
       NPC_REGISTRY.harpy_creep.targetHeight
     );
     expect(getNpcVisualDefinition('minotaur_boss').label).toBe('Minotaur Boss');
+    expect(NPC_REGISTRY.gorlock_boss.modelUrl).toBe('/assets/models/npcs/GorlockBoss.glb');
+    expect(NPC_REGISTRY.gorlock_boss.animations.idle).toBe('Idle');
+    expect(NPC_REGISTRY.gorlock_boss.animations.attacking).toBe('Attack');
+    expect(getNpcVisualDefinition('gorlock_boss').label).toBe('Gorlock');
   });
 
   it('normalizes an NPC glTF scene to sit flush on y = 0 at canonical targetHeight', () => {

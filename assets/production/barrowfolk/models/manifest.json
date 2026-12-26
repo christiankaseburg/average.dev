@@ -1,5 +1,5 @@
 {
-  "generatedAt": "2026-12-22T05:54:20.249Z",
+  "generatedAt": "2026-12-24T19:09:45.934Z",
   "pipelineDefaults": {
     "maxTextureSize": 1024,
     "webpQuality": 88,
@@ -435,6 +435,45 @@
           "width": 1024,
           "height": 1024,
           "bytes": 89064
+        }
+      ]
+    },
+    {
+      "outputFile": "npcs/GorlockBoss.glb",
+      "meshCount": 1,
+      "triangleCount": 12747,
+      "sourceBytes": 6194752,
+      "outputBytes": 739812,
+      "savingsPercent": 88.06,
+      "animations": [
+        {
+          "name": "Idle",
+          "channels": 87
+        },
+        {
+          "name": "Walk",
+          "channels": 87
+        },
+        {
+          "name": "Attack",
+          "channels": 87
+        },
+        {
+          "name": "Hurt",
+          "channels": 87
+        },
+        {
+          "name": "Death",
+          "channels": 87
+        }
+      ],
+      "textures": [
+        {
+          "name": "Image_0",
+          "mimeType": "image/webp",
+          "width": 1024,
+          "height": 1024,
+          "bytes": 282080
         }
       ]
     },

@@ -57,6 +57,16 @@
       "flatShading": false
     },
     {
+      "id": "gorlock_boss",
+      "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/gorlock.blend",
+      "outputFile": "npcs/GorlockBoss.glb",
+      "targetTris": 0,
+      "targetHeight": 2.6,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false
+    },
+    {
       "id": "tile_limestone_plaza",
       "sourceBlend": "assets/development/meshi.ai/barrowfolk/new/Meshy_AI_tile_limestone_plaza_20261221_texture.blend",
       "outputFile": "map/TileLimestonePlaza.glb",
@@ -396,6 +406,15 @@
       "maxTextureSize": 1024,
       "webpQuality": 85,
       "sizeBudgetKb": 600,
+      "quantizePosition": false,
+      "expectedAnimations": ["Idle", "Walk", "Attack", "Hurt", "Death"]
+    },
+    {
+      "file": "npcs/GorlockBoss.glb",
+      "outputFile": "npcs/GorlockBoss.glb",
+      "maxTextureSize": 1024,
+      "webpQuality": 85,
+      "sizeBudgetKb": 750,
       "quantizePosition": false,
       "expectedAnimations": ["Idle", "Walk", "Attack", "Hurt", "Death"]
     },

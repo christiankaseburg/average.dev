@@ -30,6 +30,12 @@
         "command": "blender --background assets/staging/barrowfolk/npcs/HarpyCreep.blend --python-exit-code 1 --python apps/barrowfolk-web/scripts/rig-harpy.py"
       }
     },
+    "rig-gorlock": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "blender --background assets/staging/barrowfolk/npcs/GorlockBoss.blend --python-exit-code 1 --python apps/barrowfolk-web/scripts/rig-gorlock.py"
+      }
+    },
     "rig-greek-heroic": {
       "executor": "nx:run-commands",
       "options": {
