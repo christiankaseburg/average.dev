@@ -1,10 +1,9 @@
 import type * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { PalisadeEngine } from './PalisadeEngine';
-import type { SceneLayer, WorldRenderState } from './SceneLayer';
+import type { SceneLayer, WorldRenderState, WorldStateKey } from './SceneLayer';
 
-function createStubRenderer(): THREE.WebGLRenderer {
-  const canvas = document.createElement('canvas');
+function createStubRenderer(canvas = document.createElement('canvas')): THREE.WebGLRenderer {
   return {
     domElement: canvas,
     shadowMap: { enabled: false, type: 0 },
@@ -15,55 +14,118 @@ function createStubRenderer(): THREE.WebGLRenderer {
   } as unknown as THREE.WebGLRenderer;
 }
 
-function createSpyLayer(id: string): {
-  layer: SceneLayer;
-  init: ReturnType<typeof vi.fn>;
-  update: ReturnType<typeof vi.fn>;
-  dispose: ReturnType<typeof vi.fn>;
-} {
+function createSpyLayer(
+  id: string,
+  options: {
+    subscribedStates?: readonly WorldStateKey[];
+    subscribedEvents?: SceneLayer['subscribedEvents'];
+    withTick?: boolean;
+    pickStructure?: SceneLayer['pickStructure'];
+  } = {}
+) {
   const init = vi.fn();
-  const update = vi.fn();
+  const onStateChange = vi.fn();
+  const onEvent = vi.fn();
+  const onTick = options.withTick ? vi.fn() : undefined;
   const dispose = vi.fn();
-  return {
-    layer: { id, init, update, dispose },
+  const layer: SceneLayer = {
+    id,
+    subscribedStates: options.subscribedStates,
+    subscribedEvents: options.subscribedEvents,
     init,
-    update,
+    onStateChange,
+    onEvent,
+    ...(onTick ? { onTick } : {}),
+    ...(options.pickStructure ? { pickStructure: options.pickStructure } : {}),
     dispose,
   };
+  return { layer, init, onStateChange, onEvent, onTick, dispose };
 }
 
 describe('PalisadeEngine', () => {
-  it('initializes, updates, and disposes layers in order', () => {
+  it('initializes, routes state/events by subscription, ticks only opt-in layers, and disposes in reverse order', () => {
     const container = document.createElement('div');
     const disposeOrder: string[] = [];
 
-    const first = createSpyLayer('first');
-    const second = createSpyLayer('second');
-    first.dispose.mockImplementation(() => disposeOrder.push('first'));
-    second.dispose.mockImplementation(() => disposeOrder.push('second'));
+    const playerSpy = createSpyLayer('players', {
+      subscribedStates: ['players'],
+      subscribedEvents: [],
+      withTick: true,
+    });
+    const structureSpy = createSpyLayer('structures', {
+      subscribedStates: ['structures'],
+      subscribedEvents: ['evt:build:rejected'],
+    });
+    const staticSpy = createSpyLayer('static', {
+      subscribedStates: [],
+    });
+
+    playerSpy.dispose.mockImplementation(() => disposeOrder.push('players'));
+    structureSpy.dispose.mockImplementation(() => disposeOrder.push('structures'));
+    staticSpy.dispose.mockImplementation(() => disposeOrder.push('static'));
 
     const engine = new PalisadeEngine({
       container,
-      layers: [first.layer, second.layer],
+      layers: [playerSpy.layer, structureSpy.layer, staticSpy.layer],
       enableControls: false,
-      rendererFactory: createStubRenderer,
+      rendererFactory: () => createStubRenderer(),
     });
 
-    expect(engine.getLayerIds()).toEqual(['first', 'second']);
-    expect(first.init).toHaveBeenCalledTimes(1);
-    expect(second.init).toHaveBeenCalledTimes(1);
+    expect(engine.getLayerIds()).toEqual(['players', 'structures', 'static']);
+    expect(playerSpy.init).toHaveBeenCalledTimes(1);
+    expect(structureSpy.init).toHaveBeenCalledTimes(1);
+    expect(staticSpy.init).toHaveBeenCalledTimes(1);
 
-    const nextState: WorldRenderState = {
-      players: [
-        { sessionId: 'p1', name: 'Alice', color: '#2F855A', x: 0, y: 0.5, z: 0 },
-      ],
-    };
-    engine.setWorldState(nextState);
-    expect(first.update).toHaveBeenLastCalledWith(0, nextState);
-    expect(second.update).toHaveBeenLastCalledWith(0, nextState);
+    // Clear initial addLayer notifications
+    playerSpy.onStateChange.mockClear();
+    structureSpy.onStateChange.mockClear();
+    staticSpy.onStateChange.mockClear();
+
+    // Players dispatch notifies ONLY playerSpy
+    const players = [
+      { sessionId: 'p1', name: 'Alice', color: '#2F855A', x: 0, y: 0.5, z: 0 },
+    ];
+    engine.dispatch({ type: 'world/playersSynced', players });
+    expect(playerSpy.onStateChange).toHaveBeenCalledTimes(1);
+    expect(structureSpy.onStateChange).not.toHaveBeenCalled();
+    expect(staticSpy.onStateChange).not.toHaveBeenCalled();
+
+    // Structures dispatch notifies ONLY structureSpy
+    const structures = [
+      {
+        id: 's1',
+        structureId: 'wall',
+        x: 0.5,
+        y: 0,
+        z: 0.5,
+        rotationY: 0,
+        ownerSessionId: 'p1',
+        createdAt: 1,
+      },
+    ];
+    engine.dispatch({ type: 'world/structuresSynced', structures });
+    expect(structureSpy.onStateChange).toHaveBeenCalledTimes(1);
+    expect(playerSpy.onStateChange).toHaveBeenCalledTimes(1);
+
+    // Event dispatch notifies ONLY subscribed layers
+    engine.dispatch({
+      type: 'event/emitted',
+      event: {
+        type: 'evt:build:rejected',
+        payload: { reason: 'not_owner', message: 'Denied', structureId: 's1' },
+      },
+    });
+    expect(structureSpy.onEvent).toHaveBeenCalledTimes(1);
+    expect(playerSpy.onEvent).not.toHaveBeenCalled();
+
+    // renderFrame ticks ONLY layers defining onTick()
+    engine.renderFrame(0.016);
+    expect(playerSpy.onTick).toHaveBeenCalledTimes(1);
+    expect(structureSpy.onStateChange).toHaveBeenCalledTimes(1);
+    expect(staticSpy.onStateChange).not.toHaveBeenCalled();
 
     engine.dispose();
-    expect(disposeOrder).toEqual(['second', 'first']);
+    expect(disposeOrder).toEqual(['static', 'structures', 'players']);
     expect(engine.getLayerIds()).toEqual([]);
   });
 
@@ -73,16 +135,49 @@ describe('PalisadeEngine', () => {
       container,
       layers: [createSpyLayer('dup').layer],
       enableControls: false,
-      rendererFactory: createStubRenderer,
+      rendererFactory: () => createStubRenderer(),
     });
 
     expect(() => engine.addLayer(createSpyLayer('dup').layer)).toThrow(/already registered/);
     engine.dispose();
   });
 
+  it('notifies UI subscribers with referentially stable snapshots when camera mode changes', () => {
+    const container = document.createElement('div');
+    const engine = new PalisadeEngine({
+      container,
+      enableControls: false,
+      rendererFactory: () => createStubRenderer(),
+    });
+
+    const listener = vi.fn();
+    const unsubscribe = engine.subscribeUi(listener);
+    const snap1 = engine.getUiSnapshot();
+    expect(snap1.cameraMode).toBe('three-quarter');
+    expect(snap1.cameraCapabilities.showCrosshair).toBe(false);
+
+    // Same mode does not emit or allocate a new snapshot
+    engine.dispatch({ type: 'camera/modeSet', mode: 'three-quarter' });
+    expect(listener).not.toHaveBeenCalled();
+    expect(engine.getUiSnapshot()).toBe(snap1);
+
+    // Switching mode emits once and updates snapshot capabilities
+    engine.dispatch({ type: 'camera/modeSet', mode: 'third-person' });
+    expect(listener).toHaveBeenCalledTimes(1);
+    const snap2 = engine.getUiSnapshot();
+    expect(snap2).not.toBe(snap1);
+    expect(snap2.cameraMode).toBe('third-person');
+    expect(snap2.cameraCapabilities.showCrosshair).toBe(true);
+
+    unsubscribe();
+    engine.dispatch({ type: 'camera/modeSet', mode: 'free-orbit' });
+    expect(listener).toHaveBeenCalledTimes(1);
+    engine.dispose();
+  });
+
   it('switches camera modes and steps local player movement during renderFrame', () => {
     const container = document.createElement('div');
-    const spy = createSpyLayer('spy');
+    const spy = createSpyLayer('spy', { subscribedStates: ['players'], withTick: true });
     let keys = { forward: true, backward: false, left: false, right: false };
 
     const engine = new PalisadeEngine({
@@ -106,54 +201,56 @@ describe('PalisadeEngine', () => {
           },
         ],
       },
-      rendererFactory: createStubRenderer,
+      rendererFactory: () => createStubRenderer(),
     });
 
     expect(engine.getCameraMode()).toBe('three-quarter');
     const yawBefore = engine.getCameraYaw();
 
-    // Moving forward preserves alignment with the active 3/4 camera yaw
     engine.renderFrame(0.2);
-    const afterForward = spy.update.mock.calls.at(-1)?.[1] as WorldRenderState;
+    const afterForward = spy.onTick!.mock.calls.at(-1)?.[1] as WorldRenderState;
     expect(Math.hypot(afterForward.players[0].x, afterForward.players[0].z)).toBeGreaterThan(0.5);
     expect(afterForward.players[0].action).toBe('move');
 
-    // Moving right turns the player perpendicular to the 3/4 camera yaw
     keys = { forward: false, backward: false, left: false, right: true };
     engine.renderFrame(0.2);
-    const afterRight = spy.update.mock.calls.at(-1)?.[1] as WorldRenderState;
+    const afterRight = spy.onTick!.mock.calls.at(-1)?.[1] as WorldRenderState;
     const expectedThirdPersonYaw = Math.atan2(
       Math.sin((afterRight.players[0].rotationY ?? 0) + Math.PI),
       Math.cos((afterRight.players[0].rotationY ?? 0) + Math.PI)
     );
 
-    engine.setCameraMode('third-person');
+    engine.dispatch({ type: 'camera/modeSet', mode: 'third-person' });
     expect(engine.getCameraMode()).toBe('third-person');
     expect(engine.getCameraYaw()).toBeCloseTo(expectedThirdPersonYaw, 4);
     expect(engine.getCameraYaw()).not.toBeCloseTo(yawBefore, 2);
-    expect(engine.getAimRotationY()).toBeCloseTo(afterRight.players[0].rotationY ?? 0, 4);
+    expect(engine.getCameraMovementContext().facingYawOverride).toBeCloseTo(
+      afterRight.players[0].rotationY ?? 0,
+      4
+    );
 
     // Strafing right in OTS moves sideways while keeping character facing camera downrange
     const xBeforeStrafe = afterRight.players[0].x;
     const zBeforeStrafe = afterRight.players[0].z;
-    const aimBeforeStrafe = engine.getAimRotationY() ?? 0;
+    const aimBeforeStrafe = engine.getCameraMovementContext().facingYawOverride ?? 0;
     keys = { forward: false, backward: false, left: false, right: true };
     engine.renderFrame(0.2);
-    const afterStrafe = spy.update.mock.calls.at(-1)?.[1] as WorldRenderState;
+    const afterStrafe = spy.onTick!.mock.calls.at(-1)?.[1] as WorldRenderState;
     expect(
       Math.hypot(afterStrafe.players[0].x - xBeforeStrafe, afterStrafe.players[0].z - zBeforeStrafe)
     ).toBeGreaterThan(0.5);
     expect(afterStrafe.players[0].rotationY).toBeCloseTo(aimBeforeStrafe, 4);
 
-    engine.setCameraMode('three-quarter');
-    expect(engine.getAimRotationY()).toBeUndefined();
+    engine.dispatch({ type: 'camera/modeSet', mode: 'three-quarter' });
+    expect(engine.getCameraMovementContext().facingYawOverride).toBeUndefined();
 
     engine.dispose();
   });
 
-  it('preserves structures and build preview overrides across player state updates and raycasts ground', () => {
+  it('preserves structure slices across player updates, raycasts ground, and picks structures', () => {
     const container = document.createElement('div');
-    const spy = createSpyLayer('spy');
+    const pickSpy = vi.fn(() => 'struct_42');
+    const spy = createSpyLayer('spy', { pickStructure: pickSpy });
     const canvas = document.createElement('canvas');
     canvas.getBoundingClientRect = () =>
       ({
@@ -172,15 +269,7 @@ describe('PalisadeEngine', () => {
       container,
       layers: [spy.layer],
       enableControls: false,
-      rendererFactory: () =>
-        ({
-          domElement: canvas,
-          shadowMap: { enabled: false, type: 0 },
-          setSize: vi.fn(),
-          setPixelRatio: vi.fn(),
-          render: vi.fn(),
-          dispose: vi.fn(),
-        }) as unknown as THREE.WebGLRenderer,
+      rendererFactory: () => createStubRenderer(canvas),
     });
 
     const structures = [
@@ -195,30 +284,31 @@ describe('PalisadeEngine', () => {
         createdAt: 1,
       },
     ];
-    engine.setStructures(structures);
-    engine.setBuildPreview({ active: true, structure: null, placements: [] });
+    engine.dispatch({ type: 'world/structuresSynced', structures });
+    engine.dispatch({
+      type: 'build/previewUpdated',
+      preview: { active: true, structure: null, placements: [] },
+    });
 
-    // Player-only state patch must retain structures and buildPreview
+    // Transitional player-only setWorldState must retain structures and buildPreview
     engine.setWorldState({
       players: [{ sessionId: 'p1', name: 'Alice', color: '#2F855A', x: 1, y: 0.5, z: 1 }],
     });
-    const merged = spy.update.mock.calls.at(-1)?.[1] as WorldRenderState;
+    const merged = spy.onStateChange.mock.calls.at(-1)?.[1] as WorldRenderState;
     expect(merged.structures).toEqual(structures);
     expect(merged.buildPreview?.active).toBe(true);
 
-    // Center screen raycast hits the ground plane (Y = 0)
+    // Ground raycast and structure picking share screen-to-ray conversion
     const groundPoint = engine.screenToGroundPoint(400, 300);
     expect(groundPoint).not.toBeNull();
-    if (!groundPoint) {
-      throw new Error('Expected center screen raycast to intersect ground plane');
-    }
-    expect(Number.isFinite(groundPoint.x)).toBe(true);
-    expect(Number.isFinite(groundPoint.z)).toBe(true);
+    expect(Number.isFinite(groundPoint?.x)).toBe(true);
+    expect(Number.isFinite(groundPoint?.z)).toBe(true);
+
+    expect(engine.screenToStructureId(400, 300)).toBe('struct_42');
+    expect(pickSpy).toHaveBeenCalledTimes(1);
 
     expect(engine.getCanvasElement()).toBe(canvas);
     expect(engine.getContainerElement()).toBe(container);
-    engine.exitPointerLock();
-
     engine.dispose();
   });
 });

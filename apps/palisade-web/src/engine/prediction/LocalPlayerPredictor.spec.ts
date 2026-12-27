@@ -79,4 +79,25 @@ describe('LocalPlayerPredictor', () => {
     expect(snapped?.x).toBeCloseTo(5.0, 4);
     expect(snapped?.z).toBeCloseTo(-2.0, 4);
   });
+
+  it('uses elapsed timestamps when dtSeconds is omitted so rapid key sends do not double-count dt', () => {
+    const predictor = new LocalPlayerPredictor();
+    predictor.syncFromSpawn(createPlayer({ x: 0, z: 0 }));
+
+    const right1 = { ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0, seq: 1 };
+    const right2 = { ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0, seq: 2 };
+
+    // First input at t=1000 uses default tick (0.05s); second input 5ms later uses 0.005s
+    predictor.recordSentInput(right1, undefined, 1000);
+    predictor.stepFrame(right1, 0.05);
+    predictor.recordSentInput(right2, undefined, 1005);
+    predictor.stepFrame(right2, 0.005);
+
+    const predictedBefore = predictor.getState()!;
+    expect(predictedBefore.x).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.055, 4);
+
+    // Server acks seq 0; replaying seq 1 (0.05s) + seq 2 (0.005s) matches 0.055s exactly
+    predictor.reconcile(createPlayer({ x: 0, z: 0, lastInputSeq: 0 }));
+    expect(predictor.getState()?.x).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.055, 4);
+  });
 });

@@ -1,10 +1,24 @@
+// [CAMERA_VIEW: three-quarter]
 import { normalizeYaw } from '@average.dev/palisade-shared';
 import type {
-  CameraControlInput,
   CameraMode,
+  CameraModeCapabilities,
   CameraModeContext,
+  CameraMovementContext,
   CameraTarget,
 } from './CameraMode';
+import { isEditableTarget } from './cameraDomUtils';
+
+export interface ThreeQuarterControlInput {
+  arrowLeft: boolean;
+  arrowRight: boolean;
+  arrowUp: boolean;
+  arrowDown: boolean;
+  wheelDeltaY: number;
+  dragDeltaX: number;
+  dragDeltaY: number;
+  pinchDelta: number;
+}
 
 const DEFAULT_YAW = Math.PI / 4;
 const DEFAULT_PITCH = 0.86;
@@ -35,10 +49,18 @@ function dampAngle(current: number, target: number, factor: number): number {
 
 /**
  * 3/4 perspective follow camera centered on the local player character.
- * Arrow keys orbit/tilt around the player; scroll/pinch zooms in and out.
+ * Owns its Arrow-key, wheel, drag, and two-finger pinch DOM listeners.
  */
 export class ThreeQuarterCameraMode implements CameraMode {
   readonly id = 'three-quarter' as const;
+  readonly capabilities: CameraModeCapabilities = {
+    showCrosshair: false,
+    usesPointerLock: false,
+    getControlsHint: ({ prefix }) =>
+      prefix
+        ? `${prefix} · WASD move · Arrows camera · Scroll zoom · B build`
+        : 'WASD move · Arrows camera · Scroll zoom · B build',
+  };
 
   private ctx: CameraModeContext | null = null;
   private focusX = 0;
@@ -52,6 +74,18 @@ export class ThreeQuarterCameraMode implements CameraMode {
   private currentDistance = DEFAULT_DISTANCE;
   private targetDistance = DEFAULT_DISTANCE;
 
+  private arrowLeft = false;
+  private arrowRight = false;
+  private arrowUp = false;
+  private arrowDown = false;
+  private wheelDeltaY = 0;
+  private dragDeltaX = 0;
+  private dragDeltaY = 0;
+  private pinchDelta = 0;
+  private readonly activePointers = new Map<number, { x: number; y: number }>();
+  private lastPinchDistance: number | null = null;
+  private cleanupListeners: (() => void) | null = null;
+
   activate(ctx: CameraModeContext, target: CameraTarget | null): void {
     this.ctx = ctx;
     if (target) {
@@ -60,12 +94,28 @@ export class ThreeQuarterCameraMode implements CameraMode {
       this.focusZ = target.z;
     }
     this.applyCameraPose();
+
+    if (ctx.enableControls !== false && ctx.domElement && typeof window !== 'undefined') {
+      this.attachListeners(ctx.domElement);
+    }
   }
 
-  update(dtSeconds: number, target: CameraTarget | null, input: CameraControlInput): void {
+  deactivate(): void {
+    this.cleanupListeners?.();
+    this.cleanupListeners = null;
+    this.clearHeldInputs();
+  }
+
+  update(
+    dtSeconds: number,
+    target: CameraTarget | null,
+    inputOverride?: Partial<ThreeQuarterControlInput>
+  ): void {
     if (!this.ctx) {
       return;
     }
+
+    const input = this.consumeInput(inputOverride);
 
     if (input.arrowLeft) {
       this.targetYaw -= ARROW_YAW_SPEED * dtSeconds;
@@ -134,6 +184,10 @@ export class ThreeQuarterCameraMode implements CameraMode {
     return normalizeYaw(this.currentYaw);
   }
 
+  getMovementContext(): CameraMovementContext {
+    return { cameraYaw: this.getCameraYaw() };
+  }
+
   reset(target: CameraTarget | null): void {
     this.targetYaw = DEFAULT_YAW;
     this.currentYaw = DEFAULT_YAW;
@@ -141,6 +195,7 @@ export class ThreeQuarterCameraMode implements CameraMode {
     this.currentPitch = DEFAULT_PITCH;
     this.targetDistance = DEFAULT_DISTANCE;
     this.currentDistance = DEFAULT_DISTANCE;
+    this.resetDeltas();
 
     if (target) {
       this.focusX = target.x;
@@ -153,6 +208,156 @@ export class ThreeQuarterCameraMode implements CameraMode {
     }
 
     this.applyCameraPose();
+  }
+
+  dispose(): void {
+    this.deactivate();
+    this.ctx = null;
+  }
+
+  private consumeInput(
+    override?: Partial<ThreeQuarterControlInput>
+  ): ThreeQuarterControlInput {
+    if (override) {
+      return {
+        arrowLeft: override.arrowLeft ?? false,
+        arrowRight: override.arrowRight ?? false,
+        arrowUp: override.arrowUp ?? false,
+        arrowDown: override.arrowDown ?? false,
+        wheelDeltaY: override.wheelDeltaY ?? 0,
+        dragDeltaX: override.dragDeltaX ?? 0,
+        dragDeltaY: override.dragDeltaY ?? 0,
+        pinchDelta: override.pinchDelta ?? 0,
+      };
+    }
+
+    const snapshot: ThreeQuarterControlInput = {
+      arrowLeft: this.arrowLeft,
+      arrowRight: this.arrowRight,
+      arrowUp: this.arrowUp,
+      arrowDown: this.arrowDown,
+      wheelDeltaY: this.wheelDeltaY,
+      dragDeltaX: this.dragDeltaX,
+      dragDeltaY: this.dragDeltaY,
+      pinchDelta: this.pinchDelta,
+    };
+    this.resetDeltas();
+    return snapshot;
+  }
+
+  private resetDeltas(): void {
+    this.wheelDeltaY = 0;
+    this.dragDeltaX = 0;
+    this.dragDeltaY = 0;
+    this.pinchDelta = 0;
+  }
+
+  private clearHeldInputs(): void {
+    this.arrowLeft = false;
+    this.arrowRight = false;
+    this.arrowUp = false;
+    this.arrowDown = false;
+    this.activePointers.clear();
+    this.lastPinchDistance = null;
+    this.resetDeltas();
+  }
+
+  private getPinchDistance(): number | null {
+    if (this.activePointers.size !== 2) {
+      return null;
+    }
+    const [a, b] = Array.from(this.activePointers.values());
+    return Math.hypot(a.x - b.x, a.y - b.y);
+  }
+
+  private attachListeners(domElement: HTMLElement): void {
+    const handleKey = (event: KeyboardEvent, pressed: boolean): void => {
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+      switch (event.code) {
+        case 'ArrowLeft':
+          event.preventDefault();
+          this.arrowLeft = pressed;
+          break;
+        case 'ArrowRight':
+          event.preventDefault();
+          this.arrowRight = pressed;
+          break;
+        case 'ArrowUp':
+          event.preventDefault();
+          this.arrowUp = pressed;
+          break;
+        case 'ArrowDown':
+          event.preventDefault();
+          this.arrowDown = pressed;
+          break;
+        default:
+          break;
+      }
+    };
+
+    const onKeyDown = (event: KeyboardEvent): void => handleKey(event, true);
+    const onKeyUp = (event: KeyboardEvent): void => handleKey(event, false);
+    const onBlur = (): void => this.clearHeldInputs();
+
+    const onWheel = (event: WheelEvent): void => {
+      event.preventDefault();
+      this.wheelDeltaY += event.deltaY;
+    };
+
+    const onPointerDown = (event: PointerEvent): void => {
+      this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
+      this.lastPinchDistance = this.getPinchDistance();
+    };
+
+    const onPointerMove = (event: PointerEvent): void => {
+      const prev = this.activePointers.get(event.pointerId);
+      if (!prev) {
+        return;
+      }
+      const dx = event.clientX - prev.x;
+      const dy = event.clientY - prev.y;
+      prev.x = event.clientX;
+      prev.y = event.clientY;
+
+      if (this.activePointers.size === 1) {
+        this.dragDeltaX += dx;
+        this.dragDeltaY += dy;
+        return;
+      }
+
+      const nextPinch = this.getPinchDistance();
+      if (nextPinch !== null && this.lastPinchDistance !== null) {
+        this.pinchDelta += nextPinch - this.lastPinchDistance;
+      }
+      this.lastPinchDistance = nextPinch;
+    };
+
+    const onPointerUp = (event: PointerEvent): void => {
+      this.activePointers.delete(event.pointerId);
+      this.lastPinchDistance = this.getPinchDistance();
+    };
+
+    window.addEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onBlur);
+    domElement.addEventListener('wheel', onWheel, { passive: false });
+    domElement.addEventListener('pointerdown', onPointerDown);
+    window.addEventListener('pointermove', onPointerMove);
+    window.addEventListener('pointerup', onPointerUp);
+    window.addEventListener('pointercancel', onPointerUp);
+
+    this.cleanupListeners = () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onBlur);
+      domElement.removeEventListener('wheel', onWheel);
+      domElement.removeEventListener('pointerdown', onPointerDown);
+      window.removeEventListener('pointermove', onPointerMove);
+      window.removeEventListener('pointerup', onPointerUp);
+      window.removeEventListener('pointercancel', onPointerUp);
+    };
   }
 
   private applyCameraPose(): void {

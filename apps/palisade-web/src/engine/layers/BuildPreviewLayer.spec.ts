@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { getStructureDefinition } from '@average.dev/palisade-shared';
-import type { SceneContext } from '../core/SceneLayer';
+import type { SceneContext, WorldStateKey } from '../core/SceneLayer';
 import {
   BuildPreviewLayer,
   INVALID_WIREFRAME_COLOR,
   VALID_WIREFRAME_COLOR,
 } from './BuildPreviewLayer';
+
+const PREVIEW_KEY = new Set<WorldStateKey>(['buildPreview']);
 
 function createContext(): SceneContext {
   return {
@@ -39,9 +41,10 @@ describe('BuildPreviewLayer', () => {
   it('renders pooled blue/red wireframe previews for multi-segment runs and hides when inactive', () => {
     const ctx = createContext();
     const layer = new BuildPreviewLayer();
+    expect(layer.subscribedStates).toEqual(['buildPreview']);
     layer.init(ctx);
 
-    layer.update(0, {
+    layer.onStateChange(PREVIEW_KEY, {
       players: [],
       buildPreview: {
         active: true,
@@ -60,7 +63,7 @@ describe('BuildPreviewLayer', () => {
     expect(layer.getPreviewGroupAt(1)?.position.x).toBe(1.5);
 
     // Switching structure type rebuilds the pool cleanly
-    layer.update(0, {
+    layer.onStateChange(PREVIEW_KEY, {
       players: [],
       buildPreview: {
         active: true,
@@ -72,7 +75,7 @@ describe('BuildPreviewLayer', () => {
     expect(layer.getPreviewGroupAt(0)?.name).toBe('BuildPreview_pillar');
 
     // Disabling preview hides pooled meshes
-    layer.update(0, { players: [], buildPreview: null });
+    layer.onStateChange(PREVIEW_KEY, { players: [], buildPreview: null });
     expect(layer.getVisiblePreviewCount()).toBe(0);
     expect(layer.getPreviewGroupAt(0)?.visible).toBe(false);
 

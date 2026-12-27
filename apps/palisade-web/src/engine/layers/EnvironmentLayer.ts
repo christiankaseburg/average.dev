@@ -17,6 +17,7 @@ const DEFAULT_GROUND_LIGHT_COLOR = '#2a2c30';
  */
 export class EnvironmentLayer implements SceneLayer {
   readonly id = 'environment';
+  readonly subscribedStates = [] as const;
 
   private readonly backgroundColor: string;
   private readonly fogColor: string;

@@ -4,6 +4,7 @@ import type {
   StructureDefinition,
   StructureSnapshot,
 } from '@average.dev/palisade-shared';
+import type { EngineEvent } from './EngineActions';
 
 export interface RenderPlayerBox {
   sessionId: string;
@@ -37,7 +38,11 @@ export interface WorldRenderState {
   players: RenderPlayerBox[];
   structures?: StructureSnapshot[];
   buildPreview?: BuildPreviewState | null;
+  selectedStructureId?: string | null;
+  hoveredStructureId?: string | null;
 }
+
+export type WorldStateKey = keyof WorldRenderState;
 
 export interface SceneContext {
   scene: THREE.Scene;
@@ -47,11 +52,17 @@ export interface SceneContext {
 
 /**
  * Contract for composable, isolated Three.js scene layers.
- * Layers own the meshes/lights/textures they add to the scene and must dispose them cleanly.
+ * Layers subscribe only to the state slices and transient events they need,
+ * and opt into onTick() only when they require per-frame updates.
  */
 export interface SceneLayer {
   readonly id: string;
+  readonly subscribedStates?: readonly WorldStateKey[];
+  readonly subscribedEvents?: readonly EngineEvent['type'][];
   init(ctx: SceneContext): void;
-  update?(dtSeconds: number, state: WorldRenderState): void;
+  onStateChange?(changed: ReadonlySet<WorldStateKey>, state: WorldRenderState): void;
+  onEvent?(event: EngineEvent, state: WorldRenderState): void;
+  onTick?(dtSeconds: number, state: WorldRenderState): void;
+  pickStructure?(raycaster: THREE.Raycaster): string | null;
   dispose(): void;
 }

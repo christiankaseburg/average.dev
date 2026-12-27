@@ -1,8 +1,15 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
+import type { WorldStateKey } from '../core/SceneLayer';
 import { PlayerBoxLayer } from './PlayerBoxLayer';
 
-function createContext(): { scene: THREE.Scene; camera: THREE.PerspectiveCamera; renderer: THREE.WebGLRenderer } {
+const PLAYERS_KEY = new Set<WorldStateKey>(['players']);
+
+function createContext(): {
+  scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera;
+  renderer: THREE.WebGLRenderer;
+} {
   return {
     scene: new THREE.Scene(),
     camera: new THREE.PerspectiveCamera(),
@@ -14,9 +21,10 @@ describe('PlayerBoxLayer', () => {
   it('adds, updates, and removes player box meshes by sessionId', () => {
     const ctx = createContext();
     const layer = new PlayerBoxLayer();
+    expect(layer.subscribedStates).toEqual(['players']);
     layer.init(ctx);
 
-    layer.update(0.016, {
+    layer.onStateChange(PLAYERS_KEY, {
       players: [
         { sessionId: 'p1', name: 'One', color: '#2F855A', x: 0, y: 0.5, z: 0, isLocal: true },
         { sessionId: 'p2', name: 'Two', color: '#D69E2E', x: 3.5, y: 0.5, z: 0 },
@@ -28,7 +36,7 @@ describe('PlayerBoxLayer', () => {
     expect(root?.children.length).toBe(2);
 
     // Update position & remove p2
-    layer.update(0.016, {
+    layer.onTick(0.016, {
       players: [
         { sessionId: 'p1', name: 'One', color: '#2F855A', x: 2, y: 0.5, z: -1, isLocal: true },
       ],
@@ -48,7 +56,7 @@ describe('PlayerBoxLayer', () => {
     const layer = new PlayerBoxLayer();
     layer.init(ctx);
 
-    layer.update(0, {
+    layer.onStateChange(PLAYERS_KEY, {
       players: [
         { sessionId: 'remote', name: 'Bob', color: '#D69E2E', x: 0, y: 0.5, z: 0, rotationY: 0 },
       ],
@@ -61,8 +69,8 @@ describe('PlayerBoxLayer', () => {
     }
     expect(remoteGroup.getObjectByName('PlayerVisor_remote')).toBeDefined();
 
-    // Update target on dt=0 (like setWorldState) — should not snap immediately
-    layer.update(0, {
+    // Update target via onStateChange (dt=0) — should not snap immediately
+    layer.onStateChange(PLAYERS_KEY, {
       players: [
         {
           sessionId: 'remote',
@@ -78,7 +86,7 @@ describe('PlayerBoxLayer', () => {
     expect(remoteGroup.position.x).toBe(0);
 
     // Advance one frame — moves partway toward target
-    layer.update(0.016, {
+    layer.onTick(0.016, {
       players: [
         {
           sessionId: 'remote',
@@ -98,7 +106,7 @@ describe('PlayerBoxLayer', () => {
 
     // Advance many frames — converges to target
     for (let i = 0; i < 60; i += 1) {
-      layer.update(0.016, {
+      layer.onTick(0.016, {
         players: [
           {
             sessionId: 'remote',

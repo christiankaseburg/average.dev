@@ -1,6 +1,11 @@
 import * as THREE from 'three';
 import type { StructureDefinition } from '@average.dev/palisade-shared';
-import type { SceneContext, SceneLayer, WorldRenderState } from '../core/SceneLayer';
+import type {
+  SceneContext,
+  SceneLayer,
+  WorldRenderState,
+  WorldStateKey,
+} from '../core/SceneLayer';
 import {
   createWireframeStructureGroup,
   disposeObject3DResources,
@@ -16,6 +21,7 @@ export const INVALID_WIREFRAME_COLOR = '#ef4444';
  */
 export class BuildPreviewLayer implements SceneLayer {
   readonly id = 'build-preview';
+  readonly subscribedStates = ['buildPreview'] as const;
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
@@ -32,7 +38,7 @@ export class BuildPreviewLayer implements SceneLayer {
     scene.add(root);
   }
 
-  update(_dtSeconds: number, state: WorldRenderState): void {
+  onStateChange(_changed: ReadonlySet<WorldStateKey>, state: WorldRenderState): void {
     if (!this.root) {
       return;
     }

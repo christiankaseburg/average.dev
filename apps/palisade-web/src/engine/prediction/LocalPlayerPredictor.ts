@@ -1,4 +1,5 @@
 import {
+  SIM_RATE_HZ,
   stepPlayerMovement,
   type PlayerAction,
   type PlayerInputPayload,
@@ -23,8 +24,15 @@ interface PendingInput {
 }
 
 const MAX_PENDING_INPUTS = 120;
+const MIN_INPUT_DT_SECONDS = 0.001;
+const MAX_INPUT_DT_SECONDS = 0.1;
+const DEFAULT_INPUT_DT_SECONDS = 1 / SIM_RATE_HZ;
 const SNAP_ERROR_THRESHOLD = 1.5;
 const SMOOTH_CORRECTION_FACTOR = 0.25;
+
+function getNowMs(): number {
+  return typeof performance !== 'undefined' ? performance.now() : Date.now();
+}
 
 /**
  * Predicts local player movement using the shared deterministic stepPlayerMovement()
@@ -33,6 +41,7 @@ const SMOOTH_CORRECTION_FACTOR = 0.25;
 export class LocalPlayerPredictor {
   private state: PredictedLocalState | null = null;
   private pendingInputs: PendingInput[] = [];
+  private lastRecordedInputMs: number | null = null;
 
   syncFromSpawn(player: RenderPlayerBox): void {
     if (this.state && this.state.sessionId === player.sessionId) {
@@ -49,6 +58,7 @@ export class LocalPlayerPredictor {
       action: player.action ?? 'idle',
     };
     this.pendingInputs = [];
+    this.lastRecordedInputMs = null;
   }
 
   stepFrame(input: PlayerInputPayload, dtSeconds: number): void {
@@ -58,21 +68,28 @@ export class LocalPlayerPredictor {
     stepPlayerMovement(this.state, input, dtSeconds);
   }
 
-  setAimRotationY(rotationY: number): void {
+  // [CAMERA_VIEW: third-person]
+  setFacingYawOverride(rotationY: number): void {
     if (!this.state || !Number.isFinite(rotationY)) {
       return;
     }
     this.state.rotationY = rotationY;
   }
 
-  recordSentInput(input: PlayerInputPayload, dtSeconds: number): void {
-    if (typeof input.seq !== 'number' || dtSeconds <= 0) {
+  recordSentInput(input: PlayerInputPayload, dtSeconds?: number, nowMs?: number): void {
+    if (typeof input.seq !== 'number') {
       return;
     }
+
+    const effectiveDt = this.resolveInputDt(dtSeconds, nowMs);
+    if (effectiveDt === null) {
+      return;
+    }
+
     this.pendingInputs.push({
       seq: input.seq,
       input: { ...input },
-      dtSeconds,
+      dtSeconds: effectiveDt,
     });
     if (this.pendingInputs.length > MAX_PENDING_INPUTS) {
       this.pendingInputs.splice(0, this.pendingInputs.length - MAX_PENDING_INPUTS);
@@ -130,5 +147,25 @@ export class LocalPlayerPredictor {
   reset(): void {
     this.state = null;
     this.pendingInputs = [];
+    this.lastRecordedInputMs = null;
+  }
+
+  private resolveInputDt(dtSeconds?: number, nowMs?: number): number | null {
+    if (typeof dtSeconds === 'number') {
+      if (!Number.isFinite(dtSeconds) || dtSeconds <= 0) {
+        return null;
+      }
+      return Math.min(dtSeconds, MAX_INPUT_DT_SECONDS);
+    }
+
+    const timestamp = nowMs ?? getNowMs();
+    if (this.lastRecordedInputMs === null) {
+      this.lastRecordedInputMs = timestamp;
+      return DEFAULT_INPUT_DT_SECONDS;
+    }
+
+    const rawDt = (timestamp - this.lastRecordedInputMs) / 1000;
+    this.lastRecordedInputMs = timestamp;
+    return Math.max(MIN_INPUT_DT_SECONDS, Math.min(rawDt, MAX_INPUT_DT_SECONDS));
   }
 }

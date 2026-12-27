@@ -1,10 +1,12 @@
+// [CAMERA_VIEW: free-orbit]
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import { normalizeYaw } from '@average.dev/palisade-shared';
 import type {
-  CameraControlInput,
   CameraMode,
+  CameraModeCapabilities,
   CameraModeContext,
+  CameraMovementContext,
   CameraTarget,
 } from './CameraMode';
 
@@ -12,18 +14,26 @@ const DEFAULT_CAMERA_POSITION = new THREE.Vector3(16, 15, 18);
 const DEFAULT_CAMERA_TARGET = new THREE.Vector3(0, 0.5, 0);
 
 /**
- * Legacy free-orbit inspection camera backed by Three.js OrbitControls.
- * Kept isolated behind the optional 'free-orbit' camera mode setting.
+ * Free-orbit inspection camera backed by Three.js OrbitControls.
+ * Kept isolated behind the optional 'free-orbit' developer camera mode.
  */
 export class FreeOrbitCameraMode implements CameraMode {
   readonly id = 'free-orbit' as const;
+  readonly capabilities: CameraModeCapabilities = {
+    showCrosshair: false,
+    usesPointerLock: false,
+    getControlsHint: ({ prefix }) =>
+      prefix
+        ? `${prefix} · WASD move · Drag to orbit · Scroll zoom · B build`
+        : 'WASD move · Drag to orbit · Scroll zoom · B build',
+  };
 
   private ctx: CameraModeContext | null = null;
   private controls: OrbitControls | null = null;
 
   activate(ctx: CameraModeContext, target: CameraTarget | null): void {
     this.ctx = ctx;
-    if (ctx.domElement) {
+    if (ctx.enableControls !== false && ctx.domElement) {
       const controls = new OrbitControls(ctx.camera, ctx.domElement);
       controls.enableDamping = true;
       controls.dampingFactor = 0.08;
@@ -41,7 +51,7 @@ export class FreeOrbitCameraMode implements CameraMode {
     this.controls = null;
   }
 
-  update(_dtSeconds: number, _target: CameraTarget | null, _input: CameraControlInput): void {
+  update(_dtSeconds: number, _target: CameraTarget | null): void {
     this.controls?.update();
   }
 
@@ -56,6 +66,10 @@ export class FreeOrbitCameraMode implements CameraMode {
       return 0;
     }
     return normalizeYaw(Math.atan2(dx, dz));
+  }
+
+  getMovementContext(): CameraMovementContext {
+    return { cameraYaw: this.getCameraYaw() };
   }
 
   reset(target: CameraTarget | null): void {

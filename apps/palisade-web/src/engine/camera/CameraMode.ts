@@ -9,8 +9,11 @@ export interface CameraModeOption {
 }
 
 export const CAMERA_MODE_OPTIONS: readonly CameraModeOption[] = [
+  // [CAMERA_VIEW: three-quarter]
   { id: 'three-quarter', label: '3/4 View', shortLabel: '3/4' },
+  // [CAMERA_VIEW: third-person]
   { id: 'third-person', label: '3rd Person', shortLabel: '3rd Person' },
+  // [CAMERA_VIEW: free-orbit]
   { id: 'free-orbit', label: 'Free Cam', shortLabel: 'Free Cam' },
 ];
 
@@ -21,32 +24,36 @@ export interface CameraTarget {
   rotationY: number;
 }
 
-export interface CameraControlInput {
-  arrowLeft: boolean;
-  arrowRight: boolean;
-  arrowUp: boolean;
-  arrowDown: boolean;
-  wheelDeltaY: number;
-  dragDeltaX: number;
-  dragDeltaY: number;
-  pinchDelta: number;
-  pointerLookDeltaX: number;
-  pointerLookDeltaY: number;
+export interface CameraMovementContext {
+  cameraYaw: number;
+  // [CAMERA_VIEW: third-person]
+  facingYawOverride?: number;
+}
+
+export interface CameraModeCapabilities {
+  readonly showCrosshair: boolean;
+  readonly usesPointerLock: boolean;
+  getControlsHint(context: { isPointerLocked: boolean; prefix?: string }): string;
 }
 
 export interface CameraModeContext {
   camera: THREE.PerspectiveCamera;
   domElement: HTMLElement | null;
+  enableControls?: boolean;
+  onPointerLockChange?: (locked: boolean) => void;
 }
 
 export interface CameraMode {
   readonly id: CameraModeId;
-  readonly usesPointerLock?: boolean;
+  readonly capabilities: CameraModeCapabilities;
   activate(ctx: CameraModeContext, target: CameraTarget | null): void;
   deactivate?(): void;
-  update(dtSeconds: number, target: CameraTarget | null, input: CameraControlInput): void;
+  update(dtSeconds: number, target: CameraTarget | null): void;
   getCameraYaw(): number;
-  getAimRotationY?(): number | undefined;
+  getMovementContext(): CameraMovementContext;
+  setInputSuspended?(suspended: boolean): void;
+  isPointerLocked?(): boolean;
+  exitPointerLock?(): void;
   reset(target: CameraTarget | null): void;
   dispose?(): void;
 }

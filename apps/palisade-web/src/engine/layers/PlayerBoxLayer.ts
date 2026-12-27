@@ -5,6 +5,7 @@ import type {
   SceneContext,
   SceneLayer,
   WorldRenderState,
+  WorldStateKey,
 } from '../core/SceneLayer';
 
 interface PlayerBoxEntry {
@@ -37,6 +38,7 @@ function dampAngle(current: number, target: number, alpha: number): number {
  */
 export class PlayerBoxLayer implements SceneLayer {
   readonly id = 'player-boxes';
+  readonly subscribedStates = ['players'] as const;
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
@@ -62,7 +64,15 @@ export class PlayerBoxLayer implements SceneLayer {
     scene.add(root);
   }
 
-  update(dtSeconds: number, state: WorldRenderState): void {
+  onStateChange(_changed: ReadonlySet<WorldStateKey>, state: WorldRenderState): void {
+    this.syncPlayers(0, state);
+  }
+
+  onTick(dtSeconds: number, state: WorldRenderState): void {
+    this.syncPlayers(dtSeconds, state);
+  }
+
+  private syncPlayers(dtSeconds: number, state: WorldRenderState): void {
     if (
       !this.root ||
       !this.sharedGeometry ||

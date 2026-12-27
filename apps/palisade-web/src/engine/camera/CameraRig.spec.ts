@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import { normalizeYaw } from '@average.dev/palisade-shared';
 import { describe, expect, it, vi } from 'vitest';
-import type { CameraControlInput } from './CameraMode';
 import { CameraRig } from './CameraRig';
 import { ThirdPersonCameraMode } from './ThirdPersonCameraMode';
 import { ThreeQuarterCameraMode } from './ThreeQuarterCameraMode';
@@ -10,24 +9,8 @@ function createCamera(): THREE.PerspectiveCamera {
   return new THREE.PerspectiveCamera(48, 16 / 9, 0.1, 200);
 }
 
-function createIdleInput(overrides: Partial<CameraControlInput> = {}): CameraControlInput {
-  return {
-    arrowLeft: false,
-    arrowRight: false,
-    arrowUp: false,
-    arrowDown: false,
-    wheelDeltaY: 0,
-    dragDeltaX: 0,
-    dragDeltaY: 0,
-    pinchDelta: 0,
-    pointerLookDeltaX: 0,
-    pointerLookDeltaY: 0,
-    ...overrides,
-  };
-}
-
 describe('CameraRig and camera modes', () => {
-  it('defaults to three-quarter mode and switches cleanly between modes', () => {
+  it('defaults to three-quarter mode, exposes capabilities, and switches cleanly between modes', () => {
     const camera = createCamera();
     const domElement = document.createElement('canvas');
     const rig = new CameraRig({
@@ -37,17 +20,26 @@ describe('CameraRig and camera modes', () => {
     });
 
     expect(rig.getModeId()).toBe('three-quarter');
+    expect(rig.getCapabilities().showCrosshair).toBe(false);
+    expect(rig.getCapabilities().usesPointerLock).toBe(false);
+    expect(rig.getCapabilities().getControlsHint({ isPointerLocked: false })).toContain('Arrows');
     expect(rig.getCameraYaw()).toBeCloseTo(Math.PI / 4, 4);
-    expect(rig.getAimRotationY()).toBeUndefined();
+    expect(rig.getMovementContext().facingYawOverride).toBeUndefined();
 
     rig.setMode('third-person', { x: 2, y: 0.5, z: -1, rotationY: Math.PI / 2 });
     expect(rig.getModeId()).toBe('third-person');
+    expect(rig.getCapabilities().showCrosshair).toBe(true);
+    expect(rig.getCapabilities().usesPointerLock).toBe(true);
+    expect(
+      rig.getCapabilities().getControlsHint({ isPointerLocked: true, prefix: 'Playground' })
+    ).toContain('Playground · Mouse to look');
     expect(rig.getCameraYaw()).toBeCloseTo(normalizeYaw(Math.PI / 2 + Math.PI), 4);
-    expect(rig.getAimRotationY()).toBeCloseTo(Math.PI / 2, 4);
+    expect(rig.getMovementContext().facingYawOverride).toBeCloseTo(Math.PI / 2, 4);
 
     rig.setMode('free-orbit', { x: 2, y: 0.5, z: -1, rotationY: 0 });
     expect(rig.getModeId()).toBe('free-orbit');
-    expect(rig.getAimRotationY()).toBeUndefined();
+    expect(rig.getCapabilities().showCrosshair).toBe(false);
+    expect(rig.getMovementContext().facingYawOverride).toBeUndefined();
 
     rig.dispose();
   });
@@ -55,14 +47,14 @@ describe('CameraRig and camera modes', () => {
   it('follows the player, orbits/tilts with arrows, and clamps zoom in 3/4 mode', () => {
     const camera = createCamera();
     const mode = new ThreeQuarterCameraMode();
-    mode.activate({ camera, domElement: null }, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    mode.activate({ camera, domElement: null, enableControls: false }, { x: 0, y: 0.5, z: 0, rotationY: 0 });
 
     const initialYaw = mode.getCameraYaw();
     for (let i = 0; i < 40; i += 1) {
       mode.update(
         0.05,
         { x: 6, y: 0.5, z: -4, rotationY: 0 },
-        createIdleInput({ arrowLeft: true, wheelDeltaY: -1000 })
+        { arrowLeft: true, wheelDeltaY: -1000 }
       );
     }
 
@@ -79,25 +71,23 @@ describe('CameraRig and camera modes', () => {
   it('drives OTS camera exclusively via pointer lock deltas with unclamped yaw and clamped pitch', () => {
     const camera = createCamera();
     const mode = new ThirdPersonCameraMode();
-    mode.activate({ camera, domElement: null }, { x: 1, y: 0.5, z: 2, rotationY: Math.PI });
+    mode.activate({ camera, domElement: null, enableControls: false }, { x: 1, y: 0.5, z: 2, rotationY: Math.PI });
 
-    expect(mode.usesPointerLock).toBe(true);
+    expect(mode.capabilities.usesPointerLock).toBe(true);
     expect(mode.getCameraYaw()).toBeCloseTo(0, 4);
     expect(mode.getAimRotationY()).toBeCloseTo(Math.PI, 4);
 
-    // Arrow keys and drag deltas must NOT move OTS camera
-    mode.update(
-      0.1,
-      { x: 1, y: 0.5, z: 2, rotationY: Math.PI },
-      createIdleInput({ arrowLeft: true, arrowUp: true, dragDeltaX: 500, dragDeltaY: 500 })
-    );
+    // Arrow keys and drags have no effect on OTS mode
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowLeft' }));
+    mode.update(0.1, { x: 1, y: 0.5, z: 2, rotationY: Math.PI });
     expect(mode.getCameraYaw()).toBeCloseTo(0, 4);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowLeft' }));
 
     // Unclamped 360° yaw rotation via mouse delta
     mode.update(
       0.016,
       { x: 1, y: 0.5, z: 2, rotationY: Math.PI },
-      createIdleInput({ pointerLookDeltaX: 500 })
+      { pointerLookDeltaX: 500 }
     );
     const expectedYaw = normalizeYaw(-500 * 0.0024);
     expect(mode.getCameraYaw()).toBeCloseTo(expectedYaw, 4);
@@ -107,7 +97,7 @@ describe('CameraRig and camera modes', () => {
     mode.update(
       0.016,
       { x: 1, y: 0.5, z: 2, rotationY: Math.PI },
-      createIdleInput({ pointerLookDeltaY: -10000 })
+      { pointerLookDeltaY: -10000 }
     );
     expect(camera.position.y).toBeGreaterThanOrEqual(0.35);
 
@@ -115,7 +105,7 @@ describe('CameraRig and camera modes', () => {
     mode.update(
       0.016,
       { x: 1, y: 0.5, z: 2, rotationY: Math.PI },
-      createIdleInput({ pointerLookDeltaY: 10000 })
+      { pointerLookDeltaY: 10000 }
     );
     const forward = new THREE.Vector3();
     camera.getWorldDirection(forward);
@@ -123,7 +113,7 @@ describe('CameraRig and camera modes', () => {
     expect(forward.y).toBeLessThan(0.95);
   });
 
-  it('acquires and releases Pointer Lock when entering/exiting OTS mode and on click/dispose', () => {
+  it('acquires, releases, and suspends Pointer Lock cleanly in OTS mode', () => {
     const camera = createCamera();
     const domElement = document.createElement('canvas');
     const requestPointerLock = vi.fn(() => {
@@ -175,21 +165,30 @@ describe('CameraRig and camera modes', () => {
     rig.update(0.016, { x: 0, y: 0.5, z: 0, rotationY: 0 });
     expect(rig.getCameraYaw()).not.toBeCloseTo(yawBefore, 3);
 
-    // Leaving OTS releases Pointer Lock
-    rig.setMode('three-quarter', { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    // Suspending input (e.g. Build Mode) releases lock and blocks canvas-click re-lock
+    rig.setInputSuspended(true);
     expect(exitPointerLock).toHaveBeenCalledTimes(1);
     expect(onPointerLockChange).toHaveBeenLastCalledWith(false);
+    domElement.dispatchEvent(new MouseEvent('click'));
+    expect(requestPointerLock).toHaveBeenCalledTimes(1);
 
-    // Re-entering OTS and unlocking via Esc allows canvas click to re-acquire
+    // Resuming input lets canvas click re-acquire Pointer Lock
+    rig.setInputSuspended(false);
+    domElement.dispatchEvent(new MouseEvent('click'));
+    expect(requestPointerLock).toHaveBeenCalledTimes(2);
+    expect(onPointerLockChange).toHaveBeenLastCalledWith(true);
+
+    // Leaving OTS releases Pointer Lock
+    rig.setMode('three-quarter', { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    expect(exitPointerLock).toHaveBeenCalledTimes(2);
+    expect(onPointerLockChange).toHaveBeenLastCalledWith(false);
+
+    // Entering OTS while suspended does not request lock
+    rig.setInputSuspended(true);
     rig.setMode('third-person', { x: 0, y: 0.5, z: 0, rotationY: 0 });
     expect(requestPointerLock).toHaveBeenCalledTimes(2);
-    exitPointerLock();
-    domElement.dispatchEvent(new MouseEvent('click'));
-    expect(requestPointerLock).toHaveBeenCalledTimes(3);
 
-    // Dispose releases Pointer Lock cleanly
     rig.dispose();
-    expect(exitPointerLock).toHaveBeenCalledTimes(3);
 
     Object.defineProperty(document, 'exitPointerLock', {
       configurable: true,
@@ -201,7 +200,7 @@ describe('CameraRig and camera modes', () => {
     });
   });
 
-  it('responds to keyboard arrow events in 3/4 mode and cleans up on dispose', () => {
+  it('responds to keyboard arrow events in 3/4 mode and cleans up on deactivate/dispose', () => {
     const camera = createCamera();
     const domElement = document.createElement('canvas');
     const rig = new CameraRig({
@@ -247,9 +246,15 @@ describe('CameraRig and camera modes', () => {
 
     const startYaw = rig.getCameraYaw();
 
-    // Primary button (0) stopped in parent capture phase never reaches CameraRig
+    // Primary button (0) stopped in parent capture phase never reaches ThreeQuarterCameraMode
     domElement.dispatchEvent(
-      new PointerEvent('pointerdown', { pointerId: 1, button: 0, clientX: 100, clientY: 100, bubbles: true })
+      new PointerEvent('pointerdown', {
+        pointerId: 1,
+        button: 0,
+        clientX: 100,
+        clientY: 100,
+        bubbles: true,
+      })
     );
     window.dispatchEvent(
       new PointerEvent('pointermove', { pointerId: 1, clientX: 250, clientY: 120 })
@@ -258,9 +263,15 @@ describe('CameraRig and camera modes', () => {
     rig.update(0.05, { x: 0, y: 0.5, z: 0, rotationY: 0 });
     expect(rig.getCameraYaw()).toBeCloseTo(startYaw, 4);
 
-    // Secondary button (2) passes through to CameraRig and orbits normally
+    // Secondary button (2) passes through and orbits normally
     domElement.dispatchEvent(
-      new PointerEvent('pointerdown', { pointerId: 2, button: 2, clientX: 100, clientY: 100, bubbles: true })
+      new PointerEvent('pointerdown', {
+        pointerId: 2,
+        button: 2,
+        clientX: 100,
+        clientY: 100,
+        bubbles: true,
+      })
     );
     window.dispatchEvent(
       new PointerEvent('pointermove', { pointerId: 2, clientX: 220, clientY: 100 })

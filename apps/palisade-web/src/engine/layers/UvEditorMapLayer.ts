@@ -9,6 +9,7 @@ import { createUvGridTexture } from '../textures/uvGridTexture';
  */
 export class UvEditorMapLayer implements SceneLayer {
   readonly id = 'uv-editor-map';
+  readonly subscribedStates = [] as const;
 
   private group: THREE.Group | null = null;
   private scene: THREE.Scene | null = null;

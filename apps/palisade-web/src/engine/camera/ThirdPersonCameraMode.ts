@@ -1,10 +1,18 @@
+// [CAMERA_VIEW: third-person]
 import { normalizeYaw } from '@average.dev/palisade-shared';
 import type {
-  CameraControlInput,
   CameraMode,
+  CameraModeCapabilities,
   CameraModeContext,
+  CameraMovementContext,
   CameraTarget,
 } from './CameraMode';
+import { clampPointerDelta } from './cameraDomUtils';
+
+export interface ThirdPersonLookInput {
+  pointerLookDeltaX: number;
+  pointerLookDeltaY: number;
+}
 
 const DEFAULT_DISTANCE = 4.6;
 const SHOULDER_RIGHT_OFFSET = 0.72;
@@ -25,12 +33,20 @@ function clamp(value: number, min: number, max: number): number {
 
 /**
  * Over-the-shoulder third-person shooter camera.
- * Driven exclusively by Pointer Lock mouse deltas (unclamped 360° yaw, clamped pitch).
- * Positions slightly behind and to the right of the player pivot and aims straight downrange.
+ * Owns its Pointer Lock and mouse-delta DOM listeners exclusively.
  */
 export class ThirdPersonCameraMode implements CameraMode {
   readonly id = 'third-person' as const;
-  readonly usesPointerLock = true;
+  readonly capabilities: CameraModeCapabilities = {
+    showCrosshair: true,
+    usesPointerLock: true,
+    getControlsHint: ({ isPointerLocked, prefix }) => {
+      const body = isPointerLocked
+        ? 'Mouse to look · WASD strafe · B build · Esc unlock'
+        : 'Click viewport to lock mouse · WASD strafe · B build';
+      return prefix ? `${prefix} · ${body}` : body;
+    },
+  };
 
   private ctx: CameraModeContext | null = null;
   private focusX = 0;
@@ -40,15 +56,47 @@ export class ThirdPersonCameraMode implements CameraMode {
   private yaw = Math.PI;
   private pitch = DEFAULT_PITCH;
 
+  private pointerLookDeltaX = 0;
+  private pointerLookDeltaY = 0;
+  private pointerLocked = false;
+  private inputSuspended = false;
+  private cleanupListeners: (() => void) | null = null;
+
   activate(ctx: CameraModeContext, target: CameraTarget | null): void {
     this.ctx = ctx;
     this.reset(target);
+
+    if (ctx.enableControls !== false && ctx.domElement && typeof window !== 'undefined') {
+      this.attachListeners(ctx.domElement);
+      if (!this.inputSuspended) {
+        this.requestPointerLock();
+      }
+    }
   }
 
-  update(dtSeconds: number, target: CameraTarget | null, input: CameraControlInput): void {
+  deactivate(): void {
+    const wasLocked = this.isPointerLocked();
+    this.cleanupListeners?.();
+    this.cleanupListeners = null;
+    this.resetDeltas();
+
+    if (wasLocked) {
+      this.exitPointerLock();
+      this.pointerLocked = false;
+      this.ctx?.onPointerLockChange?.(false);
+    }
+  }
+
+  update(
+    dtSeconds: number,
+    target: CameraTarget | null,
+    inputOverride?: Partial<ThirdPersonLookInput>
+  ): void {
     if (!this.ctx) {
       return;
     }
+
+    const input = this.consumeInput(inputOverride);
 
     if (input.pointerLookDeltaX !== 0) {
       // Unclamped 360° yaw rotation driven directly by mouse delta
@@ -89,9 +137,66 @@ export class ThirdPersonCameraMode implements CameraMode {
     return normalizeYaw(this.yaw + Math.PI);
   }
 
+  getMovementContext(): CameraMovementContext {
+    return {
+      cameraYaw: this.getCameraYaw(),
+      facingYawOverride: this.getAimRotationY(),
+    };
+  }
+
+  setInputSuspended(suspended: boolean): void {
+    this.inputSuspended = suspended;
+    if (suspended) {
+      this.resetDeltas();
+      this.exitPointerLock();
+    }
+  }
+
+  isPointerLocked(): boolean {
+    if (typeof document !== 'undefined' && this.ctx?.domElement) {
+      return document.pointerLockElement === this.ctx.domElement;
+    }
+    return this.pointerLocked;
+  }
+
+  requestPointerLock(): void {
+    if (this.inputSuspended || !this.ctx?.domElement) {
+      return;
+    }
+    const dom = this.ctx.domElement;
+    if (typeof dom.requestPointerLock !== 'function') {
+      return;
+    }
+    try {
+      const result: unknown = dom.requestPointerLock();
+      if (
+        result !== null &&
+        typeof result === 'object' &&
+        'catch' in result &&
+        typeof (result as Promise<void>).catch === 'function'
+      ) {
+        void (result as Promise<void>).catch(() => {
+          // User gesture or browser policy may decline pointer lock; canvas click can retry.
+        });
+      }
+    } catch {
+      // Ignore synchronous rejection in restricted environments.
+    }
+  }
+
+  exitPointerLock(): void {
+    if (typeof document === 'undefined' || !this.ctx?.domElement) {
+      return;
+    }
+    if (document.pointerLockElement === this.ctx.domElement) {
+      document.exitPointerLock?.();
+    }
+  }
+
   reset(target: CameraTarget | null): void {
     this.yaw = target ? normalizeYaw(target.rotationY + Math.PI) : Math.PI;
     this.pitch = DEFAULT_PITCH;
+    this.resetDeltas();
 
     const rightX = Math.cos(this.yaw);
     const rightZ = -Math.sin(this.yaw);
@@ -107,6 +212,66 @@ export class ThirdPersonCameraMode implements CameraMode {
     }
 
     this.applyCameraPose();
+  }
+
+  dispose(): void {
+    this.deactivate();
+    this.ctx = null;
+  }
+
+  private consumeInput(override?: Partial<ThirdPersonLookInput>): ThirdPersonLookInput {
+    if (override) {
+      return {
+        pointerLookDeltaX: override.pointerLookDeltaX ?? 0,
+        pointerLookDeltaY: override.pointerLookDeltaY ?? 0,
+      };
+    }
+
+    const snapshot: ThirdPersonLookInput = {
+      pointerLookDeltaX: this.pointerLookDeltaX,
+      pointerLookDeltaY: this.pointerLookDeltaY,
+    };
+    this.resetDeltas();
+    return snapshot;
+  }
+
+  private resetDeltas(): void {
+    this.pointerLookDeltaX = 0;
+    this.pointerLookDeltaY = 0;
+  }
+
+  private attachListeners(domElement: HTMLElement): void {
+    const onPointerLockChange = (): void => {
+      const locked =
+        typeof document !== 'undefined' && document.pointerLockElement === domElement;
+      this.pointerLocked = locked;
+      this.resetDeltas();
+      this.ctx?.onPointerLockChange?.(locked);
+    };
+
+    const onMouseMove = (event: MouseEvent): void => {
+      if (this.inputSuspended || !this.isPointerLocked()) {
+        return;
+      }
+      this.pointerLookDeltaX += clampPointerDelta(event.movementX);
+      this.pointerLookDeltaY += clampPointerDelta(event.movementY);
+    };
+
+    const onCanvasClick = (): void => {
+      if (!this.inputSuspended && !this.isPointerLocked()) {
+        this.requestPointerLock();
+      }
+    };
+
+    document.addEventListener('pointerlockchange', onPointerLockChange);
+    document.addEventListener('mousemove', onMouseMove);
+    domElement.addEventListener('click', onCanvasClick);
+
+    this.cleanupListeners = () => {
+      document.removeEventListener('pointerlockchange', onPointerLockChange);
+      document.removeEventListener('mousemove', onMouseMove);
+      domElement.removeEventListener('click', onCanvasClick);
+    };
   }
 
   private applyCameraPose(): void {
