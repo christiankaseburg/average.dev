@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  applyValidatedPlacements,
   computeOccupiedCellRange,
   computeWallLinePlacements,
   evaluateSinglePlacement,
@@ -12,10 +13,13 @@ import {
   snapWorldToGrid,
 } from './building';
 import { WORLD_GRID_CONFIG } from './constants';
+import { CLIENT_COMMANDS, SERVER_EVENTS } from './protocol';
 import {
   CORE_STRUCTURES,
   PLAYGROUND_STRUCTURES,
+  getCoreStructureDefinition,
   getStructureDefinition,
+  isCoreStructureId,
   isValidStructureId,
 } from './structureSpec';
 
@@ -214,5 +218,51 @@ describe('structureSpec and building math', () => {
     });
     expect(sanitizeRemoveStructurePayload({ structureId: '   ' })).toBeNull();
     expect(sanitizeRemoveStructurePayload(null)).toBeNull();
+  });
+
+  it('scopes core structure registry helpers to multiplayer-allowed structures', () => {
+    expect(isCoreStructureId('wall')).toBe(true);
+    expect(isCoreStructureId('pillar')).toBe(true);
+    expect(isCoreStructureId('gate_2x1')).toBe(false);
+    expect(isCoreStructureId('watchtower_2x2')).toBe(false);
+    expect(isCoreStructureId('toString')).toBe(false);
+    expect(getCoreStructureDefinition('wall')?.id).toBe('wall');
+    expect(getCoreStructureDefinition('gate_2x1')).toBeUndefined();
+    expect(getCoreStructureDefinition('toString')).toBeUndefined();
+  });
+
+  it('applies validated placements and reports unknown, disallowed, and overlapping rejections', () => {
+    const existing = [{ structureId: 'wall', x: 0.5, z: 0.5, rotationY: 0 }];
+    const result = applyValidatedPlacements(
+      [
+        { structureId: 'wall', x: 0.2, z: 0.2, rotationY: 0 }, // overlaps existing
+        { structureId: 'pillar', x: 1.2, z: 0.2, rotationY: 0 }, // accepted
+        { structureId: 'wall', x: 1.4, z: 0.4, rotationY: 0 }, // overlaps intra-batch pillar
+        { structureId: 'gate_2x1', x: 3.0, z: 0.5, rotationY: 0 }, // disallowed in core catalog
+        { structureId: 'nonexistent', x: 5.5, z: 0.5, rotationY: 0 }, // unknown
+      ],
+      existing,
+      getCoreStructureDefinition,
+      32
+    );
+
+    expect(result.accepted).toEqual([
+      { structureId: 'pillar', x: 1.5, z: 0.5, rotationY: 0 },
+    ]);
+    expect(result.rejected).toEqual([
+      { structureId: 'wall', reason: 'overlap' },
+      { structureId: 'wall', reason: 'overlap' },
+      { structureId: 'gate_2x1', reason: 'unknown_structure' },
+      { structureId: 'nonexistent', reason: 'unknown_structure' },
+    ]);
+  });
+
+  it('uses directional cmd: and evt: prefixes for protocol constants', () => {
+    for (const command of Object.values(CLIENT_COMMANDS)) {
+      expect(command.startsWith('cmd:')).toBe(true);
+    }
+    for (const event of Object.values(SERVER_EVENTS)) {
+      expect(event.startsWith('evt:')).toBe(true);
+    }
   });
 });

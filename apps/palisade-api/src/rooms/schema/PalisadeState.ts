@@ -13,7 +13,7 @@ export class PlayerSchema extends Schema {
   @type('float32') vz = 0;
   @type('string') action: PlayerAction = 'idle';
   @type('uint32') lastInputSeq = 0;
-  @type('uint8') joinOrder = 0;
+  @type('uint16') joinOrder = 0;
   @type('boolean') connected = true;
 }
 

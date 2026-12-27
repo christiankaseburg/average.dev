@@ -31,6 +31,22 @@ export interface EvaluatedPlacement extends SnappedPlacement {
   isValid: boolean;
 }
 
+export interface ValidatedPlacement extends SnappedPlacement {
+  structureId: string;
+}
+
+export type RejectedPlacementReason = 'unknown_structure' | 'out_of_bounds' | 'overlap';
+
+export interface RejectedPlacement {
+  structureId: string;
+  reason: RejectedPlacementReason;
+}
+
+export interface ApplyValidatedPlacementsResult {
+  accepted: ValidatedPlacement[];
+  rejected: RejectedPlacement[];
+}
+
 export type StructureFootprintRef = Pick<
   StructureSnapshot,
   'structureId' | 'x' | 'z' | 'rotationY'
@@ -347,7 +363,61 @@ export function computeWallLinePlacements(
 }
 
 /**
- * Validates and clamps an untrusted client `place_structures` batch payload.
+ * Validates and snaps a batch of candidate placements against existing structures and
+ * earlier accepted items in the same batch.
+ */
+export function applyValidatedPlacements(
+  placements: readonly StructurePlacementInput[],
+  existing: readonly StructureFootprintRef[],
+  resolveDefinition: StructureDefinitionResolver = getStructureDefinition,
+  mapSize: number = UV_MAP_CONFIG.size
+): ApplyValidatedPlacementsResult {
+  const occupied: StructureFootprintRef[] = [...existing];
+  const accepted: ValidatedPlacement[] = [];
+  const rejected: RejectedPlacement[] = [];
+
+  for (const item of placements) {
+    const def = resolveDefinition(item.structureId);
+    if (!def) {
+      rejected.push({ structureId: item.structureId, reason: 'unknown_structure' });
+      continue;
+    }
+
+    const snapped = snapWorldToGrid(def, item.x, item.z, item.rotationY, mapSize);
+    if (!isPlacementWithinMap(def, snapped.x, snapped.z, snapped.rotationY, mapSize)) {
+      rejected.push({ structureId: def.id, reason: 'out_of_bounds' });
+      continue;
+    }
+
+    if (
+      hasStructureOverlap(
+        def,
+        snapped.x,
+        snapped.z,
+        snapped.rotationY,
+        occupied,
+        resolveDefinition
+      )
+    ) {
+      rejected.push({ structureId: def.id, reason: 'overlap' });
+      continue;
+    }
+
+    const validated: ValidatedPlacement = {
+      structureId: def.id,
+      x: snapped.x,
+      z: snapped.z,
+      rotationY: snapped.rotationY,
+    };
+    accepted.push(validated);
+    occupied.push(validated);
+  }
+
+  return { accepted, rejected };
+}
+
+/**
+ * Validates and clamps an untrusted client `cmd:build:place` batch payload.
  */
 export function sanitizePlaceStructuresPayload(raw: unknown): PlaceStructuresPayload {
   if (typeof raw !== 'object' || raw === null) {
@@ -393,7 +463,7 @@ export function sanitizePlaceStructuresPayload(raw: unknown): PlaceStructuresPay
 }
 
 /**
- * Validates an untrusted client `remove_structure` payload.
+ * Validates an untrusted client `cmd:build:remove` payload.
  */
 export function sanitizeRemoveStructurePayload(raw: unknown): RemoveStructurePayload | null {
   if (typeof raw !== 'object' || raw === null) {

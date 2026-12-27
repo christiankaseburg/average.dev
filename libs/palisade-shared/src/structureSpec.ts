@@ -77,8 +77,24 @@ export const PLAYGROUND_STRUCTURES: readonly StructureDefinition[] = [
 
 export const ALL_STRUCTURES: readonly StructureDefinition[] = PLAYGROUND_STRUCTURES;
 
+export const CORE_STRUCTURE_REGISTRY: Readonly<Record<string, StructureDefinition>> =
+  Object.fromEntries(CORE_STRUCTURES.map((def) => [def.id, def]));
+
 export const STRUCTURE_REGISTRY: Readonly<Record<string, StructureDefinition>> =
   Object.fromEntries(ALL_STRUCTURES.map((def) => [def.id, def]));
+
+export function getCoreStructureDefinition(id: string): StructureDefinition | undefined {
+  return Object.prototype.hasOwnProperty.call(CORE_STRUCTURE_REGISTRY, id)
+    ? CORE_STRUCTURE_REGISTRY[id]
+    : undefined;
+}
+
+export function isCoreStructureId(id: unknown): id is string {
+  return (
+    typeof id === 'string' &&
+    Object.prototype.hasOwnProperty.call(CORE_STRUCTURE_REGISTRY, id)
+  );
+}
 
 export function getStructureDefinition(id: string): StructureDefinition | undefined {
   return Object.prototype.hasOwnProperty.call(STRUCTURE_REGISTRY, id)

@@ -35,12 +35,6 @@ export const WORLD_GRID_CONFIG = {
   maxBuildBatchSize: 64,
 } as const;
 
-export const PALISADE_MESSAGES = {
-  PLAYER_INPUT: 'player_input',
-  PLACE_STRUCTURES: 'place_structures',
-  REMOVE_STRUCTURE: 'remove_structure',
-} as const;
-
 /**
  * Distinct medieval heraldic palette used for player boxes
  * in both multiplayer games and the Developer Studio Playground.

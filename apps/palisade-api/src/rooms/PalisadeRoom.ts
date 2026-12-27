@@ -1,30 +1,64 @@
 import { Room, type Client } from 'colyseus';
 import {
+  CLIENT_COMMANDS,
   DEFAULT_GAME_NAME,
   DEFAULT_PLAYER_NAME,
   EMPTY_PLAYER_INPUT,
   MAX_GAME_NAME_LENGTH,
   MAX_PLAYERS,
-  PALISADE_MESSAGES,
+  SERVER_EVENTS,
   SIM_RATE_HZ,
+  applyValidatedPlacements,
   assignPlayerColor,
   computePlayerSpawnPosition,
-  getStructureDefinition,
-  hasStructureOverlap,
-  isPlacementWithinMap,
+  getCoreStructureDefinition,
+  isValidStructureId,
   sanitizeDisplayName,
   sanitizePlaceStructuresPayload,
   sanitizePlayerInput,
   sanitizeRemoveStructurePayload,
-  snapWorldToGrid,
   stepPlayerMovement,
+  type BuildRejectionReason,
   type CreateGameOptions,
   type GameMetadata,
   type JoinGameOptions,
   type PlayerInputPayload,
+  type RejectedPlacement,
+  type ServerEventName,
+  type ServerEventPayloads,
   type StructureFootprintRef,
 } from '@average.dev/palisade-shared';
 import { PalisadeState, PlayerSchema, StructureSchema } from './schema/PalisadeState';
+
+const MAX_QUEUED_INPUTS_PER_PLAYER = 8;
+
+function describePlacementRejection(rejected: RejectedPlacement): {
+  reason: BuildRejectionReason;
+  message: string;
+} {
+  if (rejected.reason === 'unknown_structure') {
+    if (isValidStructureId(rejected.structureId)) {
+      return {
+        reason: 'disallowed_structure',
+        message: `Structure "${rejected.structureId}" is not allowed in multiplayer rooms.`,
+      };
+    }
+    return {
+      reason: 'unknown_structure',
+      message: `Unknown structure "${rejected.structureId}".`,
+    };
+  }
+  if (rejected.reason === 'out_of_bounds') {
+    return {
+      reason: 'out_of_bounds',
+      message: 'Structure placement is outside map bounds.',
+    };
+  }
+  return {
+    reason: 'overlap',
+    message: 'Structure placement overlaps an existing structure.',
+  };
+}
 
 export class PalisadeRoom extends Room<{
   state: PalisadeState;
@@ -37,13 +71,15 @@ export class PalisadeRoom extends Room<{
   private nextStructureSeq = 0;
   private metadataKey = '';
   private createdAt = Date.now();
-  private readonly playerInputs = new Map<string, PlayerInputPayload>();
+  private readonly latestPlayerInputs = new Map<string, PlayerInputPayload>();
+  private readonly pendingPlayerInputs = new Map<string, PlayerInputPayload[]>();
 
   onCreate(options: Partial<CreateGameOptions> = {}): void {
     this.createdAt = Date.now();
     this.nextJoinOrder = 0;
     this.nextStructureSeq = 0;
-    this.playerInputs.clear();
+    this.latestPlayerInputs.clear();
+    this.pendingPlayerInputs.clear();
 
     const state = new PalisadeState();
     state.gameName = sanitizeDisplayName(
@@ -54,18 +90,15 @@ export class PalisadeRoom extends Room<{
     state.createdAt = this.createdAt;
     this.setState(state);
 
-    this.onMessage(PALISADE_MESSAGES.PLAYER_INPUT, (client, payload: unknown) => {
-      if (!this.state.players.has(client.sessionId)) {
-        return;
-      }
-      this.playerInputs.set(client.sessionId, sanitizePlayerInput(payload));
+    this.onMessage(CLIENT_COMMANDS.PLAYER_INPUT, (client, payload: unknown) => {
+      this.enqueuePlayerInput(client.sessionId, payload);
     });
 
-    this.onMessage(PALISADE_MESSAGES.PLACE_STRUCTURES, (client, payload: unknown) => {
+    this.onMessage(CLIENT_COMMANDS.BUILD_PLACE, (client, payload: unknown) => {
       this.handlePlaceStructures(client, payload);
     });
 
-    this.onMessage(PALISADE_MESSAGES.REMOVE_STRUCTURE, (client, payload: unknown) => {
+    this.onMessage(CLIENT_COMMANDS.BUILD_REMOVE, (client, payload: unknown) => {
       this.handleRemoveStructure(client, payload);
     });
 
@@ -98,7 +131,8 @@ export class PalisadeRoom extends Room<{
     player.connected = true;
 
     this.state.players.set(client.sessionId, player);
-    this.playerInputs.set(client.sessionId, { ...EMPTY_PLAYER_INPUT });
+    this.latestPlayerInputs.set(client.sessionId, { ...EMPTY_PLAYER_INPUT });
+    this.pendingPlayerInputs.set(client.sessionId, []);
     if (!this.state.hostSessionId) {
       this.state.hostSessionId = client.sessionId;
     }
@@ -108,7 +142,8 @@ export class PalisadeRoom extends Room<{
 
   async onLeave(client: Client): Promise<void> {
     this.state.players.delete(client.sessionId);
-    this.playerInputs.delete(client.sessionId);
+    this.latestPlayerInputs.delete(client.sessionId);
+    this.pendingPlayerInputs.delete(client.sessionId);
 
     if (this.state.hostSessionId === client.sessionId) {
       const nextHost = this.state.players.values().next().value;
@@ -123,9 +158,34 @@ export class PalisadeRoom extends Room<{
   }
 
   onDispose(): void {
-    this.playerInputs.clear();
+    this.latestPlayerInputs.clear();
+    this.pendingPlayerInputs.clear();
     this.state.players.clear();
     this.state.structures.clear();
+  }
+
+  private sendEvent<K extends ServerEventName>(
+    client: Client,
+    event: K,
+    payload: ServerEventPayloads[K]
+  ): void {
+    client.send(event, payload);
+  }
+
+  private enqueuePlayerInput(sessionId: string, payload: unknown): void {
+    if (!this.state.players.has(sessionId)) {
+      return;
+    }
+    const sanitized = sanitizePlayerInput(payload);
+    let queue = this.pendingPlayerInputs.get(sessionId);
+    if (!queue) {
+      queue = [];
+      this.pendingPlayerInputs.set(sessionId, queue);
+    }
+    if (queue.length >= MAX_QUEUED_INPUTS_PER_PLAYER) {
+      queue.shift();
+    }
+    queue.push(sanitized);
   }
 
   private handlePlaceStructures(client: Client, payload: unknown): void {
@@ -135,6 +195,10 @@ export class PalisadeRoom extends Room<{
 
     const { placements } = sanitizePlaceStructuresPayload(payload);
     if (placements.length === 0) {
+      this.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: 'invalid_payload',
+        message: 'No valid placements provided.',
+      });
       return;
     }
 
@@ -148,48 +212,37 @@ export class PalisadeRoom extends Room<{
       });
     });
 
+    const { accepted, rejected } = applyValidatedPlacements(
+      placements,
+      existing,
+      getCoreStructureDefinition
+    );
+
+    if (accepted.length === 0 && rejected.length > 0) {
+      const firstRejection = rejected[0];
+      const { reason, message } = describePlacementRejection(firstRejection);
+      this.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason,
+        message,
+        structureId: firstRejection.structureId,
+      });
+      return;
+    }
+
     const now = Date.now();
-    for (const item of placements) {
-      const def = getStructureDefinition(item.structureId);
-      if (!def) {
-        continue;
-      }
-
-      const snapped = snapWorldToGrid(def, item.x, item.z, item.rotationY);
-      const inBounds = isPlacementWithinMap(def, snapped.x, snapped.z, snapped.rotationY);
-      if (!inBounds) {
-        continue;
-      }
-
-      const overlaps = hasStructureOverlap(
-        def,
-        snapped.x,
-        snapped.z,
-        snapped.rotationY,
-        existing
-      );
-      if (overlaps) {
-        continue;
-      }
-
+    for (const item of accepted) {
       this.nextStructureSeq += 1;
       const schema = new StructureSchema();
       schema.id = `struct_${this.nextStructureSeq}`;
-      schema.structureId = def.id;
-      schema.x = snapped.x;
+      schema.structureId = item.structureId;
+      schema.x = item.x;
       schema.y = 0;
-      schema.z = snapped.z;
-      schema.rotationY = snapped.rotationY;
+      schema.z = item.z;
+      schema.rotationY = item.rotationY;
       schema.ownerSessionId = client.sessionId;
       schema.createdAt = now;
 
       this.state.structures.set(schema.id, schema);
-      existing.push({
-        structureId: schema.structureId,
-        x: schema.x,
-        z: schema.z,
-        rotationY: schema.rotationY,
-      });
     }
   }
 
@@ -199,7 +252,30 @@ export class PalisadeRoom extends Room<{
     }
 
     const sanitized = sanitizeRemoveStructurePayload(payload);
-    if (!sanitized || !this.state.structures.has(sanitized.structureId)) {
+    if (!sanitized) {
+      this.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: 'invalid_payload',
+        message: 'Invalid structure removal request.',
+      });
+      return;
+    }
+
+    const structure = this.state.structures.get(sanitized.structureId);
+    if (!structure) {
+      this.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: 'not_found',
+        message: 'Structure does not exist.',
+        structureId: sanitized.structureId,
+      });
+      return;
+    }
+
+    if (structure.ownerSessionId !== client.sessionId) {
+      this.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: 'not_owner',
+        message: 'Only the creator can remove this structure.',
+        structureId: sanitized.structureId,
+      });
       return;
     }
 
@@ -213,12 +289,30 @@ export class PalisadeRoom extends Room<{
     }
 
     this.state.players.forEach((player, sessionId) => {
-      const input = this.playerInputs.get(sessionId) ?? EMPTY_PLAYER_INPUT;
-      stepPlayerMovement(player, input, dtSeconds);
+      this.simulatePlayer(player, sessionId, dtSeconds);
+    });
+  }
+
+  private simulatePlayer(player: PlayerSchema, sessionId: string, dtSeconds: number): void {
+    const queue = this.pendingPlayerInputs.get(sessionId);
+    if (!queue || queue.length === 0) {
+      const latest = this.latestPlayerInputs.get(sessionId) ?? EMPTY_PLAYER_INPUT;
+      stepPlayerMovement(player, latest, dtSeconds);
+      if (typeof latest.seq === 'number' && latest.seq > player.lastInputSeq) {
+        player.lastInputSeq = latest.seq;
+      }
+      return;
+    }
+
+    const subDt = dtSeconds / queue.length;
+    for (const input of queue) {
+      stepPlayerMovement(player, input, subDt);
       if (typeof input.seq === 'number' && input.seq > player.lastInputSeq) {
         player.lastInputSeq = input.seq;
       }
-    });
+      this.latestPlayerInputs.set(sessionId, input);
+    }
+    queue.length = 0;
   }
 
   private refreshMetadata(): Promise<void> | void {

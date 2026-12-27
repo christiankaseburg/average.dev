@@ -6,6 +6,7 @@ export interface PlayerInputPayload {
   left: boolean;
   right: boolean;
   cameraYaw: number;
+  // [CAMERA_VIEW: third-person]
   aimRotationY?: number;
   seq?: number;
 }

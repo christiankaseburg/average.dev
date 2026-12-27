@@ -1,7 +1,7 @@
 import type { Room } from '@colyseus/sdk';
 import {
+  CLIENT_COMMANDS,
   CORE_STRUCTURES,
-  PALISADE_MESSAGES,
   SIM_RATE_HZ,
   normalizeYaw,
   type PlayerAction,
@@ -368,7 +368,7 @@ export function useGameRoom(roomId: string) {
         payload.aimRotationY = aimRotationY;
       }
 
-      activeRoomRef.send(PALISADE_MESSAGES.PLAYER_INPUT, payload);
+      activeRoomRef.send(CLIENT_COMMANDS.PLAYER_INPUT, payload);
       engineRef.current?.recordSentInput(payload, dtSeconds);
     };
 
@@ -407,7 +407,7 @@ export function useGameRoom(roomId: string) {
       if (!activeRoomRef || placements.length === 0) {
         return;
       }
-      activeRoomRef.send(PALISADE_MESSAGES.PLACE_STRUCTURES, { placements });
+      activeRoomRef.send(CLIENT_COMMANDS.BUILD_PLACE, { placements });
     },
     [activeRoomRef]
   );

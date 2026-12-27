@@ -1,7 +1,8 @@
 import type { Client } from 'colyseus';
 import {
-  PALISADE_MESSAGES,
+  CLIENT_COMMANDS,
   PLAYER_MOVEMENT_CONFIG,
+  SERVER_EVENTS,
   getMapMovementHalfBound,
 } from '@average.dev/palisade-shared';
 import { describe, expect, it, vi } from 'vitest';
@@ -9,8 +10,10 @@ import { PalisadeRoom } from './PalisadeRoom';
 
 type MessageHandler = (client: Client, message: unknown) => void;
 
-function createMockClient(sessionId: string): Client {
-  return { sessionId } as Client;
+type MockClient = Client & { send: ReturnType<typeof vi.fn> };
+
+function createMockClient(sessionId: string): MockClient {
+  return { sessionId, send: vi.fn() } as unknown as MockClient;
 }
 
 function createTestableRoom(): {
@@ -115,7 +118,7 @@ describe('PalisadeRoom', () => {
     expect(disconnectSpy).toHaveBeenCalledTimes(1);
   });
 
-  it('moves players on simulation ticks from sanitized player_input messages', () => {
+  it('moves players on simulation ticks from sanitized cmd:player:input messages', () => {
     const { room, sendMessage, tick } = createTestableRoom();
     room.onCreate({ gameName: 'Move Keep' });
 
@@ -127,7 +130,7 @@ describe('PalisadeRoom', () => {
     const bobInitialX = room.state.players.get('sess-2')!.x;
     const bobInitialZ = room.state.players.get('sess-2')!.z;
 
-    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
       forward: true,
       backward: false,
       left: false,
@@ -153,7 +156,7 @@ describe('PalisadeRoom', () => {
     expect(bobState.action).toBe('idle');
 
     // Releasing keys returns Alice to idle while keeping her facing
-    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
       forward: false,
       backward: false,
       left: false,
@@ -182,17 +185,17 @@ describe('PalisadeRoom', () => {
 
     const bobInitialZ = room.state.players.get('sess-2')!.z;
 
-    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, ghost, {
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, ghost, {
       forward: true,
       cameraYaw: 0,
       seq: 99,
     });
-    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
       right: true,
       cameraYaw: 0,
       seq: 1,
     });
-    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, bob, {
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, bob, {
       backward: true,
       cameraYaw: 0,
       seq: 2,
@@ -208,7 +211,7 @@ describe('PalisadeRoom', () => {
 
     await room.onLeave(alice);
     // Sending after leave should be ignored cleanly
-    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
       left: true,
       cameraYaw: 0,
       seq: 5,
@@ -216,6 +219,40 @@ describe('PalisadeRoom', () => {
     tick(100);
     expect(room.state.players.has('sess-1')).toBe(false);
     expect(room.state.players.has('sess-2')).toBe(true);
+  });
+
+  it('steps multiple queued inputs sequentially within a single simulation tick', () => {
+    const { room, sendMessage, tick } = createTestableRoom();
+    room.onCreate({ gameName: 'Queue Keep' });
+
+    const alice = createMockClient('sess-1');
+    room.onJoin(alice, { playerName: 'Alice' });
+
+    // Queue moving right then forward within one 100ms tick (50ms each)
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
+      forward: false,
+      backward: false,
+      left: false,
+      right: true,
+      cameraYaw: 0,
+      seq: 1,
+    });
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
+      forward: true,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+      seq: 2,
+    });
+
+    tick(100);
+
+    const aliceState = room.state.players.get('sess-1')!;
+    expect(aliceState.x).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.05, 4);
+    expect(aliceState.z).toBeCloseTo(-PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.05, 4);
+    expect(aliceState.lastInputSeq).toBe(2);
+    expect(aliceState.rotationY).toBeCloseTo(Math.PI, 4);
   });
 
   it('replicates aimRotationY facing while strafing or standing idle in OTS mode', () => {
@@ -226,7 +263,7 @@ describe('PalisadeRoom', () => {
     room.onJoin(alice, { playerName: 'Alice' });
 
     // Strafe right relative to cameraYaw=0 while aiming downrange (PI)
-    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
       forward: false,
       backward: false,
       left: false,
@@ -244,7 +281,7 @@ describe('PalisadeRoom', () => {
     expect(aliceState.action).toBe('move');
 
     // Rotate aim while standing idle
-    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
       forward: false,
       backward: false,
       left: false,
@@ -261,22 +298,24 @@ describe('PalisadeRoom', () => {
     expect(aliceState.rotationY).toBeCloseTo(Math.PI / 2, 4);
   });
 
-  it('snaps and syncs valid structure batches while rejecting overlaps and invalid ids', () => {
+  it('snaps and syncs valid core structure batches while rejecting overlaps, unknown, and sandbox ids', () => {
     const { room, sendMessage } = createTestableRoom();
     room.onCreate({ gameName: 'Builder Keep' });
 
     const alice = createMockClient('sess-1');
+    const bob = createMockClient('sess-2');
     const ghost = createMockClient('ghost');
     room.onJoin(alice, { playerName: 'Alice' });
+    room.onJoin(bob, { playerName: 'Bob' });
 
     // Unknown clients cannot place structures
-    sendMessage(PALISADE_MESSAGES.PLACE_STRUCTURES, ghost, {
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, ghost, {
       placements: [{ structureId: 'wall', x: 0.2, z: 0.2, rotationY: 0 }],
     });
     expect(room.state.structures.size).toBe(0);
 
     // Valid batch with an overlapping duplicate inside the same batch and an unknown id
-    sendMessage(PALISADE_MESSAGES.PLACE_STRUCTURES, alice, {
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
       placements: [
         { structureId: 'wall', x: 0.1, z: 0.2, rotationY: 0.05 },
         { structureId: 'wall', x: 0.4, z: 0.4, rotationY: 0 },
@@ -301,17 +340,71 @@ describe('PalisadeRoom', () => {
     expect(second.z).toBe(0.5);
     expect(second.rotationY).toBeCloseTo(Math.PI / 2, 4);
 
-    // Subsequent overlapping placement against existing structure is rejected
-    sendMessage(PALISADE_MESSAGES.PLACE_STRUCTURES, alice, {
+    // Sandbox-only structures are rejected in multiplayer rooms
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
+      placements: [{ structureId: 'watchtower_2x2', x: 6, z: 6, rotationY: 0 }],
+    });
+    expect(room.state.structures.size).toBe(2);
+    expect(alice.send).toHaveBeenLastCalledWith(
+      SERVER_EVENTS.BUILD_REJECTED,
+      expect.objectContaining({
+        reason: 'disallowed_structure',
+        structureId: 'watchtower_2x2',
+      })
+    );
+
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
+      placements: [{ structureId: 'gate_2x1', x: 8, z: 6.5, rotationY: 0 }],
+    });
+    expect(room.state.structures.size).toBe(2);
+    expect(alice.send).toHaveBeenLastCalledWith(
+      SERVER_EVENTS.BUILD_REJECTED,
+      expect.objectContaining({
+        reason: 'disallowed_structure',
+        structureId: 'gate_2x1',
+      })
+    );
+
+    // Subsequent overlapping placement against existing structure is rejected with event
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
       placements: [{ structureId: 'pillar', x: 0.5, z: 0.5, rotationY: 0 }],
     });
     expect(room.state.structures.size).toBe(2);
+    expect(alice.send).toHaveBeenLastCalledWith(
+      SERVER_EVENTS.BUILD_REJECTED,
+      expect.objectContaining({
+        reason: 'overlap',
+        structureId: 'pillar',
+      })
+    );
 
-    // Remove structure by id
-    sendMessage(PALISADE_MESSAGES.REMOVE_STRUCTURE, ghost, { structureId: 'struct_1' });
+    // Unknown clients cannot remove structures
+    sendMessage(CLIENT_COMMANDS.BUILD_REMOVE, ghost, { structureId: 'struct_1' });
     expect(room.state.structures.size).toBe(2);
 
-    sendMessage(PALISADE_MESSAGES.REMOVE_STRUCTURE, alice, { structureId: 'struct_1' });
+    // Non-creator players cannot remove another player's structure
+    sendMessage(CLIENT_COMMANDS.BUILD_REMOVE, bob, { structureId: 'struct_1' });
+    expect(room.state.structures.size).toBe(2);
+    expect(bob.send).toHaveBeenLastCalledWith(
+      SERVER_EVENTS.BUILD_REJECTED,
+      expect.objectContaining({
+        reason: 'not_owner',
+        structureId: 'struct_1',
+      })
+    );
+
+    // Removing a missing structure emits not_found
+    sendMessage(CLIENT_COMMANDS.BUILD_REMOVE, alice, { structureId: 'struct_missing' });
+    expect(alice.send).toHaveBeenLastCalledWith(
+      SERVER_EVENTS.BUILD_REJECTED,
+      expect.objectContaining({
+        reason: 'not_found',
+        structureId: 'struct_missing',
+      })
+    );
+
+    // Creator can remove their own structure
+    sendMessage(CLIENT_COMMANDS.BUILD_REMOVE, alice, { structureId: 'struct_1' });
     expect(room.state.structures.size).toBe(1);
     expect(room.state.structures.has('struct_1')).toBe(false);
     expect(room.state.structures.has('struct_2')).toBe(true);
