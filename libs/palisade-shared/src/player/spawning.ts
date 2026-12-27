@@ -1,11 +1,5 @@
-import {
-  MAX_DISPLAY_NAME_LENGTH,
-  MAX_PLAYERS,
-  PLAYER_BOX_COLORS,
-  PLAYER_BOX_CONFIG,
-  UV_MAP_CONFIG,
-} from './constants';
-import type { Vec3 } from './types';
+import { MAX_PLAYERS, UV_MAP_CONFIG, type Vec3 } from '../world';
+import { PLAYER_BOX_COLORS, PLAYER_BOX_CONFIG } from './constants';
 
 function clampToMap(value: number): number {
   const halfBound = Math.max(0, UV_MAP_CONFIG.size / 2 - PLAYER_BOX_CONFIG.width);
@@ -46,22 +40,4 @@ export function assignPlayerColor(joinOrder: number): string {
   const normalizedOrder = Math.max(0, Math.floor(joinOrder));
   const index = normalizedOrder % PLAYER_BOX_COLORS.length;
   return PLAYER_BOX_COLORS[index];
-}
-
-/**
- * Trims, collapses whitespace, and caps user-provided names.
- */
-export function sanitizeDisplayName(
-  raw: unknown,
-  fallback: string,
-  maxLength: number = MAX_DISPLAY_NAME_LENGTH
-): string {
-  if (typeof raw !== 'string') {
-    return fallback;
-  }
-  const cleaned = raw.trim().replace(/\s+/g, ' ');
-  if (!cleaned) {
-    return fallback;
-  }
-  return cleaned.slice(0, maxLength);
 }

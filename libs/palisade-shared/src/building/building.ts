@@ -1,5 +1,4 @@
-import { UV_MAP_CONFIG, WORLD_GRID_CONFIG } from './constants';
-import { normalizeYaw } from './movement';
+import { UV_MAP_CONFIG, WORLD_GRID_CONFIG, normalizeYaw } from '../world';
 import { getStructureDefinition } from './structureSpec';
 import type {
   PlaceStructuresPayload,

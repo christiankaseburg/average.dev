@@ -2,7 +2,7 @@
 
 Palisade uses **Colyseus** (`0.17.x`) with `@colyseus/schema` (`4.x`) for multiplayer game rooms and real-time player/structure synchronization.
 
-## Directional Protocol (`libs/palisade-shared/src/protocol.ts`)
+## Directional Protocol (`libs/palisade-shared/src/protocol/`)
 
 All wire messages use directional prefixes and mapped payload types (`ClientCommandPayloads`, `ServerEventPayloads`):
 

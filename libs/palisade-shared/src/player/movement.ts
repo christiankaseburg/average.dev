@@ -1,4 +1,5 @@
-import { PLAYER_MOVEMENT_CONFIG, UV_MAP_CONFIG } from './constants';
+import { UV_MAP_CONFIG, normalizeYaw } from '../world';
+import { PLAYER_MOVEMENT_CONFIG } from './constants';
 import type { PlayerAction, PlayerInputPayload } from './types';
 
 export interface MovablePlayerState {
@@ -17,16 +18,6 @@ export const EMPTY_PLAYER_INPUT: Readonly<PlayerInputPayload> = {
   right: false,
   cameraYaw: 0,
 };
-
-/**
- * Normalizes an angle in radians to the range [-PI, PI].
- */
-export function normalizeYaw(rad: number): number {
-  if (!Number.isFinite(rad)) {
-    return 0;
-  }
-  return Math.atan2(Math.sin(rad), Math.cos(rad));
-}
 
 /**
  * Validates and normalizes an untrusted client movement input payload.

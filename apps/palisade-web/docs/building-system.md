@@ -33,7 +33,7 @@ All world geometry, characters, structures, and future GLB models follow a singl
 
 ## 2. Grid Snapping & Shared Validation Pipeline
 
-Pure math lives in `libs/palisade-shared/src/building.ts` and runs identically on client (0ms previews and Playground commits) and server (authoritative validation):
+Pure math lives in `libs/palisade-shared/src/building/building.ts` and runs identically on client (0ms previews and Playground commits) and server (authoritative validation):
 
 1. **Rotation Snapping (`snapRotation90`)**: snaps to multiples of `π/2` normalized to `[-π, π]`; swaps `widthCells`/`depthCells` on odd quarter turns (`getEffectiveGridFootprint`).
 2. **Odd vs. Even Axis Alignment (`snapAxisToGrid`)**: odd spans center inside checker squares (`floor(v / cellSize) + 0.5`); even spans center on grid intersections (`round(v / cellSize)`).

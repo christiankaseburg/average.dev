@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { WORLD_GRID_CONFIG } from '../world';
 import {
   applyValidatedPlacements,
   computeOccupiedCellRange,
@@ -12,8 +13,6 @@ import {
   snapRotation90,
   snapWorldToGrid,
 } from './building';
-import { WORLD_GRID_CONFIG } from './constants';
-import { CLIENT_COMMANDS, SERVER_EVENTS } from './protocol';
 import {
   CORE_STRUCTURES,
   PLAYGROUND_STRUCTURES,
@@ -255,14 +254,5 @@ describe('structureSpec and building math', () => {
       { structureId: 'gate_2x1', reason: 'unknown_structure' },
       { structureId: 'nonexistent', reason: 'unknown_structure' },
     ]);
-  });
-
-  it('uses directional cmd: and evt: prefixes for protocol constants', () => {
-    for (const command of Object.values(CLIENT_COMMANDS)) {
-      expect(command.startsWith('cmd:')).toBe(true);
-    }
-    for (const event of Object.values(SERVER_EVENTS)) {
-      expect(event.startsWith('evt:')).toBe(true);
-    }
   });
 });

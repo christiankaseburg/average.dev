@@ -1,11 +1,11 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER_MOVEMENT_CONFIG, UV_MAP_CONFIG } from './constants';
+import { UV_MAP_CONFIG, normalizeYaw } from '../world';
+import { PLAYER_MOVEMENT_CONFIG } from './constants';
 import {
   EMPTY_PLAYER_INPUT,
   clampPlayerToMap,
   computeCameraRelativeDirection,
   getMapMovementHalfBound,
-  normalizeYaw,
   sanitizePlayerInput,
   stepPlayerMovement,
   type MovablePlayerState,
@@ -24,13 +24,6 @@ function createEntity(overrides: Partial<MovablePlayerState> = {}): MovablePlaye
 }
 
 describe('palisade-shared movement helpers', () => {
-  it('normalizes yaw to [-PI, PI] and handles non-finite inputs', () => {
-    expect(normalizeYaw(Math.PI * 3)).toBeCloseTo(Math.PI, 5);
-    expect(normalizeYaw(-Math.PI * 2)).toBeCloseTo(0, 5);
-    expect(normalizeYaw(Number.NaN)).toBe(0);
-    expect(normalizeYaw(Number.POSITIVE_INFINITY)).toBe(0);
-  });
-
   it('sanitizes untrusted client input payloads safely', () => {
     expect(sanitizePlayerInput(null)).toEqual(EMPTY_PLAYER_INPUT);
     expect(sanitizePlayerInput('invalid')).toEqual(EMPTY_PLAYER_INPUT);
@@ -172,7 +165,11 @@ describe('palisade-shared movement helpers', () => {
     const aimYaw = normalizeYaw(Math.PI / 2);
 
     // Standing idle still snaps facing to aimRotationY
-    stepPlayerMovement(entity, { ...EMPTY_PLAYER_INPUT, cameraYaw: -Math.PI / 2, aimRotationY: aimYaw }, 0.1);
+    stepPlayerMovement(
+      entity,
+      { ...EMPTY_PLAYER_INPUT, cameraYaw: -Math.PI / 2, aimRotationY: aimYaw },
+      0.1
+    );
     expect(entity.action).toBe('idle');
     expect(entity.rotationY).toBeCloseTo(aimYaw, 5);
 

@@ -1,10 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { MAX_PLAYERS, PLAYER_BOX_COLORS, PLAYER_BOX_CONFIG, UV_MAP_CONFIG } from './constants';
-import {
-  assignPlayerColor,
-  computePlayerSpawnPosition,
-  sanitizeDisplayName,
-} from './spawning';
+import { MAX_PLAYERS, UV_MAP_CONFIG } from '../world';
+import { PLAYER_BOX_COLORS, PLAYER_BOX_CONFIG } from './constants';
+import { assignPlayerColor, computePlayerSpawnPosition } from './spawning';
 
 describe('palisade-shared spawning helpers', () => {
   it('spawns player 0 at map center seated on the ground plane', () => {
@@ -37,12 +34,5 @@ describe('palisade-shared spawning helpers', () => {
     expect(assignPlayerColor(0)).toBe(PLAYER_BOX_COLORS[0]);
     expect(assignPlayerColor(PLAYER_BOX_COLORS.length)).toBe(PLAYER_BOX_COLORS[0]);
     expect(assignPlayerColor(-3)).toBe(PLAYER_BOX_COLORS[0]);
-  });
-
-  it('sanitizes display names with fallback and length cap', () => {
-    expect(sanitizeDisplayName(undefined, 'Settler')).toBe('Settler');
-    expect(sanitizeDisplayName('   ', 'Settler')).toBe('Settler');
-    expect(sanitizeDisplayName('  Sir   Alden  ', 'Settler')).toBe('Sir Alden');
-    expect(sanitizeDisplayName('A'.repeat(40), 'Settler', 12)).toBe('A'.repeat(12));
   });
 });
