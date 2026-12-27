@@ -25,6 +25,7 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         selectedPlacedStructureId={room.buildMode.selectedPlacedStructureId}
         buildRotationDeg={room.buildMode.rotationDeg}
         error={room.state.error}
+        buildNotice={room.state.notice}
         copied={room.state.copied}
         cameraMode={uiSnapshot.cameraMode}
         cameraCapabilities={uiSnapshot.cameraCapabilities}

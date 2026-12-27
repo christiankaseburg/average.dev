@@ -34,6 +34,7 @@ export interface GameRoomViewProps {
   selectedPlacedStructureId?: string | null;
   buildRotationDeg?: number;
   error: string;
+  buildNotice?: string;
   copied: boolean;
   cameraMode: CameraModeId;
   cameraCapabilities: CameraModeCapabilities;
@@ -64,6 +65,7 @@ export function GameRoomView({
   selectedPlacedStructureId = null,
   buildRotationDeg = 0,
   error,
+  buildNotice = '',
   copied,
   cameraMode,
   cameraCapabilities,
@@ -210,6 +212,30 @@ export function GameRoomView({
   return (
     <Box position="relative" w="100%" h="100%">
       {viewport}
+      {buildNotice && (
+        <Box
+          role="status"
+          aria-live="polite"
+          position="absolute"
+          top="max(4.75rem, env(safe-area-inset-top, 0px))"
+          left="50%"
+          transform="translateX(-50%)"
+          zIndex={20}
+          pointerEvents="none"
+          px={4}
+          py={2}
+          borderRadius="full"
+          bg="rgba(127, 29, 29, 0.92)"
+          borderWidth="1px"
+          borderColor="rgba(248, 113, 113, 0.55)"
+          boxShadow="0 12px 30px rgba(0, 0, 0, 0.45)"
+          maxW="min(92vw, 460px)"
+        >
+          <Text fontSize="xs" fontWeight="600" color="stone.50" textAlign="center">
+            {buildNotice}
+          </Text>
+        </Box>
+      )}
       <ViewportHud
         cameraMode={cameraMode}
         cameraCapabilities={cameraCapabilities}

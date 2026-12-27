@@ -137,4 +137,31 @@ describe('GameRoomView', () => {
     expect(onSelectStructure).toHaveBeenCalledWith('pillar');
     expect(screen.queryByRole('button', { name: /Watchtower/i })).not.toBeInTheDocument();
   });
+
+  it('renders a non-blocking status notice when buildNotice is set', () => {
+    render(
+      <ChakraProvider value={system}>
+        <GameRoomView
+          status="connected"
+          roomId="abc-123"
+          gameName="Iron Gate"
+          shareUrl="http://localhost:4203/game/abc-123"
+          players={[]}
+          error=""
+          buildNotice="Only the creator can remove this structure."
+          copied={false}
+          cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
+          onChangeCameraMode={vi.fn()}
+          onCopyShareLink={vi.fn()}
+          onLeaveGame={vi.fn()}
+          onResetCamera={vi.fn()}
+          onBackToLobby={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    const status = screen.getByRole('status');
+    expect(status).toHaveTextContent('Only the creator can remove this structure.');
+  });
 });

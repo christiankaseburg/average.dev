@@ -1,40 +1,44 @@
 # Colyseus Networking & Room Lifecycle
 
-Palisade uses **Colyseus** (`0.17.x`) with `@colyseus/schema` (`4.x`) for multiplayer game rooms and real-time player state synchronization.
+Palisade uses **Colyseus** (`0.17.x`) with `@colyseus/schema` (`4.x`) for multiplayer game rooms and real-time player/structure synchronization.
+
+## Directional Protocol (`libs/palisade-shared/src/protocol.ts`)
+
+All wire messages use directional prefixes and mapped payload types (`ClientCommandPayloads`, `ServerEventPayloads`):
+
+| Channel | Constant | Wire Name | Payload / Purpose |
+| --- | --- | --- | --- |
+| **Client → Server** | `CLIENT_COMMANDS.PLAYER_INPUT` | `cmd:player:input` | `PlayerInputPayload` (`forward`, `backward`, `left`, `right`, `cameraYaw`, `aimRotationY?`, `seq`) |
+| **Client → Server** | `CLIENT_COMMANDS.BUILD_PLACE` | `cmd:build:place` | `PlaceStructuresPayload` (validated against `CORE_STRUCTURES` only) |
+| **Client → Server** | `CLIENT_COMMANDS.BUILD_REMOVE` | `cmd:build:remove` | `RemoveStructurePayload` (creator-only: `ownerSessionId === client.sessionId`) |
+| **Server → Client** | `SERVER_EVENTS.BUILD_REJECTED` | `evt:build:rejected` | `BuildRejectedEventPayload` (`reason`, `message`, `structureId?`) |
+| **Server → All** | `PalisadeState` | `@colyseus/schema` | Persistent delta-synced `players` and `structures` maps |
+
+**Rule of thumb**: persistent world state needed by late joiners lives in `PalisadeState` schemas; transient one-shot notifications and rejections use `SERVER_EVENTS`.
 
 ## Server Architecture (`apps/palisade-api`)
 
 - **`src/config/env.ts`**: Loads runtime settings (`PORT=2570`, `HOST=0.0.0.0`, `CORS_ORIGIN`, `ENABLE_COLYSEUS_MONITOR`).
-- **`src/server.ts`**:
-  - Exposes `GET /api/health` returning server status.
-  - Exposes `GET /api/games` querying `matchMaker.query({ name: PALISADE_ROOM_NAME })` for active rooms with `clients > 0`.
-  - Enables LAN-friendly CORS in development (`localhost`, `127.0.0.1`, `192.168.*`, `10.*`, `172.16-31.*`, `*.local`) so phones on the same Wi-Fi network can connect.
-  - Defines the `palisade_game` room with `.enableRealtimeListing()`.
+- **`src/server.ts`**: Exposes `GET /api/health`, `GET /api/games`, LAN-friendly dev CORS, and registers `palisade_game` with `.enableRealtimeListing()`.
 - **`src/rooms/schema/PalisadeState.ts`**:
-  - `PlayerSchema`: `sessionId`, `name`, `color`, `x`, `y`, `z`, `rotationY`, `vx`, `vz`, `action` (`'idle' | 'move'`), `lastInputSeq`, `joinOrder`, `connected`.
-  - `PalisadeState`: `gameName`, `hostSessionId`, `createdAt`, `players` (`MapSchema<PlayerSchema>`).
+  - `PlayerSchema`: `sessionId`, `name`, `color`, `x`, `y`, `z`, `rotationY`, `vx`, `vz`, `action` (`'idle' | 'move'`), `lastInputSeq`, `joinOrder` (`uint16`), `connected`.
+  - `StructureSchema`: `id`, `structureId`, `x`, `y`, `z`, `rotationY`, `ownerSessionId`, `createdAt`.
 - **`src/rooms/PalisadeRoom.ts`**:
-  - `autoDispose = true` ensures Colyseus destroys empty rooms automatically.
-  - `onCreate`: Initializes `PalisadeState`, sanitizes `gameName`, sets room metadata, registers `onMessage('player_input')` using `sanitizePlayerInput()`, and starts a 20Hz `setSimulationInterval` executing the shared `stepPlayerMovement()` helper.
-  - `onJoin`: Assigns `joinOrder`, deterministic spawn via `computePlayerSpawnPosition()`, heraldic color via `assignPlayerColor()`, initializes movement fields and input entry, and sets `hostSessionId` for the first player.
-  - `onLeave`: Deletes the player and their stored input from `state.players` / `playerInputs`, reassigns `hostSessionId` if the host left while others remain, refreshes metadata, and explicitly calls `this.disconnect()` if `state.players.size === 0` so the room is destroyed immediately when all players leave.
+  - `autoDispose = true`, explicit `this.disconnect()` when `state.players.size === 0`.
+  - Buffers incoming `cmd:player:input` packets per client in a bounded queue (`MAX_QUEUED_INPUTS_PER_PLAYER = 8`) and steps queued inputs sequentially within each 20Hz simulation tick so `lastInputSeq` matches simulated motion.
+  - Validates `cmd:build:place` via shared `applyValidatedPlacements()` scoped strictly to `getCoreStructureDefinition` (`CORE_STRUCTURES`), rejecting sandbox structures (`disallowed_structure`), unknown IDs, out-of-bounds, and overlaps with `evt:build:rejected`.
+  - Enforces creator-only removal in `cmd:build:remove`, emitting `evt:build:rejected` (`not_owner`, `not_found`, or `invalid_payload`) on rejected requests.
 
 ## Movement Sync Flow
 
-- Client captures WASD via `KeyboardMovementInput` and sends `PALISADE_MESSAGES.PLAYER_INPUT` (`{ forward, backward, left, right, cameraYaw, aimRotationY?, seq }`) immediately on key change and at `SIM_RATE_HZ` (20Hz) while moving or turning the camera. In OTS mode, `aimRotationY` keeps the player facing camera downrange across idle, strafing, and backing up.
-- Client predicts local motion at display refresh rate inside `PalisadeEngine` using `LocalPlayerPredictor` and the shared `stepPlayerMovement()`.
-- `useGameRoom` pushes incoming Colyseus state snapshots directly to `engine.setWorldState()` so 20Hz movement patches do not trigger React HUD re-renders; React state only updates on roster/metadata changes.
+- Client captures WASD via `KeyboardMovementInput` and sends `CLIENT_COMMANDS.PLAYER_INPUT` immediately on key change and at `SIM_RATE_HZ` (20Hz) while moving or turning the camera.
+- `LocalPlayerPredictor` measures true elapsed timestamps between `recordSentInput()` calls when `dtSeconds` is omitted so rapid keydown sends do not double-count tick duration during reconciliation.
+- `useGameRoom` dispatches incoming Colyseus snapshots directly to `viewport.dispatch({ type: 'world/playersSynced', players })` and `world/structuresSynced` so 20Hz movement patches never trigger React HUD re-renders.
 
-## Client Architecture (`apps/palisade-web`)
+## Client Lifecycle & Error Recovery (`apps/palisade-web`)
 
-- **`src/config/env.ts`**: Derives HTTP and WebSocket URLs from `window.location.hostname` + port `2570` (`VITE_API_HTTP_URL`, `VITE_API_WS_URL`, and `VITE_API_PORT` override if set). Opening `http://<LAN-IP>:4203` on a phone automatically connects to `http://<LAN-IP>:2570` and `ws://<LAN-IP>:2570`.
-- **`src/network/colyseusClient.ts`**: Wraps the `@colyseus/sdk` `Client`, HTTP helpers (`fetchServerHealth`, `fetchActiveGames`), `createPalisadeGame`, `joinPalisadeGameById`, and `extractRoomIdFromInput` (accepts either a raw room code or a full pasted `/game/<roomId>` invite URL).
-- **`src/context/GameSessionContext.tsx`**: Preserves the active `Room` object across navigation from `/game` to `/game/:roomId` so creating a room does not immediately disconnect and rejoin.
-
-## Shareable Link Flow
-
-1. User opens **`/game`** and clicks **Create Game**.
-2. `useGameLobby` calls `createPalisadeGame()`, stores the returned `Room` in `GameSessionContext`, and navigates to **`/game/:roomId`**.
-3. `useGameRoom` consumes that active room and displays the full invite URL (`${window.location.origin}/game/${roomId}`) with a **Copy Link** button (including an `execCommand('copy')` fallback for non-HTTPS LAN URLs on mobile).
-4. A second player opens the shared link directly (e.g., on a phone on the same Wi-Fi). `useGameRoom` joins the room via `joinPalisadeGameById(roomId)`, and both players immediately see both colored boxes on the shared UV editor map.
-5. When both players leave or close their tabs, `PalisadeRoom` destroys the room and it disappears from `GET /api/games`.
+- **`src/config/env.ts`**: Derives HTTP/WebSocket URLs from `window.location.hostname` + port `2570` (`VITE_API_HTTP_URL`, `VITE_API_WS_URL`, `VITE_API_PORT` override if set).
+- **`src/context/GameSessionContext.tsx`**: Preserves the active `Room` across `/game` → `/game/:roomId` navigation and closes any previous room when `setActiveRoom` replaces it.
+- **`src/app/router/router.tsx`**: Calls `leaveActiveRoom()` immediately whenever navigation leaves `/game/:roomId` (treating any route exit, including browser Back, as leaving the room with no Back/Forward preservation).
+- **`src/pages/game/_components/useGameLobby.ts`**: Leaves any orphaned room on mount and automatically clears the unreachable-server banner once a subsequent health/games poll recovers to `online` (while preserving form validation errors).
+- **`src/pages/game/[roomId]/_components/useGameRoom.ts`**: Subscribes to `SERVER_EVENTS.BUILD_REJECTED` (forwarding to `engine.dispatch({ type: 'event/emitted', ... })` and surfacing a temporary non-blocking HUD status notice) as well as `room.onError` and `room.onLeave` so unexpected disconnects transition cleanly to the error view.

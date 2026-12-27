@@ -14,6 +14,9 @@ import {
 
 export type ServerStatus = 'checking' | 'online' | 'offline';
 
+export const SERVER_UNREACHABLE_ERROR =
+  'Unable to reach the Palisade game server. Ensure palisade-api is running.';
+
 interface GameLobbyState {
   playerName: string;
   gameName: string;
@@ -56,6 +59,7 @@ function lobbyReducer(state: GameLobbyState, action: GameLobbyAction): GameLobby
         isLoadingGames: false,
         serverStatus: 'online',
         games: action.payload,
+        error: state.error === SERVER_UNREACHABLE_ERROR ? '' : state.error,
       };
     case 'GAMES_LOAD_FAILED':
       return {
@@ -78,7 +82,12 @@ function lobbyReducer(state: GameLobbyState, action: GameLobbyAction): GameLobby
 
 export function useGameLobby() {
   const navigate = useNavigate();
-  const { playerName: storedPlayerName, setPlayerName, setActiveRoom } = useGameSession();
+  const {
+    playerName: storedPlayerName,
+    setPlayerName,
+    setActiveRoom,
+    leaveActiveRoom,
+  } = useGameSession();
 
   const [state, dispatch] = useReducer(lobbyReducer, {
     playerName: storedPlayerName,
@@ -90,6 +99,10 @@ export function useGameLobby() {
     isCreating: false,
     error: '',
   });
+
+  useEffect(() => {
+    void leaveActiveRoom();
+  }, [leaveActiveRoom]);
 
   const refreshGames = useCallback(async (signal?: AbortSignal): Promise<void> => {
     dispatch({ type: 'GAMES_LOAD_STARTED' });
@@ -104,7 +117,7 @@ export function useGameLobby() {
       dispatch({ type: 'SET_SERVER_STATUS', payload: 'offline' });
       dispatch({
         type: 'GAMES_LOAD_FAILED',
-        payload: 'Unable to reach the Palisade game server. Ensure palisade-api is running.',
+        payload: SERVER_UNREACHABLE_ERROR,
       });
     }
   }, []);

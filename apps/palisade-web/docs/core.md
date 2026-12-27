@@ -1,71 +1,66 @@
 # Core Three.js Engine
 
-The Core lives in `apps/palisade-web/src/engine/core/` and is completely decoupled from React, Chakra UI, and Colyseus. It owns the WebGL lifecycle and coordinates an ordered stack of composable `SceneLayer` modules.
+The Core lives in `apps/palisade-web/src/engine/core/` and is completely decoupled from React, Chakra UI, and Colyseus. It owns the WebGL lifecycle, accepts typed `EngineAction` commands via `dispatch()`, exposes low-frequency UI snapshots via `subscribeUi()` / `getUiSnapshot()`, and coordinates a subscription-based stack of `SceneLayer` modules.
 
 ## Files
 
-- `apps/palisade-web/src/engine/core/SceneLayer.ts` — Core contracts (`SceneLayer`, `SceneContext`, `WorldRenderState`, `RenderPlayerBox`).
-- `apps/palisade-web/src/engine/core/PalisadeEngine.ts` — Engine orchestrator managing renderer, `CameraRig`, `LocalPlayerPredictor`, resize handling, animation loop, and layer lifecycle.
-- `apps/palisade-web/src/engine/camera/` — Decoupled camera modes (`CameraMode.ts`, `ThreeQuarterCameraMode.ts`, `ThirdPersonCameraMode.ts`, `FreeOrbitCameraMode.ts`, `CameraRig.ts`).
+- `apps/palisade-web/src/engine/core/EngineActions.ts` — `LocalSimulationMode`, `EngineEvent`, `EngineAction`, and `EngineUiSnapshot`.
+- `apps/palisade-web/src/engine/core/SceneLayer.ts` — Core contracts (`SceneLayer`, `SceneContext`, `WorldRenderState`, `WorldStateKey`, `RenderPlayerBox`).
+- `apps/palisade-web/src/engine/core/PalisadeEngine.ts` — Engine orchestrator managing renderer, `CameraRig`, `LocalPlayerPredictor`, `dispatch()`, raycasting/structure picking, RAF loop, and layer subscriptions.
+- `apps/palisade-web/src/engine/camera/` — Decoupled camera modes owning their own DOM listeners (`CameraMode.ts`, `cameraDomUtils.ts`, `ThreeQuarterCameraMode.ts`, `ThirdPersonCameraMode.ts`, `FreeOrbitCameraMode.ts`, `CameraRig.ts`).
 - `apps/palisade-web/src/engine/input/KeyboardMovementInput.ts` — Pure WASD keyboard listener ignoring editable inputs and clearing on window blur.
-- `apps/palisade-web/src/engine/prediction/LocalPlayerPredictor.ts` — Client-side prediction using shared `stepPlayerMovement()` and sequence-based reconciliation.
-- `apps/palisade-web/src/engine/core/PalisadeEngine.spec.ts` — Unit tests verifying layer order, state updates, camera mode switching, local movement stepping, duplicate-ID rejection, and reverse-order disposal.
+- `apps/palisade-web/src/engine/prediction/LocalPlayerPredictor.ts` — Client-side prediction using shared `stepPlayerMovement()`, elapsed-timestamp `recordSentInput()`, and sequence-based reconciliation.
 
-## Core Interfaces
+## Typed Command Dispatch (`engine.dispatch`)
+
+All updates enter `PalisadeEngine` through one discriminated union (`EngineAction`):
+
+- `world/playersSynced` — Updates player snapshots and reconciles/syncs `LocalPlayerPredictor`.
+- `world/structuresSynced` — Updates placed structure snapshots.
+- `build/previewUpdated` — Updates wireframe placement preview state.
+- `build/structureSelected` / `build/structureHovered` — Updates structure highlight edge states.
+- `build/inputModeChanged` — Suspends or resumes camera Pointer Lock input during Build Mode.
+- `camera/modeSet` / `camera/reset` — Switches camera modes (emitting `evt:camera:modeChanged` and updating `EngineUiSnapshot`) or resets the active camera.
+- `simulation/modeSet` — Sets `'none' | 'local' | 'networked'`.
+- `event/emitted` — Broadcasts transient `EngineEvent`s (`evt:build:rejected`, `evt:camera:modeChanged`) to subscribed layers.
+
+## Subscription-Based `SceneLayer` Interface
 
 ```ts
-export interface SceneContext {
-  scene: THREE.Scene;
-  camera: THREE.PerspectiveCamera;
-  renderer: THREE.WebGLRenderer;
-}
-
 export interface SceneLayer {
   readonly id: string;
+  readonly subscribedStates?: readonly WorldStateKey[];
+  readonly subscribedEvents?: readonly EngineEvent['type'][];
   init(ctx: SceneContext): void;
-  update?(dtSeconds: number, state: WorldRenderState): void;
+  onStateChange?(changed: ReadonlySet<WorldStateKey>, state: WorldRenderState): void;
+  onEvent?(event: EngineEvent, state: WorldRenderState): void;
+  onTick?(dtSeconds: number, state: WorldRenderState): void;
+  pickStructure?(raycaster: THREE.Raycaster): string | null;
   dispose(): void;
 }
 ```
 
-Every layer receives the shared `SceneContext` once during `init`, optional per-frame/state updates during `update`, and is guaranteed to have `dispose()` called on removal or engine teardown.
+- Static and discrete layers (`EnvironmentLayer`, `UvEditorMapLayer`, `StructureLayer`, `BuildPreviewLayer`) omit `onTick()`, so `PalisadeEngine` skips them completely during 60fps `requestAnimationFrame` frames.
+- `PlayerBoxLayer` subscribes to `['players']` and implements `onTick()` for remote interpolation and local rotation damping.
+- `StructureLayer` subscribes to `['structures', 'selectedStructureId', 'hoveredStructureId']` and implements `pickStructure(raycaster)`.
 
-## Lifecycle
+## Decoupled Camera Views
 
-1. **Construction (`new PalisadeEngine(options)`)**
-   - Creates `THREE.Scene` and `THREE.PerspectiveCamera` positioned at `(16, 15, 18)` looking at `(0, 0.5, 0)`.
-   - Creates `THREE.WebGLRenderer` (or uses an injected `rendererFactory` for unit tests) with:
-     - `pixelRatio` clamped to `Math.min(window.devicePixelRatio || 1, 2)` for crisp rendering without exhausting mobile GPUs.
-     - `PCFSoftShadowMap` shadows and `ACESFilmicToneMapping`.
-     - `touchAction = 'none'` on the canvas so mobile touch gestures drive the camera smoothly instead of scrolling the page.
-   - Attaches `CameraRig` (defaulting to `'three-quarter'`), managing three decoupled modes:
-     - **`three-quarter`**: Follows the local player box, zooms via scroll/pinch, and orbits/tilts with Arrow keys (plus optional drag).
-     - **`third-person`**: Over-the-shoulder shooter camera acquiring Pointer Lock on enter (releasing on exit/Esc), driven exclusively by mouse delta (`movementX`/`movementY`) with unclamped 360° yaw and clamped pitch. Positions behind and slightly right of the player pivot and aims downrange while `WASD` strafes relative to camera yaw and `aimRotationY` keeps the player facing forward.
-     - **`free-orbit`**: Legacy `OrbitControls` free inspection camera kept isolated behind the optional mode toggle.
-   - Registers initial layers via `addLayer()`, rejecting duplicate `id`s.
-   - Attaches a `ResizeObserver` on the container element to keep camera aspect and renderer dimensions in sync.
-2. **State Updates (`engine.setWorldState(state)`)**
-   - Stores the latest `WorldRenderState`, reconciles/syncs `LocalPlayerPredictor` when `localSimulationMode` is `'networked'` or `'local'`, and immediately notifies every layer's `update(0, renderState)`.
-3. **Render Loop (`engine.start()` / `engine.stop()`)**
-   - Uses `requestAnimationFrame` with clamped `dtSeconds` (max `0.1s` to avoid tab-switch spikes).
-   - Steps local player prediction using the active `movementInputProvider` and `cameraRig.getCameraYaw()`.
-   - Updates `CameraRig` targeting the local player, invokes every layer's `update(dtSeconds, renderState)`, and calls `renderer.render(scene, camera)`.
-4. **Teardown (`engine.dispose()`)**
-   - Stops RAF loop, disconnects `ResizeObserver`, disposes `CameraRig`.
-   - Disposes layers in **reverse registration order**.
-   - Disposes the `WebGLRenderer` and removes its `<canvas>` from the container.
+Each `CameraMode` owns its own DOM listeners (attached in `activate()`, removed in `deactivate()`), declares UI capability metadata (`showCrosshair`, `usesPointerLock`, `getControlsHint`), and provides `getMovementContext()` (`{ cameraYaw, facingYawOverride? }`). View-specific files and fields are tagged with grep-able markers:
 
-## How It Is Used in React
+- `// [CAMERA_VIEW: three-quarter]` — Follow camera with Arrow/drag/wheel/pinch controls.
+- `// [CAMERA_VIEW: third-person]` — Over-the-shoulder Pointer Lock camera with crosshair and downrange aim override.
+- `// [CAMERA_VIEW: free-orbit]` — Legacy `OrbitControls` free inspection camera.
 
-React connects to the engine through a single thin bridge component: `apps/palisade-web/src/components/scene/PalisadeCanvas.tsx`.
+## React Integration (`PalisadeViewportContext`)
 
-- Mounts `PalisadeEngine` once with `[new EnvironmentLayer(), new UvEditorMapLayer(), new PlayerBoxLayer()]`.
-- Forwards changing `players` props via `engine.setWorldState({ players })` so the WebGL context is never torn down on state updates.
-- Supports camera reset via an incrementing `resetCameraSeq` prop.
-- Calls `engine.dispose()` on unmount.
+- `usePalisadeViewportController()` buffers initial dispatches before `<PalisadeCanvas />` mounts and exposes `uiSnapshot` via `useSyncExternalStore`.
+- `PalisadeCanvas.tsx` is a pure WebGL mount host with **one** mount/dispose `useEffect` and zero state-sync effects.
+- `ViewportHud.tsx` reads capability flags (`showCrosshair`, `getControlsHint`) without hardcoding camera mode IDs.
 
 ## Adding a New Layer
 
 1. Implement `SceneLayer` in `apps/palisade-web/src/engine/layers/<YourLayer>.ts`.
-2. Track every geometry, material, texture, and light you create and call `.dispose()` in `dispose()`.
-3. Register the layer in `PalisadeCanvas.tsx` (or conditionally for specific modes such as Developer Studio tools).
+2. Declare minimal `subscribedStates` / `subscribedEvents` and implement `onTick()` only if per-frame animation is required.
+3. Track every geometry, material, texture, and light you create and dispose them in `dispose()`.
+4. Register the layer inside `PalisadeCanvas.tsx`.

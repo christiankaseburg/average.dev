@@ -44,6 +44,10 @@ export function GameSessionProvider({ children }: { children: ReactNode }) {
   }, []);
 
   const setActiveRoom = useCallback((room: Room | null) => {
+    const previous = roomRef.current;
+    if (previous && previous !== room && previous.roomId !== room?.roomId) {
+      void previous.leave().catch(() => undefined);
+    }
     roomRef.current = room;
     setActiveRoomState(room);
   }, []);

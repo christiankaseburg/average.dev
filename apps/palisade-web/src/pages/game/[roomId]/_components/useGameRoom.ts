@@ -2,8 +2,10 @@ import type { Room } from '@colyseus/sdk';
 import {
   CLIENT_COMMANDS,
   CORE_STRUCTURES,
+  SERVER_EVENTS,
   SIM_RATE_HZ,
   normalizeYaw,
+  type BuildRejectedEventPayload,
   type PlayerAction,
   type PlayerInputPayload,
   type StructurePlacementInput,
@@ -150,6 +152,25 @@ function extractPlayers(room: Room): RenderPlayerBox[] {
   return players.map(({ joinOrder: _order, ...rest }) => rest);
 }
 
+function toBuildRejectedPayload(raw: unknown): BuildRejectedEventPayload {
+  if (typeof raw === 'object' && raw !== null) {
+    const record = raw as Partial<BuildRejectedEventPayload>;
+    if (typeof record.reason === 'string' && typeof record.message === 'string') {
+      return {
+        reason: record.reason,
+        message: record.message,
+        ...(typeof record.structureId === 'string'
+          ? { structureId: record.structureId }
+          : {}),
+      };
+    }
+  }
+  return {
+    reason: 'invalid_payload',
+    message: 'Build action was rejected by the server.',
+  };
+}
+
 async function copyTextToClipboard(text: string): Promise<boolean> {
   if (navigator.clipboard?.writeText) {
     try {
@@ -184,6 +205,7 @@ interface GameRoomState {
   players: RenderPlayerBox[];
   structures: StructureSnapshot[];
   error: string;
+  notice: string;
   copied: boolean;
 }
 
@@ -192,12 +214,13 @@ type GameRoomAction =
   | { type: 'STATE_SYNCED'; payload: { gameName: string; players: RenderPlayerBox[] } }
   | { type: 'STRUCTURES_SYNCED'; payload: StructureSnapshot[] }
   | { type: 'CONNECT_FAILED'; payload: string }
+  | { type: 'SET_NOTICE'; payload: string }
   | { type: 'SET_COPIED'; payload: boolean };
 
 function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomState {
   switch (action.type) {
     case 'CONNECT_STARTED':
-      return { ...state, status: 'connecting', error: '' };
+      return { ...state, status: 'connecting', error: '', notice: '' };
     case 'STATE_SYNCED':
       return {
         ...state,
@@ -209,7 +232,9 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
     case 'STRUCTURES_SYNCED':
       return { ...state, structures: action.payload };
     case 'CONNECT_FAILED':
-      return { ...state, status: 'error', error: action.payload };
+      return { ...state, status: 'error', error: action.payload, notice: '' };
+    case 'SET_NOTICE':
+      return { ...state, notice: action.payload };
     case 'SET_COPIED':
       return { ...state, copied: action.payload };
     default:
@@ -219,7 +244,12 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
 
 export function useGameRoom(roomId: string) {
   const navigate = useNavigate();
-  const { playerName, consumeRoomIfMatches, setActiveRoom, leaveActiveRoom } = useGameSession();
+  const {
+    playerName,
+    consumeRoomIfMatches,
+    setActiveRoom,
+    leaveActiveRoom,
+  } = useGameSession();
   const viewport = usePalisadeViewportController({ localSimulationMode: 'networked' });
   const {
     dispatch: dispatchViewport,
@@ -234,6 +264,9 @@ export function useGameRoom(roomId: string) {
   const lastSentYawRef = useRef(0);
   const lastSentHasAimRef = useRef(false);
   const lastSentMovingRef = useRef(false);
+  const intentionalLeaveRef = useRef(false);
+  const copiedTimerRef = useRef<number | null>(null);
+  const noticeTimerRef = useRef<number | null>(null);
 
   const [state, dispatch] = useReducer(roomReducer, {
     status: 'connecting',
@@ -241,6 +274,7 @@ export function useGameRoom(roomId: string) {
     players: [],
     structures: [],
     error: '',
+    notice: '',
     copied: false,
   });
 
@@ -250,10 +284,33 @@ export function useGameRoom(roomId: string) {
       : `/game/${encodeURIComponent(roomId)}`;
 
   useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+    };
+  }, []);
+
+  useEffect(() => {
     let cancelled = false;
     let joinedRoom: Room | null = null;
+    intentionalLeaveRef.current = false;
     rosterSignatureRef.current = '';
     structuresSignatureRef.current = '';
+
+    const showBuildNotice = (message: string): void => {
+      dispatch({ type: 'SET_NOTICE', payload: message });
+      if (noticeTimerRef.current !== null) {
+        window.clearTimeout(noticeTimerRef.current);
+      }
+      noticeTimerRef.current = window.setTimeout(() => {
+        noticeTimerRef.current = null;
+        dispatch({ type: 'SET_NOTICE', payload: '' });
+      }, 3500);
+    };
 
     const syncSnapshot = (room: Room, forceRosterSync: boolean): void => {
       const rawState = room.state as RawPalisadeState | undefined;
@@ -308,6 +365,43 @@ export function useGameRoom(roomId: string) {
             syncSnapshot(room, false);
           }
         });
+
+        room.onMessage(SERVER_EVENTS.BUILD_REJECTED, (rawPayload: unknown) => {
+          if (cancelled) {
+            return;
+          }
+          const payload = toBuildRejectedPayload(rawPayload);
+          dispatchViewport({
+            type: 'event/emitted',
+            event: { type: SERVER_EVENTS.BUILD_REJECTED, payload },
+          });
+          showBuildNotice(payload.message);
+        });
+
+        room.onError((_code: number, message?: string) => {
+          if (cancelled || intentionalLeaveRef.current) {
+            return;
+          }
+          dispatch({
+            type: 'CONNECT_FAILED',
+            payload: message || 'Lost connection to the game server.',
+          });
+        });
+
+        room.onLeave((code: number) => {
+          if (cancelled || intentionalLeaveRef.current) {
+            return;
+          }
+          setActiveRoomRef(null);
+          setActiveRoom(null);
+          dispatch({
+            type: 'CONNECT_FAILED',
+            payload:
+              code === 1000
+                ? 'Disconnected from the game room.'
+                : 'Connection to the game server was lost. The room may have closed.',
+          });
+        });
       } catch (error: unknown) {
         if (cancelled) {
           return;
@@ -328,7 +422,13 @@ export function useGameRoom(roomId: string) {
         joinedRoom.removeAllListeners();
       }
     };
-  }, [consumeRoomIfMatches, dispatchViewport, playerName, roomId, setActiveRoom]);
+  }, [
+    consumeRoomIfMatches,
+    dispatchViewport,
+    playerName,
+    roomId,
+    setActiveRoom,
+  ]);
 
   useEffect(() => {
     if (!activeRoomRef || state.status !== 'connected') {
@@ -431,11 +531,18 @@ export function useGameRoom(roomId: string) {
     const ok = await copyTextToClipboard(shareUrl);
     if (ok) {
       dispatch({ type: 'SET_COPIED', payload: true });
-      window.setTimeout(() => dispatch({ type: 'SET_COPIED', payload: false }), 2000);
+      if (copiedTimerRef.current !== null) {
+        window.clearTimeout(copiedTimerRef.current);
+      }
+      copiedTimerRef.current = window.setTimeout(() => {
+        copiedTimerRef.current = null;
+        dispatch({ type: 'SET_COPIED', payload: false });
+      }, 2000);
     }
   }, [shareUrl]);
 
   const handleLeaveGame = useCallback(async (): Promise<void> => {
+    intentionalLeaveRef.current = true;
     await leaveActiveRoom();
     setActiveRoomRef(null);
     navigate('/game');
