@@ -24,6 +24,10 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         selectedStructureId={room.buildMode.selectedStructureId}
         selectedPlacedStructureId={room.buildMode.selectedPlacedStructureId}
         buildRotationDeg={room.buildMode.rotationDeg}
+        chatMessages={room.state.chatMessages}
+        localPlayerName={room.localPlayerName}
+        chatFilter={room.state.chatFilter}
+        unreadChatCount={room.state.unreadChatCount}
         error={room.state.error}
         buildNotice={room.state.notice}
         copied={room.state.copied}
@@ -31,6 +35,7 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         cameraCapabilities={uiSnapshot.cameraCapabilities}
         isPointerLocked={uiSnapshot.isPointerLocked}
         isBuildMode={room.buildMode.isBuildMode}
+        isChatOpen={room.state.isChatOpen}
         canDeleteSelectedStructure={room.buildMode.canDeleteSelectedStructure}
         viewport={
           <PalisadeCanvas
@@ -42,6 +47,9 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         onSelectStructure={room.buildMode.selectStructure}
         onRotateBuild={room.buildMode.rotate}
         onDeleteSelectedStructure={room.buildMode.deleteSelectedStructure}
+        onToggleChat={room.handleToggleChat}
+        onChangeChatFilter={room.handleChangeChatFilter}
+        onSendChatMessage={room.handleSendChatMessage}
         onChangeCameraMode={room.handleChangeCameraMode}
         onCopyShareLink={() => void room.handleCopyShareLink()}
         onLeaveGame={() => void room.handleLeaveGame()}

@@ -160,6 +160,42 @@ describe('useBuildMode', () => {
     expect(result.current.isBuildMode).toBe(false);
   });
 
+  it('calls onPlacementBlocked when attempting to build on an occupied space', () => {
+    const container = document.createElement('div');
+    const canvas = document.createElement('canvas');
+    container.appendChild(canvas);
+    const mock = createMockEngine(container, canvas);
+    const onPlaceStructures = vi.fn();
+    const onPlacementBlocked = vi.fn();
+
+    const { result } = renderHook(() =>
+      useBuildMode({
+        catalog: CORE_STRUCTURES,
+        structures: sampleStructures,
+        engine: mock.engine,
+        onPlaceStructures,
+        onPlacementBlocked,
+      })
+    );
+
+    act(() => {
+      result.current.toggleBuildMode();
+    });
+
+    act(() => {
+      // Overlaps sampleStructures[0] at (0.5, 0.5)
+      mock.setCursor({ x: 0.4, z: 0.4 });
+      canvas.dispatchEvent(new MouseEvent('pointermove'));
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+      window.dispatchEvent(new MouseEvent('pointerup', { button: 0 }));
+    });
+
+    expect(onPlaceStructures).not.toHaveBeenCalled();
+    expect(onPlacementBlocked).toHaveBeenCalledWith(
+      'Cannot build here: space is blocked or out of bounds.'
+    );
+  });
+
   it('supports hovering, selecting, Delete key, and quick right-click delete when no blueprint is selected', () => {
     const container = document.createElement('div');
     const canvas = document.createElement('canvas');

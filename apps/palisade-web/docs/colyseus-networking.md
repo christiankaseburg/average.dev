@@ -11,7 +11,9 @@ All wire messages use directional prefixes and mapped payload types (`ClientComm
 | **Client → Server** | `CLIENT_COMMANDS.PLAYER_INPUT` | `cmd:player:input` | `PlayerInputPayload` (`forward`, `backward`, `left`, `right`, `cameraYaw`, `aimRotationY?`, `seq`) |
 | **Client → Server** | `CLIENT_COMMANDS.BUILD_PLACE` | `cmd:build:place` | `PlaceStructuresPayload` (validated against `CORE_STRUCTURES` only) |
 | **Client → Server** | `CLIENT_COMMANDS.BUILD_REMOVE` | `cmd:build:remove` | `RemoveStructurePayload` (creator-only: `ownerSessionId === client.sessionId`) |
+| **Client → Server** | `CLIENT_COMMANDS.CHAT_SEND` | `cmd:chat:send` | `ChatSendPayload` (`text`, sanitized and length-capped) |
 | **Server → Client** | `SERVER_EVENTS.BUILD_REJECTED` | `evt:build:rejected` | `BuildRejectedEventPayload` (`reason`, `message`, `structureId?`) |
+| **Server → All** | `SERVER_EVENTS.CHAT_MESSAGE` | `evt:chat:message` | `ChatMessageEventPayload` (player chat + join/leave system events) |
 | **Server → All** | `PalisadeState` | `@colyseus/schema` | Persistent delta-synced `players` and `structures` maps |
 
 **Rule of thumb**: persistent world state needed by late joiners lives in `PalisadeState` schemas; transient one-shot notifications and rejections use `SERVER_EVENTS`.

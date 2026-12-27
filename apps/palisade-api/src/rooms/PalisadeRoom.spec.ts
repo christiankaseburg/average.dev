@@ -20,17 +20,20 @@ function createTestableRoom(): {
   room: PalisadeRoom;
   disconnectSpy: ReturnType<typeof vi.fn>;
   setMetadataSpy: ReturnType<typeof vi.fn>;
+  broadcastSpy: ReturnType<typeof vi.fn>;
   sendMessage: (type: string, client: Client, payload: unknown) => void;
   tick: (deltaMs: number) => void;
 } {
   const room = new PalisadeRoom();
   const disconnectSpy = vi.fn().mockResolvedValue(undefined);
   const setMetadataSpy = vi.fn().mockResolvedValue(undefined);
+  const broadcastSpy = vi.fn();
   const messageHandlers = new Map<string, MessageHandler>();
   let simulationCallback: ((deltaMs: number) => void) | null = null;
 
   room.setMetadata = setMetadataSpy;
   room.disconnect = disconnectSpy;
+  room.broadcast = broadcastSpy as PalisadeRoom['broadcast'];
   room.setPatchRate = vi.fn();
   room.onMessage = vi.fn((type: string | number, handler: MessageHandler) => {
     messageHandlers.set(String(type), handler);
@@ -46,6 +49,7 @@ function createTestableRoom(): {
     room,
     disconnectSpy,
     setMetadataSpy,
+    broadcastSpy,
     sendMessage: (type: string, client: Client, payload: unknown) => {
       messageHandlers.get(type)?.(client, payload);
     },
@@ -408,5 +412,52 @@ describe('PalisadeRoom', () => {
     expect(room.state.structures.size).toBe(1);
     expect(room.state.structures.has('struct_1')).toBe(false);
     expect(room.state.structures.has('struct_2')).toBe(true);
+  });
+
+  it('broadcasts join/leave system entries and sanitized player chat messages', async () => {
+    const { room, broadcastSpy, sendMessage } = createTestableRoom();
+    room.onCreate({ gameName: 'Chat Keep' });
+
+    const alice = createMockClient('sess-1');
+    const bob = createMockClient('sess-2');
+    const ghost = createMockClient('ghost');
+
+    room.onJoin(alice, { playerName: 'Alice' });
+    expect(broadcastSpy).toHaveBeenLastCalledWith(
+      SERVER_EVENTS.CHAT_MESSAGE,
+      expect.objectContaining({
+        kind: 'system',
+        text: 'Alice joined the realm.',
+      })
+    );
+
+    room.onJoin(bob, { playerName: 'Bob' });
+    broadcastSpy.mockClear();
+
+    // Unknown clients and blank messages are ignored
+    sendMessage(CLIENT_COMMANDS.CHAT_SEND, ghost, { text: 'Intruder!' });
+    sendMessage(CLIENT_COMMANDS.CHAT_SEND, alice, { text: '   ' });
+    expect(broadcastSpy).not.toHaveBeenCalled();
+
+    // Valid player message broadcasts with sender metadata
+    sendMessage(CLIENT_COMMANDS.CHAT_SEND, alice, { text: '  Need   wood!  ' });
+    expect(broadcastSpy).toHaveBeenLastCalledWith(
+      SERVER_EVENTS.CHAT_MESSAGE,
+      expect.objectContaining({
+        kind: 'player',
+        senderName: 'Alice',
+        senderSessionId: 'sess-1',
+        text: 'Need wood!',
+      })
+    );
+
+    await room.onLeave(alice);
+    expect(broadcastSpy).toHaveBeenLastCalledWith(
+      SERVER_EVENTS.CHAT_MESSAGE,
+      expect.objectContaining({
+        kind: 'system',
+        text: 'Alice left the realm.',
+      })
+    );
   });
 });

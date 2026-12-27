@@ -13,12 +13,14 @@ import {
   computePlayerSpawnPosition,
   getCoreStructureDefinition,
   isValidStructureId,
+  sanitizeChatSendPayload,
   sanitizeDisplayName,
   sanitizePlaceStructuresPayload,
   sanitizePlayerInput,
   sanitizeRemoveStructurePayload,
   stepPlayerMovement,
   type BuildRejectionReason,
+  type ChatMessageEventPayload,
   type CreateGameOptions,
   type GameMetadata,
   type JoinGameOptions,
@@ -69,6 +71,7 @@ export class PalisadeRoom extends Room<{
 
   private nextJoinOrder = 0;
   private nextStructureSeq = 0;
+  private nextChatSeq = 0;
   private metadataKey = '';
   private createdAt = Date.now();
   private readonly latestPlayerInputs = new Map<string, PlayerInputPayload>();
@@ -78,6 +81,7 @@ export class PalisadeRoom extends Room<{
     this.createdAt = Date.now();
     this.nextJoinOrder = 0;
     this.nextStructureSeq = 0;
+    this.nextChatSeq = 0;
     this.latestPlayerInputs.clear();
     this.pendingPlayerInputs.clear();
 
@@ -100,6 +104,10 @@ export class PalisadeRoom extends Room<{
 
     this.onMessage(CLIENT_COMMANDS.BUILD_REMOVE, (client, payload: unknown) => {
       this.handleRemoveStructure(client, payload);
+    });
+
+    this.onMessage(CLIENT_COMMANDS.CHAT_SEND, (client, payload: unknown) => {
+      this.handleChatSend(client, payload);
     });
 
     this.setSimulationInterval((deltaMs: number) => {
@@ -138,9 +146,14 @@ export class PalisadeRoom extends Room<{
     }
 
     void this.refreshMetadata();
+    this.broadcastChatEntry({
+      kind: 'system',
+      text: `${player.name} joined the realm.`,
+    });
   }
 
   async onLeave(client: Client): Promise<void> {
+    const leavingPlayer = this.state.players.get(client.sessionId);
     this.state.players.delete(client.sessionId);
     this.latestPlayerInputs.delete(client.sessionId);
     this.pendingPlayerInputs.delete(client.sessionId);
@@ -148,6 +161,13 @@ export class PalisadeRoom extends Room<{
     if (this.state.hostSessionId === client.sessionId) {
       const nextHost = this.state.players.values().next().value;
       this.state.hostSessionId = nextHost?.sessionId ?? '';
+    }
+
+    if (leavingPlayer && this.state.players.size > 0) {
+      this.broadcastChatEntry({
+        kind: 'system',
+        text: `${leavingPlayer.name} left the realm.`,
+      });
     }
 
     await this.refreshMetadata();
@@ -170,6 +190,42 @@ export class PalisadeRoom extends Room<{
     payload: ServerEventPayloads[K]
   ): void {
     client.send(event, payload);
+  }
+
+  private broadcastEvent<K extends ServerEventName>(
+    event: K,
+    payload: ServerEventPayloads[K]
+  ): void {
+    this.broadcast(event, payload);
+  }
+
+  private broadcastChatEntry(
+    entry: Omit<ChatMessageEventPayload, 'id' | 'timestamp'>
+  ): void {
+    this.nextChatSeq += 1;
+    this.broadcastEvent(SERVER_EVENTS.CHAT_MESSAGE, {
+      ...entry,
+      id: `chat_${this.nextChatSeq}`,
+      timestamp: Date.now(),
+    });
+  }
+
+  private handleChatSend(client: Client, payload: unknown): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) {
+      return;
+    }
+    const sanitized = sanitizeChatSendPayload(payload);
+    if (!sanitized) {
+      return;
+    }
+    this.broadcastChatEntry({
+      kind: 'player',
+      senderName: player.name,
+      senderColor: player.color,
+      senderSessionId: player.sessionId,
+      text: sanitized.text,
+    });
   }
 
   private enqueuePlayerInput(sessionId: string, payload: unknown): void {

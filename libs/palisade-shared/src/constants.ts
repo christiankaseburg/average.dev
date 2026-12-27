@@ -54,3 +54,5 @@ export const DEFAULT_GAME_NAME = 'Palisade Outpost';
 export const DEFAULT_PLAYER_NAME = 'Settler';
 export const MAX_DISPLAY_NAME_LENGTH = 24;
 export const MAX_GAME_NAME_LENGTH = 40;
+export const MAX_CHAT_MESSAGE_LENGTH = 200;
+export const MAX_CHAT_HISTORY = 100;

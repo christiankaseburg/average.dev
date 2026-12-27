@@ -13,8 +13,10 @@ import { Check, Copy, LogOut } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   CORE_STRUCTURES,
+  type ChatMessageEventPayload,
   type StructureDefinition,
 } from '@average.dev/palisade-shared';
+import { ChatBox, type ChatFilter } from '../../../../components/chat/ChatBox';
 import { ViewportHud } from '../../../../components/scene/ViewportHud';
 import type {
   CameraModeCapabilities,
@@ -33,6 +35,10 @@ export interface GameRoomViewProps {
   selectedStructureId?: string | null;
   selectedPlacedStructureId?: string | null;
   buildRotationDeg?: number;
+  chatMessages?: readonly ChatMessageEventPayload[];
+  localPlayerName?: string;
+  chatFilter?: ChatFilter;
+  unreadChatCount?: number;
   error: string;
   buildNotice?: string;
   copied: boolean;
@@ -40,12 +46,16 @@ export interface GameRoomViewProps {
   cameraCapabilities: CameraModeCapabilities;
   isPointerLocked?: boolean;
   isBuildMode?: boolean;
+  isChatOpen?: boolean;
   canDeleteSelectedStructure?: boolean;
   viewport?: ReactNode;
   onToggleBuildMode?: () => void;
   onSelectStructure?: (id: string | null) => void;
   onRotateBuild?: () => void;
   onDeleteSelectedStructure?: () => void;
+  onToggleChat?: () => void;
+  onChangeChatFilter?: (filter: ChatFilter) => void;
+  onSendChatMessage?: (text: string) => void;
   onChangeCameraMode: (mode: CameraModeId) => void;
   onCopyShareLink: () => void;
   onLeaveGame: () => void;
@@ -64,6 +74,10 @@ export function GameRoomView({
   selectedStructureId = null,
   selectedPlacedStructureId = null,
   buildRotationDeg = 0,
+  chatMessages = [],
+  localPlayerName = 'Settler',
+  chatFilter = 'all',
+  unreadChatCount = 0,
   error,
   buildNotice = '',
   copied,
@@ -71,12 +85,16 @@ export function GameRoomView({
   cameraCapabilities,
   isPointerLocked = false,
   isBuildMode = false,
+  isChatOpen = true,
   canDeleteSelectedStructure = false,
   viewport,
   onToggleBuildMode = () => undefined,
   onSelectStructure = () => undefined,
   onRotateBuild = () => undefined,
   onDeleteSelectedStructure,
+  onToggleChat = () => undefined,
+  onChangeChatFilter,
+  onSendChatMessage,
   onChangeCameraMode,
   onCopyShareLink,
   onLeaveGame,
@@ -256,6 +274,16 @@ export function GameRoomView({
         onSelectBlueprint={onSelectStructure}
         onRotateBuild={onRotateBuild}
         onDeleteSelectedStructure={onDeleteSelectedStructure}
+      />
+      <ChatBox
+        messages={chatMessages}
+        localPlayerName={localPlayerName}
+        activeFilter={chatFilter}
+        unreadCount={unreadChatCount}
+        isOpen={isChatOpen}
+        onToggleOpen={onToggleChat}
+        onChangeFilter={onChangeChatFilter}
+        onSendMessage={onSendChatMessage}
       />
     </Box>
   );

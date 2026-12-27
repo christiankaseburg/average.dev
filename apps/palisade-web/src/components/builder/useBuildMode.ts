@@ -17,6 +17,7 @@ export interface UseBuildModeOptions {
   enabled?: boolean;
   onPlaceStructures: (placements: StructurePlacementInput[]) => void;
   onRemoveStructure?: (structureId: string) => void;
+  onPlacementBlocked?: (reason: string) => void;
 }
 
 interface GroundPoint {
@@ -53,6 +54,7 @@ export function useBuildMode({
   enabled = true,
   onPlaceStructures,
   onRemoveStructure,
+  onPlacementBlocked,
 }: UseBuildModeOptions) {
   const [isBuildMode, setIsBuildMode] = useState(false);
   const [selectedStructureId, setSelectedStructureId] = useState<string | null>(null);
@@ -69,9 +71,11 @@ export function useBuildMode({
   const structuresRef = useRef(structures);
   const onPlaceRef = useRef(onPlaceStructures);
   const onRemoveRef = useRef(onRemoveStructure);
+  const onPlacementBlockedRef = useRef(onPlacementBlocked);
   structuresRef.current = structures;
   onPlaceRef.current = onPlaceStructures;
   onRemoveRef.current = onRemoveStructure;
+  onPlacementBlockedRef.current = onPlacementBlocked;
 
   const catalogMap = useMemo(() => {
     const map = new Map<string, StructureDefinition>();
@@ -468,6 +472,10 @@ export function useBuildMode({
 
       if (validPlacements.length > 0) {
         onPlaceRef.current(validPlacements);
+      } else if (lastEvaluatedRef.current.length > 0) {
+        onPlacementBlockedRef.current?.(
+          'Cannot build here: space is blocked or out of bounds.'
+        );
       }
     };
 

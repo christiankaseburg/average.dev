@@ -2,10 +2,13 @@ import type { Room } from '@colyseus/sdk';
 import {
   CLIENT_COMMANDS,
   CORE_STRUCTURES,
+  MAX_CHAT_HISTORY,
   SERVER_EVENTS,
   SIM_RATE_HZ,
   normalizeYaw,
+  sanitizeChatSendPayload,
   type BuildRejectedEventPayload,
+  type ChatMessageEventPayload,
   type PlayerAction,
   type PlayerInputPayload,
   type StructurePlacementInput,
@@ -14,6 +17,7 @@ import {
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBuildMode } from '../../../../components/builder/useBuildMode';
+import type { ChatFilter } from '../../../../components/chat/ChatBox';
 import type { CameraModeId } from '../../../../engine/camera/CameraMode';
 import type { RenderPlayerBox } from '../../../../engine/core/SceneLayer';
 import {
@@ -171,6 +175,42 @@ function toBuildRejectedPayload(raw: unknown): BuildRejectedEventPayload {
   };
 }
 
+function toChatMessagePayload(raw: unknown): ChatMessageEventPayload | null {
+  if (typeof raw !== 'object' || raw === null) {
+    return null;
+  }
+  const record = raw as Partial<ChatMessageEventPayload>;
+  if (
+    typeof record.id !== 'string' ||
+    typeof record.text !== 'string' ||
+    (record.kind !== 'player' && record.kind !== 'system' && record.kind !== 'warning')
+  ) {
+    return null;
+  }
+  return {
+    id: record.id,
+    kind: record.kind,
+    text: record.text,
+    timestamp: typeof record.timestamp === 'number' ? record.timestamp : Date.now(),
+    ...(typeof record.senderName === 'string' ? { senderName: record.senderName } : {}),
+    ...(typeof record.senderColor === 'string' ? { senderColor: record.senderColor } : {}),
+    ...(typeof record.senderSessionId === 'string'
+      ? { senderSessionId: record.senderSessionId }
+      : {}),
+  };
+}
+
+function appendChatMessage(
+  messages: ChatMessageEventPayload[],
+  entry: ChatMessageEventPayload
+): ChatMessageEventPayload[] {
+  const next = [...messages, entry];
+  if (next.length > MAX_CHAT_HISTORY) {
+    return next.slice(next.length - MAX_CHAT_HISTORY);
+  }
+  return next;
+}
+
 async function copyTextToClipboard(text: string): Promise<boolean> {
   if (navigator.clipboard?.writeText) {
     try {
@@ -204,6 +244,10 @@ interface GameRoomState {
   gameName: string;
   players: RenderPlayerBox[];
   structures: StructureSnapshot[];
+  chatMessages: ChatMessageEventPayload[];
+  chatFilter: ChatFilter;
+  isChatOpen: boolean;
+  unreadChatCount: number;
   error: string;
   notice: string;
   copied: boolean;
@@ -213,6 +257,9 @@ type GameRoomAction =
   | { type: 'CONNECT_STARTED' }
   | { type: 'STATE_SYNCED'; payload: { gameName: string; players: RenderPlayerBox[] } }
   | { type: 'STRUCTURES_SYNCED'; payload: StructureSnapshot[] }
+  | { type: 'CHAT_MESSAGE_ADDED'; payload: ChatMessageEventPayload }
+  | { type: 'CHAT_TOGGLED' }
+  | { type: 'CHAT_FILTER_CHANGED'; payload: ChatFilter }
   | { type: 'CONNECT_FAILED'; payload: string }
   | { type: 'SET_NOTICE'; payload: string }
   | { type: 'SET_COPIED'; payload: boolean };
@@ -220,7 +267,14 @@ type GameRoomAction =
 function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomState {
   switch (action.type) {
     case 'CONNECT_STARTED':
-      return { ...state, status: 'connecting', error: '', notice: '' };
+      return {
+        ...state,
+        status: 'connecting',
+        chatMessages: [],
+        unreadChatCount: 0,
+        error: '',
+        notice: '',
+      };
     case 'STATE_SYNCED':
       return {
         ...state,
@@ -231,6 +285,22 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
       };
     case 'STRUCTURES_SYNCED':
       return { ...state, structures: action.payload };
+    case 'CHAT_MESSAGE_ADDED':
+      return {
+        ...state,
+        chatMessages: appendChatMessage(state.chatMessages, action.payload),
+        unreadChatCount: state.isChatOpen ? 0 : state.unreadChatCount + 1,
+      };
+    case 'CHAT_TOGGLED': {
+      const nextOpen = !state.isChatOpen;
+      return {
+        ...state,
+        isChatOpen: nextOpen,
+        unreadChatCount: nextOpen ? 0 : state.unreadChatCount,
+      };
+    }
+    case 'CHAT_FILTER_CHANGED':
+      return { ...state, chatFilter: action.payload };
     case 'CONNECT_FAILED':
       return { ...state, status: 'error', error: action.payload, notice: '' };
     case 'SET_NOTICE':
@@ -267,16 +337,53 @@ export function useGameRoom(roomId: string) {
   const intentionalLeaveRef = useRef(false);
   const copiedTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
+  const localEventSeqRef = useRef(0);
+  const isChatOpenRef = useRef(true);
 
   const [state, dispatch] = useReducer(roomReducer, {
     status: 'connecting',
     gameName: 'Palisade Game',
     players: [],
     structures: [],
+    chatMessages: [],
+    chatFilter: 'all',
+    isChatOpen: true,
+    unreadChatCount: 0,
     error: '',
     notice: '',
     copied: false,
   });
+  isChatOpenRef.current = state.isChatOpen;
+
+  const showBuildNotice = useCallback((message: string): void => {
+    dispatch({ type: 'SET_NOTICE', payload: message });
+    if (noticeTimerRef.current !== null) {
+      window.clearTimeout(noticeTimerRef.current);
+    }
+    noticeTimerRef.current = window.setTimeout(() => {
+      noticeTimerRef.current = null;
+      dispatch({ type: 'SET_NOTICE', payload: '' });
+    }, 3500);
+  }, []);
+
+  const pushLocalChatWarning = useCallback(
+    (text: string): void => {
+      localEventSeqRef.current += 1;
+      dispatch({
+        type: 'CHAT_MESSAGE_ADDED',
+        payload: {
+          id: `local_warn_${localEventSeqRef.current}`,
+          kind: 'warning',
+          text,
+          timestamp: Date.now(),
+        },
+      });
+      if (!isChatOpenRef.current) {
+        showBuildNotice(text);
+      }
+    },
+    [showBuildNotice]
+  );
 
   const shareUrl =
     typeof window !== 'undefined'
@@ -300,17 +407,6 @@ export function useGameRoom(roomId: string) {
     intentionalLeaveRef.current = false;
     rosterSignatureRef.current = '';
     structuresSignatureRef.current = '';
-
-    const showBuildNotice = (message: string): void => {
-      dispatch({ type: 'SET_NOTICE', payload: message });
-      if (noticeTimerRef.current !== null) {
-        window.clearTimeout(noticeTimerRef.current);
-      }
-      noticeTimerRef.current = window.setTimeout(() => {
-        noticeTimerRef.current = null;
-        dispatch({ type: 'SET_NOTICE', payload: '' });
-      }, 3500);
-    };
 
     const syncSnapshot = (room: Room, forceRosterSync: boolean): void => {
       const rawState = room.state as RawPalisadeState | undefined;
@@ -375,7 +471,17 @@ export function useGameRoom(roomId: string) {
             type: 'event/emitted',
             event: { type: SERVER_EVENTS.BUILD_REJECTED, payload },
           });
-          showBuildNotice(payload.message);
+          pushLocalChatWarning(payload.message);
+        });
+
+        room.onMessage(SERVER_EVENTS.CHAT_MESSAGE, (rawPayload: unknown) => {
+          if (cancelled) {
+            return;
+          }
+          const payload = toChatMessagePayload(rawPayload);
+          if (payload) {
+            dispatch({ type: 'CHAT_MESSAGE_ADDED', payload });
+          }
         });
 
         room.onError((_code: number, message?: string) => {
@@ -426,6 +532,7 @@ export function useGameRoom(roomId: string) {
     consumeRoomIfMatches,
     dispatchViewport,
     playerName,
+    pushLocalChatWarning,
     roomId,
     setActiveRoom,
   ]);
@@ -512,6 +619,28 @@ export function useGameRoom(roomId: string) {
     [activeRoomRef]
   );
 
+  const handleSendChatMessage = useCallback(
+    (text: string): void => {
+      if (!activeRoomRef) {
+        return;
+      }
+      const sanitized = sanitizeChatSendPayload({ text });
+      if (!sanitized) {
+        return;
+      }
+      activeRoomRef.send(CLIENT_COMMANDS.CHAT_SEND, sanitized);
+    },
+    [activeRoomRef]
+  );
+
+  const handleToggleChat = useCallback((): void => {
+    dispatch({ type: 'CHAT_TOGGLED' });
+  }, []);
+
+  const handleChangeChatFilter = useCallback((filter: ChatFilter): void => {
+    dispatch({ type: 'CHAT_FILTER_CHANGED', payload: filter });
+  }, []);
+
   const isConnected = Boolean(activeRoomRef) && state.status === 'connected';
   const buildMode = useBuildMode({
     catalog: CORE_STRUCTURES,
@@ -521,7 +650,11 @@ export function useGameRoom(roomId: string) {
     enabled: isConnected,
     onPlaceStructures: handlePlaceStructures,
     onRemoveStructure: handleRemoveStructure,
+    onPlacementBlocked: pushLocalChatWarning,
   });
+
+  const localPlayerName =
+    state.players.find((player) => player.isLocal)?.name || playerName.trim() || 'Settler';
 
   const getMovementInput = useCallback((): MovementKeyState | null => {
     return movementInputRef.current?.getState() ?? null;
@@ -564,6 +697,7 @@ export function useGameRoom(roomId: string) {
     state,
     roomId,
     shareUrl,
+    localPlayerName,
     viewport,
     isConnected,
     buildCatalog: CORE_STRUCTURES,
@@ -573,6 +707,9 @@ export function useGameRoom(roomId: string) {
     handleLeaveGame,
     handleResetCamera,
     handleChangeCameraMode,
+    handleToggleChat,
+    handleChangeChatFilter,
+    handleSendChatMessage,
     handleBackToLobby: () => navigate('/game'),
   };
 }

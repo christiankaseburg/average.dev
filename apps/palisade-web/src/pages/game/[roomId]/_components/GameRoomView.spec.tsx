@@ -164,4 +164,47 @@ describe('GameRoomView', () => {
     const status = screen.getByRole('status');
     expect(status).toHaveTextContent('Only the creator can remove this structure.');
   });
+
+  it('renders the collapsible chat box and forwards send and toggle callbacks', () => {
+    const onToggleChat = vi.fn();
+    const onSendChatMessage = vi.fn();
+
+    render(
+      <ChakraProvider value={system}>
+        <GameRoomView
+          status="connected"
+          roomId="abc-123"
+          gameName="Iron Gate"
+          shareUrl="http://localhost:4203/game/abc-123"
+          players={[]}
+          chatMessages={[
+            { id: 'c1', kind: 'system', text: 'Alice joined the realm.', timestamp: 1 },
+          ]}
+          localPlayerName="Alice"
+          error=""
+          copied={false}
+          cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
+          isChatOpen={true}
+          onToggleChat={onToggleChat}
+          onSendChatMessage={onSendChatMessage}
+          onChangeCameraMode={vi.fn()}
+          onCopyShareLink={vi.fn()}
+          onLeaveGame={vi.fn()}
+          onResetCamera={vi.fn()}
+          onBackToLobby={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByText('Alice joined the realm.')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('textbox', { name: 'Chat message' }), {
+      target: { value: 'Hello!' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Send message' }));
+    expect(onSendChatMessage).toHaveBeenCalledWith('Hello!');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Hide chat' }));
+    expect(onToggleChat).toHaveBeenCalledTimes(1);
+  });
 });
