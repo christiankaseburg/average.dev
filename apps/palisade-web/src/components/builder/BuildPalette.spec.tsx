@@ -12,11 +12,11 @@ describe('BuildPalette', () => {
     render(
       <ChakraProvider value={system}>
         <BuildPalette
-          isBuildMode={false}
           catalog={CORE_STRUCTURES}
           selectedStructureId={null}
           rotationDeg={0}
           placedCount={0}
+          isBuildMode={false}
           onToggleBuildMode={onToggleBuildMode}
           onSelectStructure={vi.fn()}
           onRotate={vi.fn()}
@@ -40,11 +40,11 @@ describe('BuildPalette', () => {
     render(
       <ChakraProvider value={system}>
         <BuildPalette
-          isBuildMode={true}
           catalog={PLAYGROUND_STRUCTURES}
           selectedStructureId="wall"
           rotationDeg={90}
           placedCount={4}
+          isBuildMode={true}
           onToggleBuildMode={onToggleBuildMode}
           onSelectStructure={onSelectStructure}
           onRotate={onRotate}
@@ -56,6 +56,9 @@ describe('BuildPalette', () => {
     const toolbar = screen.getByRole('toolbar', { name: 'Build palette' });
     expect(toolbar).toBeInTheDocument();
     expect(screen.getByText('4 built · 90°')).toBeInTheDocument();
+    expect(
+      screen.getByText('Click or drag to place · R rotate · Right-click or Esc to exit')
+    ).toBeInTheDocument();
 
     const structuresGroup = within(toolbar).getByRole('group', { name: 'Structures' });
     const wallBtn = within(structuresGroup).getByRole('button', { name: /Wall/i });
@@ -68,7 +71,6 @@ describe('BuildPalette', () => {
     expect(gateBtn).toBeInTheDocument();
     expect(towerBtn).toBeInTheDocument();
 
-    // Clicking selected disarms; clicking another selects it
     fireEvent.click(wallBtn);
     expect(onSelectStructure).toHaveBeenCalledWith(null);
     fireEvent.click(pillarBtn);
@@ -82,5 +84,61 @@ describe('BuildPalette', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Exit build mode' }));
     expect(onToggleBuildMode).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows enabled Delete button for owner and disabled Not Owner state for others', () => {
+    const onDeleteSelectedStructure = vi.fn();
+
+    const { rerender } = render(
+      <ChakraProvider value={system}>
+        <BuildPalette
+          catalog={CORE_STRUCTURES}
+          selectedStructureId={null}
+          selectedPlacedStructureId="struct_1"
+          rotationDeg={0}
+          placedCount={2}
+          isBuildMode={true}
+          canDeleteSelectedStructure={true}
+          onToggleBuildMode={vi.fn()}
+          onSelectStructure={vi.fn()}
+          onRotate={vi.fn()}
+          onDeleteSelectedStructure={onDeleteSelectedStructure}
+        />
+      </ChakraProvider>
+    );
+
+    expect(
+      screen.getByText(
+        'Click structure to select · Right-click structure to delete · Right-click ground or Esc to exit'
+      )
+    ).toBeInTheDocument();
+    const deleteBtn = screen.getByRole('button', { name: 'Delete selected structure' });
+    expect(deleteBtn).not.toBeDisabled();
+    fireEvent.click(deleteBtn);
+    expect(onDeleteSelectedStructure).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ChakraProvider value={system}>
+        <BuildPalette
+          catalog={CORE_STRUCTURES}
+          selectedStructureId={null}
+          selectedPlacedStructureId="struct_2"
+          rotationDeg={0}
+          placedCount={2}
+          isBuildMode={true}
+          canDeleteSelectedStructure={false}
+          onToggleBuildMode={vi.fn()}
+          onSelectStructure={vi.fn()}
+          onRotate={vi.fn()}
+          onDeleteSelectedStructure={onDeleteSelectedStructure}
+        />
+      </ChakraProvider>
+    );
+
+    const notOwnerBtn = screen.getByRole('button', {
+      name: 'Only the creator can delete this structure',
+    });
+    expect(notOwnerBtn).toBeDisabled();
+    expect(notOwnerBtn).toHaveTextContent('Not Owner');
   });
 });

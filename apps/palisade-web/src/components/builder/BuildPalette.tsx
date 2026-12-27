@@ -81,14 +81,17 @@ function StructureIcon({ kind }: { kind: StructurePrimitiveKind }) {
 }
 
 export interface BuildPaletteProps {
-  isBuildMode: boolean;
   catalog: readonly StructureDefinition[];
   selectedStructureId: string | null;
+  selectedPlacedStructureId?: string | null;
   rotationDeg: number;
   placedCount: number;
+  isBuildMode: boolean;
+  canDeleteSelectedStructure?: boolean;
   onToggleBuildMode: () => void;
   onSelectStructure: (id: string | null) => void;
   onRotate: () => void;
+  onDeleteSelectedStructure?: () => void;
   onClearAll?: () => void;
 }
 
@@ -98,14 +101,17 @@ export interface BuildPaletteProps {
  * `PLAYGROUND_STRUCTURES` (or any custom catalog) with optional `onClearAll`.
  */
 export function BuildPalette({
-  isBuildMode,
   catalog,
   selectedStructureId,
+  selectedPlacedStructureId = null,
   rotationDeg,
   placedCount,
+  isBuildMode,
+  canDeleteSelectedStructure = true,
   onToggleBuildMode,
   onSelectStructure,
   onRotate,
+  onDeleteSelectedStructure,
   onClearAll,
 }: BuildPaletteProps) {
   if (!isBuildMode) {
@@ -138,6 +144,12 @@ export function BuildPalette({
       </Box>
     );
   }
+
+  const showDeleteButton = Boolean(selectedPlacedStructureId);
+  const isDeleteDisabled = !canDeleteSelectedStructure || !onDeleteSelectedStructure;
+  const paletteHint = selectedStructureId
+    ? 'Click or drag to place · R rotate · Right-click or Esc to exit'
+    : 'Click structure to select · Right-click structure to delete · Right-click ground or Esc to exit';
 
   return (
     <Box
@@ -175,6 +187,29 @@ export function BuildPalette({
           </HStack>
 
           <HStack gap={1.5} role="group" aria-label="Build actions">
+            {showDeleteButton && (
+              <Button
+                type="button"
+                size="xs"
+                minH="36px"
+                px={2.5}
+                variant="outline"
+                borderColor="rgba(239, 68, 68, 0.6)"
+                color="#fca5a5"
+                _hover={{ bg: 'rgba(239, 68, 68, 0.2)' }}
+                disabled={isDeleteDisabled}
+                aria-label={
+                  canDeleteSelectedStructure
+                    ? 'Delete selected structure'
+                    : 'Only the creator can delete this structure'
+                }
+                onClick={onDeleteSelectedStructure}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+                {canDeleteSelectedStructure ? 'Delete [Del]' : 'Not Owner'}
+              </Button>
+            )}
+
             <Button
               type="button"
               size="xs"
@@ -184,8 +219,8 @@ export function BuildPalette({
               borderColor="whiteAlpha.300"
               color="stone.50"
               _hover={{ bg: 'whiteAlpha.150' }}
-              onClick={onRotate}
               aria-label="Rotate structure 90 degrees"
+              onClick={onRotate}
             >
               <RotateCw size={14} aria-hidden="true" />
               Rotate [R]
@@ -301,7 +336,7 @@ export function BuildPalette({
         </HStack>
 
         <Text fontSize="11px" color="stone.300" textAlign="center">
-          Click or drag to place · R rotate · Right-click or Esc to exit
+          {paletteHint}
         </Text>
       </Stack>
     </Box>

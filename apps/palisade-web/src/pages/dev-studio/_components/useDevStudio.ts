@@ -1,21 +1,18 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import {
   PLAYGROUND_STRUCTURES,
+  applyValidatedPlacements,
   assignPlayerColor,
   computePlayerSpawnPosition,
   getStructureDefinition,
-  hasStructureOverlap,
-  isPlacementWithinMap,
-  snapWorldToGrid,
-  type StructureFootprintRef,
   type StructurePlacementInput,
   type StructureSnapshot,
   type StudioToolDefinition,
   type StudioToolId,
 } from '@average.dev/palisade-shared';
 import { useBuildMode } from '../../../components/builder/useBuildMode';
+import { usePalisadeViewportController } from '../../../context/PalisadeViewportContext';
 import type { CameraModeId } from '../../../engine/camera/CameraMode';
-import type { PalisadeEngine } from '../../../engine/core/PalisadeEngine';
 import type { RenderPlayerBox } from '../../../engine/core/SceneLayer';
 import {
   KeyboardMovementInput,
@@ -33,18 +30,15 @@ export const STUDIO_TOOLS: readonly StudioToolDefinition[] = [
 
 interface DevStudioState {
   activeTool: StudioToolId;
-  resetCameraSeq: number;
   isNavOpen: boolean;
-  cameraMode: CameraModeId;
   structures: StructureSnapshot[];
   nextStructureSeq: number;
 }
 
 type DevStudioAction =
   | { type: 'TOOL_SELECTED'; payload: StudioToolId }
-  | { type: 'CAMERA_RESET_REQUESTED' }
-  | { type: 'CAMERA_MODE_CHANGED'; payload: CameraModeId }
   | { type: 'STRUCTURES_PLACED'; payload: StructurePlacementInput[] }
+  | { type: 'STRUCTURE_REMOVED'; payload: string }
   | { type: 'STRUCTURES_CLEARED' }
   | { type: 'NAV_OPENED' }
   | { type: 'NAV_CLOSED' }
@@ -54,47 +48,31 @@ function applyLocalPlacements(
   state: DevStudioState,
   placements: StructurePlacementInput[]
 ): DevStudioState {
-  const existing: StructureFootprintRef[] = state.structures.map((s) => ({
-    structureId: s.structureId,
-    x: s.x,
-    z: s.z,
-    rotationY: s.rotationY,
-  }));
-  const added: StructureSnapshot[] = [];
+  const { accepted } = applyValidatedPlacements(
+    placements,
+    state.structures,
+    getStructureDefinition
+  );
+  if (accepted.length === 0) {
+    return state;
+  }
+
   let seq = state.nextStructureSeq;
   const now = Date.now();
-
-  for (const item of placements) {
-    const def = getStructureDefinition(item.structureId);
-    if (!def) {
-      continue;
-    }
-    const snapped = snapWorldToGrid(def, item.x, item.z, item.rotationY);
-    if (!isPlacementWithinMap(def, snapped.x, snapped.z, snapped.rotationY)) {
-      continue;
-    }
-    if (hasStructureOverlap(def, snapped.x, snapped.z, snapped.rotationY, existing)) {
-      continue;
-    }
-
+  const added: StructureSnapshot[] = accepted.map((item) => {
     seq += 1;
-    const next: StructureSnapshot = {
+    return {
       id: `playground_struct_${seq}`,
-      structureId: def.id,
-      x: snapped.x,
+      structureId: item.structureId,
+      x: item.x,
       y: 0,
-      z: snapped.z,
-      rotationY: snapped.rotationY,
+      z: item.z,
+      rotationY: item.rotationY,
       ownerSessionId: 'playground-0',
       createdAt: now,
     };
-    added.push(next);
-    existing.push(next);
-  }
+  });
 
-  if (added.length === 0) {
-    return state;
-  }
   return {
     ...state,
     structures: [...state.structures, ...added],
@@ -106,12 +84,13 @@ function devStudioReducer(state: DevStudioState, action: DevStudioAction): DevSt
   switch (action.type) {
     case 'TOOL_SELECTED':
       return { ...state, activeTool: action.payload, isNavOpen: false };
-    case 'CAMERA_RESET_REQUESTED':
-      return { ...state, resetCameraSeq: state.resetCameraSeq + 1 };
-    case 'CAMERA_MODE_CHANGED':
-      return { ...state, cameraMode: action.payload };
     case 'STRUCTURES_PLACED':
       return applyLocalPlacements(state, action.payload);
+    case 'STRUCTURE_REMOVED':
+      return {
+        ...state,
+        structures: state.structures.filter((item) => item.id !== action.payload),
+      };
     case 'STRUCTURES_CLEARED':
       return { ...state, structures: [] };
     case 'NAV_OPENED':
@@ -126,17 +105,14 @@ function devStudioReducer(state: DevStudioState, action: DevStudioAction): DevSt
 }
 
 export function useDevStudio(initialTool: StudioToolId = 'playground') {
+  const viewport = usePalisadeViewportController({ localSimulationMode: 'local' });
+  const { dispatch: dispatchViewport } = viewport;
   const [state, dispatch] = useReducer(devStudioReducer, {
     activeTool: initialTool,
-    resetCameraSeq: 0,
     isNavOpen: false,
-    cameraMode: 'three-quarter',
     structures: [],
     nextStructureSeq: 0,
   });
-  const [engineInstance, setEngineInstance] = useState<PalisadeEngine | null>(null);
-  const [isPointerLocked, setIsPointerLocked] = useState(false);
-  const engineRef = useRef<PalisadeEngine | null>(null);
   const movementInputRef = useRef<KeyboardMovementInput | null>(null);
 
   useEffect(() => {
@@ -165,6 +141,14 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     ];
   }, []);
 
+  useEffect(() => {
+    dispatchViewport({ type: 'world/playersSynced', players: previewPlayers });
+  }, [dispatchViewport, previewPlayers]);
+
+  useEffect(() => {
+    dispatchViewport({ type: 'world/structuresSynced', structures: state.structures });
+  }, [dispatchViewport, state.structures]);
+
   const getMovementInput = useCallback((): MovementKeyState | null => {
     return movementInputRef.current?.getState() ?? null;
   }, []);
@@ -174,25 +158,23 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   }, []);
 
   const resetCamera = useCallback(() => {
-    dispatch({ type: 'CAMERA_RESET_REQUESTED' });
-  }, []);
+    dispatchViewport({ type: 'camera/reset' });
+  }, [dispatchViewport]);
 
-  const changeCameraMode = useCallback((mode: CameraModeId) => {
-    // Switch synchronously inside the click gesture so OTS can acquire Pointer Lock.
-    engineRef.current?.setCameraMode(mode);
-    if (mode !== 'third-person') {
-      setIsPointerLocked(false);
-    }
-    dispatch({ type: 'CAMERA_MODE_CHANGED', payload: mode });
-  }, []);
-
-  const handleEngineReady = useCallback((engine: PalisadeEngine | null) => {
-    engineRef.current = engine;
-    setEngineInstance(engine);
-  }, []);
+  const changeCameraMode = useCallback(
+    (mode: CameraModeId) => {
+      // Switch synchronously inside the click gesture so OTS can acquire Pointer Lock.
+      dispatchViewport({ type: 'camera/modeSet', mode });
+    },
+    [dispatchViewport]
+  );
 
   const handlePlaceStructures = useCallback((placements: StructurePlacementInput[]) => {
     dispatch({ type: 'STRUCTURES_PLACED', payload: placements });
+  }, []);
+
+  const removeStructure = useCallback((structureId: string) => {
+    dispatch({ type: 'STRUCTURE_REMOVED', payload: structureId });
   }, []);
 
   const clearStructures = useCallback(() => {
@@ -202,13 +184,11 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   const buildMode = useBuildMode({
     catalog: PLAYGROUND_STRUCTURES,
     structures: state.structures,
-    engine: engineInstance,
+    engine: viewport.engine,
+    localSessionId: 'playground-0',
     onPlaceStructures: handlePlaceStructures,
+    onRemoveStructure: removeStructure,
   });
-
-  const handlePointerLockChange = useCallback((locked: boolean) => {
-    setIsPointerLocked(locked);
-  }, []);
 
   const openNav = useCallback(() => {
     dispatch({ type: 'NAV_OPENED' });
@@ -225,20 +205,16 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   return {
     tools: STUDIO_TOOLS,
     activeTool: state.activeTool,
-    previewPlayers,
-    structures: state.structures,
+    placedCount: state.structures.length,
     buildCatalog: PLAYGROUND_STRUCTURES,
     buildMode,
-    resetCameraSeq: state.resetCameraSeq,
-    cameraMode: state.cameraMode,
-    isPointerLocked,
+    viewport,
     isNavOpen: state.isNavOpen,
     getMovementInput,
-    handleEngineReady,
-    handlePointerLockChange,
     selectTool,
     resetCamera,
     changeCameraMode,
+    removeStructure,
     clearStructures,
     openNav,
     closeNav,

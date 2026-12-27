@@ -1,33 +1,58 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CORE_STRUCTURES } from '@average.dev/palisade-shared';
+import { CORE_STRUCTURES, type StructureSnapshot } from '@average.dev/palisade-shared';
 import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
 import { useBuildMode } from './useBuildMode';
 
 function createMockEngine(container: HTMLElement, canvas: HTMLCanvasElement) {
   let cursor = { x: 0.2, z: 0.2 };
-  const setBuildPreview = vi.fn();
-  const exitPointerLock = vi.fn();
+  let pickedStructureId: string | null = null;
+  const dispatch = vi.fn();
   const engine = {
     getCanvasElement: () => canvas,
     getContainerElement: () => container,
     screenToGroundPoint: vi.fn(() => cursor),
-    setBuildPreview,
-    exitPointerLock,
+    screenToStructureId: vi.fn(() => pickedStructureId),
+    dispatch,
   } as unknown as PalisadeEngine;
 
   return {
     engine,
+    dispatch,
     setCursor: (next: { x: number; z: number }) => {
       cursor = next;
     },
-    setBuildPreview,
-    exitPointerLock,
+    setPickedStructureId: (id: string | null) => {
+      pickedStructureId = id;
+    },
   };
 }
 
+const sampleStructures: StructureSnapshot[] = [
+  {
+    id: 'struct_1',
+    structureId: 'wall',
+    x: 0.5,
+    y: 0,
+    z: 0.5,
+    rotationY: 0,
+    ownerSessionId: 'p1',
+    createdAt: 1,
+  },
+  {
+    id: 'struct_2',
+    structureId: 'pillar',
+    x: 1.5,
+    y: 0,
+    z: 0.5,
+    rotationY: 0,
+    ownerSessionId: 'p2',
+    createdAt: 2,
+  },
+];
+
 describe('useBuildMode', () => {
-  it('toggles with B, releases pointer lock, rotates with R, ignores editable inputs, and exits with Escape', () => {
+  it('toggles with B, suspends camera input, rotates with R, ignores editable inputs, and exits with Escape', () => {
     const container = document.createElement('div');
     const canvas = document.createElement('canvas');
     container.appendChild(canvas);
@@ -54,13 +79,16 @@ describe('useBuildMode', () => {
     expect(result.current.isBuildMode).toBe(false);
     document.body.removeChild(input);
 
-    // Pressing B enters build mode, auto-selects Wall, and exits pointer lock
+    // Pressing B enters build mode, auto-selects Wall, and dispatches inputModeChanged(true)
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' }));
     });
     expect(result.current.isBuildMode).toBe(true);
     expect(result.current.selectedStructureId).toBe('wall');
-    expect(mock.exitPointerLock).toHaveBeenCalledTimes(1);
+    expect(mock.dispatch).toHaveBeenCalledWith({
+      type: 'build/inputModeChanged',
+      active: true,
+    });
 
     // Pressing R rotates +90 degrees
     act(() => {
@@ -73,9 +101,13 @@ describe('useBuildMode', () => {
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Escape' }));
     });
     expect(result.current.isBuildMode).toBe(false);
+    expect(mock.dispatch).toHaveBeenCalledWith({
+      type: 'build/inputModeChanged',
+      active: false,
+    });
   });
 
-  it('intercepts left-click pointerdown/click in capture phase before reaching canvas while letting right-click exit', () => {
+  it('intercepts left-click pointerdown/click in capture phase while placing and supports wall drags', () => {
     const container = document.createElement('div');
     const canvas = document.createElement('canvas');
     container.appendChild(canvas);
@@ -111,7 +143,6 @@ describe('useBuildMode', () => {
       window.dispatchEvent(new MouseEvent('pointerup', { button: 0 }));
     });
 
-    // CameraRig-style listeners on <canvas> must never receive left-click pointerdown or click
     expect(canvasPointerDown).not.toHaveBeenCalled();
     expect(canvasClick).not.toHaveBeenCalled();
 
@@ -122,11 +153,109 @@ describe('useBuildMode', () => {
       { structureId: 'wall', x: 2.5, z: 0.5, rotationY: 0 },
     ]);
 
-    // Right-click while idle reaches canvas and exits build mode
+    // Right-click while blueprint is armed exits build mode
     act(() => {
       canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 2, bubbles: true }));
     });
-    expect(canvasPointerDown).toHaveBeenCalledTimes(1);
+    expect(result.current.isBuildMode).toBe(false);
+  });
+
+  it('supports hovering, selecting, Delete key, and quick right-click delete when no blueprint is selected', () => {
+    const container = document.createElement('div');
+    const canvas = document.createElement('canvas');
+    container.appendChild(canvas);
+    const canvasClick = vi.fn();
+    canvas.addEventListener('click', canvasClick);
+
+    const mock = createMockEngine(container, canvas);
+    const onRemoveStructure = vi.fn();
+
+    const { result } = renderHook(() =>
+      useBuildMode({
+        catalog: CORE_STRUCTURES,
+        structures: sampleStructures,
+        engine: mock.engine,
+        localSessionId: 'p1',
+        onPlaceStructures: vi.fn(),
+        onRemoveStructure,
+      })
+    );
+
+    act(() => {
+      result.current.toggleBuildMode();
+      result.current.selectStructure(null);
+    });
+
+    // Clicking canvas even with no blueprint selected must still stop propagation
+    act(() => {
+      mock.setPickedStructureId('struct_1');
+      canvas.dispatchEvent(new MouseEvent('pointermove'));
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+      canvas.dispatchEvent(new MouseEvent('click', { button: 0, bubbles: true }));
+    });
+    expect(canvasClick).not.toHaveBeenCalled();
+    expect(mock.dispatch).toHaveBeenCalledWith({
+      type: 'build/structureHovered',
+      structureId: 'struct_1',
+    });
+    expect(result.current.selectedPlacedStructureId).toBe('struct_1');
+    expect(result.current.canDeleteSelectedStructure).toBe(true);
+
+    // Delete key removes owned selected structure
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Delete' }));
+    });
+    expect(onRemoveStructure).toHaveBeenCalledWith('struct_1');
+    expect(result.current.selectedPlacedStructureId).toBeNull();
+
+    // Selecting another player's structure disables deletion
+    act(() => {
+      mock.setPickedStructureId('struct_2');
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+    });
+    expect(result.current.selectedPlacedStructureId).toBe('struct_2');
+    expect(result.current.canDeleteSelectedStructure).toBe(false);
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Delete' }));
+    });
+    expect(onRemoveStructure).toHaveBeenCalledTimes(1);
+
+    // Right-drag (> 5px) does NOT delete or exit build mode
+    act(() => {
+      mock.setPickedStructureId('struct_1');
+      canvas.dispatchEvent(
+        new MouseEvent('pointerdown', { button: 2, clientX: 100, clientY: 100, bubbles: true })
+      );
+      window.dispatchEvent(
+        new MouseEvent('pointerup', { button: 2, clientX: 140, clientY: 100 })
+      );
+    });
+    expect(onRemoveStructure).toHaveBeenCalledTimes(1);
+    expect(result.current.isBuildMode).toBe(true);
+
+    // Quick right-click (<= 5px) on a structure removes it and stays in build mode
+    act(() => {
+      mock.setPickedStructureId('struct_1');
+      canvas.dispatchEvent(
+        new MouseEvent('pointerdown', { button: 2, clientX: 100, clientY: 100, bubbles: true })
+      );
+      window.dispatchEvent(
+        new MouseEvent('pointerup', { button: 2, clientX: 102, clientY: 101 })
+      );
+    });
+    expect(onRemoveStructure).toHaveBeenLastCalledWith('struct_1');
+    expect(result.current.isBuildMode).toBe(true);
+
+    // Quick right-click on empty ground exits build mode
+    act(() => {
+      mock.setPickedStructureId(null);
+      canvas.dispatchEvent(
+        new MouseEvent('pointerdown', { button: 2, clientX: 100, clientY: 100, bubbles: true })
+      );
+      window.dispatchEvent(
+        new MouseEvent('pointerup', { button: 2, clientX: 100, clientY: 100 })
+      );
+    });
     expect(result.current.isBuildMode).toBe(false);
   });
 });

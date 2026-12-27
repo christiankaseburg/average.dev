@@ -290,8 +290,9 @@ describe('PalisadeEngine', () => {
       preview: { active: true, structure: null, placements: [] },
     });
 
-    // Transitional player-only setWorldState must retain structures and buildPreview
-    engine.setWorldState({
+    // Player-only update must retain structures and buildPreview
+    engine.dispatch({
+      type: 'world/playersSynced',
       players: [{ sessionId: 'p1', name: 'Alice', color: '#2F855A', x: 1, y: 0.5, z: 1 }],
     });
     const merged = spy.onStateChange.mock.calls.at(-1)?.[1] as WorldRenderState;

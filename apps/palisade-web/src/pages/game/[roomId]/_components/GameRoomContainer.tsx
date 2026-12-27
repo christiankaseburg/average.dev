@@ -1,3 +1,5 @@
+import { PalisadeCanvas } from '../../../../components/scene/PalisadeCanvas';
+import { PalisadeViewportProvider } from '../../../../context/PalisadeViewportContext';
 import { GameRoomView } from './GameRoomView';
 import { useGameRoom } from './useGameRoom';
 
@@ -7,35 +9,44 @@ export interface GameRoomContainerProps {
 
 export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
   const room = useGameRoom(roomId);
+  const { uiSnapshot } = room.viewport;
 
   return (
-    <GameRoomView
-      status={room.state.status}
-      roomId={room.roomId}
-      gameName={room.state.gameName}
-      shareUrl={room.shareUrl}
-      players={room.state.players}
-      structures={room.state.structures}
-      buildCatalog={room.buildCatalog}
-      isBuildMode={room.buildMode.isBuildMode}
-      selectedStructureId={room.buildMode.selectedStructureId}
-      buildRotationDeg={room.buildMode.rotationDeg}
-      onToggleBuildMode={room.buildMode.toggleBuildMode}
-      onSelectStructure={room.buildMode.selectStructure}
-      onRotateBuild={room.buildMode.rotate}
-      error={room.state.error}
-      copied={room.state.copied}
-      resetCameraSeq={room.state.resetCameraSeq}
-      cameraMode={room.state.cameraMode}
-      isPointerLocked={room.isPointerLocked}
-      onChangeCameraMode={room.handleChangeCameraMode}
-      onPointerLockChange={room.handlePointerLockChange}
-      onEngineReady={room.handleEngineReady}
-      movementInputProvider={room.getMovementInput}
-      onCopyShareLink={() => void room.handleCopyShareLink()}
-      onLeaveGame={() => void room.handleLeaveGame()}
-      onResetCamera={room.handleResetCamera}
-      onBackToLobby={room.handleBackToLobby}
-    />
+    <PalisadeViewportProvider controller={room.viewport}>
+      <GameRoomView
+        status={room.state.status}
+        roomId={room.roomId}
+        gameName={room.state.gameName}
+        shareUrl={room.shareUrl}
+        players={room.state.players}
+        placedCount={room.state.structures.length}
+        buildCatalog={room.buildCatalog}
+        selectedStructureId={room.buildMode.selectedStructureId}
+        selectedPlacedStructureId={room.buildMode.selectedPlacedStructureId}
+        buildRotationDeg={room.buildMode.rotationDeg}
+        error={room.state.error}
+        copied={room.state.copied}
+        cameraMode={uiSnapshot.cameraMode}
+        cameraCapabilities={uiSnapshot.cameraCapabilities}
+        isPointerLocked={uiSnapshot.isPointerLocked}
+        isBuildMode={room.buildMode.isBuildMode}
+        canDeleteSelectedStructure={room.buildMode.canDeleteSelectedStructure}
+        viewport={
+          <PalisadeCanvas
+            ariaLabel="Palisade game viewport"
+            movementInputProvider={room.getMovementInput}
+          />
+        }
+        onToggleBuildMode={room.buildMode.toggleBuildMode}
+        onSelectStructure={room.buildMode.selectStructure}
+        onRotateBuild={room.buildMode.rotate}
+        onDeleteSelectedStructure={room.buildMode.deleteSelectedStructure}
+        onChangeCameraMode={room.handleChangeCameraMode}
+        onCopyShareLink={() => void room.handleCopyShareLink()}
+        onLeaveGame={() => void room.handleLeaveGame()}
+        onResetCamera={room.handleResetCamera}
+        onBackToLobby={room.handleBackToLobby}
+      />
+    </PalisadeViewportProvider>
   );
 }

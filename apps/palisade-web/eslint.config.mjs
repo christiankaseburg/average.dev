@@ -6,7 +6,19 @@ export default [
   ...baseConfig,
   {
     files: ['**/*.ts', '**/*.tsx', '**/*.js', '**/*.jsx'],
-    // Override or add rules here
     rules: {},
+  },
+  {
+    files: ['**/*.tsx', '**/*.jsx'],
+    rules: {
+      'react/jsx-sort-props': [
+        'error',
+        {
+          callbacksLast: true,
+          noSortAlphabetically: true,
+          reservedFirst: ['key', 'ref'],
+        },
+      ],
+    },
   },
 ];

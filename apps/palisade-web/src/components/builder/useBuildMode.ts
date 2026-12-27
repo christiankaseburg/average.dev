@@ -13,14 +13,24 @@ export interface UseBuildModeOptions {
   catalog: readonly StructureDefinition[];
   structures: readonly StructureSnapshot[];
   engine: PalisadeEngine | null;
+  localSessionId?: string | null;
   enabled?: boolean;
   onPlaceStructures: (placements: StructurePlacementInput[]) => void;
+  onRemoveStructure?: (structureId: string) => void;
 }
 
 interface GroundPoint {
   x: number;
   z: number;
 }
+
+interface RightClickStart {
+  x: number;
+  y: number;
+  structureId: string | null;
+}
+
+const RIGHT_CLICK_DRAG_THRESHOLD_PX = 5;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {
@@ -32,27 +42,36 @@ function isEditableTarget(target: EventTarget | null): boolean {
 
 /**
  * Reusable build mode controller shared by multiplayer Game rooms and Developer Studio Playground.
- * Manages B/R/Esc hotkeys, grid-snapped hover/drag previews, camera drag lock-out,
- * and emits validated StructurePlacementInput batches on pointer release.
+ * Manages B/R/Del/Esc hotkeys, grid-snapped hover/drag previews, placed-structure selection
+ * and quick right-click removal, camera input suspension, and emits validated placement batches.
  */
 export function useBuildMode({
   catalog,
   structures,
   engine,
+  localSessionId = null,
   enabled = true,
   onPlaceStructures,
+  onRemoveStructure,
 }: UseBuildModeOptions) {
   const [isBuildMode, setIsBuildMode] = useState(false);
   const [selectedStructureId, setSelectedStructureId] = useState<string | null>(null);
+  const [selectedPlacedStructureId, setSelectedPlacedStructureId] = useState<string | null>(
+    null
+  );
   const [rotationIndex, setRotationIndex] = useState(0);
 
   const cursorGroundRef = useRef<GroundPoint | null>(null);
   const dragStartRef = useRef<GroundPoint | null>(null);
+  const rightClickStartRef = useRef<RightClickStart | null>(null);
   const lastEvaluatedRef = useRef<EvaluatedPlacement[]>([]);
+  const hoveredStructureIdRef = useRef<string | null>(null);
   const structuresRef = useRef(structures);
   const onPlaceRef = useRef(onPlaceStructures);
+  const onRemoveRef = useRef(onRemoveStructure);
   structuresRef.current = structures;
   onPlaceRef.current = onPlaceStructures;
+  onRemoveRef.current = onRemoveStructure;
 
   const catalogMap = useMemo(() => {
     const map = new Map<string, StructureDefinition>();
@@ -74,8 +93,28 @@ export function useBuildMode({
     return catalogMap.get(selectedStructureId) ?? null;
   }, [catalogMap, isBuildMode, selectedStructureId]);
 
+  const selectedPlacedStructure = useMemo(() => {
+    if (!isBuildMode || !selectedPlacedStructureId) {
+      return null;
+    }
+    return structures.find((item) => item.id === selectedPlacedStructureId) ?? null;
+  }, [isBuildMode, selectedPlacedStructureId, structures]);
+
+  const canDeleteSelectedStructure = Boolean(
+    selectedPlacedStructure &&
+      onRemoveStructure &&
+      (!localSessionId || selectedPlacedStructure.ownerSessionId === localSessionId)
+  );
+
   const rotationY = rotationIndex * (Math.PI / 2);
   const rotationDeg = (rotationIndex % 4) * 90;
+
+  const clearHoveredStructure = useCallback(() => {
+    if (hoveredStructureIdRef.current !== null) {
+      hoveredStructureIdRef.current = null;
+      engine?.dispatch({ type: 'build/structureHovered', structureId: null });
+    }
+  }, [engine]);
 
   const updatePreview = useCallback(() => {
     if (!engine) {
@@ -84,53 +123,60 @@ export function useBuildMode({
     const cursor = cursorGroundRef.current;
     if (!isBuildMode || !selectedStructure || !cursor) {
       lastEvaluatedRef.current = [];
-      engine.setBuildPreview(null);
+      engine.dispatch({ type: 'build/previewUpdated', preview: null });
       return;
     }
 
     const dragStart = dragStartRef.current;
     const isLineDrag = Boolean(dragStart && selectedStructure.placementMode === 'line');
-    const evaluated = isLineDrag && dragStart
-      ? computeWallLinePlacements(
-          selectedStructure,
-          dragStart,
-          cursor,
-          rotationY,
-          structuresRef.current,
-          undefined,
-          resolveDefinition
-        )
-      : [
-          evaluateSinglePlacement(
+    const evaluated =
+      isLineDrag && dragStart
+        ? computeWallLinePlacements(
             selectedStructure,
-            cursor.x,
-            cursor.z,
+            dragStart,
+            cursor,
             rotationY,
             structuresRef.current,
             undefined,
             resolveDefinition
-          ),
-        ];
+          )
+        : [
+            evaluateSinglePlacement(
+              selectedStructure,
+              cursor.x,
+              cursor.z,
+              rotationY,
+              structuresRef.current,
+              undefined,
+              resolveDefinition
+            ),
+          ];
 
     lastEvaluatedRef.current = evaluated;
-    engine.setBuildPreview({
-      active: true,
-      structure: selectedStructure,
-      placements: evaluated.map(({ x, z, rotationY: rot, isValid }) => ({
-        x,
-        z,
-        rotationY: rot,
-        isValid,
-      })),
+    engine.dispatch({
+      type: 'build/previewUpdated',
+      preview: {
+        active: true,
+        structure: selectedStructure,
+        placements: evaluated.map(({ x, z, rotationY: rot, isValid }) => ({
+          x,
+          z,
+          rotationY: rot,
+          isValid,
+        })),
+      },
     });
   }, [engine, isBuildMode, resolveDefinition, rotationY, selectedStructure]);
 
   const exitBuildMode = useCallback(() => {
     dragStartRef.current = null;
+    rightClickStartRef.current = null;
     lastEvaluatedRef.current = [];
+    setSelectedPlacedStructureId(null);
     setIsBuildMode(false);
-    engine?.setBuildPreview(null);
-  }, [engine]);
+    clearHoveredStructure();
+    engine?.dispatch({ type: 'build/previewUpdated', preview: null });
+  }, [clearHoveredStructure, engine]);
 
   const toggleBuildMode = useCallback(() => {
     if (!enabled) {
@@ -139,9 +185,12 @@ export function useBuildMode({
     setIsBuildMode((prev) => {
       if (prev) {
         dragStartRef.current = null;
+        rightClickStartRef.current = null;
         lastEvaluatedRef.current = [];
+        setSelectedPlacedStructureId(null);
         return false;
       }
+      setSelectedPlacedStructureId(null);
       setSelectedStructureId((currentId) =>
         currentId && catalogMap.has(currentId) ? currentId : (catalog[0]?.id ?? null)
       );
@@ -152,19 +201,70 @@ export function useBuildMode({
   const selectStructure = useCallback(
     (id: string | null) => {
       dragStartRef.current = null;
+      rightClickStartRef.current = null;
       if (id && !catalogMap.has(id)) {
         return;
       }
+      if (id) {
+        setSelectedPlacedStructureId(null);
+        clearHoveredStructure();
+      }
       setSelectedStructureId(id);
     },
-    [catalogMap]
+    [catalogMap, clearHoveredStructure]
   );
 
   const rotate = useCallback(() => {
     setRotationIndex((prev) => (prev + 1) % 4);
   }, []);
 
-  // Release active pointer lock on placement entry and keep wireframe preview synced.
+  const deleteSelectedStructure = useCallback(() => {
+    if (!selectedPlacedStructureId || !canDeleteSelectedStructure) {
+      return;
+    }
+    onRemoveRef.current?.(selectedPlacedStructureId);
+    setSelectedPlacedStructureId(null);
+  }, [canDeleteSelectedStructure, selectedPlacedStructureId]);
+
+  // Clear selection if the structure was removed locally or by another player.
+  useEffect(() => {
+    if (
+      selectedPlacedStructureId &&
+      !structures.some((item) => item.id === selectedPlacedStructureId)
+    ) {
+      setSelectedPlacedStructureId(null);
+    }
+  }, [selectedPlacedStructureId, structures]);
+
+  // Suspend camera pointer lock whenever Build Mode is active (even with no blueprint selected).
+  useEffect(() => {
+    if (!engine) {
+      return;
+    }
+    const active = enabled && isBuildMode;
+    engine.dispatch({ type: 'build/inputModeChanged', active });
+    if (!active) {
+      engine.dispatch({ type: 'build/structureHovered', structureId: null });
+      engine.dispatch({ type: 'build/structureSelected', structureId: null });
+      hoveredStructureIdRef.current = null;
+    }
+    return () => {
+      engine.dispatch({ type: 'build/inputModeChanged', active: false });
+    };
+  }, [enabled, engine, isBuildMode]);
+
+  // Sync placed-structure selection highlight to the engine.
+  useEffect(() => {
+    if (!engine) {
+      return;
+    }
+    engine.dispatch({
+      type: 'build/structureSelected',
+      structureId: enabled && isBuildMode ? selectedPlacedStructureId : null,
+    });
+  }, [enabled, engine, isBuildMode, selectedPlacedStructureId]);
+
+  // Keep wireframe preview synced when placement mode or blueprint selection changes.
   useEffect(() => {
     if (!engine) {
       return;
@@ -173,10 +273,9 @@ export function useBuildMode({
     if (!placementArmed) {
       dragStartRef.current = null;
       lastEvaluatedRef.current = [];
-      engine.setBuildPreview(null);
+      engine.dispatch({ type: 'build/previewUpdated', preview: null });
       return;
     }
-    engine.exitPointerLock();
     updatePreview();
   }, [enabled, engine, isBuildMode, selectedStructure, updatePreview]);
 
@@ -194,7 +293,7 @@ export function useBuildMode({
     }
   }, [enabled, exitBuildMode, isBuildMode]);
 
-  // Global hotkeys: B toggle, R rotate, Esc cancel drag / exit build mode.
+  // Global hotkeys: B toggle, R rotate, Delete/Backspace remove selected, Esc cancel/exit.
   useEffect(() => {
     if (!enabled || typeof window === 'undefined') {
       return;
@@ -215,10 +314,21 @@ export function useBuildMode({
         rotate();
         return;
       }
+      if (
+        (event.code === 'Delete' || event.code === 'Backspace') &&
+        selectedPlacedStructureId &&
+        canDeleteSelectedStructure
+      ) {
+        event.preventDefault();
+        deleteSelectedStructure();
+        return;
+      }
       if (event.code === 'Escape') {
         if (dragStartRef.current) {
           dragStartRef.current = null;
           updatePreview();
+        } else if (selectedPlacedStructureId) {
+          setSelectedPlacedStructureId(null);
         } else {
           exitBuildMode();
         }
@@ -227,9 +337,19 @@ export function useBuildMode({
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [enabled, exitBuildMode, isBuildMode, rotate, toggleBuildMode, updatePreview]);
+  }, [
+    canDeleteSelectedStructure,
+    deleteSelectedStructure,
+    enabled,
+    exitBuildMode,
+    isBuildMode,
+    rotate,
+    selectedPlacedStructureId,
+    toggleBuildMode,
+    updatePreview,
+  ]);
 
-  // Capture-phase interception on the viewport container keeps left-click placement decoupled from CameraRig/OrbitControls.
+  // Capture-phase interception keeps Build Mode clicks decoupled from camera modes.
   useEffect(() => {
     if (!enabled || !isBuildMode || !engine || typeof window === 'undefined') {
       return;
@@ -241,34 +361,59 @@ export function useBuildMode({
     const container = engine.getContainerElement();
 
     const onPointerMove = (event: PointerEvent): void => {
-      const ground = engine.screenToGroundPoint(event.clientX, event.clientY);
-      if (!ground) {
+      if (selectedStructure) {
+        const ground = engine.screenToGroundPoint(event.clientX, event.clientY);
+        if (ground) {
+          cursorGroundRef.current = ground;
+          updatePreview();
+        }
         return;
       }
-      cursorGroundRef.current = ground;
-      updatePreview();
+
+      const hoveredId = engine.screenToStructureId(event.clientX, event.clientY);
+      if (hoveredId !== hoveredStructureIdRef.current) {
+        hoveredStructureIdRef.current = hoveredId;
+        engine.dispatch({ type: 'build/structureHovered', structureId: hoveredId });
+      }
     };
 
     const onPointerDownCapture = (event: PointerEvent): void => {
       if (event.target !== canvas) {
         return;
       }
+
       if (event.button === 2) {
         if (dragStartRef.current) {
           event.stopPropagation();
           dragStartRef.current = null;
           updatePreview();
-        } else {
-          exitBuildMode();
+          return;
         }
+        if (!selectedStructure) {
+          // Do not stopPropagation so right-drag still orbits the 3/4 camera.
+          rightClickStartRef.current = {
+            x: event.clientX,
+            y: event.clientY,
+            structureId: engine.screenToStructureId(event.clientX, event.clientY),
+          };
+          return;
+        }
+        exitBuildMode();
         return;
       }
 
-      if (event.button !== 0 || !selectedStructure) {
+      if (event.button !== 0) {
         return;
       }
-      // Stop left-click in capture phase before it reaches <canvas> (CameraRig / OrbitControls).
+
+      // Stop left-click in capture phase before it reaches <canvas> (camera controls).
       event.stopPropagation();
+      if (!selectedStructure) {
+        const pickedId = engine.screenToStructureId(event.clientX, event.clientY);
+        setSelectedPlacedStructureId(pickedId);
+        return;
+      }
+
       const ground = engine.screenToGroundPoint(event.clientX, event.clientY);
       if (!ground) {
         return;
@@ -279,12 +424,29 @@ export function useBuildMode({
     };
 
     const onClickCapture = (event: MouseEvent): void => {
-      if (event.target === canvas && selectedStructure) {
+      if (event.target === canvas) {
         event.stopPropagation();
       }
     };
 
     const onPointerUp = (event: PointerEvent): void => {
+      if (event.button === 2 && rightClickStartRef.current) {
+        const start = rightClickStartRef.current;
+        rightClickStartRef.current = null;
+        const dist = Math.hypot(event.clientX - start.x, event.clientY - start.y);
+        if (dist <= RIGHT_CLICK_DRAG_THRESHOLD_PX) {
+          if (start.structureId) {
+            onRemoveRef.current?.(start.structureId);
+            setSelectedPlacedStructureId((prev) =>
+              prev === start.structureId ? null : prev
+            );
+          } else {
+            exitBuildMode();
+          }
+        }
+        return;
+      }
+
       if (event.button !== 0 || !dragStartRef.current) {
         return;
       }
@@ -332,6 +494,8 @@ export function useBuildMode({
     isBuildMode,
     selectedStructureId,
     selectedStructure,
+    selectedPlacedStructureId,
+    canDeleteSelectedStructure,
     rotationY,
     rotationDeg,
     resolveDefinition,
@@ -339,5 +503,6 @@ export function useBuildMode({
     exitBuildMode,
     selectStructure,
     rotate,
+    deleteSelectedStructure,
   };
 }

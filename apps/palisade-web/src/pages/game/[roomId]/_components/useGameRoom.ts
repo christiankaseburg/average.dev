@@ -13,13 +13,13 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useBuildMode } from '../../../../components/builder/useBuildMode';
 import type { CameraModeId } from '../../../../engine/camera/CameraMode';
-import type { PalisadeEngine } from '../../../../engine/core/PalisadeEngine';
 import type { RenderPlayerBox } from '../../../../engine/core/SceneLayer';
 import {
   KeyboardMovementInput,
   type MovementKeyState,
 } from '../../../../engine/input/KeyboardMovementInput';
 import { useGameSession } from '../../../../context/GameSessionContext';
+import { usePalisadeViewportController } from '../../../../context/PalisadeViewportContext';
 import { joinPalisadeGameById } from '../../../../network/colyseusClient';
 
 interface RawPlayerBoxState {
@@ -185,8 +185,6 @@ interface GameRoomState {
   structures: StructureSnapshot[];
   error: string;
   copied: boolean;
-  resetCameraSeq: number;
-  cameraMode: CameraModeId;
 }
 
 type GameRoomAction =
@@ -194,9 +192,7 @@ type GameRoomAction =
   | { type: 'STATE_SYNCED'; payload: { gameName: string; players: RenderPlayerBox[] } }
   | { type: 'STRUCTURES_SYNCED'; payload: StructureSnapshot[] }
   | { type: 'CONNECT_FAILED'; payload: string }
-  | { type: 'SET_COPIED'; payload: boolean }
-  | { type: 'CAMERA_RESET_REQUESTED' }
-  | { type: 'CAMERA_MODE_CHANGED'; payload: CameraModeId };
+  | { type: 'SET_COPIED'; payload: boolean };
 
 function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomState {
   switch (action.type) {
@@ -216,10 +212,6 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
       return { ...state, status: 'error', error: action.payload };
     case 'SET_COPIED':
       return { ...state, copied: action.payload };
-    case 'CAMERA_RESET_REQUESTED':
-      return { ...state, resetCameraSeq: state.resetCameraSeq + 1 };
-    case 'CAMERA_MODE_CHANGED':
-      return { ...state, cameraMode: action.payload };
     default:
       return state;
   }
@@ -228,10 +220,13 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
 export function useGameRoom(roomId: string) {
   const navigate = useNavigate();
   const { playerName, consumeRoomIfMatches, setActiveRoom, leaveActiveRoom } = useGameSession();
+  const viewport = usePalisadeViewportController({ localSimulationMode: 'networked' });
+  const {
+    dispatch: dispatchViewport,
+    engineRef: viewportEngineRef,
+    recordSentInput: recordViewportSentInput,
+  } = viewport;
   const [activeRoomRef, setActiveRoomRef] = useState<Room | null>(null);
-  const [engineInstance, setEngineInstance] = useState<PalisadeEngine | null>(null);
-  const [isPointerLocked, setIsPointerLocked] = useState(false);
-  const engineRef = useRef<PalisadeEngine | null>(null);
   const movementInputRef = useRef<KeyboardMovementInput | null>(null);
   const rosterSignatureRef = useRef('');
   const structuresSignatureRef = useRef('');
@@ -247,8 +242,6 @@ export function useGameRoom(roomId: string) {
     structures: [],
     error: '',
     copied: false,
-    resetCameraSeq: 0,
-    cameraMode: 'three-quarter',
   });
 
   const shareUrl =
@@ -269,12 +262,12 @@ export function useGameRoom(roomId: string) {
       const structures = extractStructures(room);
 
       // Push continuous transforms directly to the 3D engine to avoid 20Hz React re-renders.
-      engineRef.current?.setWorldState({ players });
+      dispatchViewport({ type: 'world/playersSynced', players });
 
       const nextStructuresSignature = buildStructuresSignature(structures);
       if (forceRosterSync || nextStructuresSignature !== structuresSignatureRef.current) {
         structuresSignatureRef.current = nextStructuresSignature;
-        engineRef.current?.setStructures(structures);
+        dispatchViewport({ type: 'world/structuresSynced', structures });
         dispatch({ type: 'STRUCTURES_SYNCED', payload: structures });
       }
 
@@ -335,7 +328,7 @@ export function useGameRoom(roomId: string) {
         joinedRoom.removeAllListeners();
       }
     };
-  }, [consumeRoomIfMatches, playerName, roomId, setActiveRoom]);
+  }, [consumeRoomIfMatches, dispatchViewport, playerName, roomId, setActiveRoom]);
 
   useEffect(() => {
     if (!activeRoomRef || state.status !== 'connected') {
@@ -345,11 +338,11 @@ export function useGameRoom(roomId: string) {
     const inputTracker = new KeyboardMovementInput();
     movementInputRef.current = inputTracker;
     const tickIntervalMs = Math.round(1000 / SIM_RATE_HZ);
-    const tickSeconds = 1 / SIM_RATE_HZ;
 
-    const sendMovementInput = (keys: MovementKeyState, dtSeconds: number): void => {
-      const cameraYaw = engineRef.current?.getCameraYaw() ?? 0;
-      const aimRotationY = engineRef.current?.getAimRotationY();
+    const sendMovementInput = (keys: MovementKeyState): void => {
+      const movementContext = viewportEngineRef.current?.getCameraMovementContext();
+      const cameraYaw = movementContext?.cameraYaw ?? 0;
+      const aimRotationY = movementContext?.facingYawOverride;
       const isMoving = keys.forward || keys.backward || keys.left || keys.right;
       inputSeqRef.current += 1;
       lastSentYawRef.current = cameraYaw;
@@ -369,23 +362,25 @@ export function useGameRoom(roomId: string) {
       }
 
       activeRoomRef.send(CLIENT_COMMANDS.PLAYER_INPUT, payload);
-      engineRef.current?.recordSentInput(payload, dtSeconds);
+      // Omit explicit dtSeconds so LocalPlayerPredictor measures true elapsed time between sends.
+      recordViewportSentInput(payload);
     };
 
     const unsubscribe = inputTracker.subscribe((keys) => {
-      sendMovementInput(keys, tickSeconds);
+      sendMovementInput(keys);
     });
 
     const intervalId = window.setInterval(() => {
       const keys = inputTracker.getState();
       const isMoving = keys.forward || keys.backward || keys.left || keys.right;
-      const currentYaw = engineRef.current?.getCameraYaw() ?? 0;
-      const currentHasAim = engineRef.current?.getAimRotationY() !== undefined;
+      const movementContext = viewportEngineRef.current?.getCameraMovementContext();
+      const currentYaw = movementContext?.cameraYaw ?? 0;
+      const currentHasAim = movementContext?.facingYawOverride !== undefined;
       const yawChanged = Math.abs(normalizeYaw(currentYaw - lastSentYawRef.current)) > 0.02;
       const aimModeChanged = currentHasAim !== lastSentHasAimRef.current;
 
       if (isMoving || lastSentMovingRef.current || yawChanged || aimModeChanged) {
-        sendMovementInput(keys, tickSeconds);
+        sendMovementInput(keys);
       }
     }, tickIntervalMs);
 
@@ -395,12 +390,7 @@ export function useGameRoom(roomId: string) {
       inputTracker.dispose();
       movementInputRef.current = null;
     };
-  }, [activeRoomRef, state.status]);
-
-  const handleEngineReady = useCallback((engine: PalisadeEngine | null): void => {
-    engineRef.current = engine;
-    setEngineInstance(engine);
-  }, []);
+  }, [activeRoomRef, recordViewportSentInput, state.status, viewportEngineRef]);
 
   const handlePlaceStructures = useCallback(
     (placements: StructurePlacementInput[]): void => {
@@ -412,13 +402,25 @@ export function useGameRoom(roomId: string) {
     [activeRoomRef]
   );
 
+  const handleRemoveStructure = useCallback(
+    (structureId: string): void => {
+      if (!activeRoomRef || !structureId) {
+        return;
+      }
+      activeRoomRef.send(CLIENT_COMMANDS.BUILD_REMOVE, { structureId });
+    },
+    [activeRoomRef]
+  );
+
   const isConnected = Boolean(activeRoomRef) && state.status === 'connected';
   const buildMode = useBuildMode({
     catalog: CORE_STRUCTURES,
     structures: state.structures,
-    engine: engineInstance,
+    engine: viewport.engine,
+    localSessionId: activeRoomRef?.sessionId ?? null,
     enabled: isConnected,
     onPlaceStructures: handlePlaceStructures,
+    onRemoveStructure: handleRemoveStructure,
   });
 
   const getMovementInput = useCallback((): MovementKeyState | null => {
@@ -440,37 +442,30 @@ export function useGameRoom(roomId: string) {
   }, [leaveActiveRoom, navigate]);
 
   const handleResetCamera = useCallback((): void => {
-    dispatch({ type: 'CAMERA_RESET_REQUESTED' });
-  }, []);
+    dispatchViewport({ type: 'camera/reset' });
+  }, [dispatchViewport]);
 
-  const handleChangeCameraMode = useCallback((mode: CameraModeId): void => {
-    // Switch synchronously inside the click gesture so OTS can acquire Pointer Lock.
-    engineRef.current?.setCameraMode(mode);
-    if (mode !== 'third-person') {
-      setIsPointerLocked(false);
-    }
-    dispatch({ type: 'CAMERA_MODE_CHANGED', payload: mode });
-  }, []);
-
-  const handlePointerLockChange = useCallback((locked: boolean): void => {
-    setIsPointerLocked(locked);
-  }, []);
+  const handleChangeCameraMode = useCallback(
+    (mode: CameraModeId): void => {
+      // Switch synchronously inside the click gesture so OTS can acquire Pointer Lock.
+      dispatchViewport({ type: 'camera/modeSet', mode });
+    },
+    [dispatchViewport]
+  );
 
   return {
     state,
     roomId,
     shareUrl,
-    isPointerLocked,
+    viewport,
     isConnected,
     buildCatalog: CORE_STRUCTURES,
     buildMode,
+    getMovementInput,
     handleCopyShareLink,
     handleLeaveGame,
     handleResetCamera,
     handleChangeCameraMode,
-    handlePointerLockChange,
-    handleEngineReady,
-    getMovementInput,
     handleBackToLobby: () => navigate('/game'),
   };
 }

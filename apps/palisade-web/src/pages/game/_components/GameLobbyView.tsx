@@ -127,12 +127,12 @@ export function GameLobbyView({
               <Input
                 id="player-name-input"
                 value={playerName}
-                onChange={(e) => onPlayerNameChange(e.target.value)}
                 placeholder="Settler"
                 bg="stone.900"
                 borderColor="whiteAlpha.300"
                 color="stone.50"
                 minH="44px"
+                onChange={(e) => onPlayerNameChange(e.target.value)}
               />
             </Box>
 
@@ -149,12 +149,12 @@ export function GameLobbyView({
               <Input
                 id="game-name-input"
                 value={gameName}
-                onChange={(e) => onGameNameChange(e.target.value)}
                 placeholder="Palisade Outpost"
                 bg="stone.900"
                 borderColor="whiteAlpha.300"
                 color="stone.50"
                 minH="44px"
+                onChange={(e) => onGameNameChange(e.target.value)}
               />
             </Box>
           </Stack>
@@ -189,7 +189,7 @@ export function GameLobbyView({
             </Text>
           </Stack>
 
-          <Stack as="form" onSubmit={onJoinSubmit} gap={3}>
+          <Stack as="form" gap={3} onSubmit={onJoinSubmit}>
             <Box>
               <chakra.label
                 htmlFor="join-room-input"
@@ -203,12 +203,12 @@ export function GameLobbyView({
               <Input
                 id="join-room-input"
                 value={joinInput}
-                onChange={(e) => onJoinInputChange(e.target.value)}
                 placeholder="e.g. abc123 or http://.../game/abc123"
                 bg="stone.900"
                 borderColor="whiteAlpha.300"
                 color="stone.50"
                 minH="44px"
+                onChange={(e) => onJoinInputChange(e.target.value)}
               />
             </Box>
 

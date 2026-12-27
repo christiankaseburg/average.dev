@@ -1,8 +1,17 @@
 import { useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { StudioToolId } from '@average.dev/palisade-shared';
+import { PalisadeCanvas } from '../../../components/scene/PalisadeCanvas';
+import { PalisadeViewportProvider } from '../../../context/PalisadeViewportContext';
+import type { EnvironmentLayerOptions } from '../../../engine/layers/EnvironmentLayer';
 import { DevStudioView } from './DevStudioView';
 import { useDevStudio } from './useDevStudio';
+
+const PLAYGROUND_ENVIRONMENT: EnvironmentLayerOptions = {
+  backgroundColor: '#18191b',
+  fogColor: '#18191b',
+  groundLightColor: '#2a2c30',
+};
 
 export interface DevStudioContainerProps {
   initialTool?: StudioToolId;
@@ -12,6 +21,7 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
   const navigate = useNavigate();
   const studio = useDevStudio(initialTool);
   const { isNavOpen, closeNav } = studio;
+  const { uiSnapshot } = studio.viewport;
 
   useEffect(() => {
     if (!isNavOpen) {
@@ -27,32 +37,40 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
   }, [isNavOpen, closeNav]);
 
   return (
-    <DevStudioView
-      tools={studio.tools}
-      activeTool={studio.activeTool}
-      players={studio.previewPlayers}
-      structures={studio.structures}
-      buildCatalog={studio.buildCatalog}
-      isBuildMode={studio.buildMode.isBuildMode}
-      selectedStructureId={studio.buildMode.selectedStructureId}
-      buildRotationDeg={studio.buildMode.rotationDeg}
-      onToggleBuildMode={studio.buildMode.toggleBuildMode}
-      onSelectStructure={studio.buildMode.selectStructure}
-      onRotateBuild={studio.buildMode.rotate}
-      onClearStructures={studio.clearStructures}
-      resetCameraSeq={studio.resetCameraSeq}
-      cameraMode={studio.cameraMode}
-      isPointerLocked={studio.isPointerLocked}
-      movementInputProvider={studio.getMovementInput}
-      onEngineReady={studio.handleEngineReady}
-      onPointerLockChange={studio.handlePointerLockChange}
-      isNavOpen={studio.isNavOpen}
-      onSelectTool={studio.selectTool}
-      onResetCamera={studio.resetCamera}
-      onChangeCameraMode={studio.changeCameraMode}
-      onOpenNav={studio.openNav}
-      onCloseNav={studio.closeNav}
-      onBack={() => navigate('/')}
-    />
+    <PalisadeViewportProvider controller={studio.viewport}>
+      <DevStudioView
+        tools={studio.tools}
+        activeTool={studio.activeTool}
+        placedCount={studio.placedCount}
+        buildCatalog={studio.buildCatalog}
+        selectedStructureId={studio.buildMode.selectedStructureId}
+        selectedPlacedStructureId={studio.buildMode.selectedPlacedStructureId}
+        buildRotationDeg={studio.buildMode.rotationDeg}
+        cameraMode={uiSnapshot.cameraMode}
+        cameraCapabilities={uiSnapshot.cameraCapabilities}
+        isPointerLocked={uiSnapshot.isPointerLocked}
+        isBuildMode={studio.buildMode.isBuildMode}
+        canDeleteSelectedStructure={studio.buildMode.canDeleteSelectedStructure}
+        isNavOpen={studio.isNavOpen}
+        viewport={
+          <PalisadeCanvas
+            ariaLabel="Developer Studio Playground viewport"
+            environmentOptions={PLAYGROUND_ENVIRONMENT}
+            movementInputProvider={studio.getMovementInput}
+          />
+        }
+        onToggleBuildMode={studio.buildMode.toggleBuildMode}
+        onSelectStructure={studio.buildMode.selectStructure}
+        onRotateBuild={studio.buildMode.rotate}
+        onDeleteSelectedStructure={studio.buildMode.deleteSelectedStructure}
+        onClearStructures={studio.clearStructures}
+        onSelectTool={studio.selectTool}
+        onResetCamera={studio.resetCamera}
+        onChangeCameraMode={studio.changeCameraMode}
+        onOpenNav={studio.openNav}
+        onCloseNav={studio.closeNav}
+        onBack={() => navigate('/')}
+      />
+    </PalisadeViewportProvider>
   );
 }

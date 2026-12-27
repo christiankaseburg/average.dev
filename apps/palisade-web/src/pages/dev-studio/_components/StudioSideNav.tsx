@@ -64,8 +64,8 @@ export function StudioSideNav({
               minW="44px"
               variant="ghost"
               color="stone.100"
-              onClick={onClose}
               aria-label="Close tools navigation"
+              onClick={onClose}
             >
               <X size={18} aria-hidden="true" />
             </Button>
@@ -139,8 +139,8 @@ export function StudioSideNav({
           color="stone.100"
           justifyContent="flex-start"
           _hover={{ bg: 'whiteAlpha.100', color: 'stone.50' }}
-          onClick={onBack}
           aria-label="Back to Menu"
+          onClick={onBack}
         >
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Menu

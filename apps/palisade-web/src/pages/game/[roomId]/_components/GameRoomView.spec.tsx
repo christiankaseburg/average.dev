@@ -1,17 +1,18 @@
 import { ChakraProvider } from '@chakra-ui/react';
 import { fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { CameraModeCapabilities } from '../../../../engine/camera/CameraMode';
 import { system } from '../../../../theme/system';
 import { GameRoomView } from './GameRoomView';
 
-vi.mock('../../../../components/scene/PalisadeCanvas', () => ({
-  PalisadeCanvas: ({ players }: { players: Array<{ sessionId: string }> }) => (
-    <div data-testid="palisade-canvas" data-player-count={players.length} />
-  ),
-}));
+const threeQuarterCapabilities: CameraModeCapabilities = {
+  showCrosshair: false,
+  usesPointerLock: false,
+  getControlsHint: () => 'WASD move · Arrows camera · Scroll zoom · B build',
+};
 
 describe('GameRoomView', () => {
-  it('renders connected players, share link action, and leave button', () => {
+  it('renders connected players, viewport slot, share link action, and leave button', () => {
     const onCopyShareLink = vi.fn();
     const onLeaveGame = vi.fn();
     const onChangeCameraMode = vi.fn();
@@ -44,8 +45,9 @@ describe('GameRoomView', () => {
           ]}
           error=""
           copied={false}
-          resetCameraSeq={0}
           cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
+          viewport={<div data-testid="palisade-canvas" />}
           onChangeCameraMode={onChangeCameraMode}
           onCopyShareLink={onCopyShareLink}
           onLeaveGame={onLeaveGame}
@@ -59,7 +61,7 @@ describe('GameRoomView', () => {
     expect(screen.getByText('2 online')).toBeInTheDocument();
     expect(screen.getByText('Alice (You)')).toBeInTheDocument();
     expect(screen.getByText('Bob')).toBeInTheDocument();
-    expect(screen.getByTestId('palisade-canvas')).toHaveAttribute('data-player-count', '2');
+    expect(screen.getByTestId('palisade-canvas')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '3rd Person' }));
     fireEvent.click(screen.getByRole('button', { name: 'Copy Link' }));
@@ -83,8 +85,8 @@ describe('GameRoomView', () => {
           players={[]}
           error="Room not found"
           copied={false}
-          resetCameraSeq={0}
           cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
           onChangeCameraMode={vi.fn()}
           onCopyShareLink={vi.fn()}
           onLeaveGame={vi.fn()}
@@ -111,14 +113,15 @@ describe('GameRoomView', () => {
           gameName="Iron Gate"
           shareUrl="http://localhost:4203/game/abc-123"
           players={[]}
-          isBuildMode={true}
+          placedCount={2}
           selectedStructureId="wall"
-          onToggleBuildMode={onToggleBuildMode}
-          onSelectStructure={onSelectStructure}
           error=""
           copied={false}
-          resetCameraSeq={0}
           cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
+          isBuildMode={true}
+          onToggleBuildMode={onToggleBuildMode}
+          onSelectStructure={onSelectStructure}
           onChangeCameraMode={vi.fn()}
           onCopyShareLink={vi.fn()}
           onLeaveGame={vi.fn()}

@@ -1,24 +1,16 @@
 import { ChakraProvider } from '@chakra-ui/react';
 import { fireEvent, render, screen, within } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
+import type { CameraModeCapabilities } from '../../../engine/camera/CameraMode';
 import { system } from '../../../theme/system';
 import { DevStudioView } from './DevStudioView';
 import { STUDIO_TOOLS } from './useDevStudio';
 
-vi.mock('../../../components/scene/PalisadeCanvas', () => ({
-  PalisadeCanvas: ({ players }: { players: Array<{ sessionId: string }> }) => (
-    <div data-testid="palisade-canvas" data-player-count={players.length} />
-  ),
-}));
-
-const defaultPlayer = {
-  sessionId: 'playground-0',
-  name: 'Local Player',
-  color: '#2F855A',
-  x: 0,
-  y: 0.5,
-  z: 0,
-  isLocal: true,
+const threeQuarterCapabilities: CameraModeCapabilities = {
+  showCrosshair: false,
+  usesPointerLock: false,
+  getControlsHint: ({ prefix }) =>
+    `${prefix ? `${prefix} · ` : ''}WASD move · Arrows camera · Scroll zoom · B build`,
 };
 
 describe('DevStudioView', () => {
@@ -35,10 +27,10 @@ describe('DevStudioView', () => {
         <DevStudioView
           tools={STUDIO_TOOLS}
           activeTool="playground"
-          players={[defaultPlayer]}
-          resetCameraSeq={0}
           cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
           isNavOpen={false}
+          viewport={<div data-testid="palisade-canvas" />}
           onSelectTool={onSelectTool}
           onResetCamera={onResetCamera}
           onChangeCameraMode={onChangeCameraMode}
@@ -62,9 +54,7 @@ describe('DevStudioView', () => {
 
     expect(screen.queryByText('Client-side')).not.toBeInTheDocument();
     expect(screen.queryByText(STUDIO_TOOLS[0].description)).not.toBeInTheDocument();
-    expect(screen.getByTestId('palisade-canvas')).toHaveAttribute('data-player-count', '1');
-    expect(screen.queryByRole('button', { name: 'Add preview box' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Remove preview box' })).not.toBeInTheDocument();
+    expect(screen.getByTestId('palisade-canvas')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: '3rd Person' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reset camera' }));
@@ -85,9 +75,8 @@ describe('DevStudioView', () => {
         <DevStudioView
           tools={STUDIO_TOOLS}
           activeTool="playground"
-          players={[defaultPlayer]}
-          resetCameraSeq={0}
           cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
           isNavOpen={true}
           onSelectTool={vi.fn()}
           onResetCamera={vi.fn()}
@@ -103,33 +92,25 @@ describe('DevStudioView', () => {
     expect(onCloseNav).toHaveBeenCalledTimes(1);
   });
 
-  it('passes extended playground catalog and clear action to BuildPalette', () => {
+  it('passes extended playground catalog, delete, and clear actions to BuildPalette', () => {
     const onClearStructures = vi.fn();
+    const onDeleteSelectedStructure = vi.fn();
 
     render(
       <ChakraProvider value={system}>
         <DevStudioView
           tools={STUDIO_TOOLS}
           activeTool="playground"
-          players={[defaultPlayer]}
-          structures={[
-            {
-              id: 'p1',
-              structureId: 'wall',
-              x: 0.5,
-              y: 0,
-              z: 0.5,
-              rotationY: 0,
-              ownerSessionId: 'playground-0',
-              createdAt: 1,
-            },
-          ]}
-          isBuildMode={true}
-          selectedStructureId="wall"
-          onClearStructures={onClearStructures}
-          resetCameraSeq={0}
+          placedCount={1}
+          selectedStructureId={null}
+          selectedPlacedStructureId="p1"
           cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
+          isBuildMode={true}
+          canDeleteSelectedStructure={true}
           isNavOpen={false}
+          onDeleteSelectedStructure={onDeleteSelectedStructure}
+          onClearStructures={onClearStructures}
           onSelectTool={vi.fn()}
           onResetCamera={vi.fn()}
           onChangeCameraMode={vi.fn()}
@@ -142,7 +123,9 @@ describe('DevStudioView', () => {
 
     expect(screen.getByRole('button', { name: /Gatehouse/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Watchtower/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Delete selected structure' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(onDeleteSelectedStructure).toHaveBeenCalledTimes(1);
     expect(onClearStructures).toHaveBeenCalledTimes(1);
   });
 });

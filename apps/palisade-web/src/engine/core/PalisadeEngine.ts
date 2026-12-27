@@ -1,8 +1,5 @@
 import * as THREE from 'three';
-import type {
-  PlayerInputPayload,
-  StructureSnapshot,
-} from '@average.dev/palisade-shared';
+import type { PlayerInputPayload } from '@average.dev/palisade-shared';
 import type {
   CameraModeId,
   CameraMovementContext,
@@ -18,7 +15,6 @@ import type {
   LocalSimulationMode,
 } from './EngineActions';
 import type {
-  BuildPreviewState,
   RenderPlayerBox,
   SceneContext,
   SceneLayer,
@@ -333,77 +329,6 @@ export class PalisadeEngine {
       return;
     }
     this.localPredictor.recordSentInput(input, dtSeconds, nowMs);
-  }
-
-  /** @deprecated Transitional wrapper removed in Phase 3; use dispatch({ type: 'camera/modeSet', mode }). */
-  setCameraMode(mode: CameraModeId): void {
-    this.dispatch({ type: 'camera/modeSet', mode });
-  }
-
-  /** @deprecated Transitional wrapper removed in Phase 3; use getCameraMovementContext().facingYawOverride. */
-  getAimRotationY(): number | undefined {
-    return this.cameraRig.getAimRotationY();
-  }
-
-  /** @deprecated Transitional wrapper removed in Phase 3; use dispatch({ type: 'build/inputModeChanged', active }). */
-  exitPointerLock(): void {
-    if (!this.disposed) {
-      this.cameraRig.exitPointerLock();
-    }
-  }
-
-  /** @deprecated Transitional wrapper removed in Phase 3; use dispatch({ type: 'world/structuresSynced', structures }). */
-  setStructures(structures: StructureSnapshot[]): void {
-    this.dispatch({ type: 'world/structuresSynced', structures });
-  }
-
-  /** @deprecated Transitional wrapper removed in Phase 3; use dispatch({ type: 'build/previewUpdated', preview }). */
-  setBuildPreview(buildPreview: BuildPreviewState | null): void {
-    this.dispatch({ type: 'build/previewUpdated', preview: buildPreview });
-  }
-
-  /** @deprecated Transitional wrapper removed in Phase 3; use dispatch({ type: 'simulation/modeSet', mode }). */
-  setLocalSimulationMode(mode: LocalSimulationMode): void {
-    this.dispatch({ type: 'simulation/modeSet', mode });
-  }
-
-  /** @deprecated Transitional wrapper removed in Phase 3; use dispatch({ type: 'world/playersSynced', players }). */
-  setWorldState(nextState: WorldRenderState): void {
-    if (this.disposed) {
-      return;
-    }
-
-    const changed = new Set<WorldStateKey>(['players']);
-    const merged: WorldRenderState = {
-      ...this.worldState,
-      players: nextState.players,
-    };
-
-    if (nextState.structures !== undefined) {
-      merged.structures = nextState.structures;
-      changed.add('structures');
-    }
-    if (nextState.buildPreview !== undefined) {
-      merged.buildPreview = nextState.buildPreview;
-      changed.add('buildPreview');
-    }
-    if (nextState.selectedStructureId !== undefined) {
-      merged.selectedStructureId = nextState.selectedStructureId;
-      changed.add('selectedStructureId');
-    }
-    if (nextState.hoveredStructureId !== undefined) {
-      merged.hoveredStructureId = nextState.hoveredStructureId;
-      changed.add('hoveredStructureId');
-    }
-
-    this.worldState = merged;
-    this.syncLocalPredictorFromWorldState(merged);
-    this.notifyStateChange(changed);
-  }
-
-  /** @deprecated Transitional wrapper removed in Phase 3; use dispatch({ type: 'camera/reset' }). */
-  resetCamera(): void {
-    this.dispatch({ type: 'camera/reset' });
   }
 
   handleResize(): void {
