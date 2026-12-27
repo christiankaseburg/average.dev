@@ -14,6 +14,7 @@ describe('GameRoomView', () => {
   it('renders connected players, share link action, and leave button', () => {
     const onCopyShareLink = vi.fn();
     const onLeaveGame = vi.fn();
+    const onChangeCameraMode = vi.fn();
 
     render(
       <ChakraProvider value={system}>
@@ -44,6 +45,8 @@ describe('GameRoomView', () => {
           error=""
           copied={false}
           resetCameraSeq={0}
+          cameraMode="three-quarter"
+          onChangeCameraMode={onChangeCameraMode}
           onCopyShareLink={onCopyShareLink}
           onLeaveGame={onLeaveGame}
           onResetCamera={vi.fn()}
@@ -58,9 +61,11 @@ describe('GameRoomView', () => {
     expect(screen.getByText('Bob')).toBeInTheDocument();
     expect(screen.getByTestId('palisade-canvas')).toHaveAttribute('data-player-count', '2');
 
+    fireEvent.click(screen.getByRole('button', { name: '3rd Person' }));
     fireEvent.click(screen.getByRole('button', { name: 'Copy Link' }));
     fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
 
+    expect(onChangeCameraMode).toHaveBeenCalledWith('third-person');
     expect(onCopyShareLink).toHaveBeenCalledTimes(1);
     expect(onLeaveGame).toHaveBeenCalledTimes(1);
   });
@@ -79,6 +84,8 @@ describe('GameRoomView', () => {
           error="Room not found"
           copied={false}
           resetCameraSeq={0}
+          cameraMode="three-quarter"
+          onChangeCameraMode={vi.fn()}
           onCopyShareLink={vi.fn()}
           onLeaveGame={vi.fn()}
           onResetCamera={vi.fn()}

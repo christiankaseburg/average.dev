@@ -1,7 +1,20 @@
 import type { Room } from '@colyseus/sdk';
-import { useCallback, useEffect, useReducer, useState } from 'react';
+import {
+  PALISADE_MESSAGES,
+  SIM_RATE_HZ,
+  normalizeYaw,
+  type PlayerAction,
+  type PlayerInputPayload,
+} from '@average.dev/palisade-shared';
+import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import type { CameraModeId } from '../../../../engine/camera/CameraMode';
+import type { PalisadeEngine } from '../../../../engine/core/PalisadeEngine';
 import type { RenderPlayerBox } from '../../../../engine/core/SceneLayer';
+import {
+  KeyboardMovementInput,
+  type MovementKeyState,
+} from '../../../../engine/input/KeyboardMovementInput';
 import { useGameSession } from '../../../../context/GameSessionContext';
 import { joinPalisadeGameById } from '../../../../network/colyseusClient';
 
@@ -12,6 +25,11 @@ interface RawPlayerBoxState {
   x?: number;
   y?: number;
   z?: number;
+  rotationY?: number;
+  vx?: number;
+  vz?: number;
+  action?: string;
+  lastInputSeq?: number;
   joinOrder?: number;
 }
 
@@ -20,6 +38,13 @@ interface RawPalisadeState {
   players?: Iterable<RawPlayerBoxState> & {
     forEach?: (cb: (player: RawPlayerBoxState, key: string) => void) => void;
   };
+}
+
+function buildRosterSignature(gameName: string, players: RenderPlayerBox[]): string {
+  const playerPart = players
+    .map((p) => `${p.sessionId}:${p.name}:${p.color}:${p.isLocal ? '1' : '0'}`)
+    .join('|');
+  return `${gameName}::${playerPart}`;
 }
 
 function extractPlayers(room: Room): RenderPlayerBox[] {
@@ -31,6 +56,7 @@ function extractPlayers(room: Room): RenderPlayerBox[] {
   const players: Array<RenderPlayerBox & { joinOrder: number }> = [];
   const collect = (player: RawPlayerBoxState, key: string): void => {
     const sessionId = player.sessionId || key;
+    const action: PlayerAction = player.action === 'move' ? 'move' : 'idle';
     players.push({
       sessionId,
       name: player.name || 'Settler',
@@ -38,6 +64,11 @@ function extractPlayers(room: Room): RenderPlayerBox[] {
       x: typeof player.x === 'number' ? player.x : 0,
       y: typeof player.y === 'number' ? player.y : 0.5,
       z: typeof player.z === 'number' ? player.z : 0,
+      rotationY: typeof player.rotationY === 'number' ? player.rotationY : 0,
+      vx: typeof player.vx === 'number' ? player.vx : 0,
+      vz: typeof player.vz === 'number' ? player.vz : 0,
+      action,
+      lastInputSeq: typeof player.lastInputSeq === 'number' ? player.lastInputSeq : 0,
       joinOrder: typeof player.joinOrder === 'number' ? player.joinOrder : 0,
       isLocal: sessionId === room.sessionId,
     });
@@ -92,6 +123,7 @@ interface GameRoomState {
   error: string;
   copied: boolean;
   resetCameraSeq: number;
+  cameraMode: CameraModeId;
 }
 
 type GameRoomAction =
@@ -99,7 +131,8 @@ type GameRoomAction =
   | { type: 'STATE_SYNCED'; payload: { gameName: string; players: RenderPlayerBox[] } }
   | { type: 'CONNECT_FAILED'; payload: string }
   | { type: 'SET_COPIED'; payload: boolean }
-  | { type: 'CAMERA_RESET_REQUESTED' };
+  | { type: 'CAMERA_RESET_REQUESTED' }
+  | { type: 'CAMERA_MODE_CHANGED'; payload: CameraModeId };
 
 function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomState {
   switch (action.type) {
@@ -119,6 +152,8 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
       return { ...state, copied: action.payload };
     case 'CAMERA_RESET_REQUESTED':
       return { ...state, resetCameraSeq: state.resetCameraSeq + 1 };
+    case 'CAMERA_MODE_CHANGED':
+      return { ...state, cameraMode: action.payload };
     default:
       return state;
   }
@@ -128,6 +163,14 @@ export function useGameRoom(roomId: string) {
   const navigate = useNavigate();
   const { playerName, consumeRoomIfMatches, setActiveRoom, leaveActiveRoom } = useGameSession();
   const [activeRoomRef, setActiveRoomRef] = useState<Room | null>(null);
+  const [isPointerLocked, setIsPointerLocked] = useState(false);
+  const engineRef = useRef<PalisadeEngine | null>(null);
+  const movementInputRef = useRef<KeyboardMovementInput | null>(null);
+  const rosterSignatureRef = useRef('');
+  const inputSeqRef = useRef(0);
+  const lastSentYawRef = useRef(0);
+  const lastSentHasAimRef = useRef(false);
+  const lastSentMovingRef = useRef(false);
 
   const [state, dispatch] = useReducer(roomReducer, {
     status: 'connecting',
@@ -136,6 +179,7 @@ export function useGameRoom(roomId: string) {
     error: '',
     copied: false,
     resetCameraSeq: 0,
+    cameraMode: 'three-quarter',
   });
 
   const shareUrl =
@@ -146,16 +190,24 @@ export function useGameRoom(roomId: string) {
   useEffect(() => {
     let cancelled = false;
     let joinedRoom: Room | null = null;
+    rosterSignatureRef.current = '';
 
-    const syncSnapshot = (room: Room): void => {
+    const syncSnapshot = (room: Room, forceRosterSync: boolean): void => {
       const rawState = room.state as RawPalisadeState | undefined;
-      dispatch({
-        type: 'STATE_SYNCED',
-        payload: {
-          gameName: rawState?.gameName || 'Palisade Game',
-          players: extractPlayers(room),
-        },
-      });
+      const gameName = rawState?.gameName || 'Palisade Game';
+      const players = extractPlayers(room);
+
+      // Push continuous transforms directly to the 3D engine to avoid 20Hz React re-renders.
+      engineRef.current?.setWorldState({ players });
+
+      const nextSignature = buildRosterSignature(gameName, players);
+      if (forceRosterSync || nextSignature !== rosterSignatureRef.current) {
+        rosterSignatureRef.current = nextSignature;
+        dispatch({
+          type: 'STATE_SYNCED',
+          payload: { gameName, players },
+        });
+      }
     };
 
     const connect = async (): Promise<void> => {
@@ -178,11 +230,11 @@ export function useGameRoom(roomId: string) {
         joinedRoom = room;
         setActiveRoom(room);
         setActiveRoomRef(room);
-        syncSnapshot(room);
+        syncSnapshot(room, true);
 
         room.onStateChange(() => {
           if (!cancelled) {
-            syncSnapshot(room);
+            syncSnapshot(room, false);
           }
         });
       } catch (error: unknown) {
@@ -207,6 +259,74 @@ export function useGameRoom(roomId: string) {
     };
   }, [consumeRoomIfMatches, playerName, roomId, setActiveRoom]);
 
+  useEffect(() => {
+    if (!activeRoomRef || state.status !== 'connected') {
+      return;
+    }
+
+    const inputTracker = new KeyboardMovementInput();
+    movementInputRef.current = inputTracker;
+    const tickIntervalMs = Math.round(1000 / SIM_RATE_HZ);
+    const tickSeconds = 1 / SIM_RATE_HZ;
+
+    const sendMovementInput = (keys: MovementKeyState, dtSeconds: number): void => {
+      const cameraYaw = engineRef.current?.getCameraYaw() ?? 0;
+      const aimRotationY = engineRef.current?.getAimRotationY();
+      const isMoving = keys.forward || keys.backward || keys.left || keys.right;
+      inputSeqRef.current += 1;
+      lastSentYawRef.current = cameraYaw;
+      lastSentHasAimRef.current = aimRotationY !== undefined;
+      lastSentMovingRef.current = isMoving;
+
+      const payload: PlayerInputPayload = {
+        forward: keys.forward,
+        backward: keys.backward,
+        left: keys.left,
+        right: keys.right,
+        cameraYaw,
+        seq: inputSeqRef.current,
+      };
+      if (aimRotationY !== undefined) {
+        payload.aimRotationY = aimRotationY;
+      }
+
+      activeRoomRef.send(PALISADE_MESSAGES.PLAYER_INPUT, payload);
+      engineRef.current?.recordSentInput(payload, dtSeconds);
+    };
+
+    const unsubscribe = inputTracker.subscribe((keys) => {
+      sendMovementInput(keys, tickSeconds);
+    });
+
+    const intervalId = window.setInterval(() => {
+      const keys = inputTracker.getState();
+      const isMoving = keys.forward || keys.backward || keys.left || keys.right;
+      const currentYaw = engineRef.current?.getCameraYaw() ?? 0;
+      const currentHasAim = engineRef.current?.getAimRotationY() !== undefined;
+      const yawChanged = Math.abs(normalizeYaw(currentYaw - lastSentYawRef.current)) > 0.02;
+      const aimModeChanged = currentHasAim !== lastSentHasAimRef.current;
+
+      if (isMoving || lastSentMovingRef.current || yawChanged || aimModeChanged) {
+        sendMovementInput(keys, tickSeconds);
+      }
+    }, tickIntervalMs);
+
+    return () => {
+      window.clearInterval(intervalId);
+      unsubscribe();
+      inputTracker.dispose();
+      movementInputRef.current = null;
+    };
+  }, [activeRoomRef, state.status]);
+
+  const handleEngineReady = useCallback((engine: PalisadeEngine | null): void => {
+    engineRef.current = engine;
+  }, []);
+
+  const getMovementInput = useCallback((): MovementKeyState | null => {
+    return movementInputRef.current?.getState() ?? null;
+  }, []);
+
   const handleCopyShareLink = useCallback(async (): Promise<void> => {
     const ok = await copyTextToClipboard(shareUrl);
     if (ok) {
@@ -225,14 +345,32 @@ export function useGameRoom(roomId: string) {
     dispatch({ type: 'CAMERA_RESET_REQUESTED' });
   }, []);
 
+  const handleChangeCameraMode = useCallback((mode: CameraModeId): void => {
+    // Switch synchronously inside the click gesture so OTS can acquire Pointer Lock.
+    engineRef.current?.setCameraMode(mode);
+    if (mode !== 'third-person') {
+      setIsPointerLocked(false);
+    }
+    dispatch({ type: 'CAMERA_MODE_CHANGED', payload: mode });
+  }, []);
+
+  const handlePointerLockChange = useCallback((locked: boolean): void => {
+    setIsPointerLocked(locked);
+  }, []);
+
   return {
     state,
     roomId,
     shareUrl,
+    isPointerLocked,
     isConnected: Boolean(activeRoomRef) && state.status === 'connected',
     handleCopyShareLink,
     handleLeaveGame,
     handleResetCamera,
+    handleChangeCameraMode,
+    handlePointerLockChange,
+    handleEngineReady,
+    getMovementInput,
     handleBackToLobby: () => navigate('/game'),
   };
 }

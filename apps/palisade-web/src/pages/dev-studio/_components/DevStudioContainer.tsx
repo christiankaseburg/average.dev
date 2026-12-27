@@ -32,9 +32,15 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
       activeTool={studio.activeTool}
       players={studio.previewPlayers}
       resetCameraSeq={studio.resetCameraSeq}
+      cameraMode={studio.cameraMode}
+      isPointerLocked={studio.isPointerLocked}
+      movementInputProvider={studio.getMovementInput}
+      onEngineReady={studio.handleEngineReady}
+      onPointerLockChange={studio.handlePointerLockChange}
       isNavOpen={studio.isNavOpen}
       onSelectTool={studio.selectTool}
       onResetCamera={studio.resetCamera}
+      onChangeCameraMode={studio.changeCameraMode}
       onOpenNav={studio.openNav}
       onCloseNav={studio.closeNav}
       onBack={() => navigate('/')}

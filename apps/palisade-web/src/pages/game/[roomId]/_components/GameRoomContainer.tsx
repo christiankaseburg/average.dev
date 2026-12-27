@@ -18,6 +18,12 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
       error={room.state.error}
       copied={room.state.copied}
       resetCameraSeq={room.state.resetCameraSeq}
+      cameraMode={room.state.cameraMode}
+      isPointerLocked={room.isPointerLocked}
+      onChangeCameraMode={room.handleChangeCameraMode}
+      onPointerLockChange={room.handlePointerLockChange}
+      onEngineReady={room.handleEngineReady}
+      movementInputProvider={room.getMovementInput}
       onCopyShareLink={() => void room.handleCopyShareLink()}
       onLeaveGame={() => void room.handleLeaveGame()}
       onResetCamera={room.handleResetCamera}

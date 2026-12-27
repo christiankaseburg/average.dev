@@ -10,8 +10,12 @@ import {
   Text,
 } from '@chakra-ui/react';
 import { Check, Copy, LogOut, RotateCcw } from 'lucide-react';
-import type { RenderPlayerBox } from '../../../../engine/core/SceneLayer';
+import { CameraModeToggle } from '../../../../components/scene/CameraModeToggle';
 import { PalisadeCanvas } from '../../../../components/scene/PalisadeCanvas';
+import type { CameraModeId } from '../../../../engine/camera/CameraMode';
+import type { PalisadeEngine } from '../../../../engine/core/PalisadeEngine';
+import type { RenderPlayerBox } from '../../../../engine/core/SceneLayer';
+import type { MovementKeyState } from '../../../../engine/input/KeyboardMovementInput';
 
 export interface GameRoomViewProps {
   status: 'connecting' | 'connected' | 'error';
@@ -22,6 +26,12 @@ export interface GameRoomViewProps {
   error: string;
   copied: boolean;
   resetCameraSeq: number;
+  cameraMode: CameraModeId;
+  isPointerLocked?: boolean;
+  onChangeCameraMode: (mode: CameraModeId) => void;
+  onPointerLockChange?: (locked: boolean) => void;
+  onEngineReady?: (engine: PalisadeEngine | null) => void;
+  movementInputProvider?: () => MovementKeyState | null;
   onCopyShareLink: () => void;
   onLeaveGame: () => void;
   onResetCamera: () => void;
@@ -37,6 +47,12 @@ export function GameRoomView({
   error,
   copied,
   resetCameraSeq,
+  cameraMode,
+  isPointerLocked = false,
+  onChangeCameraMode,
+  onPointerLockChange,
+  onEngineReady,
+  movementInputProvider,
   onCopyShareLink,
   onLeaveGame,
   onResetCamera,
@@ -83,7 +99,32 @@ export function GameRoomView({
 
   return (
     <Box position="relative" w="100%" h="100%">
-      <PalisadeCanvas players={players} resetCameraSeq={resetCameraSeq} ariaLabel="Palisade game viewport" />
+      <PalisadeCanvas
+        players={players}
+        resetCameraSeq={resetCameraSeq}
+        cameraMode={cameraMode}
+        localSimulationMode="networked"
+        movementInputProvider={movementInputProvider}
+        onEngineReady={onEngineReady}
+        onPointerLockChange={onPointerLockChange}
+        ariaLabel="Palisade game viewport"
+      />
+
+      {cameraMode === 'third-person' && (
+        <Box
+          position="absolute"
+          top="50%"
+          left="50%"
+          transform="translate(-50%, -50%)"
+          w="6px"
+          h="6px"
+          borderRadius="full"
+          bg="whiteAlpha.800"
+          boxShadow="0 0 0 1px rgba(0, 0, 0, 0.65)"
+          pointerEvents="none"
+          aria-hidden="true"
+        />
+      )}
 
       {/* Top HUD */}
       <Flex
@@ -138,6 +179,7 @@ export function GameRoomView({
           backdropFilter="blur(10px)"
           flexWrap="wrap"
         >
+          <CameraModeToggle activeMode={cameraMode} onChangeMode={onChangeCameraMode} />
           <Button
             size="sm"
             bg={copied ? 'meadow.500' : 'banner.500'}
@@ -170,17 +212,36 @@ export function GameRoomView({
         </HStack>
       </Flex>
 
-      {/* Bottom player list pill */}
-      <Flex
+      {/* Bottom controls hint and player list pill */}
+      <Stack
         position="absolute"
         left={0}
         right={0}
         bottom={0}
-        justify="center"
+        align="center"
+        gap={1.5}
         pointerEvents="none"
         pb="max(0.75rem, env(safe-area-inset-bottom, 0px))"
         px={3}
       >
+        <Text
+          fontSize="xs"
+          color="stone.200"
+          bg="rgba(18, 19, 21, 0.76)"
+          borderWidth="1px"
+          borderColor="whiteAlpha.150"
+          px={3}
+          py={1}
+          borderRadius="full"
+        >
+          {cameraMode === 'third-person'
+            ? isPointerLocked
+              ? 'Mouse to look · WASD strafe · Esc to unlock mouse'
+              : 'Click viewport to lock mouse · WASD strafe'
+            : cameraMode === 'free-orbit'
+              ? 'WASD move · Drag to orbit · Scroll to zoom'
+              : 'WASD move · Arrows camera · Scroll zoom'}
+        </Text>
         <HStack
           pointerEvents="auto"
           gap={2}
@@ -204,7 +265,7 @@ export function GameRoomView({
             </HStack>
           ))}
         </HStack>
-      </Flex>
+      </Stack>
     </Box>
   );
 }

@@ -1,8 +1,12 @@
 import { Box, Button, Flex, HStack, Text } from '@chakra-ui/react';
 import { Menu, RotateCcw } from 'lucide-react';
 import type { StudioToolDefinition, StudioToolId } from '@average.dev/palisade-shared';
-import type { RenderPlayerBox } from '../../../engine/core/SceneLayer';
+import { CameraModeToggle } from '../../../components/scene/CameraModeToggle';
 import { PalisadeCanvas } from '../../../components/scene/PalisadeCanvas';
+import type { CameraModeId } from '../../../engine/camera/CameraMode';
+import type { PalisadeEngine } from '../../../engine/core/PalisadeEngine';
+import type { RenderPlayerBox } from '../../../engine/core/SceneLayer';
+import type { MovementKeyState } from '../../../engine/input/KeyboardMovementInput';
 import type { EnvironmentLayerOptions } from '../../../engine/layers/EnvironmentLayer';
 import { StudioSideNav } from './StudioSideNav';
 
@@ -17,9 +21,15 @@ export interface DevStudioViewProps {
   activeTool: StudioToolId;
   players: RenderPlayerBox[];
   resetCameraSeq: number;
+  cameraMode: CameraModeId;
+  isPointerLocked?: boolean;
+  movementInputProvider?: () => MovementKeyState | null;
+  onEngineReady?: (engine: PalisadeEngine | null) => void;
+  onPointerLockChange?: (locked: boolean) => void;
   isNavOpen: boolean;
   onSelectTool: (toolId: StudioToolId) => void;
   onResetCamera: () => void;
+  onChangeCameraMode: (mode: CameraModeId) => void;
   onOpenNav: () => void;
   onCloseNav: () => void;
   onBack: () => void;
@@ -30,9 +40,15 @@ export function DevStudioView({
   activeTool,
   players,
   resetCameraSeq,
+  cameraMode,
+  isPointerLocked = false,
+  movementInputProvider,
+  onEngineReady,
+  onPointerLockChange,
   isNavOpen,
   onSelectTool,
   onResetCamera,
+  onChangeCameraMode,
   onOpenNav,
   onCloseNav,
   onBack,
@@ -97,9 +113,30 @@ export function DevStudioView({
         <PalisadeCanvas
           players={players}
           resetCameraSeq={resetCameraSeq}
+          cameraMode={cameraMode}
+          localSimulationMode="local"
+          movementInputProvider={movementInputProvider}
+          onEngineReady={onEngineReady}
+          onPointerLockChange={onPointerLockChange}
           environmentOptions={PLAYGROUND_ENVIRONMENT}
           ariaLabel="Developer Studio Playground viewport"
         />
+
+        {cameraMode === 'third-person' && (
+          <Box
+            position="absolute"
+            top="50%"
+            left="50%"
+            transform="translate(-50%, -50%)"
+            w="6px"
+            h="6px"
+            borderRadius="full"
+            bg="whiteAlpha.800"
+            boxShadow="0 0 0 1px rgba(0, 0, 0, 0.65)"
+            pointerEvents="none"
+            aria-hidden="true"
+          />
+        )}
 
         {/* Top HUD overlay */}
         <Flex
@@ -146,7 +183,9 @@ export function DevStudioView({
             borderWidth="1px"
             borderColor="whiteAlpha.200"
             backdropFilter="blur(10px)"
+            flexWrap="wrap"
           >
+            <CameraModeToggle activeMode={cameraMode} onChangeMode={onChangeCameraMode} />
             <Button
               size="sm"
               variant="outline"
@@ -182,7 +221,13 @@ export function DevStudioView({
             py={1.5}
             borderRadius="full"
           >
-            Playground · Drag to orbit, pinch or scroll to zoom
+            {cameraMode === 'third-person'
+              ? isPointerLocked
+                ? 'Playground · Mouse to look · WASD strafe · Esc to unlock mouse'
+                : 'Playground · Click viewport to lock mouse · WASD strafe'
+              : cameraMode === 'free-orbit'
+                ? 'Playground · WASD move · Drag to orbit · Scroll to zoom'
+                : 'Playground · WASD move · Arrows camera · Scroll zoom'}
           </Text>
         </Box>
       </Box>

@@ -1,7 +1,12 @@
 import { Box } from '@chakra-ui/react';
 import { useEffect, useRef } from 'react';
-import { PalisadeEngine } from '../../engine/core/PalisadeEngine';
+import type { CameraModeId } from '../../engine/camera/CameraMode';
+import {
+  PalisadeEngine,
+  type LocalSimulationMode,
+} from '../../engine/core/PalisadeEngine';
 import type { RenderPlayerBox } from '../../engine/core/SceneLayer';
+import type { MovementKeyState } from '../../engine/input/KeyboardMovementInput';
 import {
   EnvironmentLayer,
   type EnvironmentLayerOptions,
@@ -14,6 +19,11 @@ export interface PalisadeCanvasProps {
   resetCameraSeq?: number;
   ariaLabel?: string;
   environmentOptions?: EnvironmentLayerOptions;
+  cameraMode?: CameraModeId;
+  localSimulationMode?: LocalSimulationMode;
+  movementInputProvider?: () => MovementKeyState | null;
+  onEngineReady?: (engine: PalisadeEngine | null) => void;
+  onPointerLockChange?: (locked: boolean) => void;
 }
 
 /**
@@ -26,9 +36,20 @@ export function PalisadeCanvas({
   resetCameraSeq = 0,
   ariaLabel = 'Palisade 3D viewport',
   environmentOptions,
+  cameraMode = 'three-quarter',
+  localSimulationMode = 'none',
+  movementInputProvider,
+  onEngineReady,
+  onPointerLockChange,
 }: PalisadeCanvasProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const engineRef = useRef<PalisadeEngine | null>(null);
+  const movementInputProviderRef = useRef(movementInputProvider);
+  const onEngineReadyRef = useRef(onEngineReady);
+  const onPointerLockChangeRef = useRef(onPointerLockChange);
+  movementInputProviderRef.current = movementInputProvider;
+  onEngineReadyRef.current = onEngineReady;
+  onPointerLockChangeRef.current = onPointerLockChange;
 
   useEffect(() => {
     const container = containerRef.current;
@@ -44,21 +65,35 @@ export function PalisadeCanvas({
         new PlayerBoxLayer(),
       ],
       initialState: { players },
+      cameraMode,
+      localSimulationMode,
+      movementInputProvider: () => movementInputProviderRef.current?.() ?? null,
+      onPointerLockChange: (locked) => onPointerLockChangeRef.current?.(locked),
     });
     engineRef.current = engine;
+    onEngineReadyRef.current?.(engine);
     engine.start();
 
     return () => {
+      onEngineReadyRef.current?.(null);
       engine.dispose();
       engineRef.current = null;
     };
-    // Players updates are synced via the effect below so WebGL is never torn down.
+    // Players and camera mode updates are synced via the effects below so WebGL is never torn down.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   useEffect(() => {
     engineRef.current?.setWorldState({ players });
   }, [players]);
+
+  useEffect(() => {
+    engineRef.current?.setCameraMode(cameraMode);
+  }, [cameraMode]);
+
+  useEffect(() => {
+    engineRef.current?.setLocalSimulationMode(localSimulationMode);
+  }, [localSimulationMode]);
 
   useEffect(() => {
     if (resetCameraSeq > 0) {

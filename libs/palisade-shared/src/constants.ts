@@ -23,6 +23,15 @@ export const PLAYER_BOX_CONFIG = {
   spawnRadius: 3.5,
 } as const;
 
+export const PLAYER_MOVEMENT_CONFIG = {
+  moveSpeed: 6,
+  halfExtent: PLAYER_BOX_CONFIG.width / 2,
+} as const;
+
+export const PALISADE_MESSAGES = {
+  PLAYER_INPUT: 'player_input',
+} as const;
+
 /**
  * Distinct medieval heraldic palette used for player boxes
  * in both multiplayer games and the Developer Studio Playground.

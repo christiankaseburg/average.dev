@@ -11,13 +11,19 @@ Palisade uses **Colyseus** (`0.17.x`) with `@colyseus/schema` (`4.x`) for multip
   - Enables LAN-friendly CORS in development (`localhost`, `127.0.0.1`, `192.168.*`, `10.*`, `172.16-31.*`, `*.local`) so phones on the same Wi-Fi network can connect.
   - Defines the `palisade_game` room with `.enableRealtimeListing()`.
 - **`src/rooms/schema/PalisadeState.ts`**:
-  - `PlayerBoxSchema`: `sessionId`, `name`, `color`, `x`, `y`, `z`, `joinOrder`, `connected`.
-  - `PalisadeState`: `gameName`, `hostSessionId`, `createdAt`, `players` (`MapSchema<PlayerBoxSchema>`).
+  - `PlayerSchema`: `sessionId`, `name`, `color`, `x`, `y`, `z`, `rotationY`, `vx`, `vz`, `action` (`'idle' | 'move'`), `lastInputSeq`, `joinOrder`, `connected`.
+  - `PalisadeState`: `gameName`, `hostSessionId`, `createdAt`, `players` (`MapSchema<PlayerSchema>`).
 - **`src/rooms/PalisadeRoom.ts`**:
   - `autoDispose = true` ensures Colyseus destroys empty rooms automatically.
-  - `onCreate`: Initializes `PalisadeState`, sanitizes `gameName`, and sets room metadata.
-  - `onJoin`: Assigns `joinOrder`, deterministic spawn via `computePlayerSpawnPosition()`, heraldic color via `assignPlayerColor()`, and sets `hostSessionId` for the first player.
-  - `onLeave`: Deletes the player from `state.players`, reassigns `hostSessionId` if the host left while others remain, refreshes metadata, and explicitly calls `this.disconnect()` if `state.players.size === 0` so the room is destroyed immediately when all players leave.
+  - `onCreate`: Initializes `PalisadeState`, sanitizes `gameName`, sets room metadata, registers `onMessage('player_input')` using `sanitizePlayerInput()`, and starts a 20Hz `setSimulationInterval` executing the shared `stepPlayerMovement()` helper.
+  - `onJoin`: Assigns `joinOrder`, deterministic spawn via `computePlayerSpawnPosition()`, heraldic color via `assignPlayerColor()`, initializes movement fields and input entry, and sets `hostSessionId` for the first player.
+  - `onLeave`: Deletes the player and their stored input from `state.players` / `playerInputs`, reassigns `hostSessionId` if the host left while others remain, refreshes metadata, and explicitly calls `this.disconnect()` if `state.players.size === 0` so the room is destroyed immediately when all players leave.
+
+## Movement Sync Flow
+
+- Client captures WASD via `KeyboardMovementInput` and sends `PALISADE_MESSAGES.PLAYER_INPUT` (`{ forward, backward, left, right, cameraYaw, aimRotationY?, seq }`) immediately on key change and at `SIM_RATE_HZ` (20Hz) while moving or turning the camera. In OTS mode, `aimRotationY` keeps the player facing camera downrange across idle, strafing, and backing up.
+- Client predicts local motion at display refresh rate inside `PalisadeEngine` using `LocalPlayerPredictor` and the shared `stepPlayerMovement()`.
+- `useGameRoom` pushes incoming Colyseus state snapshots directly to `engine.setWorldState()` so 20Hz movement patches do not trigger React HUD re-renders; React state only updates on roster/metadata changes.
 
 ## Client Architecture (`apps/palisade-web`)
 

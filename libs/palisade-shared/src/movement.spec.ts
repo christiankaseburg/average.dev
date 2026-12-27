@@ -1,0 +1,198 @@
+import { describe, expect, it } from 'vitest';
+import { PLAYER_MOVEMENT_CONFIG, UV_MAP_CONFIG } from './constants';
+import {
+  EMPTY_PLAYER_INPUT,
+  clampPlayerToMap,
+  computeCameraRelativeDirection,
+  getMapMovementHalfBound,
+  normalizeYaw,
+  sanitizePlayerInput,
+  stepPlayerMovement,
+  type MovablePlayerState,
+} from './movement';
+
+function createEntity(overrides: Partial<MovablePlayerState> = {}): MovablePlayerState {
+  return {
+    x: 0,
+    z: 0,
+    rotationY: 0,
+    vx: 0,
+    vz: 0,
+    action: 'idle',
+    ...overrides,
+  };
+}
+
+describe('palisade-shared movement helpers', () => {
+  it('normalizes yaw to [-PI, PI] and handles non-finite inputs', () => {
+    expect(normalizeYaw(Math.PI * 3)).toBeCloseTo(Math.PI, 5);
+    expect(normalizeYaw(-Math.PI * 2)).toBeCloseTo(0, 5);
+    expect(normalizeYaw(Number.NaN)).toBe(0);
+    expect(normalizeYaw(Number.POSITIVE_INFINITY)).toBe(0);
+  });
+
+  it('sanitizes untrusted client input payloads safely', () => {
+    expect(sanitizePlayerInput(null)).toEqual(EMPTY_PLAYER_INPUT);
+    expect(sanitizePlayerInput('invalid')).toEqual(EMPTY_PLAYER_INPUT);
+
+    expect(
+      sanitizePlayerInput({
+        forward: 1,
+        backward: 0,
+        left: 'yes',
+        right: false,
+        cameraYaw: Math.PI * 2 + 0.5,
+        seq: 42.9,
+      })
+    ).toEqual({
+      forward: true,
+      backward: false,
+      left: true,
+      right: false,
+      cameraYaw: expect.closeTo(0.5, 5),
+      seq: 42,
+    });
+
+    expect(
+      sanitizePlayerInput({
+        forward: true,
+        cameraYaw: Number.NaN,
+        seq: -3,
+      })
+    ).toEqual({
+      forward: true,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+    });
+  });
+
+  it('computes cardinal movement relative to cameraYaw', () => {
+    const fwdAtZero = computeCameraRelativeDirection({
+      ...EMPTY_PLAYER_INPUT,
+      forward: true,
+      cameraYaw: 0,
+    });
+    expect(fwdAtZero.dx).toBeCloseTo(0, 5);
+    expect(fwdAtZero.dz).toBeCloseTo(-1, 5);
+    expect(fwdAtZero.isMoving).toBe(true);
+
+    const rightAtZero = computeCameraRelativeDirection({
+      ...EMPTY_PLAYER_INPUT,
+      right: true,
+      cameraYaw: 0,
+    });
+    expect(rightAtZero.dx).toBeCloseTo(1, 5);
+    expect(rightAtZero.dz).toBeCloseTo(0, 5);
+
+    const fwdAtHalfPi = computeCameraRelativeDirection({
+      ...EMPTY_PLAYER_INPUT,
+      forward: true,
+      cameraYaw: Math.PI / 2,
+    });
+    expect(fwdAtHalfPi.dx).toBeCloseTo(-1, 5);
+    expect(fwdAtHalfPi.dz).toBeCloseTo(0, 5);
+
+    const fwdAtPi = computeCameraRelativeDirection({
+      ...EMPTY_PLAYER_INPUT,
+      forward: true,
+      cameraYaw: Math.PI,
+    });
+    expect(fwdAtPi.dx).toBeCloseTo(0, 5);
+    expect(fwdAtPi.dz).toBeCloseTo(1, 5);
+  });
+
+  it('normalizes diagonal input speed to match cardinal speed', () => {
+    const entity = createEntity();
+    stepPlayerMovement(
+      entity,
+      { ...EMPTY_PLAYER_INPUT, forward: true, right: true, cameraYaw: 0 },
+      1
+    );
+
+    const speed = Math.hypot(entity.vx, entity.vz);
+    expect(speed).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed, 5);
+    expect(entity.action).toBe('move');
+    expect(Math.hypot(entity.x, entity.z)).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed, 5);
+    expect(entity.rotationY).toBeCloseTo(Math.atan2(entity.vx, entity.vz), 5);
+  });
+
+  it('stops velocity and switches to idle while preserving facing rotationY', () => {
+    const entity = createEntity({ rotationY: 1.25, vx: 3, vz: -4, action: 'move' });
+    stepPlayerMovement(entity, EMPTY_PLAYER_INPUT, 0.1);
+
+    expect(entity.vx).toBe(0);
+    expect(entity.vz).toBe(0);
+    expect(entity.action).toBe('idle');
+    expect(entity.rotationY).toBe(1.25);
+  });
+
+  it('clamps player position flush inside the UV map boundaries', () => {
+    const halfBound = getMapMovementHalfBound();
+    expect(halfBound).toBe(UV_MAP_CONFIG.size / 2 - PLAYER_MOVEMENT_CONFIG.halfExtent);
+    expect(clampPlayerToMap(99, -99)).toEqual({ x: halfBound, z: -halfBound });
+
+    const entity = createEntity({ x: halfBound - 0.1, z: 0 });
+    stepPlayerMovement(entity, { ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0 }, 1);
+    expect(entity.x).toBe(halfBound);
+  });
+
+  it('sanitizes aimRotationY and preserves camera-downrange facing while strafing, backing up, or idle', () => {
+    expect(
+      sanitizePlayerInput({
+        right: true,
+        cameraYaw: 0,
+        aimRotationY: Math.PI * 3,
+      })
+    ).toEqual({
+      forward: false,
+      backward: false,
+      left: false,
+      right: true,
+      cameraYaw: 0,
+      aimRotationY: expect.closeTo(Math.PI, 5),
+    });
+
+    expect(
+      sanitizePlayerInput({
+        forward: true,
+        cameraYaw: 0,
+        aimRotationY: Number.NaN,
+      })
+    ).toEqual({
+      forward: true,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+    });
+
+    const entity = createEntity({ rotationY: 0 });
+    const aimYaw = normalizeYaw(Math.PI / 2);
+
+    // Standing idle still snaps facing to aimRotationY
+    stepPlayerMovement(entity, { ...EMPTY_PLAYER_INPUT, cameraYaw: -Math.PI / 2, aimRotationY: aimYaw }, 0.1);
+    expect(entity.action).toBe('idle');
+    expect(entity.rotationY).toBeCloseTo(aimYaw, 5);
+
+    // Strafing right moves perpendicular to camera while facing stays locked to aimRotationY
+    stepPlayerMovement(
+      entity,
+      { ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0, aimRotationY: Math.PI },
+      0.5
+    );
+    expect(entity.x).toBeGreaterThan(0);
+    expect(entity.z).toBeCloseTo(0, 5);
+    expect(entity.rotationY).toBeCloseTo(Math.PI, 5);
+
+    // Backing up moves backward while facing stays locked to aimRotationY
+    stepPlayerMovement(
+      entity,
+      { ...EMPTY_PLAYER_INPUT, backward: true, cameraYaw: 0, aimRotationY: Math.PI },
+      0.5
+    );
+    expect(entity.z).toBeGreaterThan(0);
+    expect(entity.rotationY).toBeCloseTo(Math.PI, 5);
+  });
+});

@@ -1,4 +1,5 @@
 import type * as THREE from 'three';
+import type { PlayerAction } from '@average.dev/palisade-shared';
 
 export interface RenderPlayerBox {
   sessionId: string;
@@ -7,6 +8,11 @@ export interface RenderPlayerBox {
   x: number;
   y: number;
   z: number;
+  rotationY?: number;
+  vx?: number;
+  vz?: number;
+  action?: PlayerAction;
+  lastInputSeq?: number;
   isLocal?: boolean;
 }
 

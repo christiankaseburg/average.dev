@@ -1,6 +1,13 @@
 import type { Client } from 'colyseus';
+import {
+  PALISADE_MESSAGES,
+  PLAYER_MOVEMENT_CONFIG,
+  getMapMovementHalfBound,
+} from '@average.dev/palisade-shared';
 import { describe, expect, it, vi } from 'vitest';
 import { PalisadeRoom } from './PalisadeRoom';
+
+type MessageHandler = (client: Client, message: unknown) => void;
 
 function createMockClient(sessionId: string): Client {
   return { sessionId } as Client;
@@ -10,16 +17,39 @@ function createTestableRoom(): {
   room: PalisadeRoom;
   disconnectSpy: ReturnType<typeof vi.fn>;
   setMetadataSpy: ReturnType<typeof vi.fn>;
+  sendMessage: (type: string, client: Client, payload: unknown) => void;
+  tick: (deltaMs: number) => void;
 } {
   const room = new PalisadeRoom();
   const disconnectSpy = vi.fn().mockResolvedValue(undefined);
   const setMetadataSpy = vi.fn().mockResolvedValue(undefined);
+  const messageHandlers = new Map<string, MessageHandler>();
+  let simulationCallback: ((deltaMs: number) => void) | null = null;
 
   room.setMetadata = setMetadataSpy;
   room.disconnect = disconnectSpy;
   room.setPatchRate = vi.fn();
+  room.onMessage = vi.fn((type: string | number, handler: MessageHandler) => {
+    messageHandlers.set(String(type), handler);
+    return () => {
+      messageHandlers.delete(String(type));
+    };
+  }) as PalisadeRoom['onMessage'];
+  room.setSimulationInterval = vi.fn((callback: (deltaMs: number) => void) => {
+    simulationCallback = callback;
+  }) as PalisadeRoom['setSimulationInterval'];
 
-  return { room, disconnectSpy, setMetadataSpy };
+  return {
+    room,
+    disconnectSpy,
+    setMetadataSpy,
+    sendMessage: (type: string, client: Client, payload: unknown) => {
+      messageHandlers.get(type)?.(client, payload);
+    },
+    tick: (deltaMs: number) => {
+      simulationCallback?.(deltaMs);
+    },
+  };
 }
 
 describe('PalisadeRoom', () => {
@@ -83,5 +113,151 @@ describe('PalisadeRoom', () => {
     expect(room.state.players.size).toBe(0);
     expect(room.state.hostSessionId).toBe('');
     expect(disconnectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('moves players on simulation ticks from sanitized player_input messages', () => {
+    const { room, sendMessage, tick } = createTestableRoom();
+    room.onCreate({ gameName: 'Move Keep' });
+
+    const alice = createMockClient('sess-1');
+    const bob = createMockClient('sess-2');
+    room.onJoin(alice, { playerName: 'Alice' });
+    room.onJoin(bob, { playerName: 'Bob' });
+
+    const bobInitialX = room.state.players.get('sess-2')!.x;
+    const bobInitialZ = room.state.players.get('sess-2')!.z;
+
+    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+      forward: true,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+      seq: 3,
+    });
+
+    tick(100);
+
+    const aliceState = room.state.players.get('sess-1')!;
+    const bobState = room.state.players.get('sess-2')!;
+    expect(aliceState.z).toBeCloseTo(-PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.1, 4);
+    expect(aliceState.vx).toBeCloseTo(0, 4);
+    expect(aliceState.vz).toBeCloseTo(-PLAYER_MOVEMENT_CONFIG.moveSpeed, 4);
+    expect(aliceState.action).toBe('move');
+    expect(aliceState.rotationY).toBeCloseTo(Math.PI, 4);
+    expect(aliceState.lastInputSeq).toBe(3);
+
+    // Bob should remain stationary with no input
+    expect(bobState.x).toBe(bobInitialX);
+    expect(bobState.z).toBe(bobInitialZ);
+    expect(bobState.action).toBe('idle');
+
+    // Releasing keys returns Alice to idle while keeping her facing
+    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+      seq: 4,
+    });
+    tick(50);
+
+    expect(aliceState.vx).toBe(0);
+    expect(aliceState.vz).toBe(0);
+    expect(aliceState.action).toBe('idle');
+    expect(aliceState.rotationY).toBeCloseTo(Math.PI, 4);
+    expect(aliceState.lastInputSeq).toBe(4);
+  });
+
+  it('isolates multiple players, clamps to map bounds, and ignores unknown clients', async () => {
+    const { room, sendMessage, tick } = createTestableRoom();
+    room.onCreate({});
+
+    const alice = createMockClient('sess-1');
+    const bob = createMockClient('sess-2');
+    const ghost = createMockClient('ghost');
+    room.onJoin(alice, { playerName: 'Alice' });
+    room.onJoin(bob, { playerName: 'Bob' });
+
+    const bobInitialZ = room.state.players.get('sess-2')!.z;
+
+    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, ghost, {
+      forward: true,
+      cameraYaw: 0,
+      seq: 99,
+    });
+    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+      right: true,
+      cameraYaw: 0,
+      seq: 1,
+    });
+    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, bob, {
+      backward: true,
+      cameraYaw: 0,
+      seq: 2,
+    });
+
+    for (let i = 0; i < 40; i += 1) {
+      tick(100);
+    }
+
+    const halfBound = getMapMovementHalfBound();
+    expect(room.state.players.get('sess-1')!.x).toBe(halfBound);
+    expect(room.state.players.get('sess-2')!.z).toBeGreaterThan(bobInitialZ);
+
+    await room.onLeave(alice);
+    // Sending after leave should be ignored cleanly
+    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+      left: true,
+      cameraYaw: 0,
+      seq: 5,
+    });
+    tick(100);
+    expect(room.state.players.has('sess-1')).toBe(false);
+    expect(room.state.players.has('sess-2')).toBe(true);
+  });
+
+  it('replicates aimRotationY facing while strafing or standing idle in OTS mode', () => {
+    const { room, sendMessage, tick } = createTestableRoom();
+    room.onCreate({ gameName: 'OTS Keep' });
+
+    const alice = createMockClient('sess-1');
+    room.onJoin(alice, { playerName: 'Alice' });
+
+    // Strafe right relative to cameraYaw=0 while aiming downrange (PI)
+    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+      forward: false,
+      backward: false,
+      left: false,
+      right: true,
+      cameraYaw: 0,
+      aimRotationY: Math.PI,
+      seq: 1,
+    });
+    tick(100);
+
+    const aliceState = room.state.players.get('sess-1')!;
+    expect(aliceState.x).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.1, 4);
+    expect(aliceState.z).toBeCloseTo(0, 4);
+    expect(aliceState.rotationY).toBeCloseTo(Math.PI, 4);
+    expect(aliceState.action).toBe('move');
+
+    // Rotate aim while standing idle
+    sendMessage(PALISADE_MESSAGES.PLAYER_INPUT, alice, {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: -Math.PI / 2,
+      aimRotationY: Math.PI / 2,
+      seq: 2,
+    });
+    tick(50);
+
+    expect(aliceState.action).toBe('idle');
+    expect(aliceState.vx).toBe(0);
+    expect(aliceState.vz).toBe(0);
+    expect(aliceState.rotationY).toBeCloseTo(Math.PI / 2, 4);
   });
 });

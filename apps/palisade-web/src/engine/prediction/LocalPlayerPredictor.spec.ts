@@ -1,0 +1,82 @@
+import { EMPTY_PLAYER_INPUT, PLAYER_MOVEMENT_CONFIG } from '@average.dev/palisade-shared';
+import { describe, expect, it } from 'vitest';
+import type { RenderPlayerBox } from '../core/SceneLayer';
+import { LocalPlayerPredictor } from './LocalPlayerPredictor';
+
+function createPlayer(overrides: Partial<RenderPlayerBox> = {}): RenderPlayerBox {
+  return {
+    sessionId: 'local-1',
+    name: 'Alice',
+    color: '#2F855A',
+    x: 0,
+    y: 0.5,
+    z: 0,
+    rotationY: 0,
+    vx: 0,
+    vz: 0,
+    action: 'idle',
+    lastInputSeq: 0,
+    isLocal: true,
+    ...overrides,
+  };
+}
+
+describe('LocalPlayerPredictor', () => {
+  it('syncs initial spawn once and steps locally without resetting on repeated spawn sync', () => {
+    const predictor = new LocalPlayerPredictor();
+    predictor.syncFromSpawn(createPlayer({ x: 1, z: 2 }));
+
+    predictor.stepFrame({ ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0 }, 0.5);
+    const moved = predictor.getState();
+    expect(moved).not.toBeNull();
+    expect(moved?.x).toBeCloseTo(1 + PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.5, 4);
+    expect(moved?.action).toBe('move');
+
+    // Repeated spawn sync for same session preserves local position
+    predictor.syncFromSpawn(createPlayer({ x: 0, z: 0 }));
+    expect(predictor.getState()?.x).toBeCloseTo(moved?.x ?? 0, 4);
+  });
+
+  it('drops acknowledged inputs and replays unacknowledged inputs on reconcile', () => {
+    const predictor = new LocalPlayerPredictor();
+    predictor.syncFromSpawn(createPlayer());
+
+    const input1 = { ...EMPTY_PLAYER_INPUT, forward: true, cameraYaw: 0, seq: 1 };
+    const input2 = { ...EMPTY_PLAYER_INPUT, forward: true, cameraYaw: 0, seq: 2 };
+
+    predictor.recordSentInput(input1, 0.1);
+    predictor.stepFrame(input1, 0.1);
+    predictor.recordSentInput(input2, 0.1);
+    predictor.stepFrame(input2, 0.1);
+
+    // Server acknowledges seq 1 at -0.6 and hasn't applied seq 2 yet
+    const serverZAfterSeq1 = -PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.1;
+    predictor.reconcile(
+      createPlayer({
+        z: serverZAfterSeq1,
+        rotationY: Math.PI,
+        lastInputSeq: 1,
+      })
+    );
+
+    const state = predictor.getState();
+    expect(state?.z).toBeCloseTo(-PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.2, 4);
+  });
+
+  it('snaps immediately when server discrepancy exceeds threshold and blends small drift', () => {
+    const predictor = new LocalPlayerPredictor();
+    predictor.syncFromSpawn(createPlayer({ x: 0, z: 0 }));
+
+    // Small drift (0.4 units) should blend smoothly instead of snapping
+    predictor.reconcile(createPlayer({ x: 0.4, z: 0, lastInputSeq: 0 }));
+    const blended = predictor.getState();
+    expect(blended?.x).toBeGreaterThan(0);
+    expect(blended?.x).toBeLessThan(0.4);
+
+    // Large drift (5.0 units) should snap immediately
+    predictor.reconcile(createPlayer({ x: 5.0, z: -2.0, lastInputSeq: 0 }));
+    const snapped = predictor.getState();
+    expect(snapped?.x).toBeCloseTo(5.0, 4);
+    expect(snapped?.z).toBeCloseTo(-2.0, 4);
+  });
+});

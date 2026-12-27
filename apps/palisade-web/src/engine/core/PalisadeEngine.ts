@@ -1,6 +1,12 @@
 import * as THREE from 'three';
-import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
-import type { SceneContext, SceneLayer, WorldRenderState } from './SceneLayer';
+import type { PlayerInputPayload } from '@average.dev/palisade-shared';
+import type { CameraModeId, CameraTarget } from '../camera/CameraMode';
+import { CameraRig } from '../camera/CameraRig';
+import type { MovementKeyState } from '../input/KeyboardMovementInput';
+import { LocalPlayerPredictor } from '../prediction/LocalPlayerPredictor';
+import type { RenderPlayerBox, SceneContext, SceneLayer, WorldRenderState } from './SceneLayer';
+
+export type LocalSimulationMode = 'none' | 'local' | 'networked';
 
 export interface PalisadeEngineOptions {
   container: HTMLElement;
@@ -8,6 +14,10 @@ export interface PalisadeEngineOptions {
   initialState?: WorldRenderState;
   rendererFactory?: (container: HTMLElement) => THREE.WebGLRenderer;
   enableControls?: boolean;
+  cameraMode?: CameraModeId;
+  localSimulationMode?: LocalSimulationMode;
+  movementInputProvider?: () => MovementKeyState | null;
+  onPointerLockChange?: (locked: boolean) => void;
 }
 
 const DEFAULT_CAMERA_POSITION = new THREE.Vector3(16, 15, 18);
@@ -31,9 +41,13 @@ function createDefaultRenderer(container: HTMLElement): THREE.WebGLRenderer {
   return renderer;
 }
 
+function findLocalPlayer(state: WorldRenderState): RenderPlayerBox | undefined {
+  return state.players.find((player) => player.isLocal);
+}
+
 /**
  * Pure Three.js engine decoupled from React and Colyseus.
- * Manages the WebGL renderer, camera, touch-friendly OrbitControls, RAF loop,
+ * Manages the WebGL renderer, camera rig, local prediction/simulation, RAF loop,
  * and an ordered stack of composable SceneLayer modules.
  */
 export class PalisadeEngine {
@@ -41,10 +55,13 @@ export class PalisadeEngine {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly renderer: THREE.WebGLRenderer;
-  private readonly controls: OrbitControls | null;
+  private readonly cameraRig: CameraRig;
+  private readonly localPredictor = new LocalPlayerPredictor();
   private readonly layers: SceneLayer[] = [];
   private readonly resizeObserver: ResizeObserver | null;
 
+  private localSimulationMode: LocalSimulationMode;
+  private movementInputProvider: (() => MovementKeyState | null) | null;
   private worldState: WorldRenderState;
   private rafId: number | null = null;
   private lastTimestampMs = 0;
@@ -53,6 +70,8 @@ export class PalisadeEngine {
   constructor(options: PalisadeEngineOptions) {
     this.container = options.container;
     this.worldState = options.initialState ?? { players: [] };
+    this.localSimulationMode = options.localSimulationMode ?? 'none';
+    this.movementInputProvider = options.movementInputProvider ?? null;
 
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
@@ -66,18 +85,18 @@ export class PalisadeEngine {
     this.renderer = factory(this.container);
     this.renderer.setSize(width, height, false);
 
-    if (options.enableControls !== false && this.renderer.domElement) {
-      this.controls = new OrbitControls(this.camera, this.renderer.domElement);
-      this.controls.enableDamping = true;
-      this.controls.dampingFactor = 0.08;
-      this.controls.maxPolarAngle = Math.PI / 2 - 0.05;
-      this.controls.minDistance = 4;
-      this.controls.maxDistance = 58;
-      this.controls.target.copy(DEFAULT_CAMERA_TARGET);
-      this.controls.update();
-    } else {
-      this.controls = null;
-    }
+    this.syncLocalPredictorFromWorldState(this.worldState);
+
+    this.cameraRig = new CameraRig({
+      context: {
+        camera: this.camera,
+        domElement: this.renderer.domElement ?? null,
+      },
+      initialMode: options.cameraMode ?? 'three-quarter',
+      initialTarget: this.getLocalCameraTarget(),
+      enableControls: options.enableControls !== false,
+      onPointerLockChange: options.onPointerLockChange,
+    });
 
     for (const layer of options.layers ?? []) {
       this.addLayer(layer);
@@ -107,7 +126,7 @@ export class PalisadeEngine {
     }
     layer.init(this.getContext());
     this.layers.push(layer);
-    layer.update?.(0, this.worldState);
+    layer.update?.(0, this.getRenderWorldState());
   }
 
   removeLayer(layerId: string): boolean {
@@ -124,24 +143,63 @@ export class PalisadeEngine {
     return this.layers.map((layer) => layer.id);
   }
 
+  setCameraMode(mode: CameraModeId): void {
+    if (this.disposed) {
+      return;
+    }
+    this.cameraRig.setMode(mode, this.getLocalCameraTarget());
+  }
+
+  getCameraMode(): CameraModeId {
+    return this.cameraRig.getModeId();
+  }
+
+  getCameraYaw(): number {
+    return this.cameraRig.getCameraYaw();
+  }
+
+  getAimRotationY(): number | undefined {
+    return this.cameraRig.getAimRotationY();
+  }
+
+  isPointerLocked(): boolean {
+    return this.cameraRig.isPointerLocked();
+  }
+
+  setMovementInputProvider(provider: (() => MovementKeyState | null) | null): void {
+    this.movementInputProvider = provider;
+  }
+
+  setLocalSimulationMode(mode: LocalSimulationMode): void {
+    this.localSimulationMode = mode;
+    if (mode === 'none') {
+      this.localPredictor.reset();
+    } else {
+      this.syncLocalPredictorFromWorldState(this.worldState);
+    }
+  }
+
+  recordSentInput(input: PlayerInputPayload, dtSeconds: number): void {
+    if (this.localSimulationMode !== 'networked') {
+      return;
+    }
+    this.localPredictor.recordSentInput(input, dtSeconds);
+  }
+
   setWorldState(nextState: WorldRenderState): void {
     this.worldState = nextState;
     if (this.disposed) {
       return;
     }
+    this.syncLocalPredictorFromWorldState(nextState);
+    const renderState = this.getRenderWorldState();
     for (const layer of this.layers) {
-      layer.update?.(0, this.worldState);
+      layer.update?.(0, renderState);
     }
   }
 
   resetCamera(): void {
-    this.camera.position.copy(DEFAULT_CAMERA_POSITION);
-    if (this.controls) {
-      this.controls.target.copy(DEFAULT_CAMERA_TARGET);
-      this.controls.update();
-    } else {
-      this.camera.lookAt(DEFAULT_CAMERA_TARGET);
-    }
+    this.cameraRig.reset(this.getLocalCameraTarget());
   }
 
   handleResize(): void {
@@ -159,9 +217,21 @@ export class PalisadeEngine {
     if (this.disposed) {
       return;
     }
-    this.controls?.update();
+
+    this.stepLocalPrediction(dtSeconds);
+    let renderState = this.getRenderWorldState();
+    this.cameraRig.update(dtSeconds, this.getLocalCameraTarget(renderState));
+
+    if (this.localSimulationMode !== 'none') {
+      const aimRotationY = this.cameraRig.getAimRotationY();
+      if (aimRotationY !== undefined) {
+        this.localPredictor.setAimRotationY(aimRotationY);
+        renderState = this.getRenderWorldState();
+      }
+    }
+
     for (const layer of this.layers) {
-      layer.update?.(dtSeconds, this.worldState);
+      layer.update?.(dtSeconds, renderState);
     }
     this.renderer.render(this.scene, this.camera);
   }
@@ -199,7 +269,7 @@ export class PalisadeEngine {
     this.disposed = true;
     this.stop();
     this.resizeObserver?.disconnect();
-    this.controls?.dispose();
+    this.cameraRig.dispose();
 
     for (let i = this.layers.length - 1; i >= 0; i -= 1) {
       this.layers[i].dispose();
@@ -211,5 +281,81 @@ export class PalisadeEngine {
     if (canvas && canvas.parentElement === this.container) {
       this.container.removeChild(canvas);
     }
+  }
+
+  private syncLocalPredictorFromWorldState(state: WorldRenderState): void {
+    if (this.localSimulationMode === 'none') {
+      return;
+    }
+    const localPlayer = findLocalPlayer(state);
+    if (!localPlayer) {
+      this.localPredictor.reset();
+      return;
+    }
+    if (this.localSimulationMode === 'networked') {
+      this.localPredictor.reconcile(localPlayer);
+    } else {
+      this.localPredictor.syncFromSpawn(localPlayer);
+    }
+  }
+
+  private stepLocalPrediction(dtSeconds: number): void {
+    if (this.localSimulationMode === 'none' || dtSeconds <= 0) {
+      return;
+    }
+    const keys = this.movementInputProvider?.();
+    if (!keys) {
+      return;
+    }
+    this.localPredictor.stepFrame(
+      {
+        forward: keys.forward,
+        backward: keys.backward,
+        left: keys.left,
+        right: keys.right,
+        cameraYaw: this.cameraRig.getCameraYaw(),
+        aimRotationY: this.cameraRig.getAimRotationY(),
+      },
+      dtSeconds
+    );
+  }
+
+  private getRenderWorldState(): WorldRenderState {
+    if (this.localSimulationMode === 'none') {
+      return this.worldState;
+    }
+    const predicted = this.localPredictor.getState();
+    if (!predicted) {
+      return this.worldState;
+    }
+    return {
+      players: this.worldState.players.map((player) =>
+        player.sessionId === predicted.sessionId
+          ? {
+              ...player,
+              x: predicted.x,
+              y: predicted.y,
+              z: predicted.z,
+              rotationY: predicted.rotationY,
+              vx: predicted.vx,
+              vz: predicted.vz,
+              action: predicted.action,
+            }
+          : player
+      ),
+    };
+  }
+
+  private getLocalCameraTarget(state: WorldRenderState = this.getRenderWorldState()): CameraTarget | null {
+    const local = findLocalPlayer(state);
+    if (!local) {
+      return null;
+    }
+    return {
+      x: local.x,
+      y: local.y,
+      z: local.z,
+      rotationY: local.rotationY ?? 0,
+    };
   }
 }

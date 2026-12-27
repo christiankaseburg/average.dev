@@ -1,0 +1,133 @@
+import { normalizeYaw } from '@average.dev/palisade-shared';
+import type {
+  CameraControlInput,
+  CameraMode,
+  CameraModeContext,
+  CameraTarget,
+} from './CameraMode';
+
+const DEFAULT_DISTANCE = 4.6;
+const SHOULDER_RIGHT_OFFSET = 0.72;
+const FOCUS_HEIGHT = 1.15;
+const DEFAULT_PITCH = 0.18;
+const MIN_PITCH = -0.35;
+const MAX_PITCH = 1.15;
+const MIN_GROUND_Y = 0.35;
+
+const OTS_LOOK_YAW_SENSITIVITY = 0.0024;
+const OTS_LOOK_PITCH_SENSITIVITY = 0.0022;
+const FOLLOW_DAMPING = 18;
+const LOOK_AHEAD_DISTANCE = 20;
+
+function clamp(value: number, min: number, max: number): number {
+  return Math.max(min, Math.min(max, value));
+}
+
+/**
+ * Over-the-shoulder third-person shooter camera.
+ * Driven exclusively by Pointer Lock mouse deltas (unclamped 360° yaw, clamped pitch).
+ * Positions slightly behind and to the right of the player pivot and aims straight downrange.
+ */
+export class ThirdPersonCameraMode implements CameraMode {
+  readonly id = 'third-person' as const;
+  readonly usesPointerLock = true;
+
+  private ctx: CameraModeContext | null = null;
+  private focusX = 0;
+  private focusY = 0.5 + FOCUS_HEIGHT;
+  private focusZ = 0;
+
+  private yaw = Math.PI;
+  private pitch = DEFAULT_PITCH;
+
+  activate(ctx: CameraModeContext, target: CameraTarget | null): void {
+    this.ctx = ctx;
+    this.reset(target);
+  }
+
+  update(dtSeconds: number, target: CameraTarget | null, input: CameraControlInput): void {
+    if (!this.ctx) {
+      return;
+    }
+
+    if (input.pointerLookDeltaX !== 0) {
+      // Unclamped 360° yaw rotation driven directly by mouse delta
+      this.yaw -= input.pointerLookDeltaX * OTS_LOOK_YAW_SENSITIVITY;
+    }
+    if (input.pointerLookDeltaY !== 0) {
+      // Clamped pitch to prevent flipping over or under the player
+      this.pitch = clamp(
+        this.pitch + input.pointerLookDeltaY * OTS_LOOK_PITCH_SENSITIVITY,
+        MIN_PITCH,
+        MAX_PITCH
+      );
+    }
+
+    const followAlpha = dtSeconds > 0 ? 1 - Math.exp(-FOLLOW_DAMPING * dtSeconds) : 1;
+
+    if (target) {
+      const rightX = Math.cos(this.yaw);
+      const rightZ = -Math.sin(this.yaw);
+      const desiredX = target.x + rightX * SHOULDER_RIGHT_OFFSET;
+      const desiredY = target.y + FOCUS_HEIGHT;
+      const desiredZ = target.z + rightZ * SHOULDER_RIGHT_OFFSET;
+
+      this.focusX += (desiredX - this.focusX) * followAlpha;
+      this.focusY += (desiredY - this.focusY) * followAlpha;
+      this.focusZ += (desiredZ - this.focusZ) * followAlpha;
+    }
+
+    this.applyCameraPose();
+  }
+
+  getCameraYaw(): number {
+    return normalizeYaw(this.yaw);
+  }
+
+  getAimRotationY(): number {
+    // Camera looks along (-sin(yaw), -cos(yaw)); player +Z visor faces (sin(rotY), cos(rotY)).
+    return normalizeYaw(this.yaw + Math.PI);
+  }
+
+  reset(target: CameraTarget | null): void {
+    this.yaw = target ? normalizeYaw(target.rotationY + Math.PI) : Math.PI;
+    this.pitch = DEFAULT_PITCH;
+
+    const rightX = Math.cos(this.yaw);
+    const rightZ = -Math.sin(this.yaw);
+
+    if (target) {
+      this.focusX = target.x + rightX * SHOULDER_RIGHT_OFFSET;
+      this.focusY = target.y + FOCUS_HEIGHT;
+      this.focusZ = target.z + rightZ * SHOULDER_RIGHT_OFFSET;
+    } else {
+      this.focusX = rightX * SHOULDER_RIGHT_OFFSET;
+      this.focusY = 0.5 + FOCUS_HEIGHT;
+      this.focusZ = rightZ * SHOULDER_RIGHT_OFFSET;
+    }
+
+    this.applyCameraPose();
+  }
+
+  private applyCameraPose(): void {
+    if (!this.ctx) {
+      return;
+    }
+
+    const cosPitch = Math.cos(this.pitch);
+    const sinPitch = Math.sin(this.pitch);
+    const sinYaw = Math.sin(this.yaw);
+    const cosYaw = Math.cos(this.yaw);
+
+    const camX = this.focusX + sinYaw * cosPitch * DEFAULT_DISTANCE;
+    const camY = Math.max(MIN_GROUND_Y, this.focusY + sinPitch * DEFAULT_DISTANCE);
+    const camZ = this.focusZ + cosYaw * cosPitch * DEFAULT_DISTANCE;
+
+    const lookX = camX - sinYaw * cosPitch * LOOK_AHEAD_DISTANCE;
+    const lookY = camY - sinPitch * LOOK_AHEAD_DISTANCE;
+    const lookZ = camZ - cosYaw * cosPitch * LOOK_AHEAD_DISTANCE;
+
+    this.ctx.camera.position.set(camX, camY, camZ);
+    this.ctx.camera.lookAt(lookX, lookY, lookZ);
+  }
+}

@@ -25,6 +25,7 @@ describe('DevStudioView', () => {
   it('renders side navigation with Playground as the first and active tool', () => {
     const onSelectTool = vi.fn();
     const onResetCamera = vi.fn();
+    const onChangeCameraMode = vi.fn();
     const onOpenNav = vi.fn();
     const onCloseNav = vi.fn();
     const onBack = vi.fn();
@@ -36,9 +37,11 @@ describe('DevStudioView', () => {
           activeTool="playground"
           players={[defaultPlayer]}
           resetCameraSeq={0}
+          cameraMode="three-quarter"
           isNavOpen={false}
           onSelectTool={onSelectTool}
           onResetCamera={onResetCamera}
+          onChangeCameraMode={onChangeCameraMode}
           onOpenNav={onOpenNav}
           onCloseNav={onCloseNav}
           onBack={onBack}
@@ -63,10 +66,12 @@ describe('DevStudioView', () => {
     expect(screen.queryByRole('button', { name: 'Add preview box' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Remove preview box' })).not.toBeInTheDocument();
 
+    fireEvent.click(screen.getByRole('button', { name: '3rd Person' }));
     fireEvent.click(screen.getByRole('button', { name: 'Reset camera' }));
     fireEvent.click(screen.getByRole('button', { name: 'Open tools navigation' }));
     fireEvent.click(screen.getByRole('button', { name: 'Back to Menu', hidden: true }));
 
+    expect(onChangeCameraMode).toHaveBeenCalledWith('third-person');
     expect(onResetCamera).toHaveBeenCalledTimes(1);
     expect(onOpenNav).toHaveBeenCalledTimes(1);
     expect(onBack).toHaveBeenCalledTimes(1);
@@ -82,9 +87,11 @@ describe('DevStudioView', () => {
           activeTool="playground"
           players={[defaultPlayer]}
           resetCameraSeq={0}
+          cameraMode="three-quarter"
           isNavOpen={true}
           onSelectTool={vi.fn()}
           onResetCamera={vi.fn()}
+          onChangeCameraMode={vi.fn()}
           onOpenNav={vi.fn()}
           onCloseNav={onCloseNav}
           onBack={vi.fn()}

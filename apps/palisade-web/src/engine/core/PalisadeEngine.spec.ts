@@ -79,4 +79,75 @@ describe('PalisadeEngine', () => {
     expect(() => engine.addLayer(createSpyLayer('dup').layer)).toThrow(/already registered/);
     engine.dispose();
   });
+
+  it('switches camera modes and steps local player movement during renderFrame', () => {
+    const container = document.createElement('div');
+    const spy = createSpyLayer('spy');
+    let keys = { forward: true, backward: false, left: false, right: false };
+
+    const engine = new PalisadeEngine({
+      container,
+      layers: [spy.layer],
+      enableControls: false,
+      cameraMode: 'three-quarter',
+      localSimulationMode: 'local',
+      movementInputProvider: () => keys,
+      initialState: {
+        players: [
+          {
+            sessionId: 'local-1',
+            name: 'Alice',
+            color: '#2F855A',
+            x: 0,
+            y: 0.5,
+            z: 0,
+            rotationY: 0,
+            isLocal: true,
+          },
+        ],
+      },
+      rendererFactory: createStubRenderer,
+    });
+
+    expect(engine.getCameraMode()).toBe('three-quarter');
+    const yawBefore = engine.getCameraYaw();
+
+    // Moving forward preserves alignment with the active 3/4 camera yaw
+    engine.renderFrame(0.2);
+    const afterForward = spy.update.mock.calls.at(-1)?.[1] as WorldRenderState;
+    expect(Math.hypot(afterForward.players[0].x, afterForward.players[0].z)).toBeGreaterThan(0.5);
+    expect(afterForward.players[0].action).toBe('move');
+
+    // Moving right turns the player perpendicular to the 3/4 camera yaw
+    keys = { forward: false, backward: false, left: false, right: true };
+    engine.renderFrame(0.2);
+    const afterRight = spy.update.mock.calls.at(-1)?.[1] as WorldRenderState;
+    const expectedThirdPersonYaw = Math.atan2(
+      Math.sin((afterRight.players[0].rotationY ?? 0) + Math.PI),
+      Math.cos((afterRight.players[0].rotationY ?? 0) + Math.PI)
+    );
+
+    engine.setCameraMode('third-person');
+    expect(engine.getCameraMode()).toBe('third-person');
+    expect(engine.getCameraYaw()).toBeCloseTo(expectedThirdPersonYaw, 4);
+    expect(engine.getCameraYaw()).not.toBeCloseTo(yawBefore, 2);
+    expect(engine.getAimRotationY()).toBeCloseTo(afterRight.players[0].rotationY ?? 0, 4);
+
+    // Strafing right in OTS moves sideways while keeping character facing camera downrange
+    const xBeforeStrafe = afterRight.players[0].x;
+    const zBeforeStrafe = afterRight.players[0].z;
+    const aimBeforeStrafe = engine.getAimRotationY() ?? 0;
+    keys = { forward: false, backward: false, left: false, right: true };
+    engine.renderFrame(0.2);
+    const afterStrafe = spy.update.mock.calls.at(-1)?.[1] as WorldRenderState;
+    expect(
+      Math.hypot(afterStrafe.players[0].x - xBeforeStrafe, afterStrafe.players[0].z - zBeforeStrafe)
+    ).toBeGreaterThan(0.5);
+    expect(afterStrafe.players[0].rotationY).toBeCloseTo(aimBeforeStrafe, 4);
+
+    engine.setCameraMode('three-quarter');
+    expect(engine.getAimRotationY()).toBeUndefined();
+
+    engine.dispose();
+  });
 });
