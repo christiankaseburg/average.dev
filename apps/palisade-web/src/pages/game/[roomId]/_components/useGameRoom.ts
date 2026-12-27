@@ -1,13 +1,17 @@
 import type { Room } from '@colyseus/sdk';
 import {
+  CORE_STRUCTURES,
   PALISADE_MESSAGES,
   SIM_RATE_HZ,
   normalizeYaw,
   type PlayerAction,
   type PlayerInputPayload,
+  type StructurePlacementInput,
+  type StructureSnapshot,
 } from '@average.dev/palisade-shared';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useBuildMode } from '../../../../components/builder/useBuildMode';
 import type { CameraModeId } from '../../../../engine/camera/CameraMode';
 import type { PalisadeEngine } from '../../../../engine/core/PalisadeEngine';
 import type { RenderPlayerBox } from '../../../../engine/core/SceneLayer';
@@ -33,11 +37,69 @@ interface RawPlayerBoxState {
   joinOrder?: number;
 }
 
+interface RawStructureState {
+  id?: string;
+  structureId?: string;
+  x?: number;
+  y?: number;
+  z?: number;
+  rotationY?: number;
+  ownerSessionId?: string;
+  createdAt?: number;
+}
+
 interface RawPalisadeState {
   gameName?: string;
   players?: Iterable<RawPlayerBoxState> & {
     forEach?: (cb: (player: RawPlayerBoxState, key: string) => void) => void;
   };
+  structures?: Iterable<RawStructureState> & {
+    forEach?: (cb: (structure: RawStructureState, key: string) => void) => void;
+  };
+}
+
+function buildStructuresSignature(structures: StructureSnapshot[]): string {
+  return structures
+    .map((s) => `${s.id}:${s.structureId}:${s.x}:${s.z}:${s.rotationY}`)
+    .join('|');
+}
+
+function extractStructures(room: Room): StructureSnapshot[] {
+  const rawState = room.state as RawPalisadeState | undefined;
+  if (!rawState?.structures) {
+    return [];
+  }
+
+  const structures: StructureSnapshot[] = [];
+  const collect = (item: RawStructureState, key: string): void => {
+    const id = item.id || key;
+    if (!id || !item.structureId) {
+      return;
+    }
+    structures.push({
+      id,
+      structureId: item.structureId,
+      x: typeof item.x === 'number' ? item.x : 0,
+      y: typeof item.y === 'number' ? item.y : 0,
+      z: typeof item.z === 'number' ? item.z : 0,
+      rotationY: typeof item.rotationY === 'number' ? item.rotationY : 0,
+      ownerSessionId: item.ownerSessionId || '',
+      createdAt: typeof item.createdAt === 'number' ? item.createdAt : 0,
+    });
+  };
+
+  if (typeof rawState.structures.forEach === 'function') {
+    rawState.structures.forEach(collect);
+  } else {
+    let idx = 0;
+    for (const item of rawState.structures) {
+      collect(item, item.id || String(idx));
+      idx += 1;
+    }
+  }
+
+  structures.sort((a, b) => a.createdAt - b.createdAt || a.id.localeCompare(b.id));
+  return structures;
 }
 
 function buildRosterSignature(gameName: string, players: RenderPlayerBox[]): string {
@@ -120,6 +182,7 @@ interface GameRoomState {
   status: ConnectionStatus;
   gameName: string;
   players: RenderPlayerBox[];
+  structures: StructureSnapshot[];
   error: string;
   copied: boolean;
   resetCameraSeq: number;
@@ -129,6 +192,7 @@ interface GameRoomState {
 type GameRoomAction =
   | { type: 'CONNECT_STARTED' }
   | { type: 'STATE_SYNCED'; payload: { gameName: string; players: RenderPlayerBox[] } }
+  | { type: 'STRUCTURES_SYNCED'; payload: StructureSnapshot[] }
   | { type: 'CONNECT_FAILED'; payload: string }
   | { type: 'SET_COPIED'; payload: boolean }
   | { type: 'CAMERA_RESET_REQUESTED' }
@@ -146,6 +210,8 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
         players: action.payload.players,
         error: '',
       };
+    case 'STRUCTURES_SYNCED':
+      return { ...state, structures: action.payload };
     case 'CONNECT_FAILED':
       return { ...state, status: 'error', error: action.payload };
     case 'SET_COPIED':
@@ -163,10 +229,12 @@ export function useGameRoom(roomId: string) {
   const navigate = useNavigate();
   const { playerName, consumeRoomIfMatches, setActiveRoom, leaveActiveRoom } = useGameSession();
   const [activeRoomRef, setActiveRoomRef] = useState<Room | null>(null);
+  const [engineInstance, setEngineInstance] = useState<PalisadeEngine | null>(null);
   const [isPointerLocked, setIsPointerLocked] = useState(false);
   const engineRef = useRef<PalisadeEngine | null>(null);
   const movementInputRef = useRef<KeyboardMovementInput | null>(null);
   const rosterSignatureRef = useRef('');
+  const structuresSignatureRef = useRef('');
   const inputSeqRef = useRef(0);
   const lastSentYawRef = useRef(0);
   const lastSentHasAimRef = useRef(false);
@@ -176,6 +244,7 @@ export function useGameRoom(roomId: string) {
     status: 'connecting',
     gameName: 'Palisade Game',
     players: [],
+    structures: [],
     error: '',
     copied: false,
     resetCameraSeq: 0,
@@ -191,14 +260,23 @@ export function useGameRoom(roomId: string) {
     let cancelled = false;
     let joinedRoom: Room | null = null;
     rosterSignatureRef.current = '';
+    structuresSignatureRef.current = '';
 
     const syncSnapshot = (room: Room, forceRosterSync: boolean): void => {
       const rawState = room.state as RawPalisadeState | undefined;
       const gameName = rawState?.gameName || 'Palisade Game';
       const players = extractPlayers(room);
+      const structures = extractStructures(room);
 
       // Push continuous transforms directly to the 3D engine to avoid 20Hz React re-renders.
       engineRef.current?.setWorldState({ players });
+
+      const nextStructuresSignature = buildStructuresSignature(structures);
+      if (forceRosterSync || nextStructuresSignature !== structuresSignatureRef.current) {
+        structuresSignatureRef.current = nextStructuresSignature;
+        engineRef.current?.setStructures(structures);
+        dispatch({ type: 'STRUCTURES_SYNCED', payload: structures });
+      }
 
       const nextSignature = buildRosterSignature(gameName, players);
       if (forceRosterSync || nextSignature !== rosterSignatureRef.current) {
@@ -321,7 +399,27 @@ export function useGameRoom(roomId: string) {
 
   const handleEngineReady = useCallback((engine: PalisadeEngine | null): void => {
     engineRef.current = engine;
+    setEngineInstance(engine);
   }, []);
+
+  const handlePlaceStructures = useCallback(
+    (placements: StructurePlacementInput[]): void => {
+      if (!activeRoomRef || placements.length === 0) {
+        return;
+      }
+      activeRoomRef.send(PALISADE_MESSAGES.PLACE_STRUCTURES, { placements });
+    },
+    [activeRoomRef]
+  );
+
+  const isConnected = Boolean(activeRoomRef) && state.status === 'connected';
+  const buildMode = useBuildMode({
+    catalog: CORE_STRUCTURES,
+    structures: state.structures,
+    engine: engineInstance,
+    enabled: isConnected,
+    onPlaceStructures: handlePlaceStructures,
+  });
 
   const getMovementInput = useCallback((): MovementKeyState | null => {
     return movementInputRef.current?.getState() ?? null;
@@ -363,7 +461,9 @@ export function useGameRoom(roomId: string) {
     roomId,
     shareUrl,
     isPointerLocked,
-    isConnected: Boolean(activeRoomRef) && state.status === 'connected',
+    isConnected,
+    buildCatalog: CORE_STRUCTURES,
+    buildMode,
     handleCopyShareLink,
     handleLeaveGame,
     handleResetCamera,

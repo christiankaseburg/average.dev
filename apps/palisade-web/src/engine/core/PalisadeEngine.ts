@@ -1,10 +1,19 @@
 import * as THREE from 'three';
-import type { PlayerInputPayload } from '@average.dev/palisade-shared';
+import type {
+  PlayerInputPayload,
+  StructureSnapshot,
+} from '@average.dev/palisade-shared';
 import type { CameraModeId, CameraTarget } from '../camera/CameraMode';
 import { CameraRig } from '../camera/CameraRig';
 import type { MovementKeyState } from '../input/KeyboardMovementInput';
 import { LocalPlayerPredictor } from '../prediction/LocalPlayerPredictor';
-import type { RenderPlayerBox, SceneContext, SceneLayer, WorldRenderState } from './SceneLayer';
+import type {
+  BuildPreviewState,
+  RenderPlayerBox,
+  SceneContext,
+  SceneLayer,
+  WorldRenderState,
+} from './SceneLayer';
 
 export type LocalSimulationMode = 'none' | 'local' | 'networked';
 
@@ -59,10 +68,14 @@ export class PalisadeEngine {
   private readonly localPredictor = new LocalPlayerPredictor();
   private readonly layers: SceneLayer[] = [];
   private readonly resizeObserver: ResizeObserver | null;
+  private readonly raycaster = new THREE.Raycaster();
+  private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
 
   private localSimulationMode: LocalSimulationMode;
   private movementInputProvider: (() => MovementKeyState | null) | null;
   private worldState: WorldRenderState;
+  private structuresOverride: StructureSnapshot[] | undefined;
+  private buildPreviewOverride: BuildPreviewState | null | undefined;
   private rafId: number | null = null;
   private lastTimestampMs = 0;
   private disposed = false;
@@ -166,6 +179,66 @@ export class PalisadeEngine {
     return this.cameraRig.isPointerLocked();
   }
 
+  getCanvasElement(): HTMLCanvasElement | null {
+    return this.renderer.domElement ?? null;
+  }
+
+  getContainerElement(): HTMLElement {
+    return this.container;
+  }
+
+  exitPointerLock(): void {
+    if (!this.disposed) {
+      this.cameraRig.exitPointerLock();
+    }
+  }
+
+  /**
+   * Intersects a viewport client coordinate with the Y = 0 ground plane.
+   */
+  screenToGroundPoint(clientX: number, clientY: number): { x: number; z: number } | null {
+    if (this.disposed) {
+      return null;
+    }
+    const canvas = this.renderer.domElement;
+    if (!canvas) {
+      return null;
+    }
+    const rect = canvas.getBoundingClientRect();
+    if (rect.width <= 0 || rect.height <= 0) {
+      return null;
+    }
+
+    const ndc = new THREE.Vector2(
+      ((clientX - rect.left) / rect.width) * 2 - 1,
+      -((clientY - rect.top) / rect.height) * 2 + 1
+    );
+    this.camera.updateMatrixWorld();
+    this.raycaster.setFromCamera(ndc, this.camera);
+
+    const hit = new THREE.Vector3();
+    if (!this.raycaster.ray.intersectPlane(this.groundPlane, hit)) {
+      return null;
+    }
+    return { x: hit.x, z: hit.z };
+  }
+
+  setStructures(structures: StructureSnapshot[]): void {
+    this.structuresOverride = structures;
+    if (this.disposed) {
+      return;
+    }
+    this.notifyLayers();
+  }
+
+  setBuildPreview(buildPreview: BuildPreviewState | null): void {
+    this.buildPreviewOverride = buildPreview;
+    if (this.disposed) {
+      return;
+    }
+    this.notifyLayers();
+  }
+
   setMovementInputProvider(provider: (() => MovementKeyState | null) | null): void {
     this.movementInputProvider = provider;
   }
@@ -188,14 +261,17 @@ export class PalisadeEngine {
 
   setWorldState(nextState: WorldRenderState): void {
     this.worldState = nextState;
+    if (nextState.structures !== undefined) {
+      this.structuresOverride = nextState.structures;
+    }
+    if (nextState.buildPreview !== undefined) {
+      this.buildPreviewOverride = nextState.buildPreview;
+    }
     if (this.disposed) {
       return;
     }
     this.syncLocalPredictorFromWorldState(nextState);
-    const renderState = this.getRenderWorldState();
-    for (const layer of this.layers) {
-      layer.update?.(0, renderState);
-    }
+    this.notifyLayers();
   }
 
   resetCamera(): void {
@@ -320,30 +396,51 @@ export class PalisadeEngine {
     );
   }
 
+  private notifyLayers(): void {
+    const renderState = this.getRenderWorldState();
+    for (const layer of this.layers) {
+      layer.update?.(0, renderState);
+    }
+  }
+
   private getRenderWorldState(): WorldRenderState {
-    if (this.localSimulationMode === 'none') {
+    const predicted =
+      this.localSimulationMode !== 'none' ? this.localPredictor.getState() : null;
+    const hasOverrides =
+      this.structuresOverride !== undefined || this.buildPreviewOverride !== undefined;
+
+    if (!predicted && !hasOverrides) {
       return this.worldState;
     }
-    const predicted = this.localPredictor.getState();
-    if (!predicted) {
-      return this.worldState;
-    }
-    return {
-      players: this.worldState.players.map((player) =>
-        player.sessionId === predicted.sessionId
-          ? {
-              ...player,
-              x: predicted.x,
-              y: predicted.y,
-              z: predicted.z,
-              rotationY: predicted.rotationY,
-              vx: predicted.vx,
-              vz: predicted.vz,
-              action: predicted.action,
-            }
-          : player
-      ),
+
+    const players = predicted
+      ? this.worldState.players.map((player) =>
+          player.sessionId === predicted.sessionId
+            ? {
+                ...player,
+                x: predicted.x,
+                y: predicted.y,
+                z: predicted.z,
+                rotationY: predicted.rotationY,
+                vx: predicted.vx,
+                vz: predicted.vz,
+                action: predicted.action,
+              }
+            : player
+        )
+      : this.worldState.players;
+
+    const merged: WorldRenderState = {
+      ...this.worldState,
+      players,
     };
+    if (this.structuresOverride !== undefined) {
+      merged.structures = this.structuresOverride;
+    }
+    if (this.buildPreviewOverride !== undefined) {
+      merged.buildPreview = this.buildPreviewOverride;
+    }
+    return merged;
   }
 
   private getLocalCameraTarget(state: WorldRenderState = this.getRenderWorldState()): CameraTarget | null {

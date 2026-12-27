@@ -15,6 +15,14 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
       gameName={room.state.gameName}
       shareUrl={room.shareUrl}
       players={room.state.players}
+      structures={room.state.structures}
+      buildCatalog={room.buildCatalog}
+      isBuildMode={room.buildMode.isBuildMode}
+      selectedStructureId={room.buildMode.selectedStructureId}
+      buildRotationDeg={room.buildMode.rotationDeg}
+      onToggleBuildMode={room.buildMode.toggleBuildMode}
+      onSelectStructure={room.buildMode.selectStructure}
+      onRotateBuild={room.buildMode.rotate}
       error={room.state.error}
       copied={room.state.copied}
       resetCameraSeq={room.state.resetCameraSeq}

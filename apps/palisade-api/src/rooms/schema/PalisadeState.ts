@@ -17,9 +17,21 @@ export class PlayerSchema extends Schema {
   @type('boolean') connected = true;
 }
 
+export class StructureSchema extends Schema {
+  @type('string') id = '';
+  @type('string') structureId = '';
+  @type('float32') x = 0;
+  @type('float32') y = 0;
+  @type('float32') z = 0;
+  @type('float32') rotationY = 0;
+  @type('string') ownerSessionId = '';
+  @type('float64') createdAt = 0;
+}
+
 export class PalisadeState extends Schema {
   @type('string') gameName = '';
   @type('string') hostSessionId = '';
   @type('float64') createdAt = 0;
   @type({ map: PlayerSchema }) players = new MapSchema<PlayerSchema>();
+  @type({ map: StructureSchema }) structures = new MapSchema<StructureSchema>();
 }

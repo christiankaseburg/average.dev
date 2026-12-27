@@ -28,8 +28,17 @@ export const PLAYER_MOVEMENT_CONFIG = {
   halfExtent: PLAYER_BOX_CONFIG.width / 2,
 } as const;
 
+export const WORLD_GRID_CONFIG = {
+  unitMeters: 1,
+  cellSize: 1,
+  rotationStepRad: Math.PI / 2,
+  maxBuildBatchSize: 64,
+} as const;
+
 export const PALISADE_MESSAGES = {
   PLAYER_INPUT: 'player_input',
+  PLACE_STRUCTURES: 'place_structures',
+  REMOVE_STRUCTURE: 'remove_structure',
 } as const;
 
 /**

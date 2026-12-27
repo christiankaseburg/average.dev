@@ -102,4 +102,47 @@ describe('DevStudioView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Close tools navigation' }));
     expect(onCloseNav).toHaveBeenCalledTimes(1);
   });
+
+  it('passes extended playground catalog and clear action to BuildPalette', () => {
+    const onClearStructures = vi.fn();
+
+    render(
+      <ChakraProvider value={system}>
+        <DevStudioView
+          tools={STUDIO_TOOLS}
+          activeTool="playground"
+          players={[defaultPlayer]}
+          structures={[
+            {
+              id: 'p1',
+              structureId: 'wall',
+              x: 0.5,
+              y: 0,
+              z: 0.5,
+              rotationY: 0,
+              ownerSessionId: 'playground-0',
+              createdAt: 1,
+            },
+          ]}
+          isBuildMode={true}
+          selectedStructureId="wall"
+          onClearStructures={onClearStructures}
+          resetCameraSeq={0}
+          cameraMode="three-quarter"
+          isNavOpen={false}
+          onSelectTool={vi.fn()}
+          onResetCamera={vi.fn()}
+          onChangeCameraMode={vi.fn()}
+          onOpenNav={vi.fn()}
+          onCloseNav={vi.fn()}
+          onBack={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByRole('button', { name: /Gatehouse/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Watchtower/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
+    expect(onClearStructures).toHaveBeenCalledTimes(1);
+  });
 });

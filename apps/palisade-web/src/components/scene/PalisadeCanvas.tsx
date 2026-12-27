@@ -1,21 +1,29 @@
 import { Box } from '@chakra-ui/react';
 import { useEffect, useRef } from 'react';
+import type { StructureSnapshot } from '@average.dev/palisade-shared';
 import type { CameraModeId } from '../../engine/camera/CameraMode';
 import {
   PalisadeEngine,
   type LocalSimulationMode,
 } from '../../engine/core/PalisadeEngine';
-import type { RenderPlayerBox } from '../../engine/core/SceneLayer';
+import type {
+  BuildPreviewState,
+  RenderPlayerBox,
+} from '../../engine/core/SceneLayer';
 import type { MovementKeyState } from '../../engine/input/KeyboardMovementInput';
+import { BuildPreviewLayer } from '../../engine/layers/BuildPreviewLayer';
 import {
   EnvironmentLayer,
   type EnvironmentLayerOptions,
 } from '../../engine/layers/EnvironmentLayer';
 import { PlayerBoxLayer } from '../../engine/layers/PlayerBoxLayer';
+import { StructureLayer } from '../../engine/layers/StructureLayer';
 import { UvEditorMapLayer } from '../../engine/layers/UvEditorMapLayer';
 
 export interface PalisadeCanvasProps {
   players: RenderPlayerBox[];
+  structures?: StructureSnapshot[];
+  buildPreview?: BuildPreviewState | null;
   resetCameraSeq?: number;
   ariaLabel?: string;
   environmentOptions?: EnvironmentLayerOptions;
@@ -28,11 +36,13 @@ export interface PalisadeCanvasProps {
 
 /**
  * Thin React bridge around the pure Three.js PalisadeEngine.
- * Mounts the shared layered scene (Environment -> UvEditorMap -> PlayerBoxes)
+ * Mounts the shared layered scene (Environment -> UvEditorMap -> PlayerBoxes -> Structures -> BuildPreview)
  * and forwards state updates without recreating the WebGL context.
  */
 export function PalisadeCanvas({
   players,
+  structures,
+  buildPreview,
   resetCameraSeq = 0,
   ariaLabel = 'Palisade 3D viewport',
   environmentOptions,
@@ -63,8 +73,14 @@ export function PalisadeCanvas({
         new EnvironmentLayer(environmentOptions),
         new UvEditorMapLayer(),
         new PlayerBoxLayer(),
+        new StructureLayer(),
+        new BuildPreviewLayer(),
       ],
-      initialState: { players },
+      initialState: {
+        players,
+        ...(structures !== undefined ? { structures } : {}),
+        ...(buildPreview !== undefined ? { buildPreview } : {}),
+      },
       cameraMode,
       localSimulationMode,
       movementInputProvider: () => movementInputProviderRef.current?.() ?? null,
@@ -86,6 +102,18 @@ export function PalisadeCanvas({
   useEffect(() => {
     engineRef.current?.setWorldState({ players });
   }, [players]);
+
+  useEffect(() => {
+    if (structures !== undefined) {
+      engineRef.current?.setStructures(structures);
+    }
+  }, [structures]);
+
+  useEffect(() => {
+    if (buildPreview !== undefined) {
+      engineRef.current?.setBuildPreview(buildPreview);
+    }
+  }, [buildPreview]);
 
   useEffect(() => {
     engineRef.current?.setCameraMode(cameraMode);

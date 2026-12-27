@@ -1,6 +1,13 @@
 import { Box, Button, Flex, HStack, Text } from '@chakra-ui/react';
 import { Menu, RotateCcw } from 'lucide-react';
-import type { StudioToolDefinition, StudioToolId } from '@average.dev/palisade-shared';
+import {
+  PLAYGROUND_STRUCTURES,
+  type StructureDefinition,
+  type StructureSnapshot,
+  type StudioToolDefinition,
+  type StudioToolId,
+} from '@average.dev/palisade-shared';
+import { BuildPalette } from '../../../components/builder/BuildPalette';
 import { CameraModeToggle } from '../../../components/scene/CameraModeToggle';
 import { PalisadeCanvas } from '../../../components/scene/PalisadeCanvas';
 import type { CameraModeId } from '../../../engine/camera/CameraMode';
@@ -20,6 +27,15 @@ export interface DevStudioViewProps {
   tools: readonly StudioToolDefinition[];
   activeTool: StudioToolId;
   players: RenderPlayerBox[];
+  structures?: StructureSnapshot[];
+  buildCatalog?: readonly StructureDefinition[];
+  isBuildMode?: boolean;
+  selectedStructureId?: string | null;
+  buildRotationDeg?: number;
+  onToggleBuildMode?: () => void;
+  onSelectStructure?: (id: string | null) => void;
+  onRotateBuild?: () => void;
+  onClearStructures?: () => void;
   resetCameraSeq: number;
   cameraMode: CameraModeId;
   isPointerLocked?: boolean;
@@ -39,6 +55,15 @@ export function DevStudioView({
   tools,
   activeTool,
   players,
+  structures = [],
+  buildCatalog = PLAYGROUND_STRUCTURES,
+  isBuildMode = false,
+  selectedStructureId = null,
+  buildRotationDeg = 0,
+  onToggleBuildMode = () => undefined,
+  onSelectStructure = () => undefined,
+  onRotateBuild = () => undefined,
+  onClearStructures,
   resetCameraSeq,
   cameraMode,
   isPointerLocked = false,
@@ -112,6 +137,7 @@ export function DevStudioView({
       <Box flex="1" minW="0" h="100%" position="relative">
         <PalisadeCanvas
           players={players}
+          structures={structures}
           resetCameraSeq={resetCameraSeq}
           cameraMode={cameraMode}
           localSimulationMode="local"
@@ -199,37 +225,51 @@ export function DevStudioView({
           </HStack>
         </Flex>
 
-        {/* Bottom hint */}
-        <Box
+        {/* Bottom build palette and hint */}
+        <Flex
           position="absolute"
           left={0}
           right={0}
           bottom={0}
-          display="flex"
-          justifyContent="center"
+          direction="column"
+          align="center"
+          gap={2}
           pointerEvents="none"
           pb="max(0.75rem, env(safe-area-inset-bottom, 0px))"
           px={4}
         >
-          <Text
-            fontSize="xs"
-            color="stone.200"
-            bg="rgba(18, 19, 21, 0.82)"
-            borderWidth="1px"
-            borderColor="whiteAlpha.200"
-            px={3}
-            py={1.5}
-            borderRadius="full"
-          >
-            {cameraMode === 'third-person'
-              ? isPointerLocked
-                ? 'Playground · Mouse to look · WASD strafe · Esc to unlock mouse'
-                : 'Playground · Click viewport to lock mouse · WASD strafe'
-              : cameraMode === 'free-orbit'
-                ? 'Playground · WASD move · Drag to orbit · Scroll to zoom'
-                : 'Playground · WASD move · Arrows camera · Scroll zoom'}
-          </Text>
-        </Box>
+          <BuildPalette
+            isBuildMode={isBuildMode}
+            catalog={buildCatalog}
+            selectedStructureId={selectedStructureId}
+            rotationDeg={buildRotationDeg}
+            placedCount={structures.length}
+            onToggleBuildMode={onToggleBuildMode}
+            onSelectStructure={onSelectStructure}
+            onRotate={onRotateBuild}
+            onClearAll={onClearStructures}
+          />
+          {!isBuildMode && (
+            <Text
+              fontSize="xs"
+              color="stone.200"
+              bg="rgba(18, 19, 21, 0.82)"
+              borderWidth="1px"
+              borderColor="whiteAlpha.200"
+              px={3}
+              py={1.5}
+              borderRadius="full"
+            >
+              {cameraMode === 'third-person'
+                ? isPointerLocked
+                  ? 'Playground · Mouse to look · WASD strafe · B build · Esc unlock'
+                  : 'Playground · Click viewport to lock mouse · WASD strafe · B build'
+                : cameraMode === 'free-orbit'
+                  ? 'Playground · WASD move · Drag to orbit · Scroll zoom · B build'
+                  : 'Playground · WASD move · Arrows camera · Scroll zoom · B build'}
+            </Text>
+          )}
+        </Flex>
       </Box>
     </Flex>
   );

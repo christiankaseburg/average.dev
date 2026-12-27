@@ -150,4 +150,75 @@ describe('PalisadeEngine', () => {
 
     engine.dispose();
   });
+
+  it('preserves structures and build preview overrides across player state updates and raycasts ground', () => {
+    const container = document.createElement('div');
+    const spy = createSpyLayer('spy');
+    const canvas = document.createElement('canvas');
+    canvas.getBoundingClientRect = () =>
+      ({
+        left: 0,
+        top: 0,
+        width: 800,
+        height: 600,
+        right: 800,
+        bottom: 600,
+        x: 0,
+        y: 0,
+        toJSON: () => ({}),
+      }) as DOMRect;
+
+    const engine = new PalisadeEngine({
+      container,
+      layers: [spy.layer],
+      enableControls: false,
+      rendererFactory: () =>
+        ({
+          domElement: canvas,
+          shadowMap: { enabled: false, type: 0 },
+          setSize: vi.fn(),
+          setPixelRatio: vi.fn(),
+          render: vi.fn(),
+          dispose: vi.fn(),
+        }) as unknown as THREE.WebGLRenderer,
+    });
+
+    const structures = [
+      {
+        id: 's1',
+        structureId: 'wall',
+        x: 0.5,
+        y: 0,
+        z: 0.5,
+        rotationY: 0,
+        ownerSessionId: 'p1',
+        createdAt: 1,
+      },
+    ];
+    engine.setStructures(structures);
+    engine.setBuildPreview({ active: true, structure: null, placements: [] });
+
+    // Player-only state patch must retain structures and buildPreview
+    engine.setWorldState({
+      players: [{ sessionId: 'p1', name: 'Alice', color: '#2F855A', x: 1, y: 0.5, z: 1 }],
+    });
+    const merged = spy.update.mock.calls.at(-1)?.[1] as WorldRenderState;
+    expect(merged.structures).toEqual(structures);
+    expect(merged.buildPreview?.active).toBe(true);
+
+    // Center screen raycast hits the ground plane (Y = 0)
+    const groundPoint = engine.screenToGroundPoint(400, 300);
+    expect(groundPoint).not.toBeNull();
+    if (!groundPoint) {
+      throw new Error('Expected center screen raycast to intersect ground plane');
+    }
+    expect(Number.isFinite(groundPoint.x)).toBe(true);
+    expect(Number.isFinite(groundPoint.z)).toBe(true);
+
+    expect(engine.getCanvasElement()).toBe(canvas);
+    expect(engine.getContainerElement()).toBe(container);
+    engine.exitPointerLock();
+
+    engine.dispose();
+  });
 });

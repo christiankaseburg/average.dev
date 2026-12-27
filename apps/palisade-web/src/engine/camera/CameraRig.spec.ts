@@ -225,4 +225,51 @@ describe('CameraRig and camera modes', () => {
     rig.update(0.05, { x: 0, y: 0.5, z: 0, rotationY: 0 });
     expect(rig.getCameraYaw()).toBeCloseTo(turnedYaw, 4);
   });
+
+  it('ignores left-drag when a parent capture listener stops propagation while still allowing right-drag', () => {
+    const container = document.createElement('div');
+    const camera = createCamera();
+    const domElement = document.createElement('canvas');
+    container.appendChild(domElement);
+
+    const rig = new CameraRig({
+      context: { camera, domElement },
+      enableControls: true,
+      initialTarget: { x: 0, y: 0.5, z: 0, rotationY: 0 },
+    });
+
+    const onPointerDownCapture = (event: PointerEvent): void => {
+      if (event.button === 0) {
+        event.stopPropagation();
+      }
+    };
+    container.addEventListener('pointerdown', onPointerDownCapture, { capture: true });
+
+    const startYaw = rig.getCameraYaw();
+
+    // Primary button (0) stopped in parent capture phase never reaches CameraRig
+    domElement.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerId: 1, button: 0, clientX: 100, clientY: 100, bubbles: true })
+    );
+    window.dispatchEvent(
+      new PointerEvent('pointermove', { pointerId: 1, clientX: 250, clientY: 120 })
+    );
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1 }));
+    rig.update(0.05, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    expect(rig.getCameraYaw()).toBeCloseTo(startYaw, 4);
+
+    // Secondary button (2) passes through to CameraRig and orbits normally
+    domElement.dispatchEvent(
+      new PointerEvent('pointerdown', { pointerId: 2, button: 2, clientX: 100, clientY: 100, bubbles: true })
+    );
+    window.dispatchEvent(
+      new PointerEvent('pointermove', { pointerId: 2, clientX: 220, clientY: 100 })
+    );
+    window.dispatchEvent(new PointerEvent('pointerup', { pointerId: 2 }));
+    rig.update(0.05, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    expect(rig.getCameraYaw()).not.toBeCloseTo(startYaw, 3);
+
+    container.removeEventListener('pointerdown', onPointerDownCapture, { capture: true });
+    rig.dispose();
+  });
 });

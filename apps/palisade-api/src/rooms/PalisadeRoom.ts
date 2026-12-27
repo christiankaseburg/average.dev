@@ -9,15 +9,22 @@ import {
   SIM_RATE_HZ,
   assignPlayerColor,
   computePlayerSpawnPosition,
+  getStructureDefinition,
+  hasStructureOverlap,
+  isPlacementWithinMap,
   sanitizeDisplayName,
+  sanitizePlaceStructuresPayload,
   sanitizePlayerInput,
+  sanitizeRemoveStructurePayload,
+  snapWorldToGrid,
   stepPlayerMovement,
   type CreateGameOptions,
   type GameMetadata,
   type JoinGameOptions,
   type PlayerInputPayload,
+  type StructureFootprintRef,
 } from '@average.dev/palisade-shared';
-import { PalisadeState, PlayerSchema } from './schema/PalisadeState';
+import { PalisadeState, PlayerSchema, StructureSchema } from './schema/PalisadeState';
 
 export class PalisadeRoom extends Room<{
   state: PalisadeState;
@@ -27,6 +34,7 @@ export class PalisadeRoom extends Room<{
   autoDispose = true;
 
   private nextJoinOrder = 0;
+  private nextStructureSeq = 0;
   private metadataKey = '';
   private createdAt = Date.now();
   private readonly playerInputs = new Map<string, PlayerInputPayload>();
@@ -34,6 +42,7 @@ export class PalisadeRoom extends Room<{
   onCreate(options: Partial<CreateGameOptions> = {}): void {
     this.createdAt = Date.now();
     this.nextJoinOrder = 0;
+    this.nextStructureSeq = 0;
     this.playerInputs.clear();
 
     const state = new PalisadeState();
@@ -50,6 +59,14 @@ export class PalisadeRoom extends Room<{
         return;
       }
       this.playerInputs.set(client.sessionId, sanitizePlayerInput(payload));
+    });
+
+    this.onMessage(PALISADE_MESSAGES.PLACE_STRUCTURES, (client, payload: unknown) => {
+      this.handlePlaceStructures(client, payload);
+    });
+
+    this.onMessage(PALISADE_MESSAGES.REMOVE_STRUCTURE, (client, payload: unknown) => {
+      this.handleRemoveStructure(client, payload);
     });
 
     this.setSimulationInterval((deltaMs: number) => {
@@ -108,6 +125,85 @@ export class PalisadeRoom extends Room<{
   onDispose(): void {
     this.playerInputs.clear();
     this.state.players.clear();
+    this.state.structures.clear();
+  }
+
+  private handlePlaceStructures(client: Client, payload: unknown): void {
+    if (!this.state.players.has(client.sessionId)) {
+      return;
+    }
+
+    const { placements } = sanitizePlaceStructuresPayload(payload);
+    if (placements.length === 0) {
+      return;
+    }
+
+    const existing: StructureFootprintRef[] = [];
+    this.state.structures.forEach((structure) => {
+      existing.push({
+        structureId: structure.structureId,
+        x: structure.x,
+        z: structure.z,
+        rotationY: structure.rotationY,
+      });
+    });
+
+    const now = Date.now();
+    for (const item of placements) {
+      const def = getStructureDefinition(item.structureId);
+      if (!def) {
+        continue;
+      }
+
+      const snapped = snapWorldToGrid(def, item.x, item.z, item.rotationY);
+      const inBounds = isPlacementWithinMap(def, snapped.x, snapped.z, snapped.rotationY);
+      if (!inBounds) {
+        continue;
+      }
+
+      const overlaps = hasStructureOverlap(
+        def,
+        snapped.x,
+        snapped.z,
+        snapped.rotationY,
+        existing
+      );
+      if (overlaps) {
+        continue;
+      }
+
+      this.nextStructureSeq += 1;
+      const schema = new StructureSchema();
+      schema.id = `struct_${this.nextStructureSeq}`;
+      schema.structureId = def.id;
+      schema.x = snapped.x;
+      schema.y = 0;
+      schema.z = snapped.z;
+      schema.rotationY = snapped.rotationY;
+      schema.ownerSessionId = client.sessionId;
+      schema.createdAt = now;
+
+      this.state.structures.set(schema.id, schema);
+      existing.push({
+        structureId: schema.structureId,
+        x: schema.x,
+        z: schema.z,
+        rotationY: schema.rotationY,
+      });
+    }
+  }
+
+  private handleRemoveStructure(client: Client, payload: unknown): void {
+    if (!this.state.players.has(client.sessionId)) {
+      return;
+    }
+
+    const sanitized = sanitizeRemoveStructurePayload(payload);
+    if (!sanitized || !this.state.structures.has(sanitized.structureId)) {
+      return;
+    }
+
+    this.state.structures.delete(sanitized.structureId);
   }
 
   private stepSimulation(deltaMs: number): void {

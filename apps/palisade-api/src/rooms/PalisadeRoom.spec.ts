@@ -260,4 +260,60 @@ describe('PalisadeRoom', () => {
     expect(aliceState.vz).toBe(0);
     expect(aliceState.rotationY).toBeCloseTo(Math.PI / 2, 4);
   });
+
+  it('snaps and syncs valid structure batches while rejecting overlaps and invalid ids', () => {
+    const { room, sendMessage } = createTestableRoom();
+    room.onCreate({ gameName: 'Builder Keep' });
+
+    const alice = createMockClient('sess-1');
+    const ghost = createMockClient('ghost');
+    room.onJoin(alice, { playerName: 'Alice' });
+
+    // Unknown clients cannot place structures
+    sendMessage(PALISADE_MESSAGES.PLACE_STRUCTURES, ghost, {
+      placements: [{ structureId: 'wall', x: 0.2, z: 0.2, rotationY: 0 }],
+    });
+    expect(room.state.structures.size).toBe(0);
+
+    // Valid batch with an overlapping duplicate inside the same batch and an unknown id
+    sendMessage(PALISADE_MESSAGES.PLACE_STRUCTURES, alice, {
+      placements: [
+        { structureId: 'wall', x: 0.1, z: 0.2, rotationY: 0.05 },
+        { structureId: 'wall', x: 0.4, z: 0.4, rotationY: 0 },
+        { structureId: 'pillar', x: 1.1, z: 0.2, rotationY: Math.PI / 2 },
+        { structureId: 'unknown_obj', x: 3.5, z: 3.5, rotationY: 0 },
+      ],
+    });
+
+    expect(room.state.structures.size).toBe(2);
+    const first = room.state.structures.get('struct_1')!;
+    const second = room.state.structures.get('struct_2')!;
+
+    expect(first.structureId).toBe('wall');
+    expect(first.x).toBe(0.5);
+    expect(first.y).toBe(0);
+    expect(first.z).toBe(0.5);
+    expect(first.rotationY).toBeCloseTo(0, 4);
+    expect(first.ownerSessionId).toBe('sess-1');
+
+    expect(second.structureId).toBe('pillar');
+    expect(second.x).toBe(1.5);
+    expect(second.z).toBe(0.5);
+    expect(second.rotationY).toBeCloseTo(Math.PI / 2, 4);
+
+    // Subsequent overlapping placement against existing structure is rejected
+    sendMessage(PALISADE_MESSAGES.PLACE_STRUCTURES, alice, {
+      placements: [{ structureId: 'pillar', x: 0.5, z: 0.5, rotationY: 0 }],
+    });
+    expect(room.state.structures.size).toBe(2);
+
+    // Remove structure by id
+    sendMessage(PALISADE_MESSAGES.REMOVE_STRUCTURE, ghost, { structureId: 'struct_1' });
+    expect(room.state.structures.size).toBe(2);
+
+    sendMessage(PALISADE_MESSAGES.REMOVE_STRUCTURE, alice, { structureId: 'struct_1' });
+    expect(room.state.structures.size).toBe(1);
+    expect(room.state.structures.has('struct_1')).toBe(false);
+    expect(room.state.structures.has('struct_2')).toBe(true);
+  });
 });

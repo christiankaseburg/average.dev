@@ -35,6 +35,7 @@ apps/palisade-web  ──►  libs/palisade-shared  ◄──  apps/palisade-api
 - [Environment Layer](./environment-layer.md) — Sky backdrop, distance fog, lighting rig, and extension points.
 - [UV Editor Map Layer](./uv-editor-map-layer.md) — Procedural Blender-style UV grid texture shared by Game and Developer Studio Playground.
 - [Player Box Layer](./player-box-layer.md) — Dynamic entity syncing, diffing, disposal, and future rigged character path.
+- [Building System & Scale Specification](./building-system.md) — Canonical 1m grid scale, AoE wall snapping, blue wireframe previews, reusable `BuildPalette`, and Colyseus structure sync.
 - [Colyseus Networking](./colyseus-networking.md) — Room lifecycle, auto-destruction when empty, LAN resolution, and shareable links.
 
 ## Running with Nx

@@ -98,4 +98,40 @@ describe('GameRoomView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to Game Lobby' }));
     expect(onBackToLobby).toHaveBeenCalledTimes(1);
   });
+
+  it('renders the reusable build palette with core structures in build mode', () => {
+    const onToggleBuildMode = vi.fn();
+    const onSelectStructure = vi.fn();
+
+    render(
+      <ChakraProvider value={system}>
+        <GameRoomView
+          status="connected"
+          roomId="abc-123"
+          gameName="Iron Gate"
+          shareUrl="http://localhost:4203/game/abc-123"
+          players={[]}
+          isBuildMode={true}
+          selectedStructureId="wall"
+          onToggleBuildMode={onToggleBuildMode}
+          onSelectStructure={onSelectStructure}
+          error=""
+          copied={false}
+          resetCameraSeq={0}
+          cameraMode="three-quarter"
+          onChangeCameraMode={vi.fn()}
+          onCopyShareLink={vi.fn()}
+          onLeaveGame={vi.fn()}
+          onResetCamera={vi.fn()}
+          onBackToLobby={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByRole('toolbar', { name: 'Build palette' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Wall/i })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /Pillar/i }));
+    expect(onSelectStructure).toHaveBeenCalledWith('pillar');
+    expect(screen.queryByRole('button', { name: /Watchtower/i })).not.toBeInTheDocument();
+  });
 });

@@ -1,5 +1,9 @@
 import type * as THREE from 'three';
-import type { PlayerAction } from '@average.dev/palisade-shared';
+import type {
+  PlayerAction,
+  StructureDefinition,
+  StructureSnapshot,
+} from '@average.dev/palisade-shared';
 
 export interface RenderPlayerBox {
   sessionId: string;
@@ -16,8 +20,23 @@ export interface RenderPlayerBox {
   isLocal?: boolean;
 }
 
+export interface BuildPreviewPlacement {
+  x: number;
+  z: number;
+  rotationY: number;
+  isValid: boolean;
+}
+
+export interface BuildPreviewState {
+  active: boolean;
+  structure: StructureDefinition | null;
+  placements: BuildPreviewPlacement[];
+}
+
 export interface WorldRenderState {
   players: RenderPlayerBox[];
+  structures?: StructureSnapshot[];
+  buildPreview?: BuildPreviewState | null;
 }
 
 export interface SceneContext {

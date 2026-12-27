@@ -10,6 +10,12 @@ import {
   Text,
 } from '@chakra-ui/react';
 import { Check, Copy, LogOut, RotateCcw } from 'lucide-react';
+import {
+  CORE_STRUCTURES,
+  type StructureDefinition,
+  type StructureSnapshot,
+} from '@average.dev/palisade-shared';
+import { BuildPalette } from '../../../../components/builder/BuildPalette';
 import { CameraModeToggle } from '../../../../components/scene/CameraModeToggle';
 import { PalisadeCanvas } from '../../../../components/scene/PalisadeCanvas';
 import type { CameraModeId } from '../../../../engine/camera/CameraMode';
@@ -23,6 +29,14 @@ export interface GameRoomViewProps {
   gameName: string;
   shareUrl: string;
   players: RenderPlayerBox[];
+  structures?: StructureSnapshot[];
+  buildCatalog?: readonly StructureDefinition[];
+  isBuildMode?: boolean;
+  selectedStructureId?: string | null;
+  buildRotationDeg?: number;
+  onToggleBuildMode?: () => void;
+  onSelectStructure?: (id: string | null) => void;
+  onRotateBuild?: () => void;
   error: string;
   copied: boolean;
   resetCameraSeq: number;
@@ -44,6 +58,14 @@ export function GameRoomView({
   gameName,
   shareUrl,
   players,
+  structures = [],
+  buildCatalog = CORE_STRUCTURES,
+  isBuildMode = false,
+  selectedStructureId = null,
+  buildRotationDeg = 0,
+  onToggleBuildMode = () => undefined,
+  onSelectStructure = () => undefined,
+  onRotateBuild = () => undefined,
   error,
   copied,
   resetCameraSeq,
@@ -101,6 +123,7 @@ export function GameRoomView({
     <Box position="relative" w="100%" h="100%">
       <PalisadeCanvas
         players={players}
+        structures={structures}
         resetCameraSeq={resetCameraSeq}
         cameraMode={cameraMode}
         localSimulationMode="networked"
@@ -212,7 +235,7 @@ export function GameRoomView({
         </HStack>
       </Flex>
 
-      {/* Bottom controls hint and player list pill */}
+      {/* Bottom controls hint, build palette, and player list pill */}
       <Stack
         position="absolute"
         left={0}
@@ -224,24 +247,36 @@ export function GameRoomView({
         pb="max(0.75rem, env(safe-area-inset-bottom, 0px))"
         px={3}
       >
-        <Text
-          fontSize="xs"
-          color="stone.200"
-          bg="rgba(18, 19, 21, 0.76)"
-          borderWidth="1px"
-          borderColor="whiteAlpha.150"
-          px={3}
-          py={1}
-          borderRadius="full"
-        >
-          {cameraMode === 'third-person'
-            ? isPointerLocked
-              ? 'Mouse to look · WASD strafe · Esc to unlock mouse'
-              : 'Click viewport to lock mouse · WASD strafe'
-            : cameraMode === 'free-orbit'
-              ? 'WASD move · Drag to orbit · Scroll to zoom'
-              : 'WASD move · Arrows camera · Scroll zoom'}
-        </Text>
+        <BuildPalette
+          isBuildMode={isBuildMode}
+          catalog={buildCatalog}
+          selectedStructureId={selectedStructureId}
+          rotationDeg={buildRotationDeg}
+          placedCount={structures.length}
+          onToggleBuildMode={onToggleBuildMode}
+          onSelectStructure={onSelectStructure}
+          onRotate={onRotateBuild}
+        />
+        {!isBuildMode && (
+          <Text
+            fontSize="xs"
+            color="stone.200"
+            bg="rgba(18, 19, 21, 0.76)"
+            borderWidth="1px"
+            borderColor="whiteAlpha.150"
+            px={3}
+            py={1}
+            borderRadius="full"
+          >
+            {cameraMode === 'third-person'
+              ? isPointerLocked
+                ? 'Mouse to look · WASD strafe · B build · Esc unlock'
+                : 'Click viewport to lock mouse · WASD strafe · B build'
+              : cameraMode === 'free-orbit'
+                ? 'WASD move · Drag to orbit · Scroll zoom · B build'
+                : 'WASD move · Arrows camera · Scroll zoom · B build'}
+          </Text>
+        )}
         <HStack
           pointerEvents="auto"
           gap={2}
