@@ -128,4 +128,28 @@ describe('DevStudioView', () => {
     expect(onDeleteSelectedStructure).toHaveBeenCalledTimes(1);
     expect(onClearStructures).toHaveBeenCalledTimes(1);
   });
+
+  it('renders custom toolContent instead of playground ViewportHud when active', () => {
+    render(
+      <ChakraProvider value={system}>
+        <DevStudioView
+          tools={STUDIO_TOOLS}
+          activeTool="character-viewer"
+          cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
+          isNavOpen={false}
+          toolContent={<div data-testid="character-viewer-tool">Viewer</div>}
+          onSelectTool={vi.fn()}
+          onResetCamera={vi.fn()}
+          onChangeCameraMode={vi.fn()}
+          onOpenNav={vi.fn()}
+          onCloseNav={vi.fn()}
+          onBack={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByTestId('character-viewer-tool')).toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Build palette' })).not.toBeInTheDocument();
+  });
 });

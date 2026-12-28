@@ -1,4 +1,5 @@
 export * from './world';
+export * from './assets';
 export * from './player';
 export * from './building';
 export * from './chat';

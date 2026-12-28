@@ -15,7 +15,10 @@
     "assets:barrowfolk:rig-harpy": "nx run barrowfolk-web:rig-harpy",
     "assets:barrowfolk:rig-gorlock": "nx run barrowfolk-web:rig-gorlock",
     "assets:barrowfolk:rig-greek-heroic": "nx run barrowfolk-web:rig-greek-heroic",
-    "assets:barrowfolk": "nx run barrowfolk-web:optimize-assets"
+    "assets:barrowfolk": "nx run barrowfolk-web:optimize-assets",
+    "assets:palisade:stage": "nx run palisade-web:stage-assets",
+    "assets:palisade:export-staged": "nx run palisade-web:export-staged-assets",
+    "assets:palisade": "nx run palisade-web:optimize-assets"
   },
   "dependencies": {
     "@apollo/client": "^4.2.7",

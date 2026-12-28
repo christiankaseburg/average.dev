@@ -8,6 +8,20 @@ const setPlayerNameMock = vi.fn();
 const navigateMock = vi.fn();
 const fetchServerHealthMock = vi.fn();
 const fetchActiveGamesMock = vi.fn();
+const preloadAssetsMock = vi.fn().mockResolvedValue({
+  status: 'ready',
+  loadedCount: 1,
+  totalCount: 1,
+  progressPercent: 100,
+  currentAssetLabel: '',
+  error: null,
+});
+
+vi.mock('../../../assets/AssetManager', () => ({
+  assetManager: {
+    preload: (keys: readonly string[]) => preloadAssetsMock(keys),
+  },
+}));
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => navigateMock,
@@ -39,6 +53,7 @@ describe('useGameLobby', () => {
 
     const { result } = renderHook(() => useGameLobby());
     expect(leaveActiveRoomMock).toHaveBeenCalledTimes(1);
+    expect(preloadAssetsMock).toHaveBeenCalledTimes(1);
 
     await waitFor(() => {
       expect(result.current.state.serverStatus).toBe('offline');

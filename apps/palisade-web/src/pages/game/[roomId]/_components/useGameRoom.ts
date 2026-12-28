@@ -2,6 +2,7 @@ import type { Room } from '@colyseus/sdk';
 import {
   CLIENT_COMMANDS,
   CORE_STRUCTURES,
+  MATCH_PRELOAD_ASSET_KEYS,
   MAX_CHAT_HISTORY,
   SERVER_EVENTS,
   SIM_RATE_HZ,
@@ -16,6 +17,7 @@ import {
 } from '@average.dev/palisade-shared';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { useAssetPreloader } from '../../../../assets/useAssetPreloader';
 import { useBuildMode } from '../../../../components/builder/useBuildMode';
 import type { ChatFilter } from '../../../../components/chat/ChatBox';
 import type { CameraModeId } from '../../../../engine/camera/CameraMode';
@@ -320,6 +322,7 @@ export function useGameRoom(roomId: string) {
     setActiveRoom,
     leaveActiveRoom,
   } = useGameSession();
+  const preload = useAssetPreloader(MATCH_PRELOAD_ASSET_KEYS, true);
   const viewport = usePalisadeViewportController({ localSimulationMode: 'networked' });
   const {
     dispatch: dispatchViewport,
@@ -538,7 +541,7 @@ export function useGameRoom(roomId: string) {
   ]);
 
   useEffect(() => {
-    if (!activeRoomRef || state.status !== 'connected') {
+    if (!activeRoomRef || state.status !== 'connected' || preload.status !== 'ready') {
       return;
     }
 
@@ -597,7 +600,13 @@ export function useGameRoom(roomId: string) {
       inputTracker.dispose();
       movementInputRef.current = null;
     };
-  }, [activeRoomRef, recordViewportSentInput, state.status, viewportEngineRef]);
+  }, [
+    activeRoomRef,
+    preload.status,
+    recordViewportSentInput,
+    state.status,
+    viewportEngineRef,
+  ]);
 
   const handlePlaceStructures = useCallback(
     (placements: StructurePlacementInput[]): void => {
@@ -642,12 +651,13 @@ export function useGameRoom(roomId: string) {
   }, []);
 
   const isConnected = Boolean(activeRoomRef) && state.status === 'connected';
+  const isAssetsReady = preload.status === 'ready';
   const buildMode = useBuildMode({
     catalog: CORE_STRUCTURES,
     structures: state.structures,
     engine: viewport.engine,
     localSessionId: activeRoomRef?.sessionId ?? null,
-    enabled: isConnected,
+    enabled: isConnected && isAssetsReady,
     onPlaceStructures: handlePlaceStructures,
     onRemoveStructure: handleRemoveStructure,
     onPlacementBlocked: pushLocalChatWarning,
@@ -699,6 +709,7 @@ export function useGameRoom(roomId: string) {
     shareUrl,
     localPlayerName,
     viewport,
+    preload,
     isConnected,
     buildCatalog: CORE_STRUCTURES,
     buildMode,

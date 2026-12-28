@@ -8,7 +8,7 @@ import {
   EnvironmentLayer,
   type EnvironmentLayerOptions,
 } from '../../engine/layers/EnvironmentLayer';
-import { PlayerBoxLayer } from '../../engine/layers/PlayerBoxLayer';
+import { PlayerCharacterLayer } from '../../engine/layers/PlayerCharacterLayer';
 import { StructureLayer } from '../../engine/layers/StructureLayer';
 import { UvEditorMapLayer } from '../../engine/layers/UvEditorMapLayer';
 
@@ -48,7 +48,7 @@ export function PalisadeCanvas({
       layers: [
         new EnvironmentLayer(environmentOptionsRef.current),
         new UvEditorMapLayer(),
-        new PlayerBoxLayer(),
+        new PlayerCharacterLayer(),
         new StructureLayer(),
         new BuildPreviewLayer(),
       ],

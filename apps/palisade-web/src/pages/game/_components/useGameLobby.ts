@@ -2,8 +2,10 @@ import { useCallback, useEffect, useReducer, type FormEvent } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   DEFAULT_GAME_NAME,
+  MATCH_PRELOAD_ASSET_KEYS,
   type GameSummary,
 } from '@average.dev/palisade-shared';
+import { assetManager } from '../../../assets/AssetManager';
 import { useGameSession } from '../../../context/GameSessionContext';
 import {
   createPalisadeGame,
@@ -103,6 +105,11 @@ export function useGameLobby() {
   useEffect(() => {
     void leaveActiveRoom();
   }, [leaveActiveRoom]);
+
+  // Warm up core 3D models in the background while the player browses or creates a room.
+  useEffect(() => {
+    void assetManager.preload(MATCH_PRELOAD_ASSET_KEYS);
+  }, []);
 
   const refreshGames = useCallback(async (signal?: AbortSignal): Promise<void> => {
     dispatch({ type: 'GAMES_LOAD_STARTED' });

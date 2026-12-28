@@ -34,6 +34,7 @@ export interface StructureDefinition {
   dimensions: StructureDimensions;
   placementMode: PlacementMode;
   primitive: StructurePrimitiveSpec;
+  assetKey?: string;
   modelUrl?: string;
 }
 

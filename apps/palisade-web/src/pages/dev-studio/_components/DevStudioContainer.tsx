@@ -1,9 +1,10 @@
-import { useEffect } from 'react';
+import { useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { StudioToolId } from '@average.dev/palisade-shared';
 import { PalisadeCanvas } from '../../../components/scene/PalisadeCanvas';
 import { PalisadeViewportProvider } from '../../../context/PalisadeViewportContext';
 import type { EnvironmentLayerOptions } from '../../../engine/layers/EnvironmentLayer';
+import { CharacterViewerTool } from './CharacterViewerTool';
 import { DevStudioView } from './DevStudioView';
 import { useDevStudio } from './useDevStudio';
 
@@ -20,8 +21,20 @@ export interface DevStudioContainerProps {
 export function DevStudioContainer({ initialTool = 'playground' }: DevStudioContainerProps) {
   const navigate = useNavigate();
   const studio = useDevStudio(initialTool);
-  const { isNavOpen, closeNav } = studio;
+  const { isNavOpen, closeNav, selectTool } = studio;
   const { uiSnapshot } = studio.viewport;
+
+  const handleSelectTool = useCallback(
+    (toolId: StudioToolId) => {
+      selectTool(toolId);
+      navigate(
+        toolId === 'character-viewer'
+          ? '/dev-studio/character-viewer'
+          : '/dev-studio/playground'
+      );
+    },
+    [navigate, selectTool]
+  );
 
   useEffect(() => {
     if (!isNavOpen) {
@@ -59,12 +72,15 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
             movementInputProvider={studio.getMovementInput}
           />
         }
+        toolContent={
+          studio.activeTool === 'character-viewer' ? <CharacterViewerTool /> : undefined
+        }
         onToggleBuildMode={studio.buildMode.toggleBuildMode}
         onSelectStructure={studio.buildMode.selectStructure}
         onRotateBuild={studio.buildMode.rotate}
         onDeleteSelectedStructure={studio.buildMode.deleteSelectedStructure}
         onClearStructures={studio.clearStructures}
-        onSelectTool={studio.selectTool}
+        onSelectTool={handleSelectTool}
         onResetCamera={studio.resetCamera}
         onChangeCameraMode={studio.changeCameraMode}
         onOpenNav={studio.openNav}

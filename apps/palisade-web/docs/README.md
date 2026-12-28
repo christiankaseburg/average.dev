@@ -44,7 +44,8 @@ JSX call-site ordering is enforced via `react/jsx-sort-props` (`callbacksLast: t
 - [Core Three.js Engine](./core.md) — `PalisadeEngine`, `EngineAction` dispatch, subscription-based `SceneLayer`, decoupled camera views, and `PalisadeViewportContext`.
 - [Environment Layer](./environment-layer.md) — Sky backdrop, distance fog, lighting rig, and extension points.
 - [UV Editor Map Layer](./uv-editor-map-layer.md) — Procedural Blender-style UV grid texture shared by Game and Developer Studio Playground.
-- [Player Box Layer](./player-box-layer.md) — Dynamic entity syncing, diffing, disposal, and future rigged character path.
+- [Player Box Layer](./player-box-layer.md) — Dynamic entity syncing, diffing, disposal, and rigged character rendering.
+- [Asset Pipeline & Creation Standards](./asset-pipeline.md) — Three-tier `development → staging → production` workflow, Blender/Meshy standards, and adding new models.
 - [Building System & Scale Specification](./building-system.md) — Canonical 1m grid scale, AoE wall snapping, `StructureMeshResourceCache`, structure picking/removal, and Colyseus sync.
 - [Colyseus Networking](./colyseus-networking.md) — Directional `cmd:`/`evt:` protocol, creator-only removal, per-tick input queuing, room lifecycle, and error recovery.
 

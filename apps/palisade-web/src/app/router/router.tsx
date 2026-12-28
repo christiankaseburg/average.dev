@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useGameSession } from '../../context/GameSessionContext';
+import DevStudioCharacterViewerPage from '../../pages/dev-studio/character-viewer/page';
 import DevStudioPage from '../../pages/dev-studio/page';
 import DevStudioPlaygroundPage from '../../pages/dev-studio/playground/page';
 import GameRoomPage from '../../pages/game/[roomId]/page';
@@ -40,6 +41,10 @@ export function AppRouter() {
         <Route path="/game/:roomId" element={<GameRoomPage />} />
         <Route path="/dev-studio" element={<DevStudioPage />} />
         <Route path="/dev-studio/playground" element={<DevStudioPlaygroundPage />} />
+        <Route
+          path="/dev-studio/character-viewer"
+          element={<DevStudioCharacterViewerPage />}
+        />
       </Route>
 
       <Route path="*" element={<Navigate to="/" replace />} />

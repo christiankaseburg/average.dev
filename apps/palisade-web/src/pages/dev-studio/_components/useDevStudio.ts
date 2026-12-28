@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
 import {
+  MATCH_PRELOAD_ASSET_KEYS,
   PLAYGROUND_STRUCTURES,
   applyValidatedPlacements,
   assignPlayerColor,
@@ -10,6 +11,7 @@ import {
   type StudioToolDefinition,
   type StudioToolId,
 } from '@average.dev/palisade-shared';
+import { assetManager } from '../../../assets/AssetManager';
 import { useBuildMode } from '../../../components/builder/useBuildMode';
 import { usePalisadeViewportController } from '../../../context/PalisadeViewportContext';
 import type { CameraModeId } from '../../../engine/camera/CameraMode';
@@ -23,8 +25,14 @@ export const STUDIO_TOOLS: readonly StudioToolDefinition[] = [
   {
     id: 'playground',
     name: 'Playground',
-    description: 'Client-side Blender UV editor map with local box player previews.',
+    description: 'Client-side Blender UV editor map with local player previews.',
     badge: 'Client-side',
+  },
+  {
+    id: 'character-viewer',
+    name: 'Character Viewer',
+    description: 'Inspect character models and preview Idle, Move, and Attack animations.',
+    badge: 'Models',
   },
 ];
 
@@ -116,6 +124,14 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   const movementInputRef = useRef<KeyboardMovementInput | null>(null);
 
   useEffect(() => {
+    void assetManager.preload(MATCH_PRELOAD_ASSET_KEYS);
+  }, []);
+
+  useEffect(() => {
+    dispatch({ type: 'TOOL_SELECTED', payload: initialTool });
+  }, [initialTool]);
+
+  useEffect(() => {
     const tracker = new KeyboardMovementInput();
     movementInputRef.current = tracker;
     return () => {
@@ -186,6 +202,7 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     structures: state.structures,
     engine: viewport.engine,
     localSessionId: 'playground-0',
+    enabled: state.activeTool === 'playground',
     onPlaceStructures: handlePlaceStructures,
     onRemoveStructure: removeStructure,
   });

@@ -29,6 +29,7 @@ export interface DevStudioViewProps {
   canDeleteSelectedStructure?: boolean;
   isNavOpen: boolean;
   viewport?: ReactNode;
+  toolContent?: ReactNode;
   onToggleBuildMode?: () => void;
   onSelectStructure?: (id: string | null) => void;
   onRotateBuild?: () => void;
@@ -57,6 +58,7 @@ export function DevStudioView({
   canDeleteSelectedStructure = true,
   isNavOpen,
   viewport,
+  toolContent,
   onToggleBuildMode = () => undefined,
   onSelectStructure = () => undefined,
   onRotateBuild = () => undefined,
@@ -149,28 +151,45 @@ export function DevStudioView({
 
       {/* Main Tool Content */}
       <Box flex="1" minW="0" h="100%" position="relative">
-        {viewport}
-        <ViewportHud
-          cameraMode={cameraMode}
-          cameraCapabilities={cameraCapabilities}
-          buildCatalog={buildCatalog}
-          placedCount={placedCount}
-          buildRotationDeg={buildRotationDeg}
-          selectedBlueprintId={selectedStructureId}
-          selectedPlacedStructureId={selectedPlacedStructureId}
-          controlsHintPrefix="Playground"
-          topLeftSlot={mobileMenuButton}
-          isPointerLocked={isPointerLocked}
-          isBuildMode={isBuildMode}
-          canDeleteSelectedStructure={canDeleteSelectedStructure}
-          onChangeCameraMode={onChangeCameraMode}
-          onResetCamera={onResetCamera}
-          onToggleBuildMode={onToggleBuildMode}
-          onSelectBlueprint={onSelectStructure}
-          onRotateBuild={onRotateBuild}
-          onDeleteSelectedStructure={onDeleteSelectedStructure}
-          onClearStructures={onClearStructures}
-        />
+        {toolContent ? (
+          <>
+            <Box
+              position="absolute"
+              top="max(0.75rem, env(safe-area-inset-top, 0px))"
+              left="max(0.75rem, env(safe-area-inset-left, 0px))"
+              zIndex={20}
+              pointerEvents="none"
+            >
+              {mobileMenuButton}
+            </Box>
+            {toolContent}
+          </>
+        ) : (
+          <>
+            {viewport}
+            <ViewportHud
+              cameraMode={cameraMode}
+              cameraCapabilities={cameraCapabilities}
+              buildCatalog={buildCatalog}
+              placedCount={placedCount}
+              buildRotationDeg={buildRotationDeg}
+              selectedBlueprintId={selectedStructureId}
+              selectedPlacedStructureId={selectedPlacedStructureId}
+              controlsHintPrefix="Playground"
+              topLeftSlot={mobileMenuButton}
+              isPointerLocked={isPointerLocked}
+              isBuildMode={isBuildMode}
+              canDeleteSelectedStructure={canDeleteSelectedStructure}
+              onChangeCameraMode={onChangeCameraMode}
+              onResetCamera={onResetCamera}
+              onToggleBuildMode={onToggleBuildMode}
+              onSelectBlueprint={onSelectStructure}
+              onRotateBuild={onRotateBuild}
+              onDeleteSelectedStructure={onDeleteSelectedStructure}
+              onClearStructures={onClearStructures}
+            />
+          </>
+        )}
       </Box>
     </Flex>
   );

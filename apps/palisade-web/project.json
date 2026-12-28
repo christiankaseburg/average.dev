@@ -6,6 +6,34 @@
   "tags": ["scope:palisade", "type:app"],
   "// targets": "to see all targets run: nx show project palisade-web --web",
   "targets": {
+    "stage-assets": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "python3 apps/palisade-web/scripts/stage-assets.py"
+      }
+    },
+    "export-staged-assets": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "python3 apps/palisade-web/scripts/stage-assets.py --from-staging"
+      }
+    },
+    "optimize-assets": {
+      "executor": "nx:run-commands",
+      "options": {
+        "command": "node apps/palisade-web/scripts/optimize-assets.mjs"
+      },
+      "cache": true,
+      "inputs": [
+        "{projectRoot}/assets/staging/**/*.{glb,png}",
+        "{projectRoot}/assets-src/pipeline.config.json",
+        "{projectRoot}/scripts/optimize-assets.mjs"
+      ],
+      "outputs": [
+        "{projectRoot}/assets/production/models",
+        "{projectRoot}/public/assets/models"
+      ]
+    },
     "dev": {
       "dependsOn": ["palisade-api:dev"]
     },

@@ -1,4 +1,4 @@
-export type PlayerAction = 'idle' | 'move';
+export type PlayerAction = 'idle' | 'move' | 'attack';
 
 export interface PlayerInputPayload {
   forward: boolean;

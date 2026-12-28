@@ -37,7 +37,7 @@ export interface HealthResponse {
   timestamp: string;
 }
 
-export type StudioToolId = 'playground';
+export type StudioToolId = 'playground' | 'character-viewer';
 
 export interface StudioToolDefinition {
   id: StudioToolId;

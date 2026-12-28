@@ -207,4 +207,83 @@ describe('GameRoomView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Hide chat' }));
     expect(onToggleChat).toHaveBeenCalledTimes(1);
   });
+
+  it('shows the pre-match loading gate and hides the viewport until assets finish loading', () => {
+    render(
+      <ChakraProvider value={system}>
+        <GameRoomView
+          status="connected"
+          roomId="abc-123"
+          gameName="Iron Gate"
+          shareUrl="http://localhost:4203/game/abc-123"
+          players={[]}
+          error=""
+          preload={{
+            status: 'loading',
+            loadedCount: 0,
+            totalCount: 1,
+            progressPercent: 45,
+            currentAssetLabel: 'Settler',
+            error: null,
+          }}
+          copied={false}
+          cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
+          viewport={<div data-testid="palisade-canvas" />}
+          onChangeCameraMode={vi.fn()}
+          onCopyShareLink={vi.fn()}
+          onLeaveGame={vi.fn()}
+          onResetCamera={vi.fn()}
+          onBackToLobby={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.queryByTestId('palisade-canvas')).not.toBeInTheDocument();
+    expect(screen.getByText(/Loading Settler \(0\/1\)/i)).toBeInTheDocument();
+    expect(screen.getByRole('progressbar')).toHaveAttribute('aria-valuenow', '45');
+  });
+
+  it('renders asset error state with retry and back to lobby actions', () => {
+    const onRetryPreload = vi.fn();
+    const onBackToLobby = vi.fn();
+
+    render(
+      <ChakraProvider value={system}>
+        <GameRoomView
+          status="connected"
+          roomId="abc-123"
+          gameName="Iron Gate"
+          shareUrl="http://localhost:4203/game/abc-123"
+          players={[]}
+          error=""
+          preload={{
+            status: 'error',
+            loadedCount: 0,
+            totalCount: 1,
+            progressPercent: 0,
+            currentAssetLabel: '',
+            error: 'Network timeout',
+          }}
+          copied={false}
+          cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
+          viewport={<div data-testid="palisade-canvas" />}
+          onRetryPreload={onRetryPreload}
+          onChangeCameraMode={vi.fn()}
+          onCopyShareLink={vi.fn()}
+          onLeaveGame={vi.fn()}
+          onResetCamera={vi.fn()}
+          onBackToLobby={onBackToLobby}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.queryByTestId('palisade-canvas')).not.toBeInTheDocument();
+    expect(screen.getByText('Network timeout')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Retry Asset Load' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Game Lobby' }));
+    expect(onRetryPreload).toHaveBeenCalledTimes(1);
+    expect(onBackToLobby).toHaveBeenCalledTimes(1);
+  });
 });

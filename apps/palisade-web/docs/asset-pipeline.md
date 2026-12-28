@@ -1,0 +1,52 @@
+# Palisade 3D Asset Pipeline & Creation Standards
+
+This guide defines the three-tier 3D asset workflow, canonical scale and rig standards, and how to plug new **characters**, **NPCs**, **items**, and **structures** into **Palisade**.
+
+## Three-Tier Directory Layout
+
+All source and optimized 3D assets live inside `apps/palisade-web/assets/`:
+
+| Tier | Path | Git Tracked? | Contents |
+| --- | --- | --- | --- |
+| **Development** | `apps/palisade-web/assets/development/<category>/` | No (`.gitignore`) | Raw AI / Meshy.ai / Blender MCP `.blend` files and downloads |
+| **Staging** | `apps/palisade-web/assets/staging/<category>/` | No (`.gitignore`) | Cleaned, decimated, rigged `.blend` files alongside raw exported `.glb` files |
+| **Production** | `apps/palisade-web/assets/production/models/<category>/` | Yes | Final optimized Meshopt `.glb` files + `manifest.json` only |
+| **Public Mirror** | `apps/palisade-web/public/assets/models/` | Yes | Exact mirror of Production served statically by Vite at `/assets/models/*` |
+
+Categories: `characters/`, `npcs/`, `items/`, `structures/`.
+
+## Canonical Creation Standards
+
+| Standard | Specification |
+| --- | --- |
+| **Units & Axes** | `1.0 unit = 1.0 meter`, Three.js `Y-up`, forward facing **`+Z`** (Blender **`-Y`** with `export_yup=True`) |
+| **Origin / Pivot** | Centered in `X/Z` at `(0, 0)`, bottom flush at **`Y = 0`** (`Blender Z = 0`) for characters, NPCs, and structures; grip or center for items |
+| **Character Scale** | `~1.70m` tall (`~0.65m W × 0.35m D × 1.70m H`) |
+| **NPC Scale** | Standard NPCs `1.6–1.8m` H; bosses `2.5–3.0m` H |
+| **Item Scale** | Handheld items `0.25m – 1.2m` max extent |
+| **Structure Grid** | `1m × 1m` grid (`WORLD_GRID_CONFIG`); `Wall` `1.5m` H, `Pillar` `1.8m` H, `Watchtower` `2.8m` H |
+| **Rig & Sockets** | Humanoid rig (`root`, `hips`, `spine`, `chest`, `head`, `upper_arm.L/R`, `forearm.L/R`, `thigh.L/R`, `shin.L/R`), local bone `X` aligned to world `X`, plus `HandSocket.R` empty parented to `forearm.R` |
+| **Animation Clips** | NLA tracks at 30 fps named exactly: **`Idle`** (loop), **`Move`** (loop), **`Attack`** |
+| **Materials** | Faceted low-poly (`flatShading`), Principled BSDF materials; embedded textures (Meshy.ai) compressed to WebP ≤ `1024px` |
+| **Budgets** | Characters `<= 2,500 tris` / `<= 250 KB`; NPCs `<= 1,500 tris` / `<= 500 KB`; Structures `<= 1,500 tris` / `<= 400 KB`; Items `<= 500 tris` / `<= 150 KB` |
+
+## Commands (Run from Monorepo Root)
+
+```bash
+# Stage raw .blend assets from development -> staging (.blend + .glb)
+yarn assets:palisade:stage
+
+# Re-export .glb after manually editing a staged .blend (preserves rigs & NLA tracks)
+yarn assets:palisade:export-staged
+
+# Validate, optimize (WebP + Meshopt), generate manifest.json, and mirror to public/assets/models
+yarn assets:palisade
+```
+
+## Adding a New Model
+
+1. Place the raw `.blend` file in `apps/palisade-web/assets/development/<category>/` (or generate it via Blender MCP script into `development/` and `staging/`).
+2. Add entries to `apps/palisade-web/assets-src/pipeline.config.json` (`stagingEntries` and `models`) specifying `key`, `category`, `budgetKb`, and any `requiredClips` / `requiredNodes`.
+3. Register the logical key in `libs/palisade-shared/src/assets/catalog.ts` (`CHARACTER_ASSETS`, `NPC_ASSETS`, `ITEM_ASSETS`, or `STRUCTURE_ASSETS`). Set `preloadInMatch: true` for models required before entering a match.
+4. Run `yarn assets:palisade:stage` (if coming from Meshy.ai/raw `.blend`) and `yarn assets:palisade`.
+5. Inspect the model and animations in **Developer Studio → Character Viewer** (`/dev-studio/character-viewer`) or your category viewer.

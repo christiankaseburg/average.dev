@@ -30,6 +30,7 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         unreadChatCount={room.state.unreadChatCount}
         error={room.state.error}
         buildNotice={room.state.notice}
+        preload={room.preload}
         copied={room.state.copied}
         cameraMode={uiSnapshot.cameraMode}
         cameraCapabilities={uiSnapshot.cameraCapabilities}
@@ -43,6 +44,7 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
             movementInputProvider={room.getMovementInput}
           />
         }
+        onRetryPreload={room.preload.retry}
         onToggleBuildMode={room.buildMode.toggleBuildMode}
         onSelectStructure={room.buildMode.selectStructure}
         onRotateBuild={room.buildMode.rotate}

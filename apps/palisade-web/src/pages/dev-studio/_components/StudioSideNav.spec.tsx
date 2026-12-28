@@ -25,11 +25,15 @@ describe('StudioSideNav', () => {
     const toolButtons = within(nav).getAllByRole('button');
     expect(toolButtons[0]).toHaveTextContent('Playground');
     expect(toolButtons[0]).toHaveAttribute('aria-current', 'page');
+    expect(toolButtons[1]).toHaveTextContent('Character Viewer');
     expect(screen.queryByText('Client-side')).not.toBeInTheDocument();
     expect(screen.queryByText(STUDIO_TOOLS[0].description)).not.toBeInTheDocument();
 
     fireEvent.click(toolButtons[0]);
     expect(onSelectTool).toHaveBeenCalledWith('playground');
+
+    fireEvent.click(toolButtons[1]);
+    expect(onSelectTool).toHaveBeenCalledWith('character-viewer');
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to Menu' }));
     expect(onBack).toHaveBeenCalledTimes(1);
