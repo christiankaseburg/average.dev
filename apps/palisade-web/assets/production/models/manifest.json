@@ -1,11 +1,11 @@
 {
   "version": 1,
   "assets": {
-    "character_settler": {
-      "key": "character_settler",
+    "character_base": {
+      "key": "character_base",
       "category": "character",
-      "file": "characters/character_settler.glb",
-      "bytes": 79004,
+      "file": "characters/character_base.glb",
+      "bytes": 197980,
       "animations": [
         "Idle",
         "Move",

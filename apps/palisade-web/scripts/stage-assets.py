@@ -2,7 +2,7 @@
 
 Orchestrator mode (run outside Blender):
   python3 apps/palisade-web/scripts/stage-assets.py
-  python3 apps/palisade-web/scripts/stage-assets.py --asset character_settler
+  python3 apps/palisade-web/scripts/stage-assets.py --asset character_base
   python3 apps/palisade-web/scripts/stage-assets.py --from-staging
 
 Worker mode (invoked internally via Blender CLI):

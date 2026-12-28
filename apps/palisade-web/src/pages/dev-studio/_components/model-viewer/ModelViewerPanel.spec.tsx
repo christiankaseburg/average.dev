@@ -19,7 +19,7 @@ describe('ModelViewerPanel', () => {
           title="Character Viewer"
           description="Inspect low-poly character animations."
           assets={CHARACTER_ASSETS}
-          selectedAssetKey="character_settler"
+          selectedAssetKey="character_base"
           status="ready"
           availableClips={[
             { name: 'Idle', duration: 2.0 },
@@ -67,7 +67,7 @@ describe('ModelViewerPanel', () => {
           title="Character Viewer"
           description="Inspect low-poly character animations."
           assets={CHARACTER_ASSETS}
-          selectedAssetKey="character_settler"
+          selectedAssetKey="character_base"
           status="error"
           error="Model failed to load"
           availableClips={[]}

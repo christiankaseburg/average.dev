@@ -1,4 +1,7 @@
-import type { AssetDefinition } from '@average.dev/palisade-shared';
+import type {
+  AssetDefinition,
+  ModelInstanceOverrides,
+} from '@average.dev/palisade-shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { assetManager, type PalisadeAssetManager } from '../../../../assets/AssetManager';
 import type { AnimationClipSummary } from '../../../../engine/animation/ModelAnimationController';
@@ -9,6 +12,7 @@ export interface UseModelViewerOptions {
   initialAssetKey?: string;
   autoPlayClip?: string;
   manager?: PalisadeAssetManager;
+  getAssetOverrides?: (assetKey: string) => ModelInstanceOverrides | undefined;
 }
 
 export type ModelViewerStatus = 'loading' | 'ready' | 'error';
@@ -23,6 +27,7 @@ export function useModelViewer({
   initialAssetKey,
   autoPlayClip,
   manager = assetManager,
+  getAssetOverrides,
 }: UseModelViewerOptions) {
   const defaultKey = initialAssetKey ?? assets[0]?.key ?? '';
   const [selectedAssetKey, setSelectedAssetKey] = useState(defaultKey);
@@ -40,6 +45,8 @@ export function useModelViewer({
   const engineRef = useRef<ModelPreviewEngine | null>(null);
   const isLoopingRef = useRef(isLooping);
   isLoopingRef.current = isLooping;
+  const getAssetOverridesRef = useRef(getAssetOverrides);
+  getAssetOverridesRef.current = getAssetOverrides;
 
   const selectedAsset = useMemo(
     () => assets.find((item) => item.key === selectedAssetKey) ?? assets[0] ?? null,
@@ -92,7 +99,8 @@ export function useModelViewer({
           setStatus('ready');
           return;
         }
-        const instance = manager.instantiateAsset(selectedAssetKey);
+        const overrides = getAssetOverridesRef.current?.(selectedAssetKey);
+        const instance = manager.instantiateAsset(selectedAssetKey, overrides);
         if (!instance) {
           throw new Error(`Unable to instantiate asset "${selectedAssetKey}".`);
         }

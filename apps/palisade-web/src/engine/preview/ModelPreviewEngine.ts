@@ -12,16 +12,19 @@ export interface ModelPreviewContext {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   primaryGroup: THREE.Group;
+  getActiveInstance: () => InstantiatedModelAsset | null;
   getAnimationController: () => ModelAnimationController | null;
 }
 
 /**
- * Optional extension hook allowing future Studio viewers (items, NPCs, structures)
- * to customize camera behavior, lighting, scale rulers, or object animations.
+ * Optional extension hook allowing Studio viewers (characters, items, NPCs, structures)
+ * to customize camera behavior, lighting, scale rulers, material overrides, or animations
+ * without adding model-specific logic to ModelPreviewEngine.
  */
 export interface ModelPreviewPlugin {
   readonly id: string;
   onAttach?(ctx: ModelPreviewContext): void;
+  onAssetSet?(instance: InstantiatedModelAsset | null, ctx: ModelPreviewContext): void;
   onTick?(dtSeconds: number, ctx: ModelPreviewContext): void;
   onDispose?(ctx: ModelPreviewContext): void;
 }
@@ -198,6 +201,7 @@ export class ModelPreviewEngine {
     }
 
     if (!instance) {
+      this.activePlugin?.onAssetSet?.(null, this.getPluginContext());
       this.updateSnapshot({
         activeClip: null,
         isPlaying: false,
@@ -209,6 +213,7 @@ export class ModelPreviewEngine {
 
     this.activeInstance = instance;
     this.primaryGroup.add(instance.root);
+    this.activePlugin?.onAssetSet?.(instance, this.getPluginContext());
 
     // Center X/Z at 0 and ground bottom flush on Y = 0 using asset bounds.
     instance.root.updateMatrixWorld(true);
@@ -272,6 +277,9 @@ export class ModelPreviewEngine {
     this.activePlugin?.onDispose?.(ctx);
     this.activePlugin = plugin;
     this.activePlugin?.onAttach?.(ctx);
+    if (this.activeInstance) {
+      this.activePlugin?.onAssetSet?.(this.activeInstance, ctx);
+    }
   }
 
   playClip(clipName: string, loop?: boolean, forceRestart = true): boolean {
@@ -396,6 +404,7 @@ export class ModelPreviewEngine {
       camera: this.camera,
       renderer: this.renderer,
       primaryGroup: this.primaryGroup,
+      getActiveInstance: () => this.activeInstance,
       getAnimationController: () => this.animationController,
     };
   }

@@ -14,10 +14,10 @@ function createMockManager() {
           JSON.stringify({
             version: 1,
             assets: {
-              character_settler: {
-                key: 'character_settler',
+              character_base: {
+                key: 'character_base',
                 category: 'character',
-                file: 'characters/character_settler.glb',
+                file: 'characters/character_base.glb',
                 bytes: 16,
                 animations: ['Idle', 'Move', 'Attack'],
               },
@@ -87,7 +87,7 @@ describe('useModelViewer', () => {
     const { result } = renderHook(() =>
       useModelViewer({
         assets: CHARACTER_ASSETS,
-        initialAssetKey: 'character_settler',
+        initialAssetKey: 'character_base',
         autoPlayClip: 'Idle',
         manager,
       })

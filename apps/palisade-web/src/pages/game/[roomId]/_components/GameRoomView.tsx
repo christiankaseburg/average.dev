@@ -23,7 +23,7 @@ import type {
   CameraModeCapabilities,
   CameraModeId,
 } from '../../../../engine/camera/CameraMode';
-import type { RenderPlayerBox } from '../../../../engine/core/SceneLayer';
+import type { RenderPlayerCharacter } from '../../../../engine/core/SceneLayer';
 
 const DEFAULT_READY_PRELOAD: AssetPreloadSnapshot = {
   status: 'ready',
@@ -39,7 +39,7 @@ export interface GameRoomViewProps {
   roomId: string;
   gameName: string;
   shareUrl: string;
-  players: RenderPlayerBox[];
+  players: RenderPlayerCharacter[];
   placedCount?: number;
   buildCatalog?: readonly StructureDefinition[];
   selectedStructureId?: string | null;

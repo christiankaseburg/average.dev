@@ -3,7 +3,7 @@ import type {
   StructureSnapshot,
 } from '@average.dev/palisade-shared';
 import type { CameraModeCapabilities, CameraModeId } from '../camera/CameraMode';
-import type { BuildPreviewState, RenderPlayerBox } from './SceneLayer';
+import type { BuildPreviewState, RenderPlayerCharacter } from './SceneLayer';
 
 export type LocalSimulationMode = 'none' | 'local' | 'networked';
 
@@ -18,7 +18,7 @@ export type EngineEvent =
  * Redux-style discriminated command union accepted by PalisadeEngine.dispatch().
  */
 export type EngineAction =
-  | { type: 'world/playersSynced'; players: RenderPlayerBox[] }
+  | { type: 'world/playersSynced'; players: RenderPlayerCharacter[] }
   | { type: 'world/structuresSynced'; structures: StructureSnapshot[] }
   | { type: 'build/previewUpdated'; preview: BuildPreviewState | null }
   | { type: 'build/structureSelected'; structureId: string | null }

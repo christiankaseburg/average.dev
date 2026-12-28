@@ -15,7 +15,7 @@ import { assetManager } from '../../../assets/AssetManager';
 import { useBuildMode } from '../../../components/builder/useBuildMode';
 import { usePalisadeViewportController } from '../../../context/PalisadeViewportContext';
 import type { CameraModeId } from '../../../engine/camera/CameraMode';
-import type { RenderPlayerBox } from '../../../engine/core/SceneLayer';
+import type { RenderPlayerCharacter } from '../../../engine/core/SceneLayer';
 import {
   KeyboardMovementInput,
   type MovementKeyState,
@@ -146,7 +146,7 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     };
   }, []);
 
-  const previewPlayers = useMemo<RenderPlayerBox[]>(() => {
+  const previewPlayers = useMemo<RenderPlayerCharacter[]>(() => {
     const spawn = computePlayerSpawnPosition(0);
     return [
       {

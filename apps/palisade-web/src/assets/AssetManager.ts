@@ -1,8 +1,12 @@
 import * as THREE from 'three';
-import { getAssetDefinition } from '@average.dev/palisade-shared';
+import {
+  getAssetDefinition,
+  type ModelInstanceOverrides,
+} from '@average.dev/palisade-shared';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { applyModelOverrides, disposeOwnedMaterials } from './modelOverrides';
 import type {
   AssetManifest,
   AssetPreloadSnapshot,
@@ -224,9 +228,13 @@ export class PalisadeAssetManager {
   /**
    * Creates an independent instance of a cached model asset.
    * Uses SkeletonUtils.clone so skinned rigs keep independent skeletons.
-   * Note: geometries and materials remain shared with the cached template.
+   * When `overrides` is supplied, matched materials are cloned and tinted
+   * per instance without mutating the cached template.
    */
-  instantiateAsset(key: string): InstantiatedModelAsset | null {
+  instantiateAsset(
+    key: string,
+    overrides?: ModelInstanceOverrides
+  ): InstantiatedModelAsset | null {
     const asset = this.assetCache.get(key);
     if (!asset) {
       return null;
@@ -240,6 +248,10 @@ export class PalisadeAssetManager {
       }
     });
 
+    if (overrides) {
+      applyModelOverrides(cloned, overrides);
+    }
+
     const root = new THREE.Group();
     root.name = `AssetInstance_${key}`;
     root.add(cloned);
@@ -252,6 +264,7 @@ export class PalisadeAssetManager {
       clipNames: asset.clipNames,
       boundingBox: asset.boundingBox.clone(),
       dispose: () => {
+        disposeOwnedMaterials(cloned);
         root.remove(cloned);
       },
     };

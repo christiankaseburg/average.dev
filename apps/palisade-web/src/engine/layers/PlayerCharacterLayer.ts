@@ -2,14 +2,22 @@ import * as THREE from 'three';
 import {
   DEFAULT_CHARACTER_ASSET_KEY,
   PLAYER_BOX_CONFIG,
+  getAssetDefinition,
   normalizeYaw,
+  resolveSlotMaterialColors,
+  type ModelInstanceOverrides,
   type PlayerAction,
 } from '@average.dev/palisade-shared';
 import { assetManager } from '../../assets/AssetManager';
+import {
+  applyModelOverrides,
+  serializeModelOverrides,
+} from '../../assets/modelOverrides';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
+import { getSavedCharacterOverrides } from '../../preferences/characterPreferencesStore';
 import { ModelAnimationController } from '../animation/ModelAnimationController';
 import type {
-  RenderPlayerBox,
+  RenderPlayerCharacter,
   SceneContext,
   SceneLayer,
   WorldRenderState,
@@ -17,14 +25,11 @@ import type {
 } from '../core/SceneLayer';
 
 interface PlayerCharacterEntry {
-  kind: 'model' | 'box';
+  overridesSignature: string;
   group: THREE.Group;
-  modelInstance: InstantiatedModelAsset | null;
-  animationController: ModelAnimationController | null;
+  modelInstance: InstantiatedModelAsset;
+  animationController: ModelAnimationController;
   ringMaterial: THREE.MeshBasicMaterial | null;
-  bodyMaterial: THREE.MeshStandardMaterial | null;
-  edgeMaterial: THREE.LineBasicMaterial | null;
-  visorMaterial: THREE.MeshStandardMaterial | null;
   currentX: number;
   currentY: number;
   currentZ: number;
@@ -38,8 +43,12 @@ interface PlayerCharacterEntry {
 
 export interface PlayerCharacterLayerOptions {
   assetKey?: string;
-  instantiateAsset?: (key: string) => InstantiatedModelAsset | null;
+  instantiateAsset?: (
+    key: string,
+    overrides?: ModelInstanceOverrides
+  ) => InstantiatedModelAsset | null;
   subscribeAssetChanges?: (listener: () => void) => () => void;
+  getLocalCharacterOverrides?: () => ModelInstanceOverrides;
 }
 
 const REMOTE_INTERPOLATION_SPEED = 15;
@@ -64,35 +73,38 @@ function mapActionToClip(action: PlayerAction): string {
 }
 
 /**
- * Renders every active player as the rigged low-poly medieval character grounded at Y = 0
- * with smooth Idle/Move/Attack animation crossfades and a heraldic player color ring.
- * Falls back gracefully to the 1×1×1 colored box if the character asset is not loaded yet,
- * and upgrades fallback entries automatically once the asset finishes loading.
+ * Renders every active player using the base character model (`character_base`)
+ * with saved local character preferences and any per-player semantic overrides
+ * (`skinTone`, `subligaculumColor`) resolved into `ModelInstanceOverrides`
+ * at instantiation time.
  */
 export class PlayerCharacterLayer implements SceneLayer {
   readonly id = 'player-characters';
   readonly subscribedStates = ['players'] as const;
 
   private readonly assetKey: string;
-  private readonly instantiateAsset: (key: string) => InstantiatedModelAsset | null;
+  private readonly instantiateAsset: (
+    key: string,
+    overrides?: ModelInstanceOverrides
+  ) => InstantiatedModelAsset | null;
   private readonly subscribeAssetChanges: (listener: () => void) => () => void;
+  private readonly getLocalCharacterOverrides: () => ModelInstanceOverrides;
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
   private sharedRingGeometry: THREE.RingGeometry | null = null;
-  private sharedBoxGeometry: THREE.BoxGeometry | null = null;
-  private sharedEdgesGeometry: THREE.EdgesGeometry | null = null;
-  private sharedVisorGeometry: THREE.BoxGeometry | null = null;
   private unsubscribeAssets: (() => void) | null = null;
-  private assetRefreshNeeded = false;
   private readonly entries = new Map<string, PlayerCharacterEntry>();
 
   constructor(options: PlayerCharacterLayerOptions = {}) {
     this.assetKey = options.assetKey ?? DEFAULT_CHARACTER_ASSET_KEY;
     this.instantiateAsset =
-      options.instantiateAsset ?? ((key) => assetManager.instantiateAsset(key));
+      options.instantiateAsset ??
+      ((key, overrides) => assetManager.instantiateAsset(key, overrides));
     this.subscribeAssetChanges =
       options.subscribeAssetChanges ?? ((listener) => assetManager.subscribe(listener));
+    this.getLocalCharacterOverrides =
+      options.getLocalCharacterOverrides ?? getSavedCharacterOverrides;
   }
 
   init({ scene }: SceneContext): void {
@@ -102,16 +114,8 @@ export class PlayerCharacterLayer implements SceneLayer {
     this.root = root;
 
     this.sharedRingGeometry = new THREE.RingGeometry(0.36, 0.48, 24);
-    this.sharedBoxGeometry = new THREE.BoxGeometry(
-      PLAYER_BOX_CONFIG.width,
-      PLAYER_BOX_CONFIG.height,
-      PLAYER_BOX_CONFIG.depth
-    );
-    this.sharedEdgesGeometry = new THREE.EdgesGeometry(this.sharedBoxGeometry);
-    this.sharedVisorGeometry = new THREE.BoxGeometry(0.46, 0.16, 0.12);
-
     this.unsubscribeAssets = this.subscribeAssetChanges(() => {
-      this.assetRefreshNeeded = true;
+      // Asset cache updated; pending players will be instantiated on next sync/tick.
     });
 
     scene.add(root);
@@ -129,10 +133,6 @@ export class PlayerCharacterLayer implements SceneLayer {
     return this.entries.size;
   }
 
-  getEntryKind(sessionId: string): 'model' | 'box' | null {
-    return this.entries.get(sessionId)?.kind ?? null;
-  }
-
   dispose(): void {
     this.unsubscribeAssets?.();
     this.unsubscribeAssets = null;
@@ -146,15 +146,24 @@ export class PlayerCharacterLayer implements SceneLayer {
     }
 
     this.sharedRingGeometry?.dispose();
-    this.sharedBoxGeometry?.dispose();
-    this.sharedEdgesGeometry?.dispose();
-    this.sharedVisorGeometry?.dispose();
     this.sharedRingGeometry = null;
-    this.sharedBoxGeometry = null;
-    this.sharedEdgesGeometry = null;
-    this.sharedVisorGeometry = null;
     this.root = null;
     this.scene = null;
+  }
+
+  private resolveOverrides(player: RenderPlayerCharacter): ModelInstanceOverrides {
+    const baseColors = player.isLocal
+      ? this.getLocalCharacterOverrides().materialColors
+      : undefined;
+    const materialColors = resolveSlotMaterialColors(
+      getAssetDefinition(this.assetKey),
+      {
+        skin: player.skinTone,
+        subligaculum: player.subligaculumColor,
+      },
+      baseColors
+    );
+    return { materialColors };
   }
 
   private syncPlayers(dtSeconds: number, state: WorldRenderState): void {
@@ -162,19 +171,23 @@ export class PlayerCharacterLayer implements SceneLayer {
       return;
     }
 
-    if (this.assetRefreshNeeded) {
-      this.assetRefreshNeeded = false;
-      this.upgradeFallbackEntries();
-    }
-
     const activeIds = new Set<string>();
     for (const player of state.players) {
       activeIds.add(player.sessionId);
+      const overrides = this.resolveOverrides(player);
       const existing = this.entries.get(player.sessionId);
+
       if (existing) {
-        this.syncEntry(existing, player, dtSeconds);
-      } else {
-        this.entries.set(player.sessionId, this.createEntry(player));
+        this.syncEntry(existing, player, overrides, dtSeconds);
+        continue;
+      }
+
+      const instance = this.instantiateAsset(this.assetKey, overrides);
+      if (instance) {
+        this.entries.set(
+          player.sessionId,
+          this.createModelEntry(player, overrides, instance)
+        );
       }
     }
 
@@ -185,68 +198,9 @@ export class PlayerCharacterLayer implements SceneLayer {
     }
   }
 
-  private upgradeFallbackEntries(): void {
-    const snapshots: Array<{ entry: PlayerCharacterEntry; sessionId: string }> = [];
-    for (const [sessionId, entry] of this.entries) {
-      if (entry.kind === 'box') {
-        snapshots.push({ sessionId, entry });
-      }
-    }
-    if (snapshots.length === 0) {
-      return;
-    }
-
-    for (const { sessionId, entry } of snapshots) {
-      const instance = this.instantiateAsset(this.assetKey);
-      if (!instance) {
-        return;
-      }
-      const prevState = {
-        x: entry.currentX,
-        y: entry.currentY,
-        z: entry.currentZ,
-        targetX: entry.targetX,
-        targetY: entry.targetY,
-        targetZ: entry.targetZ,
-        rotationY: entry.currentRotationY,
-        targetRotationY: entry.targetRotationY,
-        color: entry.bodyMaterial ? `#${entry.bodyMaterial.color.getHexString()}` : '#2F855A',
-        isLocal: entry.edgeMaterial?.color.getHexString() === 'f4efe6',
-        action: entry.action,
-      };
-      this.removeEntry(sessionId, entry);
-      const upgraded = this.createModelEntry(
-        {
-          sessionId,
-          name: sessionId,
-          color: prevState.color,
-          x: prevState.x,
-          y: prevState.y,
-          z: prevState.z,
-          rotationY: prevState.rotationY,
-          action: prevState.action,
-          isLocal: prevState.isLocal,
-        },
-        instance
-      );
-      upgraded.targetX = prevState.targetX;
-      upgraded.targetY = prevState.targetY;
-      upgraded.targetZ = prevState.targetZ;
-      upgraded.targetRotationY = prevState.targetRotationY;
-      this.entries.set(sessionId, upgraded);
-    }
-  }
-
-  private createEntry(player: RenderPlayerBox): PlayerCharacterEntry {
-    const instance = this.instantiateAsset(this.assetKey);
-    if (instance) {
-      return this.createModelEntry(player, instance);
-    }
-    return this.createBoxFallbackEntry(player);
-  }
-
   private createModelEntry(
-    player: RenderPlayerBox,
+    player: RenderPlayerCharacter,
+    overrides: ModelInstanceOverrides,
     instance: InstantiatedModelAsset
   ): PlayerCharacterEntry {
     const group = new THREE.Group();
@@ -288,14 +242,11 @@ export class PlayerCharacterLayer implements SceneLayer {
     this.root?.add(group);
 
     return {
-      kind: 'model',
+      overridesSignature: serializeModelOverrides(overrides),
       group,
       modelInstance: instance,
       animationController,
       ringMaterial,
-      bodyMaterial: null,
-      edgeMaterial: null,
-      visorMaterial: null,
       currentX: player.x,
       currentY: player.y,
       currentZ: player.z,
@@ -308,82 +259,12 @@ export class PlayerCharacterLayer implements SceneLayer {
     };
   }
 
-  private createBoxFallbackEntry(player: RenderPlayerBox): PlayerCharacterEntry {
-    const group = new THREE.Group();
-    group.name = `PlayerBox_${player.sessionId}`;
-
-    const bodyMaterial = new THREE.MeshStandardMaterial({
-      color: player.color,
-      roughness: 0.6,
-      metalness: 0.1,
-    });
-    const edgeMaterial = new THREE.LineBasicMaterial({
-      color: player.isLocal ? '#f4efe6' : '#111514',
-    });
-    const visorMaterial = new THREE.MeshStandardMaterial({
-      color: player.isLocal ? '#f4efe6' : '#111514',
-      roughness: 0.45,
-      metalness: 0.15,
-    });
-
-    if (this.sharedBoxGeometry && this.sharedEdgesGeometry && this.sharedVisorGeometry) {
-      const mesh = new THREE.Mesh(this.sharedBoxGeometry, bodyMaterial);
-      mesh.castShadow = true;
-      mesh.receiveShadow = true;
-      group.add(mesh);
-
-      const edges = new THREE.LineSegments(this.sharedEdgesGeometry, edgeMaterial);
-      edges.scale.setScalar(1.005);
-      group.add(edges);
-
-      const visor = new THREE.Mesh(this.sharedVisorGeometry, visorMaterial);
-      visor.name = `PlayerVisor_${player.sessionId}`;
-      visor.position.set(0, 0.2, PLAYER_BOX_CONFIG.depth / 2 + 0.01);
-      visor.castShadow = true;
-      group.add(visor);
-    }
-
-    const rotationY = player.rotationY ?? 0;
-    group.position.set(player.x, player.y, player.z);
-    group.rotation.y = rotationY;
-    this.root?.add(group);
-
-    return {
-      kind: 'box',
-      group,
-      modelInstance: null,
-      animationController: null,
-      ringMaterial: null,
-      bodyMaterial,
-      edgeMaterial,
-      visorMaterial,
-      currentX: player.x,
-      currentY: player.y,
-      currentZ: player.z,
-      currentRotationY: rotationY,
-      targetX: player.x,
-      targetY: player.y,
-      targetZ: player.z,
-      targetRotationY: rotationY,
-      action: player.action ?? 'idle',
-    };
-  }
-
   private syncEntry(
     entry: PlayerCharacterEntry,
-    player: RenderPlayerBox,
+    player: RenderPlayerCharacter,
+    overrides: ModelInstanceOverrides,
     dtSeconds: number
   ): void {
-    const accentColor = player.isLocal ? '#f4efe6' : '#111514';
-    if (entry.bodyMaterial) {
-      entry.bodyMaterial.color.set(player.color);
-    }
-    if (entry.edgeMaterial) {
-      entry.edgeMaterial.color.set(accentColor);
-    }
-    if (entry.visorMaterial) {
-      entry.visorMaterial.color.set(accentColor);
-    }
     if (entry.ringMaterial) {
       entry.ringMaterial.color.set(player.isLocal ? '#f4efe6' : player.color);
       entry.ringMaterial.opacity = player.isLocal ? 0.85 : 0.72;
@@ -420,32 +301,31 @@ export class PlayerCharacterLayer implements SceneLayer {
     entry.group.position.set(entry.currentX, entry.currentY, entry.currentZ);
     entry.group.rotation.y = entry.currentRotationY;
 
+    const nextOverridesSig = serializeModelOverrides(overrides);
+    if (nextOverridesSig !== entry.overridesSignature) {
+      applyModelOverrides(entry.modelInstance.root, overrides);
+      entry.overridesSignature = nextOverridesSig;
+    }
+
     const nextAction: PlayerAction = player.action ?? 'idle';
-    if (entry.animationController) {
-      if (nextAction !== entry.action) {
-        entry.action = nextAction;
-        const clip = mapActionToClip(nextAction);
-        entry.animationController.play(clip, {
-          loop: nextAction !== 'attack',
-          fadeSeconds: CLIP_FADE_SECONDS,
-        });
-      }
-      if (dtSeconds > 0) {
-        entry.animationController.update(dtSeconds);
-      }
-    } else {
+    if (nextAction !== entry.action) {
       entry.action = nextAction;
+      const clip = mapActionToClip(nextAction);
+      entry.animationController.play(clip, {
+        loop: nextAction !== 'attack',
+        fadeSeconds: CLIP_FADE_SECONDS,
+      });
+    }
+    if (dtSeconds > 0) {
+      entry.animationController.update(dtSeconds);
     }
   }
 
   private removeEntry(sessionId: string, entry: PlayerCharacterEntry): void {
     this.root?.remove(entry.group);
-    entry.animationController?.dispose();
-    entry.modelInstance?.dispose();
+    entry.animationController.dispose();
+    entry.modelInstance.dispose();
     entry.ringMaterial?.dispose();
-    entry.bodyMaterial?.dispose();
-    entry.edgeMaterial?.dispose();
-    entry.visorMaterial?.dispose();
     this.entries.delete(sessionId);
   }
 }

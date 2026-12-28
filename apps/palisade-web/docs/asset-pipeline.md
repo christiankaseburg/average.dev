@@ -25,10 +25,17 @@ Categories: `characters/`, `npcs/`, `items/`, `structures/`.
 | **NPC Scale** | Standard NPCs `1.6–1.8m` H; bosses `2.5–3.0m` H |
 | **Item Scale** | Handheld items `0.25m – 1.2m` max extent |
 | **Structure Grid** | `1m × 1m` grid (`WORLD_GRID_CONFIG`); `Wall` `1.5m` H, `Wood Wall` `1.9m` H, `Wood Tower` `3.2m` H |
-| **Rig & Sockets** | Humanoid rig (`root`, `hips`, `spine`, `chest`, `head`, `upper_arm.L/R`, `forearm.L/R`, `thigh.L/R`, `shin.L/R`), local bone `X` aligned to world `X`, plus `HandSocket.R` empty parented to `forearm.R` |
+| **Rig & Sockets** | Humanoid rig (`root`, `hips`, `spine`, `chest`, `head`, `upper_arm.L/R`, `forearm.L/R`, `thigh.L/R`, `shin.L/R`, optional `hand.L/R` & `foot.L/R`), local bone `X` aligned to world `X`, plus `HandSocket.R` empty parented to `forearm.R` / `hand.R` |
 | **Animation Clips** | NLA tracks at 30 fps named exactly: **`Idle`** (loop), **`Move`** (loop), **`Attack`** |
-| **Materials** | Faceted low-poly (`flatShading: true`) for untextured Blender assets; `flatShading: false` with `autoSmoothDeg: 42` (`EDGE_SPLIT`) and UV-delimited decimation for normal-mapped Meshy.ai models. Embedded textures compressed to WebP ≤ `1024px` (`512px` for repeating structures) |
-| **Budgets** | Characters `<= 2,500 tris` / `<= 250 KB`; NPCs `<= 1,500 tris` / `<= 500 KB`; Structures `<= 400 KB` (repeating walls `<= 1,400 tris`, towers `<= 4,000 tris`); Items `<= 500 tris` / `<= 150 KB` |
+| **Materials** | Faceted low-poly (`flatShading: true`) for untextured Blender assets; `flatShading: false` with `autoSmoothDeg: 42` (`EDGE_SPLIT`) and UV-delimited decimation for normal-mapped Meshy.ai models. Editable materials are declared via `customizableMaterials` on `AssetDefinition` and applied generically via `ModelInstanceOverrides` passed into `AssetManager.instantiateAsset(key, overrides)`. Embedded textures compressed to WebP ≤ `1024px` (`512px` for repeating structures and `character_base`) |
+| **Budgets** | Characters `<= 2,500 tris` (`<= 3,200` for sculpted normal-mapped bases) / `<= 350 KB`; NPCs `<= 1,500 tris` / `<= 500 KB`; Structures `<= 400 KB` (repeating walls `<= 1,400 tris`, towers `<= 4,000 tris`); Items `<= 500 tris` / `<= 150 KB` |
+
+### Default Character (`character_base`)
+
+- Source blend: `apps/palisade-web/assets/development/characters/base_character.blend` (kept intact).
+- Rig/separation script: `apps/palisade-web/blender/rig_base_character.py` splits the loincloth into a separate **`BaseCharacter_Legs_Default`** mesh (`Character_Cloth`) under the 23-bone **`BaseCharacter_RIG`** alongside **`BaseCharacter_Body`** (`Character_Skin`, recessed pelvis core inside the wrap) for future swappable equipment slots (`cape`, `helm`, `body`, `legs`, `boots`, `gloves`, `hair`, `facial hair`).
+- `character_base` is the single default player character (`DEFAULT_CHARACTER_ASSET_KEY`).
+- Saved character customization lives in `src/preferences/characterPreferencesStore.ts` (decoupled from `useDevStudio`), and live edits in Character Viewer run through the generic `MaterialOverridesPreviewPlugin` on the model-agnostic `ModelPreviewEngine`.
 
 ### Modular Wooden Fortification Kit (`structures/`)
 

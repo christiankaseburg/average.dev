@@ -5,7 +5,7 @@ The Core lives in `apps/palisade-web/src/engine/core/` and is completely decoupl
 ## Files
 
 - `apps/palisade-web/src/engine/core/EngineActions.ts` — `LocalSimulationMode`, `EngineEvent`, `EngineAction`, and `EngineUiSnapshot`.
-- `apps/palisade-web/src/engine/core/SceneLayer.ts` — Core contracts (`SceneLayer`, `SceneContext`, `WorldRenderState`, `WorldStateKey`, `RenderPlayerBox`).
+- `apps/palisade-web/src/engine/core/SceneLayer.ts` — Core contracts (`SceneLayer`, `SceneContext`, `WorldRenderState`, `WorldStateKey`, `RenderPlayerCharacter`).
 - `apps/palisade-web/src/engine/core/PalisadeEngine.ts` — Engine orchestrator managing renderer, `CameraRig`, `LocalPlayerPredictor`, `dispatch()`, raycasting/structure picking, RAF loop, and layer subscriptions.
 - `apps/palisade-web/src/engine/camera/` — Decoupled camera modes owning their own DOM listeners (`CameraMode.ts`, `cameraDomUtils.ts`, `ThreeQuarterCameraMode.ts`, `ThirdPersonCameraMode.ts`, `FreeOrbitCameraMode.ts`, `CameraRig.ts`).
 - `apps/palisade-web/src/engine/input/KeyboardMovementInput.ts` — Pure WASD keyboard listener ignoring editable inputs and clearing on window blur.
@@ -41,7 +41,7 @@ export interface SceneLayer {
 ```
 
 - Static and discrete layers (`EnvironmentLayer`, `UvEditorMapLayer`, `StructureLayer`, `BuildPreviewLayer`) omit `onTick()`, so `PalisadeEngine` skips them completely during 60fps `requestAnimationFrame` frames.
-- `PlayerBoxLayer` subscribes to `['players']` and implements `onTick()` for remote interpolation and local rotation damping.
+- `PlayerCharacterLayer` subscribes to `['players']` and implements `onTick()` for remote interpolation, local rotation damping, animation updates, and character model resolution.
 - `StructureLayer` subscribes to `['structures', 'selectedStructureId', 'hoveredStructureId']` and implements `pickStructure(raycaster)`.
 
 ## Decoupled Camera Views

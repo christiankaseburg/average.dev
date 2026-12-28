@@ -11,10 +11,10 @@ function createMockManager(shouldFailRef: { value: boolean }) {
         JSON.stringify({
           version: 1,
           assets: {
-            character_settler: {
-              key: 'character_settler',
+            character_base: {
+              key: 'character_base',
               category: 'character',
-              file: 'characters/character_settler.glb',
+              file: 'characters/character_base.glb',
               bytes: 16,
               animations: ['Idle', 'Move', 'Attack'],
             },
@@ -39,7 +39,7 @@ describe('useAssetPreloader', () => {
   it('preloads keys when enabled and reaches ready status', async () => {
     const manager = createMockManager({ value: false });
     const { result } = renderHook(() =>
-      useAssetPreloader(['character_settler'], true, manager)
+      useAssetPreloader(['character_base'], true, manager)
     );
 
     await waitFor(() => {
@@ -54,7 +54,7 @@ describe('useAssetPreloader', () => {
     const shouldFail = { value: true };
     const manager = createMockManager(shouldFail);
     const { result } = renderHook(() =>
-      useAssetPreloader(['character_settler'], true, manager)
+      useAssetPreloader(['character_base'], true, manager)
     );
 
     await waitFor(() => {
@@ -74,7 +74,7 @@ describe('useAssetPreloader', () => {
   it('stays idle when enabled is false', () => {
     const manager = createMockManager({ value: false });
     const { result } = renderHook(() =>
-      useAssetPreloader(['character_settler'], false, manager)
+      useAssetPreloader(['character_base'], false, manager)
     );
     expect(result.current.status).toBe('idle');
   });

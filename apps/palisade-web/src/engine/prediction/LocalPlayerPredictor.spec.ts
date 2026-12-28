@@ -1,9 +1,9 @@
 import { EMPTY_PLAYER_INPUT, PLAYER_MOVEMENT_CONFIG } from '@average.dev/palisade-shared';
 import { describe, expect, it } from 'vitest';
-import type { RenderPlayerBox } from '../core/SceneLayer';
+import type { RenderPlayerCharacter } from '../core/SceneLayer';
 import { LocalPlayerPredictor } from './LocalPlayerPredictor';
 
-function createPlayer(overrides: Partial<RenderPlayerBox> = {}): RenderPlayerBox {
+function createPlayer(overrides: Partial<RenderPlayerCharacter> = {}): RenderPlayerCharacter {
   return {
     sessionId: 'local-1',
     name: 'Alice',

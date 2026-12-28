@@ -10,15 +10,15 @@
   },
   "stagingEntries": [
     {
-      "id": "character_settler",
+      "id": "character_base",
       "category": "character",
-      "sourceBlend": "apps/palisade-web/assets/development/characters/character_settler_raw.blend",
-      "outputFile": "characters/character_settler.glb",
-      "targetTris": 1500,
+      "sourceBlend": "apps/palisade-web/assets/development/characters/base_character.blend",
+      "outputFile": "characters/character_base.glb",
+      "targetTris": 3000,
       "targetHeight": 1.7,
       "groundAlign": "bottom",
       "rotationZDeg": 0,
-      "flatShading": true,
+      "flatShading": false,
       "keepRig": true
     },
     {
@@ -80,11 +80,13 @@
   ],
   "models": [
     {
-      "key": "character_settler",
+      "key": "character_base",
       "category": "character",
-      "file": "characters/character_settler.glb",
-      "out": "characters/character_settler.glb",
-      "budgetKb": 250,
+      "file": "characters/character_base.glb",
+      "out": "characters/character_base.glb",
+      "budgetKb": 350,
+      "maxTextureSize": 512,
+      "webpQuality": 84,
       "skinned": true,
       "requiredClips": ["Idle", "Move", "Attack"],
       "requiredNodes": ["HandSocket.R"]

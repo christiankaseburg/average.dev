@@ -21,7 +21,7 @@ import { useAssetPreloader } from '../../../../assets/useAssetPreloader';
 import { useBuildMode } from '../../../../components/builder/useBuildMode';
 import type { ChatFilter } from '../../../../components/chat/ChatBox';
 import type { CameraModeId } from '../../../../engine/camera/CameraMode';
-import type { RenderPlayerBox } from '../../../../engine/core/SceneLayer';
+import type { RenderPlayerCharacter } from '../../../../engine/core/SceneLayer';
 import {
   KeyboardMovementInput,
   type MovementKeyState,
@@ -110,20 +110,20 @@ function extractStructures(room: Room): StructureSnapshot[] {
   return structures;
 }
 
-function buildRosterSignature(gameName: string, players: RenderPlayerBox[]): string {
+function buildRosterSignature(gameName: string, players: RenderPlayerCharacter[]): string {
   const playerPart = players
     .map((p) => `${p.sessionId}:${p.name}:${p.color}:${p.isLocal ? '1' : '0'}`)
     .join('|');
   return `${gameName}::${playerPart}`;
 }
 
-function extractPlayers(room: Room): RenderPlayerBox[] {
+function extractPlayers(room: Room): RenderPlayerCharacter[] {
   const rawState = room.state as RawPalisadeState | undefined;
   if (!rawState?.players) {
     return [];
   }
 
-  const players: Array<RenderPlayerBox & { joinOrder: number }> = [];
+  const players: Array<RenderPlayerCharacter & { joinOrder: number }> = [];
   const collect = (player: RawPlayerBoxState, key: string): void => {
     const sessionId = player.sessionId || key;
     const action: PlayerAction = player.action === 'move' ? 'move' : 'idle';
@@ -244,7 +244,7 @@ type ConnectionStatus = 'connecting' | 'connected' | 'error';
 interface GameRoomState {
   status: ConnectionStatus;
   gameName: string;
-  players: RenderPlayerBox[];
+  players: RenderPlayerCharacter[];
   structures: StructureSnapshot[];
   chatMessages: ChatMessageEventPayload[];
   chatFilter: ChatFilter;
@@ -257,7 +257,7 @@ interface GameRoomState {
 
 type GameRoomAction =
   | { type: 'CONNECT_STARTED' }
-  | { type: 'STATE_SYNCED'; payload: { gameName: string; players: RenderPlayerBox[] } }
+  | { type: 'STATE_SYNCED'; payload: { gameName: string; players: RenderPlayerCharacter[] } }
   | { type: 'STRUCTURES_SYNCED'; payload: StructureSnapshot[] }
   | { type: 'CHAT_MESSAGE_ADDED'; payload: ChatMessageEventPayload }
   | { type: 'CHAT_TOGGLED' }

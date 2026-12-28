@@ -6,10 +6,10 @@ import { PalisadeAssetManager, resolveModelsBasePath } from './AssetManager';
 const MOCK_MANIFEST: AssetManifest = {
   version: 1,
   assets: {
-    character_settler: {
-      key: 'character_settler',
+    character_base: {
+      key: 'character_base',
       category: 'character',
-      file: 'characters/character_settler.glb',
+      file: 'characters/character_base.glb',
       bytes: 16,
       animations: ['Idle', 'Move', 'Attack'],
     },
@@ -39,7 +39,7 @@ function createFakeGlbResult() {
   const scene = new THREE.Group();
   const mesh = new THREE.Mesh(
     new THREE.BoxGeometry(0.6, 1.7, 0.4),
-    new THREE.MeshStandardMaterial()
+    new THREE.MeshStandardMaterial({ name: 'Character_Skin', color: '#DCAA82' })
   );
   scene.add(mesh);
   return {
@@ -81,7 +81,7 @@ describe('PalisadeAssetManager', () => {
       snapshots.push(manager.getPreloadSnapshot().progressPercent);
     });
 
-    const result = await manager.preload(['character_settler']);
+    const result = await manager.preload(['character_base']);
     expect(result.status).toBe('ready');
     expect(result.loadedCount).toBe(1);
     expect(result.totalCount).toBe(1);
@@ -90,11 +90,11 @@ describe('PalisadeAssetManager', () => {
     expect(parseGlbMock).toHaveBeenCalledTimes(1);
 
     // Second preload reuses cache without re-fetching
-    await manager.preload(['character_settler']);
+    await manager.preload(['character_base']);
     expect(fetchMock).toHaveBeenCalledTimes(2);
 
-    const instanceA = manager.instantiateAsset('character_settler');
-    const instanceB = manager.instantiateAsset('character_settler');
+    const instanceA = manager.instantiateAsset('character_base');
+    const instanceB = manager.instantiateAsset('character_base');
     expect(instanceA).not.toBeNull();
     expect(instanceB).not.toBeNull();
     expect(instanceA?.root).not.toBe(instanceB?.root);
@@ -122,16 +122,16 @@ describe('PalisadeAssetManager', () => {
       parseGlbImpl: async () => createFakeGlbResult(),
     });
 
-    const failed = await manager.preload(['character_settler']);
+    const failed = await manager.preload(['character_base']);
     expect(failed.status).toBe('error');
     expect(failed.error).toContain('503');
-    expect(manager.getLoadedAsset('character_settler')).toBeNull();
+    expect(manager.getLoadedAsset('character_base')).toBeNull();
 
     shouldFail = false;
-    const recovered = await manager.retryPreload(['character_settler']);
+    const recovered = await manager.retryPreload(['character_base']);
     expect(recovered.error).toBeNull();
     expect(recovered.status).toBe('ready');
-    expect(manager.getLoadedAsset('character_settler')).not.toBeNull();
+    expect(manager.getLoadedAsset('character_base')).not.toBeNull();
   });
 
   it('reports an error when requesting a key missing from the manifest', async () => {
@@ -145,5 +145,43 @@ describe('PalisadeAssetManager', () => {
 
     await expect(manager.loadAsset('unknown_model')).rejects.toThrow(/missing from asset manifest/);
     expect(manager.instantiateAsset('unknown_model')).toBeNull();
+  });
+
+  it('applies generic ModelInstanceOverrides per instance without mutating cached templates or siblings', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('manifest.json')) {
+        return new Response(JSON.stringify(MOCK_MANIFEST), { status: 200 });
+      }
+      return new Response(new Uint8Array(8), { status: 200 });
+    });
+    const templateResult = createFakeGlbResult();
+    const manager = new PalisadeAssetManager({
+      fetchImpl: fetchMock,
+      parseGlbImpl: async () => templateResult,
+    });
+
+    await manager.preload(['character_base']);
+
+    const overridden = manager.instantiateAsset('character_base', {
+      materialColors: { Character_Skin: '#7A4B2E' },
+    });
+    const plain = manager.instantiateAsset('character_base');
+
+    const overriddenMesh = overridden?.root.children[0].children[0] as THREE.Mesh;
+    const plainMesh = plain?.root.children[0].children[0] as THREE.Mesh;
+    const templateMesh = templateResult.scene.children[0] as THREE.Mesh;
+
+    expect(
+      `#${(overriddenMesh.material as THREE.MeshStandardMaterial).color.getHexString()}`.toUpperCase()
+    ).toBe('#7A4B2E');
+    expect(
+      `#${(plainMesh.material as THREE.MeshStandardMaterial).color.getHexString()}`.toUpperCase()
+    ).toBe('#DCAA82');
+    expect(
+      `#${(templateMesh.material as THREE.MeshStandardMaterial).color.getHexString()}`.toUpperCase()
+    ).toBe('#DCAA82');
+
+    overridden?.dispose();
+    plain?.dispose();
   });
 });

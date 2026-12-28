@@ -4,7 +4,7 @@ import {
   type PlayerAction,
   type PlayerInputPayload,
 } from '@average.dev/palisade-shared';
-import type { RenderPlayerBox } from '../core/SceneLayer';
+import type { RenderPlayerCharacter } from '../core/SceneLayer';
 
 export interface PredictedLocalState {
   sessionId: string;
@@ -43,7 +43,7 @@ export class LocalPlayerPredictor {
   private pendingInputs: PendingInput[] = [];
   private lastRecordedInputMs: number | null = null;
 
-  syncFromSpawn(player: RenderPlayerBox): void {
+  syncFromSpawn(player: RenderPlayerCharacter): void {
     if (this.state && this.state.sessionId === player.sessionId) {
       return;
     }
@@ -96,7 +96,7 @@ export class LocalPlayerPredictor {
     }
   }
 
-  reconcile(serverPlayer: RenderPlayerBox): void {
+  reconcile(serverPlayer: RenderPlayerCharacter): void {
     if (!this.state || this.state.sessionId !== serverPlayer.sessionId) {
       this.syncFromSpawn(serverPlayer);
       return;

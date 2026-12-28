@@ -18,10 +18,15 @@ function createFakeAsset(key: string, withSocket = false): InstantiatedModelAsse
   const root = new THREE.Group();
   const body = new THREE.Mesh(
     new THREE.BoxGeometry(0.5, 1.7, 0.35),
-    new THREE.MeshStandardMaterial()
+    new THREE.MeshStandardMaterial({ name: 'Character_Skin', color: '#DCAA82' })
   );
   body.position.y = 0.85;
-  root.add(body);
+  const cloth = new THREE.Mesh(
+    new THREE.BoxGeometry(0.5, 0.4, 0.36),
+    new THREE.MeshStandardMaterial({ name: 'Character_Cloth', color: '#7A634B' })
+  );
+  cloth.position.y = 0.72;
+  root.add(body, cloth);
   if (withSocket) {
     const socket = new THREE.Object3D();
     socket.name = 'HandSocket.R';
@@ -55,7 +60,7 @@ describe('ModelPreviewEngine', () => {
       rendererFactory: () => createStubRenderer(),
     });
 
-    const primary = createFakeAsset('character_settler', true);
+    const primary = createFakeAsset('character_base', true);
     const pluginAttach = vi.fn();
     const pluginTick = vi.fn();
     const pluginDispose = vi.fn();
@@ -100,5 +105,41 @@ describe('ModelPreviewEngine', () => {
     engine.dispose();
     expect(pluginDispose).toHaveBeenCalledTimes(1);
     expect(primary.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('invokes plugin onAssetSet lifecycle hook with active instance on asset swaps and clears', () => {
+    const container = document.createElement('div');
+    const engine = new ModelPreviewEngine({
+      container,
+      enableControls: false,
+      rendererFactory: () => createStubRenderer(),
+    });
+
+    const onAssetSet = vi.fn();
+    engine.setPreviewPlugin({
+      id: 'asset-observer',
+      onAssetSet,
+    });
+    expect(onAssetSet).not.toHaveBeenCalled();
+
+    const assetA = createFakeAsset('character_base', true);
+    engine.setAsset(assetA);
+    expect(onAssetSet).toHaveBeenCalledTimes(1);
+    expect(onAssetSet.mock.calls[0][0]).toBe(assetA);
+    expect(onAssetSet.mock.calls[0][1].getActiveInstance()).toBe(assetA);
+
+    const onLateAssetSet = vi.fn();
+    engine.setPreviewPlugin({
+      id: 'late-plugin',
+      onAssetSet: onLateAssetSet,
+    });
+    expect(onLateAssetSet).toHaveBeenCalledTimes(1);
+    expect(onLateAssetSet.mock.calls[0][0]).toBe(assetA);
+
+    engine.setAsset(null);
+    expect(onLateAssetSet).toHaveBeenCalledTimes(2);
+    expect(onLateAssetSet.mock.calls[1][0]).toBeNull();
+
+    engine.dispose();
   });
 });

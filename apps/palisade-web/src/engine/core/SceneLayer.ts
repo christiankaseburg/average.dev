@@ -8,10 +8,12 @@ import type {
 } from '@average.dev/palisade-shared';
 import type { EngineEvent } from './EngineActions';
 
-export interface RenderPlayerBox {
+export interface RenderPlayerCharacter {
   sessionId: string;
   name: string;
   color: string;
+  skinTone?: string;
+  subligaculumColor?: string;
   x: number;
   y: number;
   z: number;
@@ -40,7 +42,7 @@ export interface BuildPreviewState {
 }
 
 export interface WorldRenderState {
-  players: RenderPlayerBox[];
+  players: RenderPlayerCharacter[];
   structures?: StructureSnapshot[];
   buildPreview?: BuildPreviewState | null;
   selectedStructureId?: string | null;

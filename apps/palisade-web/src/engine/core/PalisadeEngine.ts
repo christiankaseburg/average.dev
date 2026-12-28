@@ -15,7 +15,7 @@ import type {
   LocalSimulationMode,
 } from './EngineActions';
 import type {
-  RenderPlayerBox,
+  RenderPlayerCharacter,
   SceneContext,
   SceneLayer,
   WorldRenderState,
@@ -57,7 +57,7 @@ function createDefaultRenderer(container: HTMLElement): THREE.WebGLRenderer {
   return renderer;
 }
 
-function findLocalPlayer(state: WorldRenderState): RenderPlayerBox | undefined {
+function findLocalPlayer(state: WorldRenderState): RenderPlayerCharacter | undefined {
   return state.players.find((player) => player.isLocal);
 }
 
