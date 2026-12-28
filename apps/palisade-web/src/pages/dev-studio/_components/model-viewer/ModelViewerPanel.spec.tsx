@@ -166,4 +166,72 @@ describe('ModelViewerPanel', () => {
     expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Loop: On/i })).toBeInTheDocument();
   });
+
+  it('renders Model Metadata tiles for GLB and procedural models', () => {
+    const { rerender } = render(
+      <ChakraProvider value={system}>
+        <ModelViewerPanel
+          title="Structure Viewer"
+          description="Inspect structures."
+          assets={CHARACTER_ASSETS}
+          selectedAssetKey="character_base"
+          status="ready"
+          availableClips={[]}
+          selectedClip={null}
+          modelMetadata={{
+            triangles: 4000,
+            vertices: 6123,
+            dimensions: { width: 2.934, height: 5.498, depth: 3.612 },
+            fileBytes: 335140,
+          }}
+          isPlaying={false}
+          isLooping={true}
+          onSelectAsset={vi.fn()}
+          onSelectClip={vi.fn()}
+          onPlay={vi.fn()}
+          onStop={vi.fn()}
+          onToggleLoop={vi.fn()}
+          onResetCamera={vi.fn()}
+          onRetry={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByText('Model Metadata')).toBeInTheDocument();
+    expect(screen.getByText('4,000')).toBeInTheDocument();
+    expect(screen.getByText('6,123')).toBeInTheDocument();
+    expect(screen.getByText('2.93 × 5.50 × 3.61 m')).toBeInTheDocument();
+    expect(screen.getByText('335.1 KB')).toBeInTheDocument();
+
+    rerender(
+      <ChakraProvider value={system}>
+        <ModelViewerPanel
+          title="Structure Viewer"
+          description="Inspect structures."
+          assets={CHARACTER_ASSETS}
+          selectedAssetKey="character_base"
+          status="ready"
+          availableClips={[]}
+          selectedClip={null}
+          modelMetadata={{
+            triangles: 24,
+            vertices: 48,
+            dimensions: { width: 1.0, height: 1.5, depth: 0.46 },
+            fileBytes: null,
+          }}
+          isPlaying={false}
+          isLooping={true}
+          onSelectAsset={vi.fn()}
+          onSelectClip={vi.fn()}
+          onPlay={vi.fn()}
+          onStop={vi.fn()}
+          onToggleLoop={vi.fn()}
+          onResetCamera={vi.fn()}
+          onRetry={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByText('Procedural')).toBeInTheDocument();
+  });
 });

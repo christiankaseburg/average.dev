@@ -1,0 +1,67 @@
+import fs from 'node:fs';
+import path from 'node:path';
+import { describe, expect, it } from 'vitest';
+import {
+  PALISADE_SCALE_ANCHORS,
+  STRUCTURE_REGISTRY,
+} from '@average.dev/palisade-shared';
+import type { AssetManifest } from './AssetTypes';
+
+const MANIFEST_PATH = path.resolve(
+  __dirname,
+  '../../public/assets/models/manifest.json'
+);
+
+function loadManifest(): AssetManifest {
+  const raw = fs.readFileSync(MANIFEST_PATH, 'utf8');
+  return JSON.parse(raw) as AssetManifest;
+}
+
+describe('public asset manifest bounds parity', () => {
+  it('includes measured positive bounds on every exported model', () => {
+    const manifest = loadManifest();
+    const entries = Object.values(manifest.assets);
+    expect(entries.length).toBeGreaterThanOrEqual(5);
+
+    for (const entry of entries) {
+      expect(entry.bounds).toBeDefined();
+      expect(entry.bounds!.width).toBeGreaterThan(0);
+      expect(entry.bounds!.height).toBeGreaterThan(0);
+      expect(entry.bounds!.depth).toBeGreaterThan(0);
+    }
+  });
+
+  it('keeps character_base and wood_wall_straight locked to canonical scale anchors', () => {
+    const manifest = loadManifest();
+    const heroBounds = manifest.assets.character_base.bounds!;
+    const fenceBounds = manifest.assets.wood_wall_straight.bounds!;
+
+    expect(
+      Math.abs(heroBounds.height - PALISADE_SCALE_ANCHORS.heroHeightMeters)
+    ).toBeLessThanOrEqual(0.05);
+    expect(
+      Math.abs(fenceBounds.height - PALISADE_SCALE_ANCHORS.palisadeFenceHeightMeters)
+    ).toBeLessThanOrEqual(0.05);
+    expect(Math.abs(fenceBounds.width - 1.0)).toBeLessThanOrEqual(0.05);
+  });
+
+  it('matches wood_tower exported bounds with its 3x3 STRUCTURE_REGISTRY definition', () => {
+    const manifest = loadManifest();
+    const fenceBounds = manifest.assets.wood_wall_straight.bounds!;
+    const towerBounds = manifest.assets.wood_tower.bounds!;
+    const towerDef = STRUCTURE_REGISTRY.wood_tower;
+
+    expect(towerDef.gridFootprint).toEqual({ widthCells: 3, depthCells: 3 });
+    expect(Math.abs(towerBounds.height - towerDef.dimensions.height)).toBeLessThanOrEqual(
+      0.05
+    );
+    expect(Math.abs(towerBounds.width - towerDef.dimensions.width)).toBeLessThanOrEqual(
+      0.05
+    );
+    expect(towerBounds.width).toBeLessThanOrEqual(towerDef.gridFootprint.widthCells + 0.05);
+    // Back wall (-Z) stays within the 3x3 grid edge (-1.50m)
+    expect(towerBounds.min[2]).toBeGreaterThanOrEqual(-towerDef.gridFootprint.depthCells / 2);
+    // Watchtower reads decisively taller than the palisade fence
+    expect(towerBounds.height).toBeGreaterThan(fenceBounds.height * 2.5);
+  });
+});

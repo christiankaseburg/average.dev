@@ -217,6 +217,7 @@ export function CharacterViewerTool() {
       error={viewer.error}
       availableClips={viewer.availableClips}
       selectedClip={viewer.selectedClip}
+      modelMetadata={viewer.modelMetadata}
       viewport={
         <Box
           ref={containerRef}

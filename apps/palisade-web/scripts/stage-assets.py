@@ -2,24 +2,18 @@
 
 Orchestrator mode (run outside Blender):
   python3 apps/palisade-web/scripts/stage-assets.py
-  python3 apps/palisade-web/scripts/stage-assets.py --asset character_base
+  python3 apps/palisade-web/scripts/stage-assets.py --asset character_settler
   python3 apps/palisade-web/scripts/stage-assets.py --from-staging
 
 Worker mode (invoked internally via Blender CLI):
   blender --background <source.blend> --python apps/palisade-web/scripts/stage-assets.py -- --single <id>
 
 Reads `stagingDir` and `stagingEntries` from `apps/palisade-web/assets-src/pipeline.config.json`.
-In default mode (development -> staging) each asset:
-  1. Removes non-mesh clutter (lights/cameras) and preserves armatures when `keepRig` is true.
-  2. Joins meshes (when unrigged) and decimates down to `targetTris` when over budget.
-  3. Applies optional flat shading if `flatShading: true`.
-  4. Rotates around Z by `rotationZDeg`, scales uniformly to `targetWidth` or `targetHeight`,
-     centers X/Y at 0, and grounds min.z = 0 (or max.z = 0 for top-aligned ground tiles).
-  5. Purges unused orphan data blocks and saves a clean editable `.blend` plus exported `.glb`
-     into `apps/palisade-web/assets/staging/<category>/`.
-
-In `--from-staging` mode it opens the already-edited `.blend` in staging, skips decimation and
-re-scaling (preserving manual edits, rigs, and NLA tracks), and re-exports the `.glb`.
+Supports feature-anchored uniform scaling (`scaleMode: "uniform_by_anchor"` using Blender
+Empties named `ScaleAnchor_*`), footprint-preserving centering (`centerMode: "anchor_xy"`
+using `OriginAnchor`), uniform footprint fitting, and explicit non-uniform `fit_box`.
+Helper anchor empties are retained inside staged `.blend` files for future edits and
+stripped from exported `.glb` files unless listed in `keepExportNodes`.
 """
 
 from __future__ import annotations
@@ -142,6 +136,22 @@ def run_blender_worker(args: argparse.Namespace) -> None:
     if entry is None:
         raise RuntimeError(f"Asset id {args.single!r} not found in stagingEntries.")
 
+    scale_anchor_name = entry.get("scaleAnchorNode")
+    origin_anchor_name = entry.get("originAnchorNode", "OriginAnchor")
+    keep_export_nodes = set(entry.get("keepExportNodes", []))
+
+    def is_helper_anchor(obj) -> bool:
+        if obj.type != "EMPTY":
+            return False
+        if obj.name in keep_export_nodes:
+            return False
+        return (
+            obj.name.startswith("ScaleAnchor_")
+            or obj.name == "OriginAnchor"
+            or obj.name == scale_anchor_name
+            or obj.name == origin_anchor_name
+        )
+
     def count_tris(mesh_data) -> int:
         return sum(max(0, len(poly.vertices) - 2) for poly in mesh_data.polygons)
 
@@ -158,14 +168,114 @@ def run_blender_worker(args: argparse.Namespace) -> None:
                 zs.append(world_pt.z)
         return (min(xs), max(xs)), (min(ys), max(ys)), (min(zs), max(zs))
 
+    def get_band_bounds(objs, z_min: float, z_max: float):
+        bpy.context.view_layer.update()
+        xs: list[float] = []
+        ys: list[float] = []
+        for obj in objs:
+            mat = obj.matrix_world
+            for v in obj.data.vertices:
+                pt = mat @ v.co
+                if z_min <= pt.z <= z_max:
+                    xs.append(pt.x)
+                    ys.append(pt.y)
+        if not xs:
+            return None
+        return (min(xs), max(xs)), (min(ys), max(ys))
+
+    def resolve_scale_xyz(cur_w: float, cur_d: float, cur_h: float, min_z: float) -> tuple[float, float, float]:
+        scale_mode = entry.get("scaleMode")
+        target_width = entry.get("targetWidth")
+        target_depth = entry.get("targetDepth")
+        target_height = entry.get("targetHeight")
+        target_feature_height = entry.get("targetFeatureHeight")
+        source_feature_height = entry.get("sourceFeatureHeight")
+
+        if scale_mode == "uniform_by_anchor":
+            if not target_feature_height:
+                raise RuntimeError(
+                    f"{entry['id']}: scaleMode='uniform_by_anchor' requires 'targetFeatureHeight'."
+                )
+            cur_feature = None
+            if scale_anchor_name:
+                anchor_obj = bpy.data.objects.get(scale_anchor_name)
+                if anchor_obj is not None:
+                    bpy.context.view_layer.update()
+                    cur_feature = anchor_obj.matrix_world.translation.z - min_z
+            if cur_feature is None and source_feature_height:
+                cur_feature = float(source_feature_height)
+            if cur_feature is None or cur_feature <= 1e-5:
+                raise RuntimeError(
+                    f"{entry['id']}: missing valid ScaleAnchor ({scale_anchor_name!r}) or sourceFeatureHeight."
+                )
+            s = float(target_feature_height) / float(cur_feature)
+            print(
+                f"[SCALE] uniform_by_anchor ({scale_anchor_name}): "
+                f"{cur_feature:.4f}m -> {float(target_feature_height):.4f}m (scale={s:.4f})"
+            )
+            return (s, s, s)
+
+        if scale_mode == "uniform_by_footprint":
+            ratios: list[float] = []
+            if target_width:
+                ratios.append(float(target_width) / cur_w)
+            if target_depth:
+                ratios.append(float(target_depth) / cur_d)
+            if not ratios:
+                raise RuntimeError(
+                    f"{entry['id']}: scaleMode='uniform_by_footprint' requires targetWidth and/or targetDepth."
+                )
+            s = min(ratios)
+            return (s, s, s)
+
+        if scale_mode == "uniform_by_width" and target_width:
+            s = float(target_width) / cur_w
+            return (s, s, s)
+
+        if scale_mode == "uniform_by_height" and target_height:
+            s = float(target_height) / cur_h
+            return (s, s, s)
+
+        if scale_mode == "fit_box" or (target_width and target_depth) or (target_width and target_height):
+            if target_width and target_depth:
+                sx = float(target_width) / cur_w
+                sy = float(target_depth) / cur_d
+                sz = float(target_height) / cur_h if target_height else (sx + sy) * 0.5
+                scale_tuple = (sx, sy, sz)
+            elif target_width and target_height:
+                sx = float(target_width) / cur_w
+                sz = float(target_height) / cur_h
+                scale_tuple = (sx, (sx + sz) * 0.5, sz)
+            else:
+                s = float(target_height) / cur_h if target_height else (float(target_width) / cur_w if target_width else 1.0)
+                scale_tuple = (s, s, s)
+
+            lo = min(scale_tuple)
+            hi = max(scale_tuple)
+            if lo > 0 and (hi / lo) > 1.15 and not entry.get("allowNonUniform", False):
+                print(
+                    f"[WARN] {entry['id']}: non-uniform scale ratio {hi / lo:.2f}x "
+                    f"({scale_tuple[0]:.3f}, {scale_tuple[1]:.3f}, {scale_tuple[2]:.3f})"
+                )
+            return scale_tuple
+
+        if target_width:
+            s = float(target_width) / cur_w
+            return (s, s, s)
+        if target_height:
+            s = float(target_height) / cur_h
+            return (s, s, s)
+        return (1.0, 1.0, 1.0)
+
     def export_selection(out_file: Path, export_objs: list, has_rig: bool) -> None:
+        filtered_objs = [obj for obj in export_objs if not is_helper_anchor(obj)]
         bpy.ops.object.select_all(action="DESELECT")
-        for obj in export_objs:
+        for obj in filtered_objs:
             obj.hide_viewport = False
             obj.hide_render = False
             obj.hide_set(False)
             obj.select_set(True)
-        bpy.context.view_layer.objects.active = export_objs[0]
+        bpy.context.view_layer.objects.active = filtered_objs[0]
 
         valid_props = set(bpy.ops.export_scene.gltf.get_rna_type().properties.keys())
         if has_rig:
@@ -234,15 +344,20 @@ def run_blender_worker(args: argparse.Namespace) -> None:
         )
         return
 
-    # Remove cameras/lights; keep armatures & socket empties when keepRig is enabled.
-    allowed_types = {"MESH", "ARMATURE", "EMPTY"} if (keep_rig and has_rig) else {"MESH"}
+    # Remove cameras/lights; keep armatures when keepRig is enabled and keep anchor/socket empties.
     for obj in list(bpy.data.objects):
-        if obj.type not in allowed_types:
-            bpy.data.objects.remove(obj, do_unlink=True)
+        if obj.type == "MESH":
+            continue
+        if obj.type == "ARMATURE" and keep_rig:
+            continue
+        if obj.type == "EMPTY" and ((keep_rig and has_rig) or is_helper_anchor(obj) or obj.name in keep_export_nodes):
+            continue
+        bpy.data.objects.remove(obj, do_unlink=True)
 
     mesh_objs = [obj for obj in bpy.data.objects if obj.type == "MESH"]
     armature_objs = [obj for obj in bpy.data.objects if obj.type == "ARMATURE"]
     empty_objs = [obj for obj in bpy.data.objects if obj.type == "EMPTY"]
+    helper_empties = [obj for obj in empty_objs if is_helper_anchor(obj) and obj.parent is None]
     has_rig = keep_rig and len(armature_objs) > 0
 
     bpy.ops.object.select_all(action="DESELECT")
@@ -295,37 +410,23 @@ def run_blender_worker(args: argparse.Namespace) -> None:
 
     rot_z_deg = float(entry.get("rotationZDeg", 0.0))
     if abs(rot_z_deg) > 1e-4:
+        rad = math.radians(rot_z_deg)
+        rot_mat = mathutils.Matrix.Rotation(rad, 3, "Z")
         for root_obj in roots:
-            root_obj.rotation_euler[2] += math.radians(rot_z_deg)
+            root_obj.rotation_euler[2] += rad
+        for helper_obj in helper_empties:
+            helper_obj.location = rot_mat @ helper_obj.location
         if not has_rig:
+            bpy.ops.object.select_all(action="DESELECT")
+            target.select_set(True)
+            bpy.context.view_layer.objects.active = target
             bpy.ops.object.transform_apply(location=False, rotation=True, scale=False)
 
     (min_x, max_x), (min_y, max_y), (min_z, max_z) = get_combined_bounds(mesh_objs)
     cur_w = max(1e-5, max_x - min_x)
     cur_d = max(1e-5, max_y - min_y)
     cur_h = max(1e-5, max_z - min_z)
-    target_width = entry.get("targetWidth")
-    target_depth = entry.get("targetDepth")
-    target_height = entry.get("targetHeight")
-
-    if target_width and target_depth:
-        scale_xyz = (
-            float(target_width) / cur_w,
-            float(target_depth) / cur_d,
-            float(target_height) / cur_h if target_height else (float(target_width) / cur_w + float(target_depth) / cur_d) * 0.5,
-        )
-    elif target_width and target_height:
-        sx = float(target_width) / cur_w
-        sz = float(target_height) / cur_h
-        scale_xyz = (sx, (sx + sz) * 0.5, sz)
-    elif target_width:
-        s = float(target_width) / cur_w
-        scale_xyz = (s, s, s)
-    elif target_height:
-        s = float(target_height) / cur_h
-        scale_xyz = (s, s, s)
-    else:
-        scale_xyz = (1.0, 1.0, 1.0)
+    scale_xyz = resolve_scale_xyz(cur_w, cur_d, cur_h, min_z)
 
     for root_obj in roots:
         root_obj.scale = (
@@ -333,12 +434,34 @@ def run_blender_worker(args: argparse.Namespace) -> None:
             root_obj.scale[1] * scale_xyz[1],
             root_obj.scale[2] * scale_xyz[2],
         )
+    for helper_obj in helper_empties:
+        helper_obj.location = (
+            helper_obj.location[0] * scale_xyz[0],
+            helper_obj.location[1] * scale_xyz[1],
+            helper_obj.location[2] * scale_xyz[2],
+        )
     if not has_rig:
+        bpy.ops.object.select_all(action="DESELECT")
+        target.select_set(True)
+        bpy.context.view_layer.objects.active = target
         bpy.ops.object.transform_apply(location=False, rotation=False, scale=True)
 
     (min_x, max_x), (min_y, max_y), (min_z, max_z) = get_combined_bounds(mesh_objs)
-    center_x = (min_x + max_x) * 0.5
-    center_y = (min_y + max_y) * 0.5
+    center_mode = entry.get("centerMode", "bounds")
+    if center_mode == "anchor_xy":
+        origin_obj = bpy.data.objects.get(origin_anchor_name)
+        if origin_obj is None:
+            raise RuntimeError(
+                f"{entry['id']}: centerMode='anchor_xy' requires Empty {origin_anchor_name!r}."
+            )
+        bpy.context.view_layer.update()
+        center_x = origin_obj.matrix_world.translation.x
+        center_y = origin_obj.matrix_world.translation.y
+        print(f"[CENTER] anchor_xy ({origin_anchor_name}): ({center_x:.4f}, {center_y:.4f})")
+    else:
+        center_x = (min_x + max_x) * 0.5
+        center_y = (min_y + max_y) * 0.5
+
     ground_align = entry.get("groundAlign", "bottom")
     offset_z = -max_z if ground_align == "top" else -min_z
     for root_obj in roots:
@@ -347,7 +470,16 @@ def run_blender_worker(args: argparse.Namespace) -> None:
             root_obj.location[1] - center_y,
             root_obj.location[2] + offset_z,
         )
+    for helper_obj in helper_empties:
+        helper_obj.location = (
+            helper_obj.location[0] - center_x,
+            helper_obj.location[1] - center_y,
+            helper_obj.location[2] + offset_z,
+        )
     if not has_rig:
+        bpy.ops.object.select_all(action="DESELECT")
+        target.select_set(True)
+        bpy.context.view_layer.objects.active = target
         bpy.ops.object.transform_apply(location=True, rotation=False, scale=False)
 
     final_tris = sum(count_tris(obj.data) for obj in mesh_objs)
@@ -369,13 +501,24 @@ def run_blender_worker(args: argparse.Namespace) -> None:
         pass
 
     bpy.ops.wm.save_as_mainfile(filepath=str(blend_out_path), compress=True)
-    export_objs = [*armature_objs, *mesh_objs, *empty_objs] if has_rig else mesh_objs
+    export_objs = [*armature_objs, *mesh_objs, *empty_objs] if has_rig else [*mesh_objs, *empty_objs]
     export_selection(out_path, export_objs, has_rig)
+
+    band_info = ""
+    if entry.get("category") == "structure":
+        band = get_band_bounds(mesh_objs, 0.4, 1.8)
+        if band is not None:
+            (bx0, bx1), (by0, by1) = band
+            band_info = (
+                f" | wallBand(0.4..1.8m): X=[{bx0:.3f},{bx1:.3f}] (W={bx1 - bx0:.3f}m), "
+                f"Y=[{by0:.3f},{by1:.3f}] (D={by1 - by0:.3f}m)"
+            )
 
     print(
         f"[STAGED] {entry['id']} | tris: {orig_tris:,} -> {final_tris:,} | "
         f"dims (W,D,H): ({dims[0]:.3f}, {dims[1]:.3f}, {dims[2]:.3f}) m | "
-        f"Z: [{fz0:.4f}, {fz1:.4f}] | "
+        f"X: [{fx0:.3f}, {fx1:.3f}] | Y: [{fy0:.3f}, {fy1:.3f}] | Z: [{fz0:.4f}, {fz1:.4f}]"
+        f"{band_info} | "
         f"blend: {blend_out_path.relative_to(REPO_ROOT)} ({blend_out_path.stat().st_size / 1024:.1f} KB) | "
         f"glb: {out_path.relative_to(REPO_ROOT)} ({out_path.stat().st_size / 1024:.1f} KB)"
     )

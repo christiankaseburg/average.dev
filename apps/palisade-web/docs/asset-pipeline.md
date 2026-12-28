@@ -1,6 +1,6 @@
 # Palisade 3D Asset Pipeline & Creation Standards
 
-This guide defines the three-tier 3D asset workflow, canonical scale and rig standards, and how to plug new **characters**, **NPCs**, **items**, and **structures** into **Palisade**.
+This guide defines the three-tier 3D asset workflow, canonical scale and rig standards, and how to plug new **characters**, **NPCs**, **items**, and **structures** into **Palisade**. For detailed sizing rules, `ScaleAnchor_*` / `OriginAnchor` setup, and authoring tips for Meshy.ai/Blender, see [Model Sizing & Proportion Guide](./model-sizing-guide.md).
 
 ## Three-Tier Directory Layout
 
@@ -24,7 +24,7 @@ Categories: `characters/`, `npcs/`, `items/`, `structures/`.
 | **Character Scale** | `~1.70m` tall (`~0.65m W × 0.35m D × 1.70m H`) |
 | **NPC Scale** | Standard NPCs `1.6–1.8m` H; bosses `2.5–3.0m` H |
 | **Item Scale** | Handheld items `0.25m – 1.2m` max extent |
-| **Structure Grid** | `1m × 1m` grid (`WORLD_GRID_CONFIG`); `Wall` `1.5m` H, `Wood Wall` `1.9m` H, `Wood Tower` `3.2m` H |
+| **Structure Grid** | `1m × 1m` grid (`WORLD_GRID_CONFIG`); `Wall` `1.5m` H, `Wood Wall` `1.9m` H (`1×1`), `Wood Tower` `5.5m` H (`3×3`, deck `2.8m`). Scale multi-part buildings uniformly via `ScaleAnchor_*` and `OriginAnchor` empties |
 | **Rig & Sockets** | Humanoid rig (`root`, `hips`, `spine`, `chest`, `head`, `upper_arm.L/R`, `forearm.L/R`, `thigh.L/R`, `shin.L/R`, optional `hand.L/R` & `foot.L/R`), local bone `X` aligned to world `X`, plus `HandSocket.R` empty parented to `forearm.R` / `hand.R` |
 | **Animation Clips** | NLA tracks at 30 fps named exactly: **`Idle`** (loop), **`Move`** (loop), **`Attack`** |
 | **Materials** | Faceted low-poly (`flatShading: true`) for untextured Blender assets; `flatShading: false` with `autoSmoothDeg: 42` (`EDGE_SPLIT`) and UV-delimited decimation for normal-mapped Meshy.ai models. Editable materials are declared via `customizableMaterials` on `AssetDefinition` and applied generically via `ModelInstanceOverrides` passed into `AssetManager.instantiateAsset(key, overrides)`. Embedded textures compressed to WebP ≤ `1024px` (`512px` for repeating structures and `character_base`) |
@@ -41,6 +41,7 @@ Categories: `characters/`, `npcs/`, `items/`, `structures/`.
 
 - Source Meshy `.blend` files live in `apps/palisade-web/assets/development/structures/` (`wood_wall.blend`, `wood_tower.blend`).
 - `apps/palisade-web/blender/prep_wood_wall_kit.py` slices 3 clean modular source blends from `wood_wall.blend` (`wood_wall_straight_raw.blend`, `wood_wall_arm_raw.blend`, `wood_wall_post_raw.blend`) using `bisect_plane(use_fill=True)`.
+- `apps/palisade-web/blender/prep_wood_tower.py` adds `ScaleAnchor_Deck` (flat deck floor) and `OriginAnchor` (ladder-free square shaft center) to produce `wood_tower_prepped.blend` without modifying `wood_tower.blend`.
 - Registered in `STRUCTURE_ASSETS` (`preloadInMatch: true`): `wood_wall_straight`, `wood_wall_arm`, `wood_wall_post`, `wood_tower`.
 
 ## Commands (Run from Monorepo Root)

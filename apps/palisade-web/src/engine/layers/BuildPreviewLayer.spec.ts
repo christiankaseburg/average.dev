@@ -148,7 +148,7 @@ describe('BuildPreviewLayer', () => {
     const mockAsset = (key: string) => {
       const dims =
         key === 'wood_tower'
-          ? { w: 1.72, h: 3.2, d: 2.12 }
+          ? { w: 2.93, h: 5.5, d: 3.61 }
           : key === 'wood_wall_straight'
             ? { w: 1.0, h: 1.9, d: 0.34 }
             : null;
@@ -215,7 +215,7 @@ describe('BuildPreviewLayer', () => {
 
     ctx.scene.updateMatrixWorld(true);
     expect(new THREE.Box3().setFromObject(layer.getPreviewGroupAt(0)!).max.y).toBeCloseTo(
-      3.2,
+      5.5,
       2
     );
     expect(new THREE.Box3().setFromObject(layer.getPreviewGroupAt(1)!).max.y).toBeCloseTo(

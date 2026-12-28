@@ -27,6 +27,16 @@ describe('structureSpec and building math', () => {
   const wall = getStructureDefinition('wall')!;
   const woodWall = getStructureDefinition('wood_wall')!;
   const woodTower = getStructureDefinition('wood_tower')!;
+  const even2x2: StructureDefinition = {
+    id: 'test_even_2x2',
+    name: 'Test Even 2x2',
+    category: 'test',
+    description: '2×2 fixture for even intersection-snapping tests.',
+    gridFootprint: { widthCells: 2, depthCells: 2 },
+    dimensions: { width: 2.0, height: 2.4, depth: 2.0 },
+    placementMode: 'single',
+    primitive: { kind: 'tower_block', primaryColor: '#7a5c3e', accentColor: '#4f3a26' },
+  };
   const rect2x1: StructureDefinition = {
     id: 'test_rect_2x1',
     name: 'Test Rect',
@@ -38,7 +48,11 @@ describe('structureSpec and building math', () => {
     primitive: { kind: 'tower_block', primaryColor: '#7a5c3e', accentColor: '#4f3a26' },
   };
   const resolveWithFixtures = (id: string) =>
-    id === rect2x1.id ? rect2x1 : getStructureDefinition(id);
+    id === rect2x1.id
+      ? rect2x1
+      : id === even2x2.id
+        ? even2x2
+        : getStructureDefinition(id);
 
   it('exposes core and playground catalogs with lookup helpers', () => {
     expect(CORE_STRUCTURES.map((s) => s.id)).toEqual([
@@ -88,10 +102,17 @@ describe('structureSpec and building math', () => {
       rotationY: 0,
     });
 
-    // 2×2 tower snaps to integer grid intersections
-    expect(snapWorldToGrid(woodTower, 0.4, 1.6, 0, 32)).toEqual({
+    // Even 2×2 fixture snaps to integer grid intersections
+    expect(snapWorldToGrid(even2x2, 0.4, 1.6, 0, 32)).toEqual({
       x: 0,
       z: 2,
+      rotationY: 0,
+    });
+
+    // Odd 3×3 wood tower snaps to cell centers
+    expect(snapWorldToGrid(woodTower, 0.4, 1.6, 0, 32)).toEqual({
+      x: 0.5,
+      z: 1.5,
       rotationY: 0,
     });
 
@@ -115,12 +136,12 @@ describe('structureSpec and building math', () => {
       rotationY: 0,
     });
     expect(snapWorldToGrid(woodTower, -50, 50, 0, 32)).toEqual({
-      x: -15,
-      z: 15,
+      x: -14.5,
+      z: 14.5,
       rotationY: 0,
     });
-    expect(isPlacementWithinMap(woodTower, 15, 15, 0, 32)).toBe(true);
-    expect(isPlacementWithinMap(woodTower, 15.5, 15, 0, 32)).toBe(false);
+    expect(isPlacementWithinMap(woodTower, 14.5, 14.5, 0, 32)).toBe(true);
+    expect(isPlacementWithinMap(woodTower, 15.5, 14.5, 0, 32)).toBe(false);
   });
 
   it('detects cell overlap accurately including rotated multi-cell structures', () => {
@@ -202,8 +223,8 @@ describe('structureSpec and building math', () => {
       [3.5, 0.5, 0],
     ]);
 
-    // wood_tower at (3, 0) occupies [2, 4) × [-1, 1), blocking (2.5, 0.5) while leaving (2.5, 1.5) clear
-    const obstacle = [{ structureId: 'wood_tower', x: 3, z: 0, rotationY: 0 }];
+    // 3×3 wood_tower at (3.5, -0.5) occupies [2, 5) × [-2, 1), blocking (2.5, 0.5) while leaving (2.5, 1.5) clear
+    const obstacle = [{ structureId: 'wood_tower', x: 3.5, z: -0.5, rotationY: 0 }];
     const lPath = computeWallLinePlacements(
       wall,
       { x: 0.1, z: 0.1 },
@@ -268,12 +289,12 @@ describe('structureSpec and building math', () => {
   it('treats existing walls along a drag as existing_anchor and supports rectangular box mode', () => {
     const existing = [
       { structureId: 'wall', x: 0.5, z: 0.5, rotationY: 0 },
-      { structureId: 'wood_tower', x: 3, z: 0, rotationY: 0 },
+      { structureId: 'wood_tower', x: 3.5, z: -0.5, rotationY: 0 },
     ];
     const anchored = computeWallLinePlacements(
       wall,
       { x: 0.2, z: 0.2 },
-      { x: 4.2, z: 0.2 },
+      { x: 5.2, z: 0.2 },
       0,
       existing,
       32
@@ -283,7 +304,8 @@ describe('structureSpec and building math', () => {
       [1.5, 0.5, true, 'valid'],
       [2.5, 0.5, false, 'blocked'],
       [3.5, 0.5, false, 'blocked'],
-      [4.5, 0.5, true, 'valid'],
+      [4.5, 0.5, false, 'blocked'],
+      [5.5, 0.5, true, 'valid'],
     ]);
 
     // 2×2 box produces 4 unique cells

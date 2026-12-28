@@ -1,5 +1,5 @@
 import type * as THREE from 'three';
-import type { AssetCategory } from '@average.dev/palisade-shared';
+import type { AssetBoundsMetadata, AssetCategory } from '@average.dev/palisade-shared';
 
 export interface ManifestAssetEntry {
   key: string;
@@ -7,6 +7,7 @@ export interface ManifestAssetEntry {
   file: string;
   bytes: number;
   animations: string[];
+  bounds?: AssetBoundsMetadata;
 }
 
 export interface AssetManifest {
@@ -21,6 +22,7 @@ export interface LoadedModelAsset {
   animations: THREE.AnimationClip[];
   clipNames: string[];
   boundingBox: THREE.Box3;
+  bytes?: number;
 }
 
 export interface InstantiatedModelAsset {
@@ -30,6 +32,7 @@ export interface InstantiatedModelAsset {
   clips: THREE.AnimationClip[];
   clipNames: string[];
   boundingBox: THREE.Box3;
+  bytes?: number;
   dispose: () => void;
 }
 

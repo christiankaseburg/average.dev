@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
-import { ModelPreviewEngine } from './ModelPreviewEngine';
+import { ModelPreviewEngine, computeModelMetadata } from './ModelPreviewEngine';
 
 function createStubRenderer(canvas = document.createElement('canvas')): THREE.WebGLRenderer {
   return {
@@ -77,6 +77,16 @@ describe('ModelPreviewEngine', () => {
       { name: 'Idle', duration: 1.5 },
       { name: 'Attack', duration: 0.5 },
     ]);
+    expect(engine.getSnapshot().metadata).toEqual({
+      triangles: 24,
+      vertices: 48,
+      dimensions: {
+        width: expect.closeTo(0.5, 4),
+        height: expect.closeTo(1.7, 4),
+        depth: expect.closeTo(0.36, 4),
+      },
+      fileBytes: null,
+    });
 
     engine.configureView({ pedestalSize: 2.4, showFacingArrow: true });
 
@@ -127,6 +137,10 @@ describe('ModelPreviewEngine', () => {
     expect(onAssetSet).toHaveBeenCalledTimes(1);
     expect(onAssetSet.mock.calls[0][0]).toBe(assetA);
     expect(onAssetSet.mock.calls[0][1].getActiveInstance()).toBe(assetA);
+    const bounds = onAssetSet.mock.calls[0][1].getPrimaryBounds();
+    expect(bounds).not.toBeNull();
+    expect(bounds.min.y).toBeCloseTo(0, 4);
+    expect(bounds.max.y).toBeCloseTo(1.7, 4);
 
     const onLateAssetSet = vi.fn();
     engine.setPreviewPlugin({
@@ -139,6 +153,23 @@ describe('ModelPreviewEngine', () => {
     engine.setAsset(null);
     expect(onLateAssetSet).toHaveBeenCalledTimes(2);
     expect(onLateAssetSet.mock.calls[1][0]).toBeNull();
+    expect(engine.getSnapshot().metadata).toBeNull();
+
+    const meshGroup = new THREE.Group();
+    const box = new THREE.Mesh(
+      new THREE.BoxGeometry(1, 2, 0.5),
+      new THREE.MeshBasicMaterial()
+    );
+    box.position.y = 1;
+    meshGroup.add(box);
+    expect(computeModelMetadata(meshGroup, 12345)).toEqual({
+      triangles: 12,
+      vertices: 24,
+      dimensions: { width: 1, height: 2, depth: 0.5 },
+      fileBytes: 12345,
+    });
+    box.geometry.dispose();
+    (box.material as THREE.Material).dispose();
 
     engine.dispose();
   });

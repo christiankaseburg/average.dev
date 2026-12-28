@@ -1,6 +1,16 @@
+import type { ScaleArchetypeId } from './scaleStandards';
+
 export type AssetCategory = 'character' | 'npc' | 'item' | 'structure';
 
 export type CharacterClipName = 'Idle' | 'Move' | 'Attack';
+
+export interface AssetBoundsMetadata {
+  width: number;
+  height: number;
+  depth: number;
+  min: [number, number, number];
+  max: [number, number, number];
+}
 
 /**
  * Optional framing hints for Developer Studio model viewers.
@@ -54,6 +64,7 @@ export interface AssetDefinition {
   label: string;
   description: string;
   targetHeightMeters: number;
+  scaleArchetype?: ScaleArchetypeId;
   expectedAnimations: readonly string[];
   preloadInMatch: boolean;
   preview?: AssetPreviewConfig;

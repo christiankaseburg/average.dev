@@ -36,6 +36,7 @@ export const CHARACTER_ASSETS: readonly AssetDefinition[] = [
     description:
       'Sculpted 1.7m base character with modular loincloth slot, customizable skin tone, and smooth Idle, Move, and Attack animations.',
     targetHeightMeters: 1.7,
+    scaleArchetype: 'character_human',
     expectedAnimations: ['Idle', 'Move', 'Attack'],
     preloadInMatch: true,
     preview: {
@@ -74,6 +75,7 @@ export const STRUCTURE_ASSETS: readonly AssetDefinition[] = [
     label: 'Wood Wall (Straight)',
     description: '1m wooden palisade wall bay sliced from the Meshy palisade kit.',
     targetHeightMeters: 1.9,
+    scaleArchetype: 'wall_palisade',
     expectedAnimations: [],
     preloadInMatch: true,
     preview: {
@@ -89,6 +91,7 @@ export const STRUCTURE_ASSETS: readonly AssetDefinition[] = [
     label: 'Wood Wall (Arm)',
     description: '0.5m wooden palisade connector arm used for corners, tees, crosses, and ends.',
     targetHeightMeters: 1.9,
+    scaleArchetype: 'wall_palisade',
     expectedAnimations: [],
     preloadInMatch: true,
     preview: {
@@ -104,6 +107,7 @@ export const STRUCTURE_ASSETS: readonly AssetDefinition[] = [
     label: 'Wood Wall (Post)',
     description: 'Stout wooden corner stake anchoring palisade wall junctions and endpoints.',
     targetHeightMeters: 2.05,
+    scaleArchetype: 'wall_palisade',
     expectedAnimations: [],
     preloadInMatch: true,
     preview: {
@@ -117,14 +121,15 @@ export const STRUCTURE_ASSETS: readonly AssetDefinition[] = [
     key: 'wood_tower',
     category: 'structure',
     label: 'Wood Tower',
-    description: '2×2 wooden watchtower with front ladder and spiked parapet.',
-    targetHeightMeters: 3.2,
+    description: '3×3 wooden watchtower with front ladder and spiked parapet.',
+    targetHeightMeters: 5.5,
+    scaleArchetype: 'tower_watch',
     expectedAnimations: [],
     preloadInMatch: true,
     preview: {
-      cameraDistance: 5.2,
-      targetHeightRatio: 0.5,
-      pedestalSize: 2.4,
+      cameraDistance: 8.8,
+      targetHeightRatio: 0.48,
+      pedestalSize: 3.6,
       showFacingArrow: true,
     },
   },

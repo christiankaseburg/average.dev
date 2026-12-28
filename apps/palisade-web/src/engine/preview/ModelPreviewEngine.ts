@@ -13,6 +13,7 @@ export interface ModelPreviewContext {
   renderer: THREE.WebGLRenderer;
   primaryGroup: THREE.Group;
   getActiveInstance: () => InstantiatedModelAsset | null;
+  getPrimaryBounds: () => THREE.Box3 | null;
   getAnimationController: () => ModelAnimationController | null;
 }
 
@@ -29,11 +30,70 @@ export interface ModelPreviewPlugin {
   onDispose?(ctx: ModelPreviewContext): void;
 }
 
+export interface ModelMetadata {
+  triangles: number;
+  vertices: number;
+  dimensions: {
+    width: number;
+    height: number;
+    depth: number;
+  };
+  fileBytes: number | null;
+}
+
 export interface ModelPreviewSnapshot {
   activeClip: string | null;
   isPlaying: boolean;
   loop: boolean;
   availableClips: AnimationClipSummary[];
+  metadata: ModelMetadata | null;
+}
+
+/**
+ * Computes triangle count, GPU vertex count, world-space bounding dimensions,
+ * and optional manifest byte size for an instantiated preview model.
+ */
+export function computeModelMetadata(
+  root: THREE.Object3D,
+  fileBytes?: number | null
+): ModelMetadata {
+  let triangles = 0;
+  let vertices = 0;
+
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || !obj.geometry) {
+      return;
+    }
+    const position = obj.geometry.getAttribute('position');
+    if (!position) {
+      return;
+    }
+    vertices += position.count;
+    if (obj.geometry.index) {
+      triangles += Math.floor(obj.geometry.index.count / 3);
+    } else {
+      triangles += Math.floor(position.count / 3);
+    }
+  });
+
+  root.updateMatrixWorld(true);
+  const bounds = new THREE.Box3().setFromObject(root);
+  const size = new THREE.Vector3();
+  if (!bounds.isEmpty()) {
+    bounds.getSize(size);
+  }
+
+  return {
+    triangles,
+    vertices,
+    dimensions: {
+      width: size.x,
+      height: size.y,
+      depth: size.z,
+    },
+    fileBytes:
+      typeof fileBytes === 'number' && Number.isFinite(fileBytes) ? fileBytes : null,
+  };
 }
 
 export interface ModelPreviewEngineOptions {
@@ -96,6 +156,7 @@ export class ModelPreviewEngine {
     isPlaying: false,
     loop: true,
     availableClips: [],
+    metadata: null,
   };
 
   constructor(options: ModelPreviewEngineOptions) {
@@ -145,7 +206,7 @@ export class ModelPreviewEngine {
       this.controls.dampingFactor = 0.08;
       this.controls.enablePan = false;
       this.controls.minDistance = 0.9;
-      this.controls.maxDistance = 12;
+      this.controls.maxDistance = 24;
       this.controls.maxPolarAngle = Math.PI * 0.495;
     } else {
       this.controls = null;
@@ -207,13 +268,13 @@ export class ModelPreviewEngine {
         isPlaying: false,
         loop: this.snapshot.loop,
         availableClips: [],
+        metadata: null,
       });
       return;
     }
 
     this.activeInstance = instance;
     this.primaryGroup.add(instance.root);
-    this.activePlugin?.onAssetSet?.(instance, this.getPluginContext());
 
     // Center X/Z at 0 and ground bottom flush on Y = 0 using asset bounds.
     instance.root.updateMatrixWorld(true);
@@ -235,6 +296,10 @@ export class ModelPreviewEngine {
 
     this.configureView(previewConfig);
     this.resetCamera();
+    this.activePlugin?.onAssetSet?.(instance, this.getPluginContext());
+
+    const metadata = computeModelMetadata(instance.root, instance.bytes ?? null);
+    this.snapshot = { ...this.snapshot, metadata };
 
     const controller = new ModelAnimationController(instance.root, instance.clips);
     controller.onFinished(() => {
@@ -405,6 +470,14 @@ export class ModelPreviewEngine {
       renderer: this.renderer,
       primaryGroup: this.primaryGroup,
       getActiveInstance: () => this.activeInstance,
+      getPrimaryBounds: () => {
+        if (!this.activeInstance) {
+          return null;
+        }
+        this.activeInstance.root.updateMatrixWorld(true);
+        const box = new THREE.Box3().setFromObject(this.activeInstance.root);
+        return box.isEmpty() ? null : box;
+      },
       getAnimationController: () => this.animationController,
     };
   }
@@ -469,6 +542,7 @@ export class ModelPreviewEngine {
       isPlaying: state.isPlaying,
       loop: state.loop,
       availableClips: this.animationController.getClipSummaries(),
+      metadata: this.snapshot.metadata,
     });
   }
 

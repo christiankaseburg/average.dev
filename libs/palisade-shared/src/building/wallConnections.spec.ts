@@ -425,58 +425,58 @@ describe('wallConnections', () => {
     expect(wallNextToModel.worldInsets.south).toBe(0);
   });
 
-  it('skips the front (+Z) ladder side on wood_tower across all 4 rotations and bridges 0.24m on the other 3 sides', () => {
+  it('skips the front (+Z) ladder side on wood_tower across all 4 rotations and bridges 0.22m on the other 3 sides', () => {
     const cases: Array<{
       rot: number;
       blockedWall: [number, number];
       connectedWalls: Array<[number, number]>;
     }> = [
-      // rot = 0 => ladder faces +Z (South); wall at South (z=2.5) is skipped
+      // rot = 0 => ladder faces +Z (South); wall at South (z=3.5) is skipped
       {
         rot: 0,
-        blockedWall: [0.5, 2.5],
+        blockedWall: [1.5, 3.5],
         connectedWalls: [
-          [0.5, -0.5],
-          [2.5, 0.5],
-          [-0.5, 0.5],
+          [1.5, -0.5],
+          [3.5, 1.5],
+          [-0.5, 1.5],
         ],
       },
-      // rot = +PI/2 => ladder faces +X (East); wall at East (x=2.5) is skipped
+      // rot = +PI/2 => ladder faces +X (East); wall at East (x=3.5) is skipped
       {
         rot: Math.PI / 2,
-        blockedWall: [2.5, 0.5],
+        blockedWall: [3.5, 1.5],
         connectedWalls: [
-          [0.5, -0.5],
-          [0.5, 2.5],
-          [-0.5, 0.5],
+          [1.5, -0.5],
+          [1.5, 3.5],
+          [-0.5, 1.5],
         ],
       },
       // rot = PI => ladder faces -Z (North); wall at North (z=-0.5) is skipped
       {
         rot: Math.PI,
-        blockedWall: [0.5, -0.5],
+        blockedWall: [1.5, -0.5],
         connectedWalls: [
-          [0.5, 2.5],
-          [2.5, 0.5],
-          [-0.5, 0.5],
+          [1.5, 3.5],
+          [3.5, 1.5],
+          [-0.5, 1.5],
         ],
       },
       // rot = -PI/2 => ladder faces -X (West); wall at West (x=-0.5) is skipped
       {
         rot: -Math.PI / 2,
-        blockedWall: [-0.5, 0.5],
+        blockedWall: [-0.5, 1.5],
         connectedWalls: [
-          [0.5, -0.5],
-          [2.5, 0.5],
-          [0.5, 2.5],
+          [1.5, -0.5],
+          [3.5, 1.5],
+          [1.5, 3.5],
         ],
       },
     ];
 
     for (const c of cases) {
       const structures: StructureSnapshot[] = [
-        // 2×2 tower centered at (1, 1) occupying [0, 2) × [0, 2)
-        makeSnapshot('t', 'wood_tower', 1, 1, c.rot),
+        // 3×3 tower centered at (1.5, 1.5) occupying [0, 3) × [0, 3)
+        makeSnapshot('t', 'wood_tower', 1.5, 1.5, c.rot),
         makeSnapshot('w_blocked', 'wood_wall', c.blockedWall[0], c.blockedWall[1]),
         ...c.connectedWalls.map(([wx, wz], idx) =>
           makeSnapshot(`w_ok_${idx}`, 'wood_wall', wx, wz)
@@ -493,7 +493,7 @@ describe('wallConnections', () => {
           p.worldInsets.south,
           p.worldInsets.west
         );
-        expect(maxInset).toBeCloseTo(0.24, 5);
+        expect(maxInset).toBeCloseTo(0.22, 5);
       }
     }
   });

@@ -29,6 +29,91 @@ const REPO_ROOT = path.resolve(__dirname, '../../..');
 const CONFIG_PATH = path.resolve(__dirname, '../assets-src/pipeline.config.json');
 
 const kb = (bytes) => `${(bytes / 1000).toFixed(1)} KB`;
+const round3 = (n) => Math.round(n * 1000) / 1000;
+
+function transformPoint(pt, m) {
+  return [
+    m[0] * pt[0] + m[4] * pt[1] + m[8] * pt[2] + m[12],
+    m[1] * pt[0] + m[5] * pt[1] + m[9] * pt[2] + m[13],
+    m[2] * pt[0] + m[6] * pt[1] + m[10] * pt[2] + m[14],
+  ];
+}
+
+function measureDocumentBounds(document) {
+  const root = document.getRoot();
+  const min = [Infinity, Infinity, Infinity];
+  const max = [-Infinity, -Infinity, -Infinity];
+  const scratch = [0, 0, 0];
+  let found = false;
+
+  for (const node of root.listNodes()) {
+    const mesh = node.getMesh();
+    if (!mesh) {
+      continue;
+    }
+    const worldMatrix = node.getWorldMatrix();
+    for (const prim of mesh.listPrimitives()) {
+      const pos = prim.getAttribute('POSITION');
+      if (!pos) {
+        continue;
+      }
+      const count = pos.getCount();
+      for (let i = 0; i < count; i += 1) {
+        pos.getElement(i, scratch);
+        const worldPt = transformPoint(scratch, worldMatrix);
+        found = true;
+        for (let axis = 0; axis < 3; axis += 1) {
+          if (worldPt[axis] < min[axis]) min[axis] = worldPt[axis];
+          if (worldPt[axis] > max[axis]) max[axis] = worldPt[axis];
+        }
+      }
+    }
+  }
+
+  if (!found) {
+    return null;
+  }
+
+  return {
+    width: round3(max[0] - min[0]),
+    height: round3(max[1] - min[1]),
+    depth: round3(max[2] - min[2]),
+    min: [round3(min[0]), round3(min[1]), round3(min[2])],
+    max: [round3(max[0]), round3(max[1]), round3(max[2])],
+  };
+}
+
+function validateBoundsCheck(key, bounds, check) {
+  if (!check) {
+    return;
+  }
+  if (!bounds) {
+    throw new Error(`${key}: boundsCheck configured but model has no mesh bounds`);
+  }
+  const assertRange = (label, value, range) => {
+    if (!Array.isArray(range) || range.length !== 2) {
+      return;
+    }
+    if (value < range[0] || value > range[1]) {
+      throw new Error(
+        `${key}: ${label} ${value.toFixed(3)}m outside expected range [${range[0]}, ${range[1]}]m`
+      );
+    }
+  };
+  assertRange('height', bounds.height, check.heightRange);
+  assertRange('width', bounds.width, check.widthRange);
+  assertRange('depth', bounds.depth, check.depthRange);
+  if (typeof check.maxWidth === 'number' && bounds.width > check.maxWidth) {
+    throw new Error(
+      `${key}: width ${bounds.width.toFixed(3)}m exceeds maxWidth ${check.maxWidth}m`
+    );
+  }
+  if (typeof check.maxDepth === 'number' && bounds.depth > check.maxDepth) {
+    throw new Error(
+      `${key}: depth ${bounds.depth.toFixed(3)}m exceeds maxDepth ${check.maxDepth}m`
+    );
+  }
+}
 
 async function ensureDir(filePath) {
   await fs.mkdir(path.dirname(filePath), { recursive: true });
@@ -100,6 +185,9 @@ async function optimizeModel(io, entry, defaults, stagingRoot, productionRoot) {
   transforms.push(reorder({ encoder: MeshoptEncoder }));
   await document.transform(...transforms);
 
+  const bounds = measureDocumentBounds(document);
+  validateBoundsCheck(entry.key, bounds, entry.boundsCheck);
+
   document
     .createExtension(EXTMeshoptCompression)
     .setRequired(true)
@@ -113,7 +201,7 @@ async function optimizeModel(io, entry, defaults, stagingRoot, productionRoot) {
     throw new Error(`${entry.key}: ${kb(bytes)} exceeds budget of ${entry.budgetKb} KB`);
   }
 
-  return { bytes, animations };
+  return { bytes, animations, bounds };
 }
 
 async function main() {
@@ -145,7 +233,7 @@ async function main() {
     }
 
     try {
-      const { bytes, animations } = await optimizeModel(
+      const { bytes, animations, bounds } = await optimizeModel(
         io,
         entry,
         defaults,
@@ -158,10 +246,14 @@ async function main() {
         file: entry.out,
         bytes,
         animations,
+        ...(bounds ? { bounds } : {}),
       };
       totalBytes += bytes;
+      const boundsLabel = bounds
+        ? `  ${bounds.width.toFixed(2)}×${bounds.height.toFixed(2)}×${bounds.depth.toFixed(2)}m`
+        : '';
       const clipLabel = animations.length > 0 ? `  (${animations.length} clips: ${animations.join(', ')})` : '';
-      console.log(`✔ ${entry.key.padEnd(24)} ${kb(bytes).padStart(10)}${clipLabel}`);
+      console.log(`✔ ${entry.key.padEnd(24)} ${kb(bytes).padStart(10)}${boundsLabel}${clipLabel}`);
     } catch (error) {
       failures.push(error instanceof Error ? error.message : String(error));
     }

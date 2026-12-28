@@ -15,9 +15,18 @@ vi.mock('../../../engine/preview/ModelPreviewEngine', () => ({
         isPlaying: false,
         loop: true,
         availableClips: [],
+        metadata: {
+          triangles: 24,
+          vertices: 48,
+          dimensions: { width: 1.0, height: 1.5, depth: 0.46 },
+          fileBytes: null,
+        },
       };
     }
     setAsset() {
+      // noop
+    }
+    setPreviewPlugin() {
       // noop
     }
     playClip() {
@@ -82,9 +91,22 @@ describe('StructureViewerTool', () => {
     expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Loop:/i })).not.toBeInTheDocument();
 
+    expect(screen.getByText('Model Metadata')).toBeInTheDocument();
+
     fireEvent.click(screen.getByRole('button', { name: /^Wood Tower$/i }));
     expect(screen.queryByRole('button', { name: /^Isolated$/i })).not.toBeInTheDocument();
-    expect(screen.getByText('2×2 cells')).toBeInTheDocument();
+    expect(screen.getByText('3×3 cells')).toBeInTheDocument();
+    expect(screen.queryByText('Model Metadata')).not.toBeInTheDocument();
+    expect(screen.getByText('Spec Dimensions')).toBeInTheDocument();
+    expect(screen.getByText('3.24× hero (1.70m)')).toBeInTheDocument();
     expect(screen.getByText('Core (Multiplayer)')).toBeInTheDocument();
+
+    const heroFenceBtn = screen.getByRole('button', { name: 'Hero + Fence' });
+    const dimensionsBtn = screen.getByRole('button', { name: 'Dimensions & Ruler' });
+    const offBtn = screen.getByRole('button', { name: 'Off' });
+    expect(heroFenceBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(dimensionsBtn).toBeInTheDocument();
+    fireEvent.click(offBtn);
+    expect(offBtn).toHaveAttribute('aria-pressed', 'true');
   });
 });

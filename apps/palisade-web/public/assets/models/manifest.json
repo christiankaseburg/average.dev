@@ -10,35 +10,110 @@
         "Idle",
         "Move",
         "Attack"
-      ]
+      ],
+      "bounds": {
+        "width": 0.786,
+        "height": 1.7,
+        "depth": 0.317,
+        "min": [
+          -0.391,
+          0,
+          -0.159
+        ],
+        "max": [
+          0.395,
+          1.7,
+          0.158
+        ]
+      }
     },
     "wood_wall_straight": {
       "key": "wood_wall_straight",
       "category": "structure",
       "file": "structures/wood_wall_straight.glb",
       "bytes": 134416,
-      "animations": []
+      "animations": [],
+      "bounds": {
+        "width": 1,
+        "height": 1.9,
+        "depth": 0.304,
+        "min": [
+          -0.5,
+          0,
+          -0.152
+        ],
+        "max": [
+          0.5,
+          1.9,
+          0.152
+        ]
+      }
     },
     "wood_wall_arm": {
       "key": "wood_wall_arm",
       "category": "structure",
       "file": "structures/wood_wall_arm.glb",
       "bytes": 100952,
-      "animations": []
+      "animations": [],
+      "bounds": {
+        "width": 0.5,
+        "height": 1.9,
+        "depth": 0.302,
+        "min": [
+          -0.25,
+          0,
+          -0.151
+        ],
+        "max": [
+          0.25,
+          1.9,
+          0.151
+        ]
+      }
     },
     "wood_wall_post": {
       "key": "wood_wall_post",
       "category": "structure",
       "file": "structures/wood_wall_post.glb",
       "bytes": 84720,
-      "animations": []
+      "animations": [],
+      "bounds": {
+        "width": 0.48,
+        "height": 2.05,
+        "depth": 0.48,
+        "min": [
+          -0.24,
+          0,
+          -0.24
+        ],
+        "max": [
+          0.24,
+          2.05,
+          0.24
+        ]
+      }
     },
     "wood_tower": {
       "key": "wood_tower",
       "category": "structure",
       "file": "structures/wood_tower.glb",
-      "bytes": 335964,
-      "animations": []
+      "bytes": 335140,
+      "animations": [],
+      "bounds": {
+        "width": 2.934,
+        "height": 5.498,
+        "depth": 3.612,
+        "min": [
+          -1.468,
+          0,
+          -1.417
+        ],
+        "max": [
+          1.466,
+          5.498,
+          2.195
+        ]
+      }
     }
   }
 }

@@ -1,6 +1,7 @@
 import { Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
 import { useEffect, useRef } from 'react';
 import {
+  computeHeroHeightRatio,
   isCoreStructureId,
   type StructureDefinition,
   type WallShapeKind,
@@ -8,6 +9,7 @@ import {
 import { ModelPreviewEngine } from '../../../engine/preview/ModelPreviewEngine';
 import { ModelViewerPanel } from './model-viewer/ModelViewerPanel';
 import {
+  SCALE_REFERENCE_OPTIONS,
   WALL_SHAPE_OPTIONS,
   getStructureAssetKeys,
   useStructureViewer,
@@ -142,6 +144,41 @@ export function StructureViewerTool() {
 
   const extraControlsSlot = (
     <>
+      <Stack gap={2}>
+        <Text
+          fontSize="xs"
+          fontWeight="700"
+          letterSpacing="0.12em"
+          textTransform="uppercase"
+          color="stone.300"
+        >
+          Scale Reference
+        </Text>
+        <HStack gap={2} flexWrap="wrap">
+          {SCALE_REFERENCE_OPTIONS.map((option) => {
+            const isSelected = option.mode === viewer.scaleReferenceMode;
+            return (
+              <Button
+                key={option.mode}
+                size="sm"
+                borderWidth="1px"
+                borderColor={isSelected ? 'banner.400' : 'whiteAlpha.200'}
+                bg={isSelected ? 'rgba(214, 158, 46, 0.22)' : 'whiteAlpha.100'}
+                color={isSelected ? 'banner.400' : 'stone.100'}
+                aria-pressed={isSelected}
+                onClick={() => viewer.selectScaleReferenceMode(option.mode)}
+              >
+                {option.label}
+              </Button>
+            );
+          })}
+        </HStack>
+        <Text fontSize="xs" color="stone.300">
+          Compare structures side by side with the 1.70m Hero, 1.90m Wood Fence, 1m grid
+          footprint, labeled W/H/D calipers, and graduated height ruler.
+        </Text>
+      </Stack>
+
       {viewer.isAutoTilingWall && (
         <Stack gap={2}>
           <Text
@@ -206,8 +243,12 @@ export function StructureViewerTool() {
               value={`${def.gridFootprint.widthCells}×${def.gridFootprint.depthCells} cells`}
             />
             <StructureDetailTile
-              label="Dimensions"
+              label="Spec Dimensions"
               value={`${def.dimensions.width.toFixed(2)} × ${def.dimensions.height.toFixed(2)} × ${def.dimensions.depth.toFixed(2)} m`}
+            />
+            <StructureDetailTile
+              label="Scale vs. Hero"
+              value={`${computeHeroHeightRatio(viewer.measuredDimensions?.height ?? def.dimensions.height).toFixed(2)}× hero (1.70m)`}
             />
             <StructureDetailTile
               label="Placement"
@@ -237,6 +278,7 @@ export function StructureViewerTool() {
       error={viewer.error}
       availableClips={viewer.availableClips}
       selectedClip={viewer.selectedClip}
+      modelMetadata={viewer.modelMetadata}
       assetSectionLabel="Structure"
       statusBadgeText={statusBadgeText}
       viewportCaption={viewportCaption}

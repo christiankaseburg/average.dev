@@ -263,6 +263,7 @@ export class PalisadeAssetManager {
       clips: asset.animations,
       clipNames: asset.clipNames,
       boundingBox: asset.boundingBox.clone(),
+      bytes: asset.bytes,
       dispose: () => {
         disposeOwnedMaterials(cloned);
         root.remove(cloned);
@@ -401,6 +402,7 @@ export class PalisadeAssetManager {
       animations: parsed.animations,
       clipNames: parsed.animations.map((clip) => clip.name),
       boundingBox,
+      bytes: entry.bytes,
     };
 
     this.assetCache.set(key, asset);

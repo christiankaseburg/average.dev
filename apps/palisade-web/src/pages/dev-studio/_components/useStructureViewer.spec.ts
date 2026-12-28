@@ -69,12 +69,28 @@ function createMockManager(options?: { shouldFail?: () => boolean }) {
 
 function createFakePreviewEngine() {
   const listeners = new Set<() => void>();
-  const setAsset = vi.fn();
+  const setAsset = vi.fn((instance: { bytes?: number } | null) => {
+    snapshot.metadata = instance
+      ? {
+          triangles: 12,
+          vertices: 24,
+          dimensions: { width: 1.0, height: 1.9, depth: 0.34 },
+          fileBytes: instance.bytes ?? null,
+        }
+      : null;
+  });
+  const setPreviewPlugin = vi.fn();
   const snapshot = {
     activeClip: null as string | null,
     isPlaying: false,
     loop: true,
     availableClips: [],
+    metadata: null as {
+      triangles: number;
+      vertices: number;
+      dimensions: { width: number; height: number; depth: number };
+      fileBytes: number | null;
+    } | null,
   };
   const engine = {
     subscribe: (listener: () => void) => {
@@ -83,12 +99,13 @@ function createFakePreviewEngine() {
     },
     getSnapshot: () => snapshot,
     setAsset,
+    setPreviewPlugin,
     playClip: vi.fn(() => false),
     stop: vi.fn(),
     setLoop: vi.fn(),
     resetCamera: vi.fn(),
   } as unknown as ModelPreviewEngine;
-  return { engine, setAsset };
+  return { engine, setAsset, setPreviewPlugin };
 }
 
 describe('useStructureViewer', () => {
@@ -96,7 +113,11 @@ describe('useStructureViewer', () => {
     const { manager, loadedFiles } = createMockManager();
     const { engine, setAsset } = createFakePreviewEngine();
     const { result } = renderHook(() =>
-      useStructureViewer({ initialStructureId: 'wall', manager })
+      useStructureViewer({
+        initialStructureId: 'wall',
+        initialScaleReferenceMode: 'off',
+        manager,
+      })
     );
 
     act(() => {
@@ -126,7 +147,11 @@ describe('useStructureViewer', () => {
     const { manager, loadedFiles } = createMockManager();
     const { engine, setAsset } = createFakePreviewEngine();
     const { result } = renderHook(() =>
-      useStructureViewer({ initialStructureId: 'wood_wall', manager })
+      useStructureViewer({
+        initialStructureId: 'wood_wall',
+        initialScaleReferenceMode: 'off',
+        manager,
+      })
     );
 
     act(() => {
@@ -139,6 +164,8 @@ describe('useStructureViewer', () => {
 
     expect(loadedFiles).toHaveLength(3);
     expect(setAsset).toHaveBeenCalledTimes(1);
+    // Isolated shape uses only wood_wall_straight (16 bytes)
+    expect(result.current.modelMetadata?.fileBytes).toBe(16);
 
     act(() => {
       result.current.selectWallShape('corner');
@@ -147,11 +174,13 @@ describe('useStructureViewer', () => {
     await waitFor(() => {
       expect(setAsset).toHaveBeenCalledTimes(2);
     });
+    // Corner shape uses 1 post + 2 arms; fileBytes deduplicates to post (16) + arm (16) = 32
+    expect(result.current.modelMetadata?.fileBytes).toBe(32);
   });
 
-  it('loads single-model wood_tower with asset catalog previewConfig', async () => {
+  it('loads single-model wood_tower with asset catalog previewConfig and toggles scale reference mode', async () => {
     const { manager } = createMockManager();
-    const { engine, setAsset } = createFakePreviewEngine();
+    const { engine, setAsset, setPreviewPlugin } = createFakePreviewEngine();
     const { result } = renderHook(() =>
       useStructureViewer({ initialStructureId: 'wood_tower', manager })
     );
@@ -164,11 +193,18 @@ describe('useStructureViewer', () => {
       expect(result.current.status).toBe('ready');
     });
 
+    expect(setPreviewPlugin).toHaveBeenCalled();
+    expect(result.current.scaleReferenceMode).toBe('hero_and_fence');
+    act(() => {
+      result.current.selectScaleReferenceMode('ruler');
+    });
+    expect(result.current.scaleReferenceMode).toBe('ruler');
+
     expect(setAsset).toHaveBeenCalledTimes(1);
     expect(setAsset.mock.calls[0][1]).toEqual(
       expect.objectContaining({
-        cameraDistance: 5.2,
-        pedestalSize: 2.4,
+        cameraDistance: 8.8,
+        pedestalSize: 3.6,
         showFacingArrow: true,
       })
     );

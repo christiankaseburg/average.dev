@@ -67,10 +67,14 @@
     {
       "id": "wood_tower",
       "category": "structure",
-      "sourceBlend": "apps/palisade-web/assets/development/structures/wood_tower.blend",
+      "sourceBlend": "apps/palisade-web/assets/development/structures/wood_tower_prepped.blend",
       "outputFile": "structures/wood_tower.glb",
       "targetTris": 4000,
-      "targetHeight": 3.2,
+      "scaleMode": "uniform_by_anchor",
+      "scaleAnchorNode": "ScaleAnchor_Deck",
+      "targetFeatureHeight": 2.8,
+      "centerMode": "anchor_xy",
+      "originAnchorNode": "OriginAnchor",
       "groundAlign": "bottom",
       "rotationZDeg": 0,
       "flatShading": false,
@@ -89,7 +93,10 @@
       "webpQuality": 84,
       "skinned": true,
       "requiredClips": ["Idle", "Move", "Attack"],
-      "requiredNodes": ["HandSocket.R"]
+      "requiredNodes": ["HandSocket.R"],
+      "boundsCheck": {
+        "heightRange": [1.65, 1.75]
+      }
     },
     {
       "key": "wood_wall_straight",
@@ -99,7 +106,11 @@
       "budgetKb": 300,
       "skinned": false,
       "maxTextureSize": 512,
-      "webpQuality": 82
+      "webpQuality": 82,
+      "boundsCheck": {
+        "heightRange": [1.85, 1.95],
+        "widthRange": [0.95, 1.05]
+      }
     },
     {
       "key": "wood_wall_arm",
@@ -109,7 +120,11 @@
       "budgetKb": 250,
       "skinned": false,
       "maxTextureSize": 512,
-      "webpQuality": 82
+      "webpQuality": 82,
+      "boundsCheck": {
+        "heightRange": [1.85, 1.95],
+        "widthRange": [0.45, 0.55]
+      }
     },
     {
       "key": "wood_wall_post",
@@ -119,7 +134,11 @@
       "budgetKb": 250,
       "skinned": false,
       "maxTextureSize": 512,
-      "webpQuality": 82
+      "webpQuality": 82,
+      "boundsCheck": {
+        "heightRange": [2.0, 2.1],
+        "widthRange": [0.44, 0.52]
+      }
     },
     {
       "key": "wood_tower",
@@ -129,7 +148,11 @@
       "budgetKb": 400,
       "skinned": false,
       "maxTextureSize": 512,
-      "webpQuality": 82
+      "webpQuality": 82,
+      "boundsCheck": {
+        "heightRange": [5.1, 5.9],
+        "maxWidth": 3.05
+      }
     }
   ]
 }

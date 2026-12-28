@@ -59,9 +59,9 @@ export const CORE_STRUCTURES: readonly StructureDefinition[] = [
     name: 'Wood Tower',
     category: 'defense',
     description:
-      '2×2 wooden watchtower with front ladder. Walls connect cleanly to its three non-ladder sides.',
-    gridFootprint: { widthCells: 2, depthCells: 2 },
-    dimensions: { width: 1.72, height: 3.2, depth: 2.12 },
+      '3×3 wooden watchtower with front ladder. Walls connect cleanly to its three non-ladder sides.',
+    gridFootprint: { widthCells: 3, depthCells: 3 },
+    dimensions: { width: 2.93, height: 5.5, depth: 3.61 },
     placementMode: 'single',
     primitive: {
       kind: 'tower_block',
@@ -72,7 +72,7 @@ export const CORE_STRUCTURES: readonly StructureDefinition[] = [
       enabled: true,
       sides: 'non_front',
       mode: 'auto',
-      edgeInsetMeters: 0.24,
+      edgeInsetMeters: 0.22,
     },
     assetKey: 'wood_tower',
   },

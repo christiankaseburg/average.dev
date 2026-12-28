@@ -46,6 +46,7 @@ JSX call-site ordering is enforced via `react/jsx-sort-props` (`callbacksLast: t
 - [UV Editor Map Layer](./uv-editor-map-layer.md) — Procedural Blender-style UV grid texture shared by Game and Developer Studio Playground.
 - [Player Box Layer](./player-box-layer.md) — Dynamic entity syncing, diffing, disposal, and rigged character rendering.
 - [Asset Pipeline & Creation Standards](./asset-pipeline.md) — Three-tier `development → staging → production` workflow, Blender/Meshy standards, and adding new models.
+- [Model Sizing & Proportion Guide](./model-sizing-guide.md) — Canonical `1.70m` Hero + `1.90m` Wood Fence scale anchors, `ScaleAnchor_*` / `OriginAnchor` workflow, archetype table, and authoring rules.
 - [Building System & Scale Specification](./building-system.md) — Canonical 1m grid scale, AoE wall snapping, `StructureMeshResourceCache`, structure picking/removal, and Colyseus sync.
 - [Colyseus Networking](./colyseus-networking.md) — Directional `cmd:`/`evt:` protocol, creator-only removal, per-tick input queuing, room lifecycle, and error recovery.
 

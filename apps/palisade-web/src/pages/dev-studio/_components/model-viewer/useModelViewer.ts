@@ -5,7 +5,10 @@ import type {
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { assetManager, type PalisadeAssetManager } from '../../../../assets/AssetManager';
 import type { AnimationClipSummary } from '../../../../engine/animation/ModelAnimationController';
-import type { ModelPreviewEngine } from '../../../../engine/preview/ModelPreviewEngine';
+import type {
+  ModelMetadata,
+  ModelPreviewEngine,
+} from '../../../../engine/preview/ModelPreviewEngine';
 
 export interface UseModelViewerOptions {
   assets: readonly AssetDefinition[];
@@ -36,6 +39,7 @@ export function useModelViewer({
   );
   const [error, setError] = useState('');
   const [availableClips, setAvailableClips] = useState<AnimationClipSummary[]>([]);
+  const [modelMetadata, setModelMetadata] = useState<ModelMetadata | null>(null);
   const [selectedClip, setSelectedClip] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLooping, setIsLooping] = useState(true);
@@ -65,6 +69,7 @@ export function useModelViewer({
     return engine.subscribe(() => {
       const snap = engine.getSnapshot();
       setAvailableClips(snap.availableClips);
+      setModelMetadata(snap.metadata ?? null);
       setIsPlaying(snap.isPlaying);
       if (snap.activeClip) {
         setSelectedClip(snap.activeClip);
@@ -78,6 +83,7 @@ export function useModelViewer({
       setStatus('ready');
       setError('');
       setAvailableClips([]);
+      setModelMetadata(null);
       setSelectedClip(null);
       setIsPlaying(false);
       engineRef.current?.setAsset(null);
@@ -107,6 +113,7 @@ export function useModelViewer({
         activeEngine.setAsset(instance, selectedAsset?.preview);
         const snap = activeEngine.getSnapshot();
         setAvailableClips(snap.availableClips);
+        setModelMetadata(snap.metadata ?? null);
         setStatus('ready');
 
         const preferred =
@@ -184,6 +191,7 @@ export function useModelViewer({
     status,
     error,
     availableClips,
+    modelMetadata,
     selectedClip,
     isPlaying,
     isLooping,

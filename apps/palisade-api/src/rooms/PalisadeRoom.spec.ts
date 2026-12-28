@@ -346,7 +346,7 @@ describe('PalisadeRoom', () => {
 
     // Core wood_tower structure is accepted in multiplayer rooms
     sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
-      placements: [{ structureId: 'wood_tower', x: 6, z: 2, rotationY: 0 }],
+      placements: [{ structureId: 'wood_tower', x: 6.5, z: 2.5, rotationY: 0 }],
     });
     expect(room.state.structures.size).toBe(3);
     expect(room.state.structures.get('struct_3')?.structureId).toBe('wood_tower');

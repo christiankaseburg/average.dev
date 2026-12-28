@@ -6,7 +6,7 @@ This document defines the canonical spatial scale, grid snapping rules, reusable
 
 ## 1. Canonical Scale & Coordinate Standard
 
-All world geometry, characters, structures, and future GLB models follow a single metric standard anchored to the `32×32` UV grid (`UV_MAP_CONFIG`) and the `1×1×1` player box (`PLAYER_BOX_CONFIG`).
+All world geometry, characters, structures, and future GLB models follow a single metric standard anchored to the **`1.70m` Hero (`character_base`)**, **`1.90m` Wood Fence (`wood_wall`)**, and the `32×32` `1m` UV grid (`UV_MAP_CONFIG`). See [Model Sizing & Proportion Guide](./model-sizing-guide.md) for the full archetype table and Blender `ScaleAnchor_*` workflow.
 
 - **Units & Axes**: `1.0 unit = 1.0 meter`, right-handed `Y-up`, forward facing **`+Z`**.
 - **Origin & Grounding**: Every structure mesh is centered in `X/Z` at `(0, 0)` with its bottom flush at **`Y = 0`**.
@@ -24,9 +24,9 @@ All world geometry, characters, structures, and future GLB models follow a singl
 | **Player Box** | Core | — | `1.0m × 1.0m × 1.0m` | — | Center at `Y = 0.5`; scale ruler |
 | **Wall** (`wall`) | `CORE_STRUCTURES` | `1 × 1` cell | `1.0m × 1.5m × 0.4m` | `'line'` | Placeholder box + top cap; AoE drag runs & `Shift+drag` box |
 | **Wood Wall** (`wood_wall`) | `CORE_STRUCTURES` | `1 × 1` cell | `1.0m × 1.9m × 0.34m` | `'line'` | Modular GLB kit (`wood_wall_straight`/`arm`/`post`); AoE drag runs & `Shift+drag` box |
-| **Wood Tower** (`wood_tower`) | `CORE_STRUCTURES` | `2 × 2` cells | `1.72m × 3.2m × 2.12m` | `'single'` | GLB watchtower with front ladder (`sides: 'non_front'`, `edgeInsetMeters: 0.24`) |
+| **Wood Tower** (`wood_tower`) | `CORE_STRUCTURES` | `3 × 3` cells | `2.93m × 5.50m × 3.61m` | `'single'` | GLB watchtower with front ladder (`sides: 'non_front'`, `edgeInsetMeters: 0.22`); deck at `~2.80m`, shaft centered via `OriginAnchor` |
 
-> **Design rule**: Walls stand at `1.5×` player height (`1.5m`), Wood Walls at `1.9m`, and Wood Towers at `3.2m` so bases read clearly in both 3/4 and 3rd-person cameras.
+> **Design rule**: Anchor structures to the **`1.70m` Hero** and **`1.90m` Wood Fence** (`1.12×` hero height). Scale roofed or multi-story structures uniformly using functional landmarks (door lintel `≥ 2.15m`, story eaves `~2.45m`, watchtower deck `~2.80m`) rather than total bounding-box height.
 
 ---
 
@@ -61,7 +61,7 @@ Each `StructureDefinition` may declare `wallConnection`:
 - `enabled` (default `true` when present): allows adjacent walls to attach.
 - `actsAsWall`: marks the structure as an auto-tiling wall segment (`wall`).
 - `sides`: `'all'` (`wall`, `wood_wall`), `'x_ends'` (available for future gates), or `'non_front'` (`wood_tower`, skipping the front `+Z` ladder face).
-- `mode`: `'auto'` (default — adjacent walls procedurally bridge `edgeInsetMeters` into structures like `wood_tower` `0.24m`) or `'model'` (default when `modelUrl` is set — custom 3D models own their seam flush at the cell boundary with `0m` procedural inset).
+- `mode`: `'auto'` (default — adjacent walls procedurally bridge `edgeInsetMeters` into structures like `wood_tower` `0.22m`) or `'model'` (default when `modelUrl` is set — custom 3D models own their seam flush at the cell boundary with `0m` procedural inset).
 - Callers can also pass `{ autoBridgeStructures: false }` to restrict connections strictly to wall-to-wall.
 
 ### Line, Box & Anchor Dragging (`computeWallLinePlacements`)

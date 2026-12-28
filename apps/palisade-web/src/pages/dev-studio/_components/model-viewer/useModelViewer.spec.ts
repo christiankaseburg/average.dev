@@ -41,6 +41,12 @@ function createMockManager() {
 
 function createFakePreviewEngine(): ModelPreviewEngine {
   const listeners = new Set<() => void>();
+  const sampleMetadata = {
+    triangles: 3000,
+    vertices: 2100,
+    dimensions: { width: 0.79, height: 1.7, depth: 0.32 },
+    fileBytes: 16,
+  };
   let snapshot = {
     activeClip: null as string | null,
     isPlaying: false,
@@ -50,6 +56,7 @@ function createFakePreviewEngine(): ModelPreviewEngine {
       { name: 'Move', duration: 0.8 },
       { name: 'Attack', duration: 0.8 },
     ],
+    metadata: sampleMetadata as typeof sampleMetadata | null,
   };
   const emit = () => {
     for (const listener of listeners) {
@@ -105,6 +112,12 @@ describe('useModelViewer', () => {
     expect(result.current.isPlaying).toBe(true);
     expect(result.current.isLooping).toBe(true);
     expect(result.current.availableClips).toHaveLength(3);
+    expect(result.current.modelMetadata).toEqual({
+      triangles: 3000,
+      vertices: 2100,
+      dimensions: { width: 0.79, height: 1.7, depth: 0.32 },
+      fileBytes: 16,
+    });
 
     act(() => {
       result.current.selectClip('Attack');

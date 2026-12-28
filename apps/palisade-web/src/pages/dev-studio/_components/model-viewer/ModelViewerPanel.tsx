@@ -13,6 +13,7 @@ import { Play, Repeat, RotateCcw, Square } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { AssetDefinition } from '@average.dev/palisade-shared';
 import type { AnimationClipSummary } from '../../../../engine/animation/ModelAnimationController';
+import type { ModelMetadata } from '../../../../engine/preview/ModelPreviewEngine';
 import type { ModelViewerStatus } from './useModelViewer';
 
 export interface ModelViewerPanelProps {
@@ -24,6 +25,7 @@ export interface ModelViewerPanelProps {
   error?: string;
   availableClips: readonly AnimationClipSummary[];
   selectedClip: string | null;
+  modelMetadata?: ModelMetadata | null;
   assetSectionLabel?: string;
   statusBadgeText?: string;
   viewportCaption?: string;
@@ -46,6 +48,27 @@ function formatDuration(seconds: number): string {
   return `${seconds.toFixed(1)}s`;
 }
 
+function formatCount(value: number): string {
+  return value.toLocaleString('en-US');
+}
+
+function formatFileSize(bytes: number | null): string {
+  if (bytes === null) {
+    return 'Procedural';
+  }
+  if (bytes >= 1_000_000) {
+    return `${(bytes / 1_000_000).toFixed(2)} MB`;
+  }
+  if (bytes < 1000) {
+    return `${bytes} B`;
+  }
+  return `${(bytes / 1000).toFixed(1)} KB`;
+}
+
+function formatDimensions(dims: ModelMetadata['dimensions']): string {
+  return `${dims.width.toFixed(2)} × ${dims.height.toFixed(2)} × ${dims.depth.toFixed(2)} m`;
+}
+
 /**
  * Reusable Developer Studio model viewer shell shared across Character, NPC, Item,
  * and Structure viewers. Pairs a square 3D viewport with clip selection, Start/Stop/Loop
@@ -60,6 +83,7 @@ export function ModelViewerPanel({
   error = '',
   availableClips,
   selectedClip,
+  modelMetadata = null,
   assetSectionLabel = 'Model',
   statusBadgeText,
   viewportCaption = 'Drag to orbit · Scroll to zoom · Green arrow shows +Z forward',
@@ -239,6 +263,61 @@ export function ModelViewerPanel({
                   </Button>
                 </HStack>
               </HStack>
+
+              {status === 'ready' && modelMetadata && (
+                <Box
+                  aria-label="Model Metadata"
+                  position="absolute"
+                  bottom={3}
+                  left={3}
+                  pointerEvents="none"
+                  bg="rgba(18, 19, 21, 0.84)"
+                  borderWidth="1px"
+                  borderColor="whiteAlpha.200"
+                  borderRadius="lg"
+                  px={2.5}
+                  py={1.5}
+                  backdropFilter="blur(6px)"
+                  maxW="calc(100% - 24px)"
+                >
+                  <Text
+                    fontSize="9px"
+                    fontWeight="700"
+                    letterSpacing="0.1em"
+                    textTransform="uppercase"
+                    color="stone.400"
+                    mb={0.5}
+                  >
+                    Model Metadata
+                  </Text>
+                  <Stack gap={0} fontSize="11px" lineHeight="1.35" fontFamily="mono">
+                    <HStack justify="space-between" gap={3}>
+                      <Text color="stone.400">Tris</Text>
+                      <Text color="stone.100" fontWeight="600">
+                        {formatCount(modelMetadata.triangles)}
+                      </Text>
+                    </HStack>
+                    <HStack justify="space-between" gap={3}>
+                      <Text color="stone.400">Verts</Text>
+                      <Text color="stone.100" fontWeight="600">
+                        {formatCount(modelMetadata.vertices)}
+                      </Text>
+                    </HStack>
+                    <HStack justify="space-between" gap={3}>
+                      <Text color="stone.400">Size</Text>
+                      <Text color="stone.100" fontWeight="600">
+                        {formatDimensions(modelMetadata.dimensions)}
+                      </Text>
+                    </HStack>
+                    <HStack justify="space-between" gap={3}>
+                      <Text color="stone.400">File</Text>
+                      <Text color="stone.100" fontWeight="600">
+                        {formatFileSize(modelMetadata.fileBytes)}
+                      </Text>
+                    </HStack>
+                  </Stack>
+                </Box>
+              )}
             </Box>
 
             <Text fontSize="xs" color="stone.300" textAlign="center">

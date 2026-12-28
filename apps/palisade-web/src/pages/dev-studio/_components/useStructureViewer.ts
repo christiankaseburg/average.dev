@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import {
   ALL_STRUCTURES,
+  DEFAULT_CHARACTER_ASSET_KEY,
   getAssetDefinition,
   isAutoTilingWallDefinition,
   type AssetDefinition,
@@ -18,13 +19,33 @@ import {
   disposeObject3DResources,
   tryCreateStructureModelGroup,
 } from '../../../engine/layers/structureMeshFactory';
-import type { ModelPreviewEngine } from '../../../engine/preview/ModelPreviewEngine';
+import type {
+  ModelMetadata,
+  ModelPreviewEngine,
+} from '../../../engine/preview/ModelPreviewEngine';
+import {
+  ScaleReferencePlugin,
+  type MeasuredBoundsSize,
+  type ScaleReferenceMode,
+} from '../../../engine/preview/ScaleReferencePlugin';
 import type { ModelViewerStatus } from './model-viewer/useModelViewer';
 
 export interface WallShapeOption {
   shape: WallShapeKind;
   label: string;
 }
+
+export interface ScaleReferenceOption {
+  mode: ScaleReferenceMode;
+  label: string;
+}
+
+export const SCALE_REFERENCE_OPTIONS: readonly ScaleReferenceOption[] = [
+  { mode: 'hero_and_fence', label: 'Hero + Fence' },
+  { mode: 'hero', label: 'Hero (1.7m)' },
+  { mode: 'ruler', label: 'Dimensions & Ruler' },
+  { mode: 'off', label: 'Off' },
+];
 
 export const WALL_SHAPE_OPTIONS: readonly WallShapeOption[] = [
   { shape: 'isolated', label: 'Isolated' },
@@ -38,6 +59,7 @@ export const WALL_SHAPE_OPTIONS: readonly WallShapeOption[] = [
 export interface UseStructureViewerOptions {
   structures?: readonly StructureDefinition[];
   initialStructureId?: string;
+  initialScaleReferenceMode?: ScaleReferenceMode;
   manager?: PalisadeAssetManager;
 }
 
@@ -111,7 +133,8 @@ export function createPreviewWallProfile(shape: WallShapeKind): WallConnectionPr
 function wrapObjectAsAsset(
   id: string,
   root: THREE.Group,
-  dispose: () => void
+  dispose: () => void,
+  bytes?: number
 ): InstantiatedModelAsset {
   root.updateMatrixWorld(true);
   const boundingBox = new THREE.Box3().setFromObject(root);
@@ -122,8 +145,35 @@ function wrapObjectAsAsset(
     clips: [],
     clipNames: [],
     boundingBox,
+    bytes,
     dispose,
   };
+}
+
+function resolveModularWallBytes(
+  def: StructureDefinition,
+  wallShape: WallShapeKind,
+  manager: PalisadeAssetManager
+): number | undefined {
+  const keys = def.wallAssetKeys;
+  if (!keys) {
+    return undefined;
+  }
+  const usedKeys =
+    wallShape === 'isolated' || wallShape === 'straight'
+      ? [keys.straight]
+      : [keys.post ?? keys.straight, keys.arm ?? keys.straight];
+  const uniqueKeys = Array.from(new Set(usedKeys.filter(Boolean)));
+  let total = 0;
+  let foundAny = false;
+  for (const key of uniqueKeys) {
+    const assetBytes = manager.getLoadedAsset(key)?.bytes;
+    if (typeof assetBytes === 'number' && Number.isFinite(assetBytes)) {
+      total += assetBytes;
+      foundAny = true;
+    }
+  }
+  return foundAny ? total : undefined;
 }
 
 /**
@@ -146,7 +196,8 @@ export function instantiateStructurePreview(
     if (!assembled) {
       throw new Error(`Unable to assemble modular wall model for "${def.id}".`);
     }
-    return wrapObjectAsAsset(def.id, assembled.group, assembled.dispose);
+    const bytes = resolveModularWallBytes(def, wallShape, manager);
+    return wrapObjectAsAsset(def.id, assembled.group, assembled.dispose, bytes);
   }
 
   if (def.assetKey) {
@@ -184,14 +235,21 @@ function syncEngineClips(
 export function useStructureViewer({
   structures = ALL_STRUCTURES,
   initialStructureId,
+  initialScaleReferenceMode = 'hero_and_fence',
   manager = assetManager,
 }: UseStructureViewerOptions = {}) {
   const defaultId = initialStructureId ?? structures[0]?.id ?? '';
   const [selectedStructureId, setSelectedStructureId] = useState(defaultId);
   const [wallShape, setWallShape] = useState<WallShapeKind>('isolated');
+  const [scaleReferenceMode, setScaleReferenceMode] = useState<ScaleReferenceMode>(
+    initialScaleReferenceMode
+  );
+  const [measuredDimensions, setMeasuredDimensions] =
+    useState<MeasuredBoundsSize | null>(null);
   const [status, setStatus] = useState<ModelViewerStatus>('ready');
   const [error, setError] = useState('');
   const [availableClips, setAvailableClips] = useState<AnimationClipSummary[]>([]);
+  const [modelMetadata, setModelMetadata] = useState<ModelMetadata | null>(null);
   const [selectedClip, setSelectedClip] = useState<string | null>(null);
   const [isPlaying, setIsPlaying] = useState(false);
   const [isLooping, setIsLooping] = useState(true);
@@ -199,6 +257,7 @@ export function useStructureViewer({
   const [engine, setEngine] = useState<ModelPreviewEngine | null>(null);
 
   const engineRef = useRef<ModelPreviewEngine | null>(null);
+  const scalePluginRef = useRef<ScaleReferencePlugin | null>(null);
   const isLoopingRef = useRef(isLooping);
   isLoopingRef.current = isLooping;
 
@@ -226,11 +285,79 @@ export function useStructureViewer({
 
   useEffect(() => {
     if (!engine) {
+      scalePluginRef.current = null;
+      return;
+    }
+    const plugin = new ScaleReferencePlugin({
+      mode: scaleReferenceMode,
+      footprint: selectedStructure?.gridFootprint ?? { widthCells: 1, depthCells: 1 },
+      instantiateAsset: (key) => manager.instantiateAsset(key),
+      onBoundsMeasured: (nextSize) => {
+        setMeasuredDimensions((prev) => {
+          if (!nextSize) {
+            return prev === null ? prev : null;
+          }
+          if (
+            prev &&
+            Math.abs(prev.width - nextSize.width) < 0.001 &&
+            Math.abs(prev.height - nextSize.height) < 0.001 &&
+            Math.abs(prev.depth - nextSize.depth) < 0.001
+          ) {
+            return prev;
+          }
+          return nextSize;
+        });
+      },
+    });
+    scalePluginRef.current = plugin;
+    engine.setPreviewPlugin?.(plugin);
+    return () => {
+      if (scalePluginRef.current === plugin) {
+        scalePluginRef.current = null;
+      }
+      engine.setPreviewPlugin?.(null);
+    };
+    // Attach once per engine instance; subsequent mode/footprint changes update the plugin in place.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [engine, manager]);
+
+  useEffect(() => {
+    scalePluginRef.current?.setMode(scaleReferenceMode);
+  }, [scaleReferenceMode]);
+
+  useEffect(() => {
+    if (selectedStructure) {
+      scalePluginRef.current?.setFootprint(selectedStructure.gridFootprint);
+    }
+  }, [selectedStructure]);
+
+  useEffect(() => {
+    if (!engine || scaleReferenceMode === 'off' || scaleReferenceMode === 'ruler') {
+      return;
+    }
+    const neededKeys =
+      scaleReferenceMode === 'hero_and_fence'
+        ? [DEFAULT_CHARACTER_ASSET_KEY, 'wood_wall_straight']
+        : [DEFAULT_CHARACTER_ASSET_KEY];
+    let cancelled = false;
+    void Promise.allSettled(neededKeys.map((key) => manager.loadAsset(key))).then(() => {
+      if (!cancelled) {
+        scalePluginRef.current?.refreshReferences();
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [engine, manager, scaleReferenceMode]);
+
+  useEffect(() => {
+    if (!engine) {
       return;
     }
     return engine.subscribe(() => {
       const snap = engine.getSnapshot();
       setAvailableClips(snap.availableClips);
+      setModelMetadata(snap.metadata ?? null);
       setIsPlaying(snap.isPlaying);
       if (snap.activeClip) {
         setSelectedClip(snap.activeClip);
@@ -243,6 +370,8 @@ export function useStructureViewer({
     if (!selectedStructure) {
       setStatus('ready');
       setError('');
+      setMeasuredDimensions(null);
+      setModelMetadata(null);
       setAvailableClips([]);
       setSelectedClip(null);
       setIsPlaying(false);
@@ -258,6 +387,7 @@ export function useStructureViewer({
     if (assetKeys.length === 0) {
       const instance = instantiateStructurePreview(selectedStructure, wallShape, manager);
       engine.setAsset(instance, previewConfig);
+      setModelMetadata(engine.getSnapshot().metadata ?? null);
       syncEngineClips(engine, setAvailableClips, setSelectedClip, setIsPlaying);
       setError('');
       setStatus('ready');
@@ -280,6 +410,7 @@ export function useStructureViewer({
         }
         const instance = instantiateStructurePreview(selectedStructure, wallShape, manager);
         activeEngine.setAsset(instance, previewConfig);
+        setModelMetadata(activeEngine.getSnapshot().metadata ?? null);
         syncEngineClips(activeEngine, setAvailableClips, setSelectedClip, setIsPlaying);
         setStatus('ready');
       } catch (err: unknown) {
@@ -305,6 +436,10 @@ export function useStructureViewer({
 
   const selectWallShape = useCallback((shape: WallShapeKind) => {
     setWallShape(shape);
+  }, []);
+
+  const selectScaleReferenceMode = useCallback((mode: ScaleReferenceMode) => {
+    setScaleReferenceMode(mode);
   }, []);
 
   const selectClip = useCallback((clipName: string) => {
@@ -346,16 +481,20 @@ export function useStructureViewer({
     selectedStructureId,
     isAutoTilingWall,
     wallShape,
+    scaleReferenceMode,
+    measuredDimensions,
     previewConfig,
     status,
     error,
     availableClips,
+    modelMetadata,
     selectedClip,
     isPlaying,
     isLooping,
     attachEngine,
     selectStructure,
     selectWallShape,
+    selectScaleReferenceMode,
     selectClip,
     play,
     stop,

@@ -180,11 +180,11 @@ describe('StructureLayer', () => {
     expect(cBounds.max.z).toBeCloseTo(1.0, 2);
     expect(sBounds.min.z).toBeCloseTo(1.0, 2);
 
-    // Add West wall => 'c' becomes tee (8 meshes); add North wood_tower (ladder facing North) => 'c' becomes cross (10 meshes) and bridges 0.24m to tower
+    // Add West wall => 'c' becomes tee (8 meshes); add North wood_tower (3×3, ladder facing North) => 'c' becomes cross (10 meshes) and bridges 0.22m to tower
     const crossStructures = [
       ...cornerWalls,
       makeSnapshot({ id: 'w', structureId: 'wall', x: -0.5, z: 0.5, rotationY: 0 }),
-      makeSnapshot({ id: 'nt', structureId: 'wood_tower', x: 1, z: -1, rotationY: Math.PI }),
+      makeSnapshot({ id: 'nt', structureId: 'wood_tower', x: 0.5, z: -1.5, rotationY: Math.PI }),
     ];
     layer.onStateChange(STRUCTURES_KEY, {
       players: [],
@@ -195,8 +195,8 @@ describe('StructureLayer', () => {
 
     const cCross = ctx.scene.getObjectByName('Structure_c');
     expect(getMeshCount(cCross)).toBe(10);
-    // North arm extends 0.24m into wood_tower cell (from z = 0.0 to z = -0.24)
-    expect(getWorldBounds(cCross).min.z).toBeCloseTo(-0.24, 2);
+    // North arm extends 0.22m into wood_tower cell (from z = 0.0 to z = -0.22)
+    expect(getWorldBounds(cCross).min.z).toBeCloseTo(-0.22, 2);
 
     // Remove all neighbors => 'c' reverts to isolated 2-mesh wall
     layer.onStateChange(STRUCTURES_KEY, {
@@ -332,7 +332,7 @@ describe('StructureLayer', () => {
       makeSnapshot({ id: 'ww_corner', structureId: 'wood_wall', x: 0.5, z: 0.5, rotationY: 0 }),
       makeSnapshot({ id: 'ww_east', structureId: 'wood_wall', x: 1.5, z: 0.5, rotationY: 0 }),
       makeSnapshot({ id: 'ww_south', structureId: 'wood_wall', x: 0.5, z: 1.5, rotationY: Math.PI / 2 }),
-      makeSnapshot({ id: 'wt_1', structureId: 'wood_tower', x: 4, z: 1, rotationY: 0 }),
+      makeSnapshot({ id: 'wt_1', structureId: 'wood_tower', x: 4.5, z: 1.5, rotationY: 0 }),
     ];
 
     // Before assets load, entries fall back cleanly to primitive geometry
@@ -344,7 +344,7 @@ describe('StructureLayer', () => {
     loaded.set('wood_wall_straight', { w: 1.0, h: 1.9, d: 0.34 });
     loaded.set('wood_wall_arm', { w: 0.5, h: 1.9, d: 0.34 });
     loaded.set('wood_wall_post', { w: 0.48, h: 2.05, d: 0.48 });
-    loaded.set('wood_tower', { w: 1.72, h: 3.2, d: 2.12 });
+    loaded.set('wood_tower', { w: 2.93, h: 5.5, d: 3.61 });
     for (const cb of listeners) {
       cb();
     }
@@ -383,7 +383,7 @@ describe('StructureLayer', () => {
     // Raycast picking works on GLB meshes
     ctx.scene.updateMatrixWorld(true);
     const towerRay = new THREE.Raycaster(
-      new THREE.Vector3(4, 1.5, 5),
+      new THREE.Vector3(4.5, 2.0, 6),
       new THREE.Vector3(0, 0, -1)
     );
     expect(layer.pickStructure(towerRay)).toBe('wt_1');
