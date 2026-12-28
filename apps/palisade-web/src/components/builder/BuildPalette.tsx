@@ -24,41 +24,6 @@ function StructureIcon({ kind }: { kind: StructurePrimitiveKind }) {
           <path d="M3 10h18M3 14h18M9 6v4M15 6v4M12 10v4M8 14v4M16 14v4" />
         </svg>
       );
-    case 'pillar_column':
-      return (
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M6 20h12M7 17h10M8 4h8M9 4v13M15 4v13" />
-          <rect x="7.5" y="17" width="9" height="3" rx="0.5" />
-        </svg>
-      );
-    case 'gate_arch':
-      return (
-        <svg
-          width="24"
-          height="24"
-          viewBox="0 0 24 24"
-          fill="none"
-          stroke="currentColor"
-          strokeWidth="1.9"
-          strokeLinecap="round"
-          strokeLinejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M3 20V6h18v14" />
-          <path d="M8 20v-7a4 4 0 0 1 8 0v7" />
-          <path d="M3 10h5M16 10h5" />
-        </svg>
-      );
     case 'tower_block':
     default:
       return (
@@ -147,16 +112,24 @@ export function BuildPalette({
 
   const showDeleteButton = Boolean(selectedPlacedStructureId);
   const isDeleteDisabled = !canDeleteSelectedStructure || !onDeleteSelectedStructure;
-  const paletteHint = selectedStructureId
-    ? 'Click or drag to place · R rotate · Right-click or Esc to exit'
-    : 'Click structure to select · Right-click structure to delete · Right-click ground or Esc to exit';
+  const selectedDefinition = selectedStructureId
+    ? catalog.find((item) => item.id === selectedStructureId) ?? null
+    : null;
+  let paletteHint =
+    'Click structure to select · Right-click structure to delete · Right-click ground or Esc to exit';
+  if (selectedDefinition) {
+    paletteHint =
+      selectedDefinition.placementMode === 'line'
+        ? 'Click or drag for L-wall · Shift+drag for box · R rotate · Right-click or Esc to exit'
+        : 'Click to place · R rotate · Right-click or Esc to exit';
+  }
 
   return (
     <Box
       role="toolbar"
       aria-label="Build palette"
       pointerEvents="auto"
-      maxW="min(94vw, 640px)"
+      maxW="min(94vw, 780px)"
       p={3}
       borderRadius="2xl"
       bg="rgba(18, 19, 21, 0.92)"

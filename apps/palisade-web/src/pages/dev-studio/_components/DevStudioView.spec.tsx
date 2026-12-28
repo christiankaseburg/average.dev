@@ -121,8 +121,11 @@ describe('DevStudioView', () => {
       </ChakraProvider>
     );
 
-    expect(screen.getByRole('button', { name: /Gatehouse/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Watchtower/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Wood Wall/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Wood Tower/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Pillar\b/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gatehouse/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Watchtower\b/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete selected structure' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(onDeleteSelectedStructure).toHaveBeenCalledTimes(1);
@@ -150,6 +153,30 @@ describe('DevStudioView', () => {
     );
 
     expect(screen.getByTestId('character-viewer-tool')).toBeInTheDocument();
+    expect(screen.queryByRole('toolbar', { name: 'Build palette' })).not.toBeInTheDocument();
+  });
+
+  it('renders custom toolContent for structure-viewer activeTool', () => {
+    render(
+      <ChakraProvider value={system}>
+        <DevStudioView
+          tools={STUDIO_TOOLS}
+          activeTool="structure-viewer"
+          cameraMode="three-quarter"
+          cameraCapabilities={threeQuarterCapabilities}
+          isNavOpen={false}
+          toolContent={<div data-testid="structure-viewer-tool">Structures</div>}
+          onSelectTool={vi.fn()}
+          onResetCamera={vi.fn()}
+          onChangeCameraMode={vi.fn()}
+          onOpenNav={vi.fn()}
+          onCloseNav={vi.fn()}
+          onBack={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByTestId('structure-viewer-tool')).toBeInTheDocument();
     expect(screen.queryByRole('toolbar', { name: 'Build palette' })).not.toBeInTheDocument();
   });
 });

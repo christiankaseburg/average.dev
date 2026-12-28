@@ -267,6 +267,8 @@ def run_blender_worker(args: argparse.Namespace) -> None:
         mod = target.modifiers.new(name="StageDecimate", type="DECIMATE")
         mod.decimate_type = "COLLAPSE"
         mod.ratio = ratio
+        if not entry.get("flatShading", False):
+            mod.delimit = {"UV"}
         mod.use_collapse_triangulate = True
         bpy.ops.object.modifier_apply(modifier=mod.name)
 
@@ -274,6 +276,16 @@ def run_blender_worker(args: argparse.Namespace) -> None:
         for obj in mesh_objs:
             for poly in obj.data.polygons:
                 poly.use_smooth = False
+
+    auto_smooth_deg = entry.get("autoSmoothDeg")
+    if auto_smooth_deg and not has_rig and not entry.get("flatShading", False):
+        for poly in target.data.polygons:
+            poly.use_smooth = True
+        es = target.modifiers.new(name="StageEdgeSplit", type="EDGE_SPLIT")
+        es.use_edge_angle = True
+        es.split_angle = math.radians(float(auto_smooth_deg))
+        es.use_edge_sharp = False
+        bpy.ops.object.modifier_apply(modifier=es.name)
 
     roots = [
         obj
@@ -302,6 +314,10 @@ def run_blender_worker(args: argparse.Namespace) -> None:
             float(target_depth) / cur_d,
             float(target_height) / cur_h if target_height else (float(target_width) / cur_w + float(target_depth) / cur_d) * 0.5,
         )
+    elif target_width and target_height:
+        sx = float(target_width) / cur_w
+        sz = float(target_height) / cur_h
+        scale_xyz = (sx, (sx + sz) * 0.5, sz)
     elif target_width:
         s = float(target_width) / cur_w
         scale_xyz = (s, s, s)
@@ -341,6 +357,7 @@ def run_blender_worker(args: argparse.Namespace) -> None:
     if not has_rig:
         target.name = out_path.stem
         target.data.name = target.name
+        target.data.validate(verbose=False)
 
     try:
         bpy.ops.outliner.orphans_purge(

@@ -70,25 +70,26 @@ describe('StructureLayer', () => {
     layer.onStateChange(STRUCTURES_KEY, {
       players: [],
       structures: [
+        makeSnapshot({ id: 's0', structureId: 'wall', x: -0.5, z: 0.5, rotationY: 0 }),
         makeSnapshot({ id: 's1', structureId: 'wall', x: 0.5, z: 0.5, rotationY: 0 }),
         makeSnapshot({ id: 's2', structureId: 'wall', x: 1.5, z: 0.5, rotationY: 0 }),
-        makeSnapshot({ id: 's3', structureId: 'pillar', x: 2.5, z: 0.5, rotationY: 0 }),
+        makeSnapshot({ id: 's3', structureId: 'wall', x: 2.5, z: 0.5, rotationY: 0 }),
       ],
     });
-    expect(layer.getStructureCount()).toBe(3);
+    expect(layer.getStructureCount()).toBe(4);
 
     const s1 = ctx.scene.getObjectByName('Structure_s1');
     const s2 = ctx.scene.getObjectByName('Structure_s2');
     expect(s1?.position.x).toBe(0.5);
     expect(s1?.userData.structureInstanceId).toBe('s1');
 
-    // Two instances of the same definition share identical geometry and material instances
+    // Two straight interior wall instances share identical geometry and material instances
     const m1 = getFirstMesh(s1);
     const m2 = getFirstMesh(s2);
     expect(m1?.geometry).toBe(m2?.geometry);
     expect(m1?.material).toBe(m2?.material);
 
-    // Update position & rotation in place, remove s2 & s3
+    // Update position & rotation in place, remove s0/s2/s3
     layer.onStateChange(STRUCTURES_KEY, {
       players: [],
       structures: [
@@ -109,6 +110,104 @@ describe('StructureLayer', () => {
 
     layer.dispose();
     expect(ctx.scene.getObjectByName('StructureLayer')).toBeUndefined();
+  });
+
+  it('re-tiles neighboring walls into raised corners/tees/crosses, bridges wood towers, and keeps highlights', () => {
+    const ctx = createContext();
+    const layer = new StructureLayer();
+    layer.init(ctx);
+
+    const getMeshCount = (obj: THREE.Object3D | undefined): number => {
+      let count = 0;
+      obj?.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          count += 1;
+        }
+      });
+      return count;
+    };
+
+    const getWorldBounds = (obj: THREE.Object3D | undefined): THREE.Box3 => {
+      ctx.scene.updateMatrixWorld(true);
+      const box = new THREE.Box3();
+      if (obj) {
+        box.setFromObject(obj);
+      }
+      return box;
+    };
+
+    // Single isolated wall (body + cap = 2 meshes)
+    const isolated = [makeSnapshot({ id: 'c', structureId: 'wall', x: 0.5, z: 0.5, rotationY: 0 })];
+    layer.onStateChange(STRUCTURES_KEY, { players: [], structures: isolated });
+    expect(getMeshCount(ctx.scene.getObjectByName('Structure_c'))).toBe(2);
+
+    // Select 'c' so we verify highlight persists across re-tiling
+    layer.onStateChange(HIGHLIGHT_KEYS, {
+      players: [],
+      structures: isolated,
+      selectedStructureId: 'c',
+      hoveredStructureId: null,
+    });
+    expect(getFirstEdgeColor(ctx.scene.getObjectByName('Structure_c'))).toBe(
+      SELECTED_STRUCTURE_EDGE_COLOR
+    );
+
+    // Add East wall + South wall => 'c' becomes a raised corner (post shaft + post cap + 2 arms * 2 = 6 meshes, 1.64m tall)
+    const cornerWalls = [
+      ...isolated,
+      makeSnapshot({ id: 'e', structureId: 'wall', x: 1.5, z: 0.5, rotationY: 0 }),
+      makeSnapshot({ id: 's', structureId: 'wall', x: 0.5, z: 1.5, rotationY: Math.PI / 2 }),
+    ];
+    layer.onStateChange(STRUCTURES_KEY, {
+      players: [],
+      structures: cornerWalls,
+      selectedStructureId: 'c',
+      hoveredStructureId: null,
+    });
+
+    const cCorner = ctx.scene.getObjectByName('Structure_c');
+    expect(getMeshCount(cCorner)).toBe(6);
+    expect(getFirstEdgeColor(cCorner)).toBe(SELECTED_STRUCTURE_EDGE_COLOR);
+
+    const cBounds = getWorldBounds(cCorner);
+    const eBounds = getWorldBounds(ctx.scene.getObjectByName('Structure_e'));
+    const sBounds = getWorldBounds(ctx.scene.getObjectByName('Structure_s'));
+    expect(cBounds.max.y).toBeCloseTo(1.64, 3);
+    // East edge of corner meets West edge of east wall flush at x = 1.0
+    expect(cBounds.max.x).toBeCloseTo(1.0, 2);
+    expect(eBounds.min.x).toBeCloseTo(1.0, 2);
+    // South edge of corner meets North edge of south wall flush at z = 1.0
+    expect(cBounds.max.z).toBeCloseTo(1.0, 2);
+    expect(sBounds.min.z).toBeCloseTo(1.0, 2);
+
+    // Add West wall => 'c' becomes tee (8 meshes); add North wood_tower (ladder facing North) => 'c' becomes cross (10 meshes) and bridges 0.24m to tower
+    const crossStructures = [
+      ...cornerWalls,
+      makeSnapshot({ id: 'w', structureId: 'wall', x: -0.5, z: 0.5, rotationY: 0 }),
+      makeSnapshot({ id: 'nt', structureId: 'wood_tower', x: 1, z: -1, rotationY: Math.PI }),
+    ];
+    layer.onStateChange(STRUCTURES_KEY, {
+      players: [],
+      structures: crossStructures,
+      selectedStructureId: 'c',
+      hoveredStructureId: null,
+    });
+
+    const cCross = ctx.scene.getObjectByName('Structure_c');
+    expect(getMeshCount(cCross)).toBe(10);
+    // North arm extends 0.24m into wood_tower cell (from z = 0.0 to z = -0.24)
+    expect(getWorldBounds(cCross).min.z).toBeCloseTo(-0.24, 2);
+
+    // Remove all neighbors => 'c' reverts to isolated 2-mesh wall
+    layer.onStateChange(STRUCTURES_KEY, {
+      players: [],
+      structures: isolated,
+      selectedStructureId: 'c',
+      hoveredStructureId: null,
+    });
+    expect(getMeshCount(ctx.scene.getObjectByName('Structure_c'))).toBe(2);
+
+    layer.dispose();
   });
 
   it('highlights hovered/selected structures and picks instances via raycaster', () => {
@@ -184,6 +283,111 @@ describe('StructureLayer', () => {
 
     expect(layer.getStructureCount()).toBe(1);
     expect(ctx.scene.getObjectByName('Structure_c1')).toBeDefined();
+    layer.dispose();
+  });
+
+  it('upgrades procedural fallbacks to modular GLB wall/tower models on asset load and keeps highlight outlines + picking', () => {
+    const listeners = new Set<() => void>();
+    const loaded = new Map<string, { w: number; h: number; d: number }>();
+
+    const makeMockAsset = (key: string) => {
+      const dims = loaded.get(key);
+      if (!dims) {
+        return null;
+      }
+      const root = new THREE.Group();
+      const geo = new THREE.BoxGeometry(dims.w, dims.h, dims.d);
+      const mat = new THREE.MeshStandardMaterial({ color: '#6b472a' });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = dims.h / 2;
+      root.add(mesh);
+      return {
+        key,
+        category: 'structure' as const,
+        root,
+        clips: [],
+        clipNames: [],
+        boundingBox: new THREE.Box3().setFromObject(root),
+        dispose: () => {
+          root.remove(mesh);
+          geo.dispose();
+          mat.dispose();
+        },
+      };
+    };
+
+    const ctx = createContext();
+    const layer = new StructureLayer({
+      instantiateAsset: makeMockAsset,
+      subscribeAssetChanges: (cb) => {
+        listeners.add(cb);
+        return () => {
+          listeners.delete(cb);
+        };
+      },
+    });
+    layer.init(ctx);
+
+    const structures = [
+      makeSnapshot({ id: 'ww_corner', structureId: 'wood_wall', x: 0.5, z: 0.5, rotationY: 0 }),
+      makeSnapshot({ id: 'ww_east', structureId: 'wood_wall', x: 1.5, z: 0.5, rotationY: 0 }),
+      makeSnapshot({ id: 'ww_south', structureId: 'wood_wall', x: 0.5, z: 1.5, rotationY: Math.PI / 2 }),
+      makeSnapshot({ id: 'wt_1', structureId: 'wood_tower', x: 4, z: 1, rotationY: 0 }),
+    ];
+
+    // Before assets load, entries fall back cleanly to primitive geometry
+    layer.onStateChange(STRUCTURES_KEY, { players: [], structures });
+    expect(layer.getEntryRenderKind('ww_corner')).toBe('primitive');
+    expect(layer.getEntryRenderKind('wt_1')).toBe('primitive');
+
+    // Simulate AssetManager completing preload
+    loaded.set('wood_wall_straight', { w: 1.0, h: 1.9, d: 0.34 });
+    loaded.set('wood_wall_arm', { w: 0.5, h: 1.9, d: 0.34 });
+    loaded.set('wood_wall_post', { w: 0.48, h: 2.05, d: 0.48 });
+    loaded.set('wood_tower', { w: 1.72, h: 3.2, d: 2.12 });
+    for (const cb of listeners) {
+      cb();
+    }
+
+    expect(layer.getEntryRenderKind('ww_corner')).toBe('model');
+    expect(layer.getEntryRenderKind('ww_east')).toBe('model');
+    expect(layer.getEntryRenderKind('wt_1')).toBe('model');
+
+    // Highlighting toggles the GLB bounding-box outline cleanly
+    layer.onStateChange(HIGHLIGHT_KEYS, {
+      players: [],
+      structures,
+      selectedStructureId: 'wt_1',
+      hoveredStructureId: 'ww_corner',
+    });
+    const findOutline = (obj: THREE.Object3D | undefined): THREE.LineSegments | null => {
+      let found: THREE.LineSegments | null = null;
+      obj?.traverse((child) => {
+        if (child instanceof THREE.LineSegments && child.userData.isHighlightOutline) {
+          found = child;
+        }
+      });
+      return found;
+    };
+    const towerOutline = findOutline(ctx.scene.getObjectByName('Structure_wt_1'));
+    const wallOutline = findOutline(ctx.scene.getObjectByName('Structure_ww_corner'));
+    expect(towerOutline?.visible).toBe(true);
+    expect((towerOutline?.material as THREE.LineBasicMaterial).color.getHexString()).toBe(
+      SELECTED_STRUCTURE_EDGE_COLOR.slice(1)
+    );
+    expect(wallOutline?.visible).toBe(true);
+    expect((wallOutline?.material as THREE.LineBasicMaterial).color.getHexString()).toBe(
+      HOVERED_STRUCTURE_EDGE_COLOR.slice(1)
+    );
+
+    // Raycast picking works on GLB meshes
+    ctx.scene.updateMatrixWorld(true);
+    const towerRay = new THREE.Raycaster(
+      new THREE.Vector3(4, 1.5, 5),
+      new THREE.Vector3(0, 0, -1)
+    );
+    expect(layer.pickStructure(towerRay)).toBe('wt_1');
+
     layer.dispose();
   });
 });

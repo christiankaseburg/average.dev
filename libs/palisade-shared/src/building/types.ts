@@ -2,11 +2,7 @@ export type StructureCategory = 'defense' | 'support' | 'structure' | 'test';
 
 export type PlacementMode = 'single' | 'line';
 
-export type StructurePrimitiveKind =
-  | 'wall_box'
-  | 'pillar_column'
-  | 'gate_arch'
-  | 'tower_block';
+export type StructurePrimitiveKind = 'wall_box' | 'tower_block';
 
 export interface StructureGridFootprint {
   widthCells: number;
@@ -25,6 +21,32 @@ export interface StructurePrimitiveSpec {
   accentColor: string;
 }
 
+export type WallConnectionSides = 'all' | 'x_ends' | 'non_front';
+
+export type WallConnectionMode = 'auto' | 'model';
+
+export interface WallAssetKeys {
+  straight: string;
+  arm?: string;
+  post?: string;
+}
+
+export interface StructureWallConnectionConfig {
+  /** Whether adjacent walls connect to this structure. Defaults to true when config is present. */
+  enabled?: boolean;
+  /** Marks this structure as an auto-tiling wall segment (end, straight, corner, tee, cross). */
+  actsAsWall?: boolean;
+  /** Which local footprint edges accept wall connections. */
+  sides: WallConnectionSides;
+  /**
+   * 'auto' (default for primitives): adjacent walls procedurally bridge `edgeInsetMeters` into this structure.
+   * 'model' (default when `modelUrl` is set): the 3D model owns its seam flush at the cell boundary (0m procedural inset).
+   */
+  mode?: WallConnectionMode;
+  /** Distance in meters from the cell boundary to the solid mesh face when `mode === 'auto'`. */
+  edgeInsetMeters: number;
+}
+
 export interface StructureDefinition {
   id: string;
   name: string;
@@ -34,7 +56,9 @@ export interface StructureDefinition {
   dimensions: StructureDimensions;
   placementMode: PlacementMode;
   primitive: StructurePrimitiveSpec;
+  wallConnection?: StructureWallConnectionConfig;
   assetKey?: string;
+  wallAssetKeys?: WallAssetKeys;
   modelUrl?: string;
 }
 

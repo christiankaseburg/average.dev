@@ -132,10 +132,14 @@ describe('GameRoomView', () => {
     );
 
     expect(screen.getByRole('toolbar', { name: 'Build palette' })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Wall/i })).toHaveAttribute('aria-pressed', 'true');
-    fireEvent.click(screen.getByRole('button', { name: /Pillar/i }));
-    expect(onSelectStructure).toHaveBeenCalledWith('pillar');
-    expect(screen.queryByRole('button', { name: /Watchtower/i })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Wall\b/i })).toHaveAttribute('aria-pressed', 'true');
+    expect(screen.getByRole('button', { name: /Wood Wall/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Wood Tower/i })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Wood Tower/i }));
+    expect(onSelectStructure).toHaveBeenCalledWith('wood_tower');
+    expect(screen.queryByRole('button', { name: /^Pillar\b/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Gatehouse/i })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /^Watchtower\b/i })).not.toBeInTheDocument();
   });
 
   it('renders a non-blocking status notice when buildNotice is set', () => {

@@ -20,6 +20,62 @@
       "rotationZDeg": 0,
       "flatShading": true,
       "keepRig": true
+    },
+    {
+      "id": "wood_wall_straight",
+      "category": "structure",
+      "sourceBlend": "apps/palisade-web/assets/development/structures/wood_wall_straight_raw.blend",
+      "outputFile": "structures/wood_wall_straight.glb",
+      "targetTris": 1400,
+      "targetWidth": 1.0,
+      "targetHeight": 1.9,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false,
+      "autoSmoothDeg": 42,
+      "keepRig": false
+    },
+    {
+      "id": "wood_wall_arm",
+      "category": "structure",
+      "sourceBlend": "apps/palisade-web/assets/development/structures/wood_wall_arm_raw.blend",
+      "outputFile": "structures/wood_wall_arm.glb",
+      "targetTris": 750,
+      "targetWidth": 0.5,
+      "targetHeight": 1.9,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false,
+      "autoSmoothDeg": 42,
+      "keepRig": false
+    },
+    {
+      "id": "wood_wall_post",
+      "category": "structure",
+      "sourceBlend": "apps/palisade-web/assets/development/structures/wood_wall_post_raw.blend",
+      "outputFile": "structures/wood_wall_post.glb",
+      "targetTris": 450,
+      "targetWidth": 0.48,
+      "targetDepth": 0.48,
+      "targetHeight": 2.05,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false,
+      "autoSmoothDeg": 42,
+      "keepRig": false
+    },
+    {
+      "id": "wood_tower",
+      "category": "structure",
+      "sourceBlend": "apps/palisade-web/assets/development/structures/wood_tower.blend",
+      "outputFile": "structures/wood_tower.glb",
+      "targetTris": 4000,
+      "targetHeight": 3.2,
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": false,
+      "autoSmoothDeg": 42,
+      "keepRig": false
     }
   ],
   "models": [
@@ -32,6 +88,46 @@
       "skinned": true,
       "requiredClips": ["Idle", "Move", "Attack"],
       "requiredNodes": ["HandSocket.R"]
+    },
+    {
+      "key": "wood_wall_straight",
+      "category": "structure",
+      "file": "structures/wood_wall_straight.glb",
+      "out": "structures/wood_wall_straight.glb",
+      "budgetKb": 300,
+      "skinned": false,
+      "maxTextureSize": 512,
+      "webpQuality": 82
+    },
+    {
+      "key": "wood_wall_arm",
+      "category": "structure",
+      "file": "structures/wood_wall_arm.glb",
+      "out": "structures/wood_wall_arm.glb",
+      "budgetKb": 250,
+      "skinned": false,
+      "maxTextureSize": 512,
+      "webpQuality": 82
+    },
+    {
+      "key": "wood_wall_post",
+      "category": "structure",
+      "file": "structures/wood_wall_post.glb",
+      "out": "structures/wood_wall_post.glb",
+      "budgetKb": 250,
+      "skinned": false,
+      "maxTextureSize": 512,
+      "webpQuality": 82
+    },
+    {
+      "key": "wood_tower",
+      "category": "structure",
+      "file": "structures/wood_tower.glb",
+      "out": "structures/wood_tower.glb",
+      "budgetKb": 400,
+      "skinned": false,
+      "maxTextureSize": 512,
+      "webpQuality": 82
     }
   ]
 }

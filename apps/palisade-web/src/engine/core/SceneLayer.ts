@@ -1,8 +1,10 @@
 import type * as THREE from 'three';
 import type {
+  PlacementEvaluationStatus,
   PlayerAction,
   StructureDefinition,
   StructureSnapshot,
+  WallConnectionProfile,
 } from '@average.dev/palisade-shared';
 import type { EngineEvent } from './EngineActions';
 
@@ -26,6 +28,9 @@ export interface BuildPreviewPlacement {
   z: number;
   rotationY: number;
   isValid: boolean;
+  status?: PlacementEvaluationStatus;
+  structure?: StructureDefinition;
+  wallConnection?: WallConnectionProfile;
 }
 
 export interface BuildPreviewState {

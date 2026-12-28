@@ -14,9 +14,9 @@ export interface ViewportHudProps {
   cameraCapabilities: CameraModeCapabilities;
   buildCatalog: readonly StructureDefinition[];
   placedCount: number;
-  buildRotationDeg: number;
   selectedBlueprintId: string | null;
   selectedPlacedStructureId: string | null;
+  buildRotationDeg: number;
   controlsHintPrefix?: string;
   topLeftSlot?: ReactNode;
   topRightExtraSlot?: ReactNode;

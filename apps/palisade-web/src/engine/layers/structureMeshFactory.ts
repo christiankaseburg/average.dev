@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import type { StructureDefinition } from '@average.dev/palisade-shared';
+import {
+  formatWallVariantKey,
+  type StructureDefinition,
+  type StructureGridFootprint,
+  type WallConnectionProfile,
+} from '@average.dev/palisade-shared';
+import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
 
 const SOLID_EDGE_COLOR = '#111514';
 export const HOVERED_STRUCTURE_EDGE_COLOR = '#ef4444';
@@ -56,29 +62,6 @@ function computeStructureBoxParts(def: StructureDefinition): StructureBoxPartSpe
       ];
     }
 
-    case 'pillar_column': {
-      const plinthHeight = Math.min(0.14, height * 0.15);
-      const plinthSizeX = Math.min(def.gridFootprint.widthCells, width + 0.25);
-      const plinthSizeZ = Math.min(def.gridFootprint.depthCells, depth + 0.25);
-      const shaftHeight = Math.max(0.1, height - plinthHeight);
-      return [
-        makePart(plinthSizeX, plinthHeight, plinthSizeZ, plinthHeight / 2, accentColor),
-        makePart(width, shaftHeight, depth, plinthHeight + shaftHeight / 2, primaryColor),
-      ];
-    }
-
-    case 'gate_arch': {
-      const pillarWidth = Math.max(0.28, width * 0.24);
-      const lintelHeight = Math.max(0.32, height * 0.24);
-      const pillarHeight = Math.max(0.2, height - lintelHeight);
-      const sideOffset = width / 2 - pillarWidth / 2;
-      return [
-        makePart(pillarWidth, pillarHeight, depth, pillarHeight / 2, primaryColor, -sideOffset),
-        makePart(pillarWidth, pillarHeight, depth, pillarHeight / 2, primaryColor, sideOffset),
-        makePart(width, lintelHeight, depth + 0.08, pillarHeight + lintelHeight / 2, accentColor),
-      ];
-    }
-
     case 'tower_block':
     default: {
       const baseHeight = height * 0.72;
@@ -93,9 +76,177 @@ function computeStructureBoxParts(def: StructureDefinition): StructureBoxPartSpe
   }
 }
 
+interface WallSpanMetrics {
+  depth: number;
+  bodyHeight: number;
+  capHeight: number;
+  capDepth: number;
+  postSize: number;
+  postHalf: number;
+  postCapSize: number;
+  postCapHalf: number;
+  postShaftHeight: number;
+  postCapHeight: number;
+  primaryColor: string;
+  accentColor: string;
+}
+
+function pushPost(
+  parts: StructureBoxPartSpec[],
+  metrics: WallSpanMetrics,
+  xOffset: number,
+  zOffset: number
+): void {
+  parts.push(
+    makePart(
+      metrics.postSize,
+      metrics.postShaftHeight,
+      metrics.postSize,
+      metrics.postShaftHeight / 2,
+      metrics.primaryColor,
+      xOffset,
+      zOffset
+    ),
+    makePart(
+      metrics.postCapSize,
+      metrics.postCapHeight,
+      metrics.postCapSize,
+      metrics.postShaftHeight + metrics.postCapHeight / 2,
+      metrics.accentColor,
+      xOffset,
+      zOffset
+    )
+  );
+}
+
+function pushXSpan(
+  parts: StructureBoxPartSpec[],
+  metrics: WallSpanMetrics,
+  xMin: number,
+  xMax: number
+): void {
+  const span = xMax - xMin;
+  if (span <= 0.001) {
+    return;
+  }
+  const cx = (xMin + xMax) / 2;
+  parts.push(
+    makePart(span, metrics.bodyHeight, metrics.depth, metrics.bodyHeight / 2, metrics.primaryColor, cx, 0),
+    makePart(
+      span,
+      metrics.capHeight,
+      metrics.capDepth,
+      metrics.bodyHeight + metrics.capHeight / 2,
+      metrics.accentColor,
+      cx,
+      0
+    )
+  );
+}
+
+function pushZSpan(
+  parts: StructureBoxPartSpec[],
+  metrics: WallSpanMetrics,
+  zMin: number,
+  zMax: number
+): void {
+  const span = zMax - zMin;
+  if (span <= 0.001) {
+    return;
+  }
+  const cz = (zMin + zMax) / 2;
+  parts.push(
+    makePart(metrics.depth, metrics.bodyHeight, span, metrics.bodyHeight / 2, metrics.primaryColor, 0, cz),
+    makePart(
+      metrics.capDepth,
+      metrics.capHeight,
+      span,
+      metrics.bodyHeight + metrics.capHeight / 2,
+      metrics.accentColor,
+      0,
+      cz
+    )
+  );
+}
+
+/**
+ * Generates non-overlapping Age of Empires-style modular wall box parts for a canonical
+ * connection profile (`isolated`, `end`, `straight`, `corner`, `tee`, `cross`), including
+ * raised corner/end posts and local-axis inset bridging to adjacent pillars/towers.
+ */
+export function computeWallVariantBoxParts(
+  def: StructureDefinition,
+  profile: WallConnectionProfile
+): StructureBoxPartSpec[] {
+  const { width, height, depth } = def.dimensions;
+  const { primaryColor, accentColor } = def.primitive;
+  const capHeight = Math.min(0.12, height * 0.12);
+  const bodyHeight = Math.max(0.1, height - capHeight);
+  const postSize = Math.min(width * 0.52, depth + 0.08);
+  const postCapSize = Math.min(width * 0.58, postSize + 0.06);
+  const metrics: WallSpanMetrics = {
+    depth,
+    bodyHeight,
+    capHeight,
+    capDepth: depth + 0.06,
+    postSize,
+    postHalf: postSize / 2,
+    postCapSize,
+    postCapHalf: postCapSize / 2,
+    postShaftHeight: height,
+    postCapHeight: Math.min(0.14, height * 0.12),
+    primaryColor,
+    accentColor,
+  };
+
+  const halfCell = width / 2;
+  const { north, east, south, west } = profile.localInsets;
+  const parts: StructureBoxPartSpec[] = [];
+
+  switch (profile.shape) {
+    case 'isolated':
+      pushXSpan(parts, metrics, -halfCell, halfCell);
+      return parts;
+
+    case 'straight':
+      pushXSpan(parts, metrics, -halfCell - west, halfCell + east);
+      return parts;
+
+    case 'end': {
+      const xPost = -halfCell + metrics.postCapHalf;
+      pushPost(parts, metrics, xPost, 0);
+      pushXSpan(parts, metrics, xPost + metrics.postHalf, halfCell + east);
+      return parts;
+    }
+
+    case 'corner':
+      pushPost(parts, metrics, 0, 0);
+      pushXSpan(parts, metrics, metrics.postHalf, halfCell + east);
+      pushZSpan(parts, metrics, metrics.postHalf, halfCell + south);
+      return parts;
+
+    case 'tee':
+      pushPost(parts, metrics, 0, 0);
+      pushXSpan(parts, metrics, metrics.postHalf, halfCell + east);
+      pushZSpan(parts, metrics, metrics.postHalf, halfCell + south);
+      pushXSpan(parts, metrics, -halfCell - west, -metrics.postHalf);
+      return parts;
+
+    case 'cross':
+    default:
+      pushPost(parts, metrics, 0, 0);
+      pushZSpan(parts, metrics, -halfCell - north, -metrics.postHalf);
+      pushXSpan(parts, metrics, metrics.postHalf, halfCell + east);
+      pushZSpan(parts, metrics, metrics.postHalf, halfCell + south);
+      pushXSpan(parts, metrics, -halfCell - west, -metrics.postHalf);
+      return parts;
+  }
+}
+
 /**
  * Shares solid structure BoxGeometry, EdgesGeometry, and Materials per StructureDefinition
- * so placing many instances allocates zero additional GPU buffers after the first of each type.
+ * (and per canonical wall connection variant) so placing many instances allocates zero
+ * additional GPU buffers after the first of each variant.
  */
 export class StructureMeshResourceCache {
   private readonly cache = new Map<string, CachedStructureResources>();
@@ -109,8 +260,14 @@ export class StructureMeshResourceCache {
     color: SELECTED_STRUCTURE_EDGE_COLOR,
   });
 
-  createInstance(def: StructureDefinition): THREE.Group {
-    const resources = this.getOrCreateResources(def);
+  createInstance(
+    def: StructureDefinition,
+    wallConnection?: WallConnectionProfile
+  ): THREE.Group {
+    const cacheKey = wallConnection
+      ? formatWallVariantKey(def.id, wallConnection)
+      : def.id;
+    const resources = this.getOrCreateResources(def, cacheKey, wallConnection);
     const group = new THREE.Group();
     group.name = `StructureModel_${def.id}`;
 
@@ -141,6 +298,16 @@ export class StructureMeshResourceCache {
     });
   }
 
+  getEdgeMaterial(state: StructureHighlightState): THREE.LineBasicMaterial {
+    if (state === 'selected') {
+      return this.selectedEdgeMaterial;
+    }
+    if (state === 'hovered') {
+      return this.hoveredEdgeMaterial;
+    }
+    return this.defaultEdgeMaterial;
+  }
+
   getCachedDefinitionCount(): number {
     return this.cache.size;
   }
@@ -159,23 +326,20 @@ export class StructureMeshResourceCache {
     this.selectedEdgeMaterial.dispose();
   }
 
-  private getEdgeMaterial(state: StructureHighlightState): THREE.LineBasicMaterial {
-    if (state === 'selected') {
-      return this.selectedEdgeMaterial;
-    }
-    if (state === 'hovered') {
-      return this.hoveredEdgeMaterial;
-    }
-    return this.defaultEdgeMaterial;
-  }
-
-  private getOrCreateResources(def: StructureDefinition): CachedStructureResources {
-    const existing = this.cache.get(def.id);
+  private getOrCreateResources(
+    def: StructureDefinition,
+    cacheKey: string,
+    wallConnection?: WallConnectionProfile
+  ): CachedStructureResources {
+    const existing = this.cache.get(cacheKey);
     if (existing) {
       return existing;
     }
 
-    const parts: CachedPartResources[] = computeStructureBoxParts(def).map((spec) => {
+    const specs = wallConnection
+      ? computeWallVariantBoxParts(def, wallConnection)
+      : computeStructureBoxParts(def);
+    const parts: CachedPartResources[] = specs.map((spec) => {
       const geometry = new THREE.BoxGeometry(spec.width, spec.height, spec.depth);
       const edgeGeometry = new THREE.EdgesGeometry(geometry);
       const material = new THREE.MeshStandardMaterial({
@@ -195,7 +359,7 @@ export class StructureMeshResourceCache {
     });
 
     const resources: CachedStructureResources = { parts };
-    this.cache.set(def.id, resources);
+    this.cache.set(cacheKey, resources);
     return resources;
   }
 }
@@ -204,11 +368,17 @@ export class StructureMeshResourceCache {
  * Builds a standalone grounded (bottom flush at Y = 0) low-poly placeholder group
  * for a structure definition. Owned and disposed by the caller.
  */
-export function createSolidStructureGroup(def: StructureDefinition): THREE.Group {
+export function createSolidStructureGroup(
+  def: StructureDefinition,
+  wallConnection?: WallConnectionProfile
+): THREE.Group {
   const group = new THREE.Group();
   group.name = `StructureModel_${def.id}`;
+  const specs = wallConnection
+    ? computeWallVariantBoxParts(def, wallConnection)
+    : computeStructureBoxParts(def);
 
-  for (const spec of computeStructureBoxParts(def)) {
+  for (const spec of specs) {
     const part = new THREE.Group();
     const geometry = new THREE.BoxGeometry(spec.width, spec.height, spec.depth);
     const material = new THREE.MeshStandardMaterial({
@@ -237,14 +407,15 @@ export function createSolidStructureGroup(def: StructureDefinition): THREE.Group
 }
 
 /**
- * Generates a stylized blue/red wireframe preview group from a structure definition,
+ * Generates a stylized blue/emerald/red wireframe preview group from a structure definition,
  * including a translucent fill, wireframe shell, crisp edges, and a ground grid-cell outline.
  */
 export function createWireframeStructureGroup(
   def: StructureDefinition,
-  colorHex: string
+  colorHex: string,
+  wallConnection?: WallConnectionProfile
 ): THREE.Group {
-  const source = createSolidStructureGroup(def);
+  const source = createSolidStructureGroup(def, wallConnection);
   source.updateMatrixWorld(true);
 
   const preview = new THREE.Group();
@@ -375,4 +546,243 @@ export function disposeObject3DResources(root: THREE.Object3D): void {
   for (const material of materials) {
     material.dispose();
   }
+}
+
+export interface AssembledModelGroup {
+  group: THREE.Group;
+  dispose: () => void;
+}
+
+/**
+ * Creates a hidden slightly-expanded bounding-box outline for GLB hover/selection highlights
+ * without cloning or mutating shared mesh materials.
+ */
+export function createHighlightOutline(
+  bounds: THREE.Box3,
+  material: THREE.LineBasicMaterial
+): THREE.LineSegments {
+  const size = new THREE.Vector3();
+  const center = new THREE.Vector3();
+  bounds.getSize(size);
+  bounds.getCenter(center);
+
+  const boxGeometry = new THREE.BoxGeometry(
+    Math.max(0.1, size.x) * 1.02,
+    Math.max(0.1, size.y) * 1.02,
+    Math.max(0.1, size.z) * 1.02
+  );
+  const edgesGeometry = new THREE.EdgesGeometry(boxGeometry);
+  boxGeometry.dispose();
+
+  const outline = new THREE.LineSegments(edgesGeometry, material);
+  outline.position.copy(center);
+  outline.visible = false;
+  outline.userData.isHighlightOutline = true;
+  return outline;
+}
+
+/**
+ * Builds a translucent wireframe preview from an assembled GLB object without expensive
+ * per-triangle EdgesGeometry passes, cloning geometries so preview disposal never frees
+ * shared AssetManager buffers.
+ */
+export function createWireframeFromObject(
+  source: THREE.Object3D,
+  colorHex: string,
+  footprint: StructureGridFootprint,
+  name: string
+): THREE.Group {
+  source.updateMatrixWorld(true);
+
+  const preview = new THREE.Group();
+  preview.name = name;
+
+  const rootInverse = new THREE.Matrix4().copy(source.matrixWorld).invert();
+  const fillMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0.22,
+    depthWrite: false,
+  });
+  const wireMat = new THREE.MeshBasicMaterial({
+    color: colorHex,
+    wireframe: true,
+    transparent: true,
+    opacity: 0.45,
+    depthWrite: false,
+  });
+  const edgeMat = new THREE.LineBasicMaterial({
+    color: colorHex,
+    transparent: true,
+    opacity: 0.95,
+  });
+
+  const relMatrix = new THREE.Matrix4();
+  const pos = new THREE.Vector3();
+  const quat = new THREE.Quaternion();
+  const scl = new THREE.Vector3();
+
+  source.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh) || !obj.geometry) {
+      return;
+    }
+    const geometry = obj.geometry.clone();
+    relMatrix.multiplyMatrices(rootInverse, obj.matrixWorld);
+    relMatrix.decompose(pos, quat, scl);
+
+    const fillMesh = new THREE.Mesh(geometry, fillMat);
+    fillMesh.position.copy(pos);
+    fillMesh.quaternion.copy(quat);
+    fillMesh.scale.copy(scl);
+    preview.add(fillMesh);
+
+    const wireMesh = new THREE.Mesh(geometry, wireMat);
+    wireMesh.position.copy(pos);
+    wireMesh.quaternion.copy(quat);
+    wireMesh.scale.copy(scl);
+    preview.add(wireMesh);
+  });
+
+  const footprintPlane = new THREE.PlaneGeometry(
+    footprint.widthCells,
+    footprint.depthCells
+  );
+  const footprintEdges = new THREE.EdgesGeometry(footprintPlane);
+  footprintPlane.dispose();
+
+  const footprintLine = new THREE.LineSegments(footprintEdges, edgeMat);
+  footprintLine.rotation.x = -Math.PI / 2;
+  footprintLine.position.y = 0.025;
+  footprintLine.name = `${name}_Footprint`;
+  preview.add(footprintLine);
+
+  return preview;
+}
+
+const ARM_BASE_WIDTH = 0.5;
+const ARM_INNER_OFFSET = 0.18;
+
+/**
+ * Attempts to assemble a GLB model group for a structure (either single-model or modular
+ * AoE wall kit with straight/arm/post pieces). Returns null if any required asset is not
+ * yet loaded in AssetManager.
+ */
+export function tryCreateStructureModelGroup(
+  def: StructureDefinition,
+  wallProfile: WallConnectionProfile | undefined,
+  instantiateAsset: (key: string) => InstantiatedModelAsset | null
+): AssembledModelGroup | null {
+  const instances: InstantiatedModelAsset[] = [];
+  const cleanup = (): void => {
+    for (const inst of instances) {
+      inst.dispose();
+    }
+  };
+
+  if (def.wallAssetKeys) {
+    const shape = wallProfile?.shape ?? 'isolated';
+    const insets = wallProfile?.localInsets ?? { north: 0, east: 0, south: 0, west: 0 };
+    const group = new THREE.Group();
+    group.name = `StructureModel_${def.id}`;
+
+    const addPiece = (
+      key: string | undefined,
+      posX: number,
+      posZ: number,
+      rotY: number,
+      scaleX = 1
+    ): boolean => {
+      if (!key) {
+        return false;
+      }
+      const inst = instantiateAsset(key);
+      if (!inst) {
+        return false;
+      }
+      instances.push(inst);
+      inst.root.position.set(posX, 0, posZ);
+      inst.root.rotation.y = rotY;
+      inst.root.scale.x = scaleX;
+      group.add(inst.root);
+      return true;
+    };
+
+    if (shape === 'isolated' || shape === 'straight') {
+      const west = shape === 'straight' ? insets.west : 0;
+      const east = shape === 'straight' ? insets.east : 0;
+      const span = 1.0 + west + east;
+      if (!addPiece(def.wallAssetKeys.straight, (east - west) / 2, 0, 0, span)) {
+        cleanup();
+        return null;
+      }
+      return { group, dispose: cleanup };
+    }
+
+    const postKey = def.wallAssetKeys.post ?? def.wallAssetKeys.straight;
+    const armKey = def.wallAssetKeys.arm ?? def.wallAssetKeys.straight;
+    const armBaseWidth = def.wallAssetKeys.arm ? ARM_BASE_WIDTH : 1.0;
+
+    const addArm = (
+      dir: 'north' | 'east' | 'south' | 'west',
+      inset: number
+    ): boolean => {
+      const start = dir === 'east' || dir === 'south' ? ARM_INNER_OFFSET : -0.5 - inset;
+      const end = dir === 'east' || dir === 'south' ? 0.5 + inset : -ARM_INNER_OFFSET;
+      const span = Math.max(0.05, end - start);
+      const center = (start + end) / 2;
+      const scaleX = span / armBaseWidth;
+      if (dir === 'east') {
+        return addPiece(armKey, center, 0, 0, scaleX);
+      }
+      if (dir === 'west') {
+        return addPiece(armKey, center, 0, Math.PI, scaleX);
+      }
+      if (dir === 'south') {
+        return addPiece(armKey, 0, center, -Math.PI / 2, scaleX);
+      }
+      return addPiece(armKey, 0, center, Math.PI / 2, scaleX);
+    };
+
+    if (shape === 'end') {
+      const span = Math.max(0.1, 0.58 + insets.east);
+      const ok =
+        addPiece(postKey, -0.26, 0, 0, 1) &&
+        addPiece(armKey, (-0.08 + 0.5 + insets.east) / 2, 0, 0, span / armBaseWidth);
+      if (!ok) {
+        cleanup();
+        return null;
+      }
+      return { group, dispose: cleanup };
+    }
+
+    const needsNorth = shape === 'cross';
+    const needsEast = shape === 'corner' || shape === 'tee' || shape === 'cross';
+    const needsSouth = shape === 'corner' || shape === 'tee' || shape === 'cross';
+    const needsWest = shape === 'tee' || shape === 'cross';
+
+    const ok =
+      addPiece(postKey, 0, 0, 0, 1) &&
+      (!needsNorth || addArm('north', insets.north)) &&
+      (!needsEast || addArm('east', insets.east)) &&
+      (!needsSouth || addArm('south', insets.south)) &&
+      (!needsWest || addArm('west', insets.west));
+    if (!ok) {
+      cleanup();
+      return null;
+    }
+    return { group, dispose: cleanup };
+  }
+
+  if (!def.assetKey) {
+    return null;
+  }
+  const inst = instantiateAsset(def.assetKey);
+  if (!inst) {
+    return null;
+  }
+  instances.push(inst);
+  const group = new THREE.Group();
+  group.name = `StructureModel_${def.id}`;
+  group.add(inst.root);
+  return { group, dispose: cleanup };
 }

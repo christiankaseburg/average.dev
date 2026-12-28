@@ -323,7 +323,7 @@ describe('PalisadeRoom', () => {
       placements: [
         { structureId: 'wall', x: 0.1, z: 0.2, rotationY: 0.05 },
         { structureId: 'wall', x: 0.4, z: 0.4, rotationY: 0 },
-        { structureId: 'pillar', x: 1.1, z: 0.2, rotationY: Math.PI / 2 },
+        { structureId: 'wood_wall', x: 1.1, z: 0.2, rotationY: Math.PI / 2 },
         { structureId: 'unknown_obj', x: 3.5, z: 3.5, rotationY: 0 },
       ],
     });
@@ -339,56 +339,53 @@ describe('PalisadeRoom', () => {
     expect(first.rotationY).toBeCloseTo(0, 4);
     expect(first.ownerSessionId).toBe('sess-1');
 
-    expect(second.structureId).toBe('pillar');
+    expect(second.structureId).toBe('wood_wall');
     expect(second.x).toBe(1.5);
     expect(second.z).toBe(0.5);
     expect(second.rotationY).toBeCloseTo(Math.PI / 2, 4);
 
-    // Sandbox-only structures are rejected in multiplayer rooms
+    // Core wood_tower structure is accepted in multiplayer rooms
     sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
-      placements: [{ structureId: 'watchtower_2x2', x: 6, z: 6, rotationY: 0 }],
+      placements: [{ structureId: 'wood_tower', x: 6, z: 2, rotationY: 0 }],
     });
-    expect(room.state.structures.size).toBe(2);
-    expect(alice.send).toHaveBeenLastCalledWith(
-      SERVER_EVENTS.BUILD_REJECTED,
-      expect.objectContaining({
-        reason: 'disallowed_structure',
-        structureId: 'watchtower_2x2',
-      })
-    );
+    expect(room.state.structures.size).toBe(3);
+    expect(room.state.structures.get('struct_3')?.structureId).toBe('wood_tower');
 
-    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
-      placements: [{ structureId: 'gate_2x1', x: 8, z: 6.5, rotationY: 0 }],
-    });
-    expect(room.state.structures.size).toBe(2);
-    expect(alice.send).toHaveBeenLastCalledWith(
-      SERVER_EVENTS.BUILD_REJECTED,
-      expect.objectContaining({
-        reason: 'disallowed_structure',
-        structureId: 'gate_2x1',
-      })
-    );
+    // Removed structures are rejected as unknown_structure
+    for (const removedId of ['pillar', 'watchtower_2x2', 'gate_2x1']) {
+      sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
+        placements: [{ structureId: removedId, x: 6, z: 6, rotationY: 0 }],
+      });
+      expect(room.state.structures.size).toBe(3);
+      expect(alice.send).toHaveBeenLastCalledWith(
+        SERVER_EVENTS.BUILD_REJECTED,
+        expect.objectContaining({
+          reason: 'unknown_structure',
+          structureId: removedId,
+        })
+      );
+    }
 
     // Subsequent overlapping placement against existing structure is rejected with event
     sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
-      placements: [{ structureId: 'pillar', x: 0.5, z: 0.5, rotationY: 0 }],
+      placements: [{ structureId: 'wood_wall', x: 0.5, z: 0.5, rotationY: 0 }],
     });
-    expect(room.state.structures.size).toBe(2);
+    expect(room.state.structures.size).toBe(3);
     expect(alice.send).toHaveBeenLastCalledWith(
       SERVER_EVENTS.BUILD_REJECTED,
       expect.objectContaining({
         reason: 'overlap',
-        structureId: 'pillar',
+        structureId: 'wood_wall',
       })
     );
 
     // Unknown clients cannot remove structures
     sendMessage(CLIENT_COMMANDS.BUILD_REMOVE, ghost, { structureId: 'struct_1' });
-    expect(room.state.structures.size).toBe(2);
+    expect(room.state.structures.size).toBe(3);
 
     // Non-creator players cannot remove another player's structure
     sendMessage(CLIENT_COMMANDS.BUILD_REMOVE, bob, { structureId: 'struct_1' });
-    expect(room.state.structures.size).toBe(2);
+    expect(room.state.structures.size).toBe(3);
     expect(bob.send).toHaveBeenLastCalledWith(
       SERVER_EVENTS.BUILD_REJECTED,
       expect.objectContaining({
@@ -409,7 +406,7 @@ describe('PalisadeRoom', () => {
 
     // Creator can remove their own structure
     sendMessage(CLIENT_COMMANDS.BUILD_REMOVE, alice, { structureId: 'struct_1' });
-    expect(room.state.structures.size).toBe(1);
+    expect(room.state.structures.size).toBe(2);
     expect(room.state.structures.has('struct_1')).toBe(false);
     expect(room.state.structures.has('struct_2')).toBe(true);
   });

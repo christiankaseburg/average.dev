@@ -24,11 +24,17 @@ Categories: `characters/`, `npcs/`, `items/`, `structures/`.
 | **Character Scale** | `~1.70m` tall (`~0.65m W × 0.35m D × 1.70m H`) |
 | **NPC Scale** | Standard NPCs `1.6–1.8m` H; bosses `2.5–3.0m` H |
 | **Item Scale** | Handheld items `0.25m – 1.2m` max extent |
-| **Structure Grid** | `1m × 1m` grid (`WORLD_GRID_CONFIG`); `Wall` `1.5m` H, `Pillar` `1.8m` H, `Watchtower` `2.8m` H |
+| **Structure Grid** | `1m × 1m` grid (`WORLD_GRID_CONFIG`); `Wall` `1.5m` H, `Wood Wall` `1.9m` H, `Wood Tower` `3.2m` H |
 | **Rig & Sockets** | Humanoid rig (`root`, `hips`, `spine`, `chest`, `head`, `upper_arm.L/R`, `forearm.L/R`, `thigh.L/R`, `shin.L/R`), local bone `X` aligned to world `X`, plus `HandSocket.R` empty parented to `forearm.R` |
 | **Animation Clips** | NLA tracks at 30 fps named exactly: **`Idle`** (loop), **`Move`** (loop), **`Attack`** |
-| **Materials** | Faceted low-poly (`flatShading`), Principled BSDF materials; embedded textures (Meshy.ai) compressed to WebP ≤ `1024px` |
-| **Budgets** | Characters `<= 2,500 tris` / `<= 250 KB`; NPCs `<= 1,500 tris` / `<= 500 KB`; Structures `<= 1,500 tris` / `<= 400 KB`; Items `<= 500 tris` / `<= 150 KB` |
+| **Materials** | Faceted low-poly (`flatShading: true`) for untextured Blender assets; `flatShading: false` with `autoSmoothDeg: 42` (`EDGE_SPLIT`) and UV-delimited decimation for normal-mapped Meshy.ai models. Embedded textures compressed to WebP ≤ `1024px` (`512px` for repeating structures) |
+| **Budgets** | Characters `<= 2,500 tris` / `<= 250 KB`; NPCs `<= 1,500 tris` / `<= 500 KB`; Structures `<= 400 KB` (repeating walls `<= 1,400 tris`, towers `<= 4,000 tris`); Items `<= 500 tris` / `<= 150 KB` |
+
+### Modular Wooden Fortification Kit (`structures/`)
+
+- Source Meshy `.blend` files live in `apps/palisade-web/assets/development/structures/` (`wood_wall.blend`, `wood_tower.blend`).
+- `apps/palisade-web/blender/prep_wood_wall_kit.py` slices 3 clean modular source blends from `wood_wall.blend` (`wood_wall_straight_raw.blend`, `wood_wall_arm_raw.blend`, `wood_wall_post_raw.blend`) using `bisect_plane(use_fill=True)`.
+- Registered in `STRUCTURE_ASSETS` (`preloadInMatch: true`): `wood_wall_straight`, `wood_wall_arm`, `wood_wall_post`, `wood_tower`.
 
 ## Commands (Run from Monorepo Root)
 
@@ -49,4 +55,4 @@ yarn assets:palisade
 2. Add entries to `apps/palisade-web/assets-src/pipeline.config.json` (`stagingEntries` and `models`) specifying `key`, `category`, `budgetKb`, and any `requiredClips` / `requiredNodes`.
 3. Register the logical key in `libs/palisade-shared/src/assets/catalog.ts` (`CHARACTER_ASSETS`, `NPC_ASSETS`, `ITEM_ASSETS`, or `STRUCTURE_ASSETS`). Set `preloadInMatch: true` for models required before entering a match.
 4. Run `yarn assets:palisade:stage` (if coming from Meshy.ai/raw `.blend`) and `yarn assets:palisade`.
-5. Inspect the model and animations in **Developer Studio → Character Viewer** (`/dev-studio/character-viewer`) or your category viewer.
+5. Inspect the model and animations in **Developer Studio → Character Viewer** (`/dev-studio/character-viewer`) or **Structure Viewer** (`/dev-studio/structure-viewer`).

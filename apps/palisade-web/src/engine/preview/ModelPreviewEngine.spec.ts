@@ -73,6 +73,8 @@ describe('ModelPreviewEngine', () => {
       { name: 'Attack', duration: 0.5 },
     ]);
 
+    engine.configureView({ pedestalSize: 2.4, showFacingArrow: true });
+
     expect(engine.playClip('Idle', true)).toBe(true);
     expect(engine.getSnapshot().activeClip).toBe('Idle');
     expect(engine.getSnapshot().isPlaying).toBe(true);

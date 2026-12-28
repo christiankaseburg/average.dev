@@ -18,20 +18,63 @@ export const CORE_STRUCTURES: readonly StructureDefinition[] = [
       primaryColor: '#8d5b34',
       accentColor: '#6e4526',
     },
+    wallConnection: {
+      enabled: true,
+      actsAsWall: true,
+      sides: 'all',
+      mode: 'auto',
+      edgeInsetMeters: 0,
+    },
   },
   {
-    id: 'pillar',
-    name: 'Pillar',
-    category: 'support',
-    description: 'Tall square support pillar aligned to a single 1m × 1m grid square.',
+    id: 'wood_wall',
+    name: 'Wood Wall',
+    category: 'defense',
+    description:
+      '1m wooden palisade wall segment. Click or drag L-runs, or Shift+drag a rectangular wall box.',
     gridFootprint: { widthCells: 1, depthCells: 1 },
-    dimensions: { width: 0.6, height: 1.8, depth: 0.6 },
+    dimensions: { width: 1.0, height: 1.9, depth: 0.34 },
+    placementMode: 'line',
+    primitive: {
+      kind: 'wall_box',
+      primaryColor: '#6f4a2a',
+      accentColor: '#4f331c',
+    },
+    wallConnection: {
+      enabled: true,
+      actsAsWall: true,
+      sides: 'all',
+      mode: 'auto',
+      edgeInsetMeters: 0,
+    },
+    assetKey: 'wood_wall_straight',
+    wallAssetKeys: {
+      straight: 'wood_wall_straight',
+      arm: 'wood_wall_arm',
+      post: 'wood_wall_post',
+    },
+  },
+  {
+    id: 'wood_tower',
+    name: 'Wood Tower',
+    category: 'defense',
+    description:
+      '2×2 wooden watchtower with front ladder. Walls connect cleanly to its three non-ladder sides.',
+    gridFootprint: { widthCells: 2, depthCells: 2 },
+    dimensions: { width: 1.72, height: 3.2, depth: 2.12 },
     placementMode: 'single',
     primitive: {
-      kind: 'pillar_column',
-      primaryColor: '#c7baa3',
-      accentColor: '#8c7e6a',
+      kind: 'tower_block',
+      primaryColor: '#6b472a',
+      accentColor: '#4a311d',
     },
+    wallConnection: {
+      enabled: true,
+      sides: 'non_front',
+      mode: 'auto',
+      edgeInsetMeters: 0.24,
+    },
+    assetKey: 'wood_tower',
   },
 ];
 
@@ -39,36 +82,7 @@ export const CORE_STRUCTURES: readonly StructureDefinition[] = [
  * Extra multi-cell structures used by Developer Studio Playground to test
  * even/odd footprint snapping and extensible BuildPalette catalogs.
  */
-export const SANDBOX_STRUCTURES: readonly StructureDefinition[] = [
-  {
-    id: 'gate_2x1',
-    name: 'Gatehouse',
-    category: 'test',
-    description: '2×1 cell test archway verifying mixed even/odd axis snapping and rotation.',
-    gridFootprint: { widthCells: 2, depthCells: 1 },
-    dimensions: { width: 2.0, height: 1.8, depth: 0.55 },
-    placementMode: 'single',
-    primitive: {
-      kind: 'gate_arch',
-      primaryColor: '#7a5c3e',
-      accentColor: '#4f3a26',
-    },
-  },
-  {
-    id: 'watchtower_2x2',
-    name: 'Watchtower',
-    category: 'test',
-    description: '2×2 cell test tower verifying grid-intersection snapping and multi-cell overlap.',
-    gridFootprint: { widthCells: 2, depthCells: 2 },
-    dimensions: { width: 2.0, height: 2.8, depth: 2.0 },
-    placementMode: 'single',
-    primitive: {
-      kind: 'tower_block',
-      primaryColor: '#9c9284',
-      accentColor: '#6b6358',
-    },
-  },
-];
+export const SANDBOX_STRUCTURES: readonly StructureDefinition[] = [];
 
 export const PLAYGROUND_STRUCTURES: readonly StructureDefinition[] = [
   ...CORE_STRUCTURES,

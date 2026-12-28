@@ -11,6 +11,34 @@
         "Move",
         "Attack"
       ]
+    },
+    "wood_wall_straight": {
+      "key": "wood_wall_straight",
+      "category": "structure",
+      "file": "structures/wood_wall_straight.glb",
+      "bytes": 134416,
+      "animations": []
+    },
+    "wood_wall_arm": {
+      "key": "wood_wall_arm",
+      "category": "structure",
+      "file": "structures/wood_wall_arm.glb",
+      "bytes": 100952,
+      "animations": []
+    },
+    "wood_wall_post": {
+      "key": "wood_wall_post",
+      "category": "structure",
+      "file": "structures/wood_wall_post.glb",
+      "bytes": 84720,
+      "animations": []
+    },
+    "wood_tower": {
+      "key": "wood_tower",
+      "category": "structure",
+      "file": "structures/wood_tower.glb",
+      "bytes": 335964,
+      "animations": []
     }
   }
 }

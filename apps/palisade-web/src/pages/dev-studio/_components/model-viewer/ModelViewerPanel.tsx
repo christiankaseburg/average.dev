@@ -24,6 +24,10 @@ export interface ModelViewerPanelProps {
   error?: string;
   availableClips: readonly AnimationClipSummary[];
   selectedClip: string | null;
+  assetSectionLabel?: string;
+  statusBadgeText?: string;
+  viewportCaption?: string;
+  hideAnimationsWhenEmpty?: boolean;
   viewport?: ReactNode;
   extraViewportActions?: ReactNode;
   extraControlsSlot?: ReactNode;
@@ -56,6 +60,10 @@ export function ModelViewerPanel({
   error = '',
   availableClips,
   selectedClip,
+  assetSectionLabel = 'Model',
+  statusBadgeText,
+  viewportCaption = 'Drag to orbit · Scroll to zoom · Green arrow shows +Z forward',
+  hideAnimationsWhenEmpty = false,
   viewport,
   extraViewportActions,
   extraControlsSlot,
@@ -75,6 +83,14 @@ export function ModelViewerPanel({
     : isLooping
       ? 'Playing (Loop)'
       : 'Playing (Once)';
+  const badgeText =
+    statusBadgeText ?? (selectedClip ? `${selectedClip} · ${playbackLabel}` : playbackLabel);
+  const badgeColor = isPlaying
+    ? 'meadow.400'
+    : statusBadgeText
+      ? 'stone.100'
+      : 'stone.200';
+  const showAnimations = !hideAnimationsWhenEmpty || availableClips.length > 0;
 
   return (
     <Box
@@ -196,14 +212,14 @@ export function ModelViewerPanel({
                 <Badge
                   variant="plain"
                   bg="rgba(18, 19, 21, 0.82)"
-                  color={isPlaying ? 'meadow.400' : 'stone.200'}
+                  color={badgeColor}
                   borderWidth="1px"
                   borderColor="whiteAlpha.200"
                   px={2.5}
                   py={1}
                   borderRadius="full"
                 >
-                  {selectedClip ? `${selectedClip} · ${playbackLabel}` : playbackLabel}
+                  {badgeText}
                 </Badge>
 
                 <HStack gap={2} pointerEvents="auto">
@@ -226,7 +242,7 @@ export function ModelViewerPanel({
             </Box>
 
             <Text fontSize="xs" color="stone.300" textAlign="center">
-              Drag to orbit · Scroll to zoom · Green arrow shows +Z forward
+              {viewportCaption}
             </Text>
           </Stack>
 
@@ -252,7 +268,7 @@ export function ModelViewerPanel({
                   textTransform="uppercase"
                   color="stone.300"
                 >
-                  Model
+                  {assetSectionLabel}
                 </Text>
                 <HStack gap={2} flexWrap="wrap">
                   {assets.map((asset) => {
@@ -274,108 +290,112 @@ export function ModelViewerPanel({
               </Stack>
             )}
 
-            {/* Available Animations */}
-            <Stack gap={2}>
-              <Text
-                fontSize="xs"
-                fontWeight="700"
-                letterSpacing="0.12em"
-                textTransform="uppercase"
-                color="stone.300"
-              >
-                Available Animations ({availableClips.length})
-              </Text>
-              {availableClips.length === 0 ? (
-                <Text fontSize="sm" color="stone.300">
-                  {status === 'loading'
-                    ? 'Inspecting model clips…'
-                    : 'No animation clips found on this model.'}
-                </Text>
-              ) : (
+            {showAnimations && (
+              <>
+                {/* Available Animations */}
                 <Stack gap={2}>
-                  {availableClips.map((clip) => {
-                    const isSelected = clip.name === selectedClip;
-                    return (
-                      <Button
-                        key={clip.name}
-                        w="full"
-                        justifyContent="space-between"
-                        px={4}
-                        borderWidth="1px"
-                        borderColor={isSelected ? 'banner.400' : 'whiteAlpha.200'}
-                        bg={isSelected ? 'rgba(214, 158, 46, 0.18)' : 'stone.900'}
-                        color={isSelected ? 'stone.50' : 'stone.200'}
-                        _hover={{
-                          bg: isSelected ? 'rgba(214, 158, 46, 0.25)' : 'whiteAlpha.100',
-                        }}
-                        aria-pressed={isSelected}
-                        onClick={() => onSelectClip(clip.name)}
-                      >
-                        <Text as="span" fontWeight="600">
-                          {clip.name}
-                        </Text>
-                        <Text as="span" fontSize="xs" color="stone.300">
-                          {formatDuration(clip.duration)}
-                        </Text>
-                      </Button>
-                    );
-                  })}
+                  <Text
+                    fontSize="xs"
+                    fontWeight="700"
+                    letterSpacing="0.12em"
+                    textTransform="uppercase"
+                    color="stone.300"
+                  >
+                    Available Animations ({availableClips.length})
+                  </Text>
+                  {availableClips.length === 0 ? (
+                    <Text fontSize="sm" color="stone.300">
+                      {status === 'loading'
+                        ? 'Inspecting model clips…'
+                        : 'No animation clips found on this model.'}
+                    </Text>
+                  ) : (
+                    <Stack gap={2}>
+                      {availableClips.map((clip) => {
+                        const isSelected = clip.name === selectedClip;
+                        return (
+                          <Button
+                            key={clip.name}
+                            w="full"
+                            justifyContent="space-between"
+                            px={4}
+                            borderWidth="1px"
+                            borderColor={isSelected ? 'banner.400' : 'whiteAlpha.200'}
+                            bg={isSelected ? 'rgba(214, 158, 46, 0.18)' : 'stone.900'}
+                            color={isSelected ? 'stone.50' : 'stone.200'}
+                            _hover={{
+                              bg: isSelected ? 'rgba(214, 158, 46, 0.25)' : 'whiteAlpha.100',
+                            }}
+                            aria-pressed={isSelected}
+                            onClick={() => onSelectClip(clip.name)}
+                          >
+                            <Text as="span" fontWeight="600">
+                              {clip.name}
+                            </Text>
+                            <Text as="span" fontSize="xs" color="stone.300">
+                              {formatDuration(clip.duration)}
+                            </Text>
+                          </Button>
+                        );
+                      })}
+                    </Stack>
+                  )}
                 </Stack>
-              )}
-            </Stack>
 
-            {/* Playback Transport */}
-            <Stack gap={2}>
-              <Text
-                fontSize="xs"
-                fontWeight="700"
-                letterSpacing="0.12em"
-                textTransform="uppercase"
-                color="stone.300"
-              >
-                Playback Controls
-              </Text>
-              <HStack gap={2.5} flexWrap="wrap">
-                <Button
-                  flex="1"
-                  minW="110px"
-                  bg="meadow.500"
-                  color="white"
-                  _hover={{ bg: 'meadow.600' }}
-                  disabled={availableClips.length === 0}
-                  onClick={onPlay}
-                >
-                  <Play size={16} aria-hidden="true" />
-                  Start
-                </Button>
-                <Button
-                  flex="1"
-                  minW="110px"
-                  variant="outline"
-                  borderColor="whiteAlpha.300"
-                  color="stone.100"
-                  _hover={{ bg: 'whiteAlpha.100' }}
-                  disabled={availableClips.length === 0}
-                  onClick={onStop}
-                >
-                  <Square size={15} aria-hidden="true" />
-                  Stop
-                </Button>
-                <Button
-                  flex="1"
-                  minW="110px"
-                  borderWidth="1px"
-                  borderColor={isLooping ? 'banner.400' : 'whiteAlpha.300'}
-                  bg={isLooping ? 'rgba(214, 158, 46, 0.22)' : 'transparent'}
-                  color={isLooping ? 'banner.400' : 'stone.200'}
-                  aria-pressed={isLooping}
-                  onClick={onToggleLoop}
-                >
-                  <Repeat size={15} aria-hidden="true" />
-                  Loop: {isLooping ? 'On' : 'Off'}
-                </Button>
-              </HStack>
-            </Stack>
+                {/* Playback Transport */}
+                <Stack gap={2}>
+                  <Text
+                    fontSize="xs"
+                    fontWeight="700"
+                    letterSpacing="0.12em"
+                    textTransform="uppercase"
+                    color="stone.300"
+                  >
+                    Playback Controls
+                  </Text>
+                  <HStack gap={2.5} flexWrap="wrap">
+                    <Button
+                      flex="1"
+                      minW="110px"
+                      bg="meadow.500"
+                      color="white"
+                      _hover={{ bg: 'meadow.600' }}
+                      disabled={availableClips.length === 0}
+                      onClick={onPlay}
+                    >
+                      <Play size={16} aria-hidden="true" />
+                      Start
+                    </Button>
+                    <Button
+                      flex="1"
+                      minW="110px"
+                      variant="outline"
+                      borderColor="whiteAlpha.300"
+                      color="stone.100"
+                      _hover={{ bg: 'whiteAlpha.100' }}
+                      disabled={availableClips.length === 0}
+                      onClick={onStop}
+                    >
+                      <Square size={15} aria-hidden="true" />
+                      Stop
+                    </Button>
+                    <Button
+                      flex="1"
+                      minW="110px"
+                      borderWidth="1px"
+                      borderColor={isLooping ? 'banner.400' : 'whiteAlpha.300'}
+                      bg={isLooping ? 'rgba(214, 158, 46, 0.22)' : 'transparent'}
+                      color={isLooping ? 'banner.400' : 'stone.200'}
+                      aria-pressed={isLooping}
+                      onClick={onToggleLoop}
+                    >
+                      <Repeat size={15} aria-hidden="true" />
+                      Loop: {isLooping ? 'On' : 'Off'}
+                    </Button>
+                  </HStack>
+                </Stack>
+              </>
+            )}
 
             {extraControlsSlot}
           </Stack>

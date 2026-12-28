@@ -22,12 +22,11 @@ All world geometry, characters, structures, and future GLB models follow a singl
 | --- | --- | --- | --- | --- | --- |
 | **UV Ground Map** | World | `32 × 32` cells | `32.0m × 0.0m × 32.0m` | — | Bounds `-16..+16` along X and Z |
 | **Player Box** | Core | — | `1.0m × 1.0m × 1.0m` | — | Center at `Y = 0.5`; scale ruler |
-| **Wall** (`wall`) | `CORE_STRUCTURES` | `1 × 1` cell | `1.0m × 1.5m × 0.4m` | `'line'` | Placeholder box + top cap; AoE drag runs |
-| **Pillar** (`pillar`) | `CORE_STRUCTURES` | `1 × 1` cell | `0.6m × 1.8m × 0.6m` | `'single'` | Placeholder column + plinth (taller than wall) |
-| **Gatehouse** (`gate_2x1`) | `SANDBOX_STRUCTURES` | `2 × 1` cells | `2.0m × 1.8m × 0.55m` | `'single'` | Playground-only test for mixed even/odd snapping |
-| **Watchtower** (`watchtower_2x2`) | `SANDBOX_STRUCTURES` | `2 × 2` cells | `2.0m × 2.8m × 2.0m` | `'single'` | Playground-only test for multi-cell overlap |
+| **Wall** (`wall`) | `CORE_STRUCTURES` | `1 × 1` cell | `1.0m × 1.5m × 0.4m` | `'line'` | Placeholder box + top cap; AoE drag runs & `Shift+drag` box |
+| **Wood Wall** (`wood_wall`) | `CORE_STRUCTURES` | `1 × 1` cell | `1.0m × 1.9m × 0.34m` | `'line'` | Modular GLB kit (`wood_wall_straight`/`arm`/`post`); AoE drag runs & `Shift+drag` box |
+| **Wood Tower** (`wood_tower`) | `CORE_STRUCTURES` | `2 × 2` cells | `1.72m × 3.2m × 2.12m` | `'single'` | GLB watchtower with front ladder (`sides: 'non_front'`, `edgeInsetMeters: 0.24`) |
 
-> **Design rule**: Walls stand at `1.5×` player height (`1.5m`) and Pillars rise slightly above walls (`1.8m`) so junctions read clearly in both 3/4 and 3rd-person cameras.
+> **Design rule**: Walls stand at `1.5×` player height (`1.5m`), Wood Walls at `1.9m`, and Wood Towers at `3.2m` so bases read clearly in both 3/4 and 3rd-person cameras.
 
 ---
 
@@ -42,12 +41,38 @@ Pure math lives in `libs/palisade-shared/src/building/building.ts` and runs iden
 
 ---
 
-## 3. AoE Wall Line Placement Algorithm
+## 3. AoE Wall Auto-Tiling, Structure Bridging & Drag Placement
 
-When a structure has `placementMode: 'line'` (e.g., `wall`), `computeWallLinePlacements()` handles both single-click and click-and-drag placement:
+### Cardinal Auto-Tiling (`libs/palisade-shared/src/building/wallConnections.ts`)
+
+Walls derive their visual shape deterministically from existing `StructureSnapshot` positions (no extra Colyseus schema fields required):
+
+- **4-bit cardinal mask**: `NORTH (-Z) = 1`, `EAST (+X) = 2`, `SOUTH (+Z) = 4`, `WEST (-X) = 8`.
+- **Canonical shapes** oriented via Three.js `+Y` rotation (`visualRotationY`):
+  - `isolated` (`0` neighbors): `1.0m × 1.50m × 0.40m` segment respecting `rotationY`.
+  - `straight` (`N|S`, `E|W`): flush `1.0m` wall span (+ any inset bridge).
+  - `end` (`1` neighbor): raised AoE end post (`0.48m × 1.50m` shaft + `0.54m × 0.14m` cap = `1.64m` total height) flush with the outer cell edge and an arm connecting to the neighbor.
+  - `corner` (`2` perpendicular), `tee` (`3`), `cross` (`4`): centered raised AoE post (`0.48m × 1.50m` shaft + `0.54m × 0.14m` cap = `1.64m` total height) with non-overlapping directional arms meeting neighbor edges flush at `±0.50m + inset`.
+
+### Per-Structure `wallConnection` Configuration
+
+Each `StructureDefinition` may declare `wallConnection`:
+
+- `enabled` (default `true` when present): allows adjacent walls to attach.
+- `actsAsWall`: marks the structure as an auto-tiling wall segment (`wall`).
+- `sides`: `'all'` (`wall`, `wood_wall`), `'x_ends'` (available for future gates), or `'non_front'` (`wood_tower`, skipping the front `+Z` ladder face).
+- `mode`: `'auto'` (default — adjacent walls procedurally bridge `edgeInsetMeters` into structures like `wood_tower` `0.24m`) or `'model'` (default when `modelUrl` is set — custom 3D models own their seam flush at the cell boundary with `0m` procedural inset).
+- Callers can also pass `{ autoBridgeStructures: false }` to restrict connections strictly to wall-to-wall.
+
+### Line, Box & Anchor Dragging (`computeWallLinePlacements`)
+
+When a structure has `placementMode: 'line'` (e.g., `wall`, `wood_wall`), `computeWallLinePlacements()` handles single clicks, orthogonal L-shaped drags, and **`Shift + Drag`** 4-sided rectangular box perimeter drags:
 
 - **Single-cell click**: places one segment using the player's current manual rotation (`R`).
-- **Drag run**: builds an orthogonal L-path along the dominant axis first, auto-orients segments (`0` / `Math.PI / 2`), caps at `64`, and keeps invalid/overlapping cells visible in red wireframe (`#ef4444`) while excluding them on pointer release.
+- **L-drag (`dragMode: 'line'`)**: builds an orthogonal L-path along the dominant axis first, capped at `64`.
+- **`Shift + Drag` (`dragMode: 'box'`)**: builds a closed 4-sided rectangular wall perimeter with zero duplicate corner cells, toggling live mid-drag when pressing or releasing `Shift`. Towers are placed manually where desired.
+- **Existing wall anchors (`status: 'existing_anchor'`)**: starting, crossing, or ending a drag on an existing `wall` (or matching structure) cell marks it as an emerald (`#22c55e`) connection anchor instead of a red (`#ef4444`) blocked overlap; it is skipped during placement while neighboring walls auto-update into corners/tees/crosses.
+- **Live corner/junction previews**: `useBuildMode` evaluates virtual neighbor profiles combining placed structures with valid preview cells so `BuildPreviewLayer` displays raised corner/end/junction posts while dragging.
 
 ---
 
@@ -56,8 +81,8 @@ When a structure has `placementMode: 'line'` (e.g., `wall`), `computeWallLinePla
 ### Reusable Build Interface (`apps/palisade-web/src/components/builder/`)
 
 - **`BuildPalette.tsx`**: Pure Chakra UI toolbar (`catalog: readonly StructureDefinition[]`, `on*` callbacks grouped at the bottom).
-  - Game Rooms pass `CORE_STRUCTURES` (`Wall`, `Pillar`).
-  - Dev Studio Playground passes `PLAYGROUND_STRUCTURES` plus `onClearAll`.
+  - Game Rooms pass `CORE_STRUCTURES` (`Wall`, `Wood Wall`, `Wood Tower`).
+  - Dev Studio Playground passes `PLAYGROUND_STRUCTURES` (currently equal to `CORE_STRUCTURES`, with an empty `SANDBOX_STRUCTURES` extension slot) plus `onClearAll`.
   - Shows a **Delete [Del]** button (or disabled **Not Owner** indicator) whenever a placed structure is selected.
 - **`useBuildMode.ts`**: Shared hook managing:
   - Hotkeys: **`B`** toggle Build Mode, **`R`** rotate `+90°`, **`Delete`/`Backspace`** remove selected owned structure, **`Escape`** cancel drag / clear selection / exit Build Mode.
@@ -67,9 +92,9 @@ When a structure has `placementMode: 'line'` (e.g., `wall`), `computeWallLinePla
 
 ### Three.js Layers (`apps/palisade-web/src/engine/layers/`)
 
-- **`structureMeshFactory.ts`**: Houses `StructureMeshResourceCache` (shared `BoxGeometry`, `EdgesGeometry`, base materials, and cached hover `#ef4444` / selected `#f59e0b` edge materials per `structureId`) plus wireframe preview builders.
-- **`StructureLayer.ts`** (`id: 'structures'`): Subscribes to `['structures', 'selectedStructureId', 'hoveredStructureId']` (zero idle RAF cost), tags instances with `userData.structureInstanceId`, applies highlight states, implements `pickStructure(raycaster)`, and disposes the shared cache once in `dispose()`.
-- **`BuildPreviewLayer.ts`** (`id: 'build-preview'`): Subscribes to `['buildPreview']` (zero idle RAF cost) and pools wireframe preview groups (valid `#3b82f6`, invalid `#ef4444`).
+- **`structureMeshFactory.ts`**: Houses `computeWallVariantBoxParts` (raised AoE post + non-overlapping arm spans + local inset bridging), `StructureMeshResourceCache` (shared `BoxGeometry`, `EdgesGeometry`, base materials, and cached hover `#ef4444` / selected `#f59e0b` edge materials keyed per definition and canonical wall variant), plus wireframe preview builders.
+- **`StructureLayer.ts`** (`id: 'structures'`): Subscribes to `['structures', 'selectedStructureId', 'hoveredStructureId']` (zero idle RAF cost), computes `computeAllWallConnectionProfiles` per sync to re-tile neighboring walls cleanly on add/remove, tags instances with `userData.structureInstanceId`, preserves highlight states across variant rebuilds, implements `pickStructure(raycaster)`, and disposes the shared cache once in `dispose()`.
+- **`BuildPreviewLayer.ts`** (`id: 'build-preview'`): Subscribes to `['buildPreview']` (zero idle RAF cost) and pools wireframe preview groups per canonical wall variant (valid `#3b82f6`, existing wall anchor `#22c55e`, blocked `#ef4444`).
 
 ---
 

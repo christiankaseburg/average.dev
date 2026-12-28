@@ -37,7 +37,7 @@ describe('BuildPalette', () => {
     const onClearAll = vi.fn();
     const onToggleBuildMode = vi.fn();
 
-    render(
+    const { rerender } = render(
       <ChakraProvider value={system}>
         <BuildPalette
           catalog={PLAYGROUND_STRUCTURES}
@@ -57,24 +57,27 @@ describe('BuildPalette', () => {
     expect(toolbar).toBeInTheDocument();
     expect(screen.getByText('4 built · 90°')).toBeInTheDocument();
     expect(
-      screen.getByText('Click or drag to place · R rotate · Right-click or Esc to exit')
+      screen.getByText(
+        'Click or drag for L-wall · Shift+drag for box · R rotate · Right-click or Esc to exit'
+      )
     ).toBeInTheDocument();
 
     const structuresGroup = within(toolbar).getByRole('group', { name: 'Structures' });
-    const wallBtn = within(structuresGroup).getByRole('button', { name: /Wall/i });
-    const pillarBtn = within(structuresGroup).getByRole('button', { name: /Pillar/i });
-    const gateBtn = within(structuresGroup).getByRole('button', { name: /Gatehouse/i });
-    const towerBtn = within(structuresGroup).getByRole('button', { name: /Watchtower/i });
+    const wallBtn = within(structuresGroup).getByRole('button', { name: /^Wall\b/i });
+    const woodWallBtn = within(structuresGroup).getByRole('button', { name: /Wood Wall/i });
+    const woodTowerBtn = within(structuresGroup).getByRole('button', { name: /Wood Tower/i });
 
     expect(wallBtn).toHaveAttribute('aria-pressed', 'true');
-    expect(pillarBtn).toHaveAttribute('aria-pressed', 'false');
-    expect(gateBtn).toBeInTheDocument();
-    expect(towerBtn).toBeInTheDocument();
+    expect(woodWallBtn).toBeInTheDocument();
+    expect(woodTowerBtn).toHaveAttribute('aria-pressed', 'false');
+    expect(within(structuresGroup).queryByRole('button', { name: /^Pillar\b/i })).not.toBeInTheDocument();
+    expect(within(structuresGroup).queryByRole('button', { name: /Gatehouse/i })).not.toBeInTheDocument();
+    expect(within(structuresGroup).queryByRole('button', { name: /^Watchtower\b/i })).not.toBeInTheDocument();
 
     fireEvent.click(wallBtn);
     expect(onSelectStructure).toHaveBeenCalledWith(null);
-    fireEvent.click(pillarBtn);
-    expect(onSelectStructure).toHaveBeenCalledWith('pillar');
+    fireEvent.click(woodTowerBtn);
+    expect(onSelectStructure).toHaveBeenCalledWith('wood_tower');
 
     fireEvent.click(screen.getByRole('button', { name: 'Rotate structure 90 degrees' }));
     expect(onRotate).toHaveBeenCalledTimes(1);
@@ -84,6 +87,24 @@ describe('BuildPalette', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Exit build mode' }));
     expect(onToggleBuildMode).toHaveBeenCalledTimes(1);
+
+    rerender(
+      <ChakraProvider value={system}>
+        <BuildPalette
+          catalog={PLAYGROUND_STRUCTURES}
+          selectedStructureId="wood_tower"
+          rotationDeg={0}
+          placedCount={4}
+          isBuildMode={true}
+          onToggleBuildMode={onToggleBuildMode}
+          onSelectStructure={onSelectStructure}
+          onRotate={onRotate}
+        />
+      </ChakraProvider>
+    );
+    expect(
+      screen.getByText('Click to place · R rotate · Right-click or Esc to exit')
+    ).toBeInTheDocument();
   });
 
   it('shows enabled Delete button for owner and disabled Not Owner state for others', () => {

@@ -23,6 +23,27 @@ describe('asset catalog', () => {
     expect(MATCH_PRELOAD_ASSET_KEYS).toContain(DEFAULT_CHARACTER_ASSET_KEY);
   });
 
+  it('registers structure assets for the wood wall kit and wood tower with preload enabled', () => {
+    expect(STRUCTURE_ASSETS.map((a) => a.key)).toEqual([
+      'wood_wall_straight',
+      'wood_wall_arm',
+      'wood_wall_post',
+      'wood_tower',
+    ]);
+    for (const key of [
+      'wood_wall_straight',
+      'wood_wall_arm',
+      'wood_wall_post',
+      'wood_tower',
+    ]) {
+      const def = getAssetDefinition(key);
+      expect(def?.category).toBe('structure');
+      expect(def?.expectedAnimations).toEqual([]);
+      expect(def?.preloadInMatch).toBe(true);
+      expect(MATCH_PRELOAD_ASSET_KEYS).toContain(key);
+    }
+  });
+
   it('filters catalog entries cleanly by category and exposes extensible slices', () => {
     expect(getAssetsByCategory('character')).toEqual(CHARACTER_ASSETS);
     expect(getAssetsByCategory('npc')).toEqual(NPC_ASSETS);

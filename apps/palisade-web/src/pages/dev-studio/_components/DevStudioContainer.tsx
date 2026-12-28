@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from 'react';
+import { type ReactNode, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { StudioToolId } from '@average.dev/palisade-shared';
 import { PalisadeCanvas } from '../../../components/scene/PalisadeCanvas';
@@ -6,7 +6,25 @@ import { PalisadeViewportProvider } from '../../../context/PalisadeViewportConte
 import type { EnvironmentLayerOptions } from '../../../engine/layers/EnvironmentLayer';
 import { CharacterViewerTool } from './CharacterViewerTool';
 import { DevStudioView } from './DevStudioView';
+import { StructureViewerTool } from './StructureViewerTool';
 import { useDevStudio } from './useDevStudio';
+
+const STUDIO_TOOL_ROUTES: Readonly<Record<StudioToolId, string>> = {
+  playground: '/dev-studio/playground',
+  'character-viewer': '/dev-studio/character-viewer',
+  'structure-viewer': '/dev-studio/structure-viewer',
+};
+
+function renderStudioToolContent(activeTool: StudioToolId): ReactNode {
+  switch (activeTool) {
+    case 'character-viewer':
+      return <CharacterViewerTool />;
+    case 'structure-viewer':
+      return <StructureViewerTool />;
+    default:
+      return undefined;
+  }
+}
 
 const PLAYGROUND_ENVIRONMENT: EnvironmentLayerOptions = {
   backgroundColor: '#18191b',
@@ -27,11 +45,7 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
   const handleSelectTool = useCallback(
     (toolId: StudioToolId) => {
       selectTool(toolId);
-      navigate(
-        toolId === 'character-viewer'
-          ? '/dev-studio/character-viewer'
-          : '/dev-studio/playground'
-      );
+      navigate(STUDIO_TOOL_ROUTES[toolId]);
     },
     [navigate, selectTool]
   );
@@ -72,9 +86,7 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
             movementInputProvider={studio.getMovementInput}
           />
         }
-        toolContent={
-          studio.activeTool === 'character-viewer' ? <CharacterViewerTool /> : undefined
-        }
+        toolContent={renderStudioToolContent(studio.activeTool)}
         onToggleBuildMode={studio.buildMode.toggleBuildMode}
         onSelectStructure={studio.buildMode.selectStructure}
         onRotateBuild={studio.buildMode.rotate}

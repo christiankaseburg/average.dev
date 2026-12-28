@@ -1,8 +1,13 @@
 import {
+  buildOccupiedCellMap,
+  computeWallConnectionProfile,
   computeWallLinePlacements,
   evaluateSinglePlacement,
+  isAutoTilingWallDefinition,
   type EvaluatedPlacement,
+  type OccupiedCellMap,
   type StructureDefinition,
+  type StructureFootprintRef,
   type StructurePlacementInput,
   type StructureSnapshot,
 } from '@average.dev/palisade-shared';
@@ -68,6 +73,7 @@ export function useBuildMode({
   const rightClickStartRef = useRef<RightClickStart | null>(null);
   const lastEvaluatedRef = useRef<EvaluatedPlacement[]>([]);
   const hoveredStructureIdRef = useRef<string | null>(null);
+  const isShiftHeldRef = useRef(false);
   const structuresRef = useRef(structures);
   const onPlaceRef = useRef(onPlaceStructures);
   const onRemoveRef = useRef(onRemoveStructure);
@@ -133,6 +139,7 @@ export function useBuildMode({
 
     const dragStart = dragStartRef.current;
     const isLineDrag = Boolean(dragStart && selectedStructure.placementMode === 'line');
+    const dragMode = isShiftHeldRef.current ? 'box' : 'line';
     const evaluated =
       isLineDrag && dragStart
         ? computeWallLinePlacements(
@@ -142,7 +149,8 @@ export function useBuildMode({
             rotationY,
             structuresRef.current,
             undefined,
-            resolveDefinition
+            resolveDefinition,
+            dragMode
           )
         : [
             evaluateSinglePlacement(
@@ -156,18 +164,43 @@ export function useBuildMode({
             ),
           ];
 
+    let cellMap: OccupiedCellMap | null = null;
+    if (isAutoTilingWallDefinition(selectedStructure)) {
+      const virtualStructures: StructureFootprintRef[] = [...structuresRef.current];
+      for (const item of evaluated) {
+        if (item.isValid) {
+          virtualStructures.push({
+            structureId: item.structureId,
+            x: item.x,
+            z: item.z,
+            rotationY: item.rotationY,
+          });
+        }
+      }
+      cellMap = buildOccupiedCellMap(virtualStructures, resolveDefinition);
+    }
+
     lastEvaluatedRef.current = evaluated;
     engine.dispatch({
       type: 'build/previewUpdated',
       preview: {
         active: true,
         structure: selectedStructure,
-        placements: evaluated.map(({ x, z, rotationY: rot, isValid }) => ({
-          x,
-          z,
-          rotationY: rot,
-          isValid,
-        })),
+        placements: evaluated.map((item) => {
+          const wallConnection =
+            cellMap && item.status !== 'blocked'
+              ? computeWallConnectionProfile(item, cellMap)
+              : undefined;
+          return {
+            x: item.x,
+            z: item.z,
+            rotationY: item.rotationY,
+            isValid: item.isValid,
+            status: item.status,
+            structure: selectedStructure,
+            wallConnection,
+          };
+        }),
       },
     });
   }, [engine, isBuildMode, resolveDefinition, rotationY, selectedStructure]);
@@ -175,6 +208,7 @@ export function useBuildMode({
   const exitBuildMode = useCallback(() => {
     dragStartRef.current = null;
     rightClickStartRef.current = null;
+    isShiftHeldRef.current = false;
     lastEvaluatedRef.current = [];
     setSelectedPlacedStructureId(null);
     setIsBuildMode(false);
@@ -190,6 +224,7 @@ export function useBuildMode({
       if (prev) {
         dragStartRef.current = null;
         rightClickStartRef.current = null;
+        isShiftHeldRef.current = false;
         lastEvaluatedRef.current = [];
         setSelectedPlacedStructureId(null);
         return false;
@@ -304,7 +339,19 @@ export function useBuildMode({
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.repeat || isEditableTarget(event.target)) {
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+      if (event.key === 'Shift') {
+        if (!isShiftHeldRef.current) {
+          isShiftHeldRef.current = true;
+          if (dragStartRef.current && selectedStructure?.placementMode === 'line') {
+            updatePreview();
+          }
+        }
+        return;
+      }
+      if (event.repeat) {
         return;
       }
       if (event.code === 'KeyB') {
@@ -339,8 +386,34 @@ export function useBuildMode({
       }
     };
 
+    const onKeyUp = (event: KeyboardEvent): void => {
+      if (event.key !== 'Shift' || !isShiftHeldRef.current) {
+        return;
+      }
+      isShiftHeldRef.current = false;
+      if (dragStartRef.current && selectedStructure?.placementMode === 'line') {
+        updatePreview();
+      }
+    };
+
+    const onWindowBlur = (): void => {
+      if (!isShiftHeldRef.current) {
+        return;
+      }
+      isShiftHeldRef.current = false;
+      if (dragStartRef.current && selectedStructure?.placementMode === 'line') {
+        updatePreview();
+      }
+    };
+
     window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
+    window.addEventListener('keyup', onKeyUp);
+    window.addEventListener('blur', onWindowBlur);
+    return () => {
+      window.removeEventListener('keydown', onKeyDown);
+      window.removeEventListener('keyup', onKeyUp);
+      window.removeEventListener('blur', onWindowBlur);
+    };
   }, [
     canDeleteSelectedStructure,
     deleteSelectedStructure,
@@ -349,6 +422,7 @@ export function useBuildMode({
     isBuildMode,
     rotate,
     selectedPlacedStructureId,
+    selectedStructure,
     toggleBuildMode,
     updatePreview,
   ]);
@@ -365,6 +439,7 @@ export function useBuildMode({
     const container = engine.getContainerElement();
 
     const onPointerMove = (event: PointerEvent): void => {
+      isShiftHeldRef.current = event.shiftKey;
       if (selectedStructure) {
         const ground = engine.screenToGroundPoint(event.clientX, event.clientY);
         if (ground) {
@@ -382,6 +457,7 @@ export function useBuildMode({
     };
 
     const onPointerDownCapture = (event: PointerEvent): void => {
+      isShiftHeldRef.current = event.shiftKey;
       if (event.target !== canvas) {
         return;
       }

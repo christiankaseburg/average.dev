@@ -21,22 +21,42 @@ import {
   isCoreStructureId,
   isValidStructureId,
 } from './structureSpec';
+import type { StructureDefinition } from './types';
 
 describe('structureSpec and building math', () => {
   const wall = getStructureDefinition('wall')!;
-  const pillar = getStructureDefinition('pillar')!;
-  const gate = getStructureDefinition('gate_2x1')!;
-  const tower = getStructureDefinition('watchtower_2x2')!;
+  const woodWall = getStructureDefinition('wood_wall')!;
+  const woodTower = getStructureDefinition('wood_tower')!;
+  const rect2x1: StructureDefinition = {
+    id: 'test_rect_2x1',
+    name: 'Test Rect',
+    category: 'test',
+    description: '2×1 fixture for mixed even/odd footprint snapping tests.',
+    gridFootprint: { widthCells: 2, depthCells: 1 },
+    dimensions: { width: 2.0, height: 1.8, depth: 0.55 },
+    placementMode: 'single',
+    primitive: { kind: 'tower_block', primaryColor: '#7a5c3e', accentColor: '#4f3a26' },
+  };
+  const resolveWithFixtures = (id: string) =>
+    id === rect2x1.id ? rect2x1 : getStructureDefinition(id);
 
   it('exposes core and playground catalogs with lookup helpers', () => {
-    expect(CORE_STRUCTURES.map((s) => s.id)).toEqual(['wall', 'pillar']);
+    expect(CORE_STRUCTURES.map((s) => s.id)).toEqual([
+      'wall',
+      'wood_wall',
+      'wood_tower',
+    ]);
     expect(PLAYGROUND_STRUCTURES.map((s) => s.id)).toEqual([
       'wall',
-      'pillar',
-      'gate_2x1',
-      'watchtower_2x2',
+      'wood_wall',
+      'wood_tower',
     ]);
     expect(isValidStructureId('wall')).toBe(true);
+    expect(isValidStructureId('wood_wall')).toBe(true);
+    expect(isValidStructureId('wood_tower')).toBe(true);
+    expect(isValidStructureId('pillar')).toBe(false);
+    expect(isValidStructureId('gate_2x1')).toBe(false);
+    expect(isValidStructureId('watchtower_2x2')).toBe(false);
     expect(isValidStructureId('tower_invalid')).toBe(false);
     expect(isValidStructureId('toString')).toBe(false);
     expect(getStructureDefinition('toString')).toBeUndefined();
@@ -48,8 +68,8 @@ describe('structureSpec and building math', () => {
     expect(snapRotation90(-Math.PI / 2 + 0.1)).toBeCloseTo(-Math.PI / 2, 5);
     expect(snapRotation90(Math.PI * 2)).toBeCloseTo(0, 5);
 
-    expect(getEffectiveGridFootprint(gate, 0)).toEqual({ widthCells: 2, depthCells: 1 });
-    expect(getEffectiveGridFootprint(gate, Math.PI / 2)).toEqual({
+    expect(getEffectiveGridFootprint(rect2x1, 0)).toEqual({ widthCells: 2, depthCells: 1 });
+    expect(getEffectiveGridFootprint(rect2x1, Math.PI / 2)).toEqual({
       widthCells: 1,
       depthCells: 2,
     });
@@ -62,26 +82,26 @@ describe('structureSpec and building math', () => {
       z: 1.5,
       rotationY: 0,
     });
-    expect(snapWorldToGrid(pillar, -0.1, -2.9, 0, 32)).toEqual({
+    expect(snapWorldToGrid(woodWall, -0.1, -2.9, 0, 32)).toEqual({
       x: -0.5,
       z: -2.5,
       rotationY: 0,
     });
 
     // 2×2 tower snaps to integer grid intersections
-    expect(snapWorldToGrid(tower, 0.4, 1.6, 0, 32)).toEqual({
+    expect(snapWorldToGrid(woodTower, 0.4, 1.6, 0, 32)).toEqual({
       x: 0,
       z: 2,
       rotationY: 0,
     });
 
-    // 2×1 gate mixes even X and odd Z at 0°, swaps at 90°
-    expect(snapWorldToGrid(gate, 0.4, 0.2, 0, 32)).toEqual({
+    // 2×1 rect mixes even X and odd Z at 0°, swaps at 90°
+    expect(snapWorldToGrid(rect2x1, 0.4, 0.2, 0, 32)).toEqual({
       x: 0,
       z: 0.5,
       rotationY: 0,
     });
-    expect(snapWorldToGrid(gate, 0.4, 0.2, Math.PI / 2, 32)).toEqual({
+    expect(snapWorldToGrid(rect2x1, 0.4, 0.2, Math.PI / 2, 32)).toEqual({
       x: 0.5,
       z: 0,
       rotationY: Math.PI / 2,
@@ -94,36 +114,56 @@ describe('structureSpec and building math', () => {
       z: -15.5,
       rotationY: 0,
     });
-    expect(snapWorldToGrid(tower, -50, 50, 0, 32)).toEqual({
+    expect(snapWorldToGrid(woodTower, -50, 50, 0, 32)).toEqual({
       x: -15,
       z: 15,
       rotationY: 0,
     });
-    expect(isPlacementWithinMap(tower, 15, 15, 0, 32)).toBe(true);
-    expect(isPlacementWithinMap(tower, 15.5, 15, 0, 32)).toBe(false);
+    expect(isPlacementWithinMap(woodTower, 15, 15, 0, 32)).toBe(true);
+    expect(isPlacementWithinMap(woodTower, 15.5, 15, 0, 32)).toBe(false);
   });
 
   it('detects cell overlap accurately including rotated multi-cell structures', () => {
-    expect(computeOccupiedCellRange(gate, 0, 0.5, 0)).toEqual({
+    expect(computeOccupiedCellRange(rect2x1, 0, 0.5, 0)).toEqual({
       minX: -1,
       maxX: 1,
       minZ: 0,
       maxZ: 1,
     });
 
-    const existing = [{ structureId: 'gate_2x1', x: 0, z: 0.5, rotationY: 0 }];
-    expect(hasStructureOverlap(wall, 0.5, 0.5, 0, existing)).toBe(true);
-    expect(hasStructureOverlap(wall, -0.5, 0.5, 0, existing)).toBe(true);
-    expect(hasStructureOverlap(wall, 1.5, 0.5, 0, existing)).toBe(false);
+    const existing = [{ structureId: rect2x1.id, x: 0, z: 0.5, rotationY: 0 }];
+    expect(hasStructureOverlap(wall, 0.5, 0.5, 0, existing, resolveWithFixtures)).toBe(true);
+    expect(hasStructureOverlap(wall, -0.5, 0.5, 0, existing, resolveWithFixtures)).toBe(true);
+    expect(hasStructureOverlap(wall, 1.5, 0.5, 0, existing, resolveWithFixtures)).toBe(false);
 
-    // Adjacent rotated gate shares no cells if positioned cleanly beside it
-    expect(hasStructureOverlap(gate, 1.5, 1, Math.PI / 2, existing)).toBe(false);
-    // Overlapping rotated gate hits cell (0, 0)
-    expect(hasStructureOverlap(gate, 0.5, 1, Math.PI / 2, existing)).toBe(true);
+    // Adjacent rotated rect shares no cells if positioned cleanly beside it
+    expect(
+      hasStructureOverlap(rect2x1, 1.5, 1, Math.PI / 2, existing, resolveWithFixtures)
+    ).toBe(false);
+    // Overlapping rotated rect hits cell (0, 0)
+    expect(
+      hasStructureOverlap(rect2x1, 0.5, 1, Math.PI / 2, existing, resolveWithFixtures)
+    ).toBe(true);
 
-    const invalid = evaluateSinglePlacement(pillar, 0.2, 0.3, 0, existing, 32);
+    const invalid = evaluateSinglePlacement(
+      woodWall,
+      0.2,
+      0.3,
+      0,
+      existing,
+      32,
+      resolveWithFixtures
+    );
     expect(invalid.isValid).toBe(false);
-    const valid = evaluateSinglePlacement(pillar, 2.2, 0.3, 0, existing, 32);
+    const valid = evaluateSinglePlacement(
+      woodWall,
+      2.2,
+      0.3,
+      0,
+      existing,
+      32,
+      resolveWithFixtures
+    );
     expect(valid.isValid).toBe(true);
   });
 
@@ -137,7 +177,14 @@ describe('structureSpec and building math', () => {
       32
     );
     expect(single).toEqual([
-      { structureId: 'wall', x: 0.5, z: 0.5, rotationY: Math.PI / 2, isValid: true },
+      {
+        structureId: 'wall',
+        x: 0.5,
+        z: 0.5,
+        rotationY: Math.PI / 2,
+        isValid: true,
+        status: 'valid',
+      },
     ]);
 
     const straightX = computeWallLinePlacements(
@@ -155,7 +202,8 @@ describe('structureSpec and building math', () => {
       [3.5, 0.5, 0],
     ]);
 
-    const obstacle = [{ structureId: 'pillar', x: 2.5, z: 0.5, rotationY: 0 }];
+    // wood_tower at (3, 0) occupies [2, 4) × [-1, 1), blocking (2.5, 0.5) while leaving (2.5, 1.5) clear
+    const obstacle = [{ structureId: 'wood_tower', x: 3, z: 0, rotationY: 0 }];
     const lPath = computeWallLinePlacements(
       wall,
       { x: 0.1, z: 0.1 },
@@ -165,10 +213,38 @@ describe('structureSpec and building math', () => {
       32
     );
     expect(lPath).toEqual([
-      { structureId: 'wall', x: 0.5, z: 0.5, rotationY: 0, isValid: true },
-      { structureId: 'wall', x: 1.5, z: 0.5, rotationY: 0, isValid: true },
-      { structureId: 'wall', x: 2.5, z: 0.5, rotationY: 0, isValid: false },
-      { structureId: 'wall', x: 2.5, z: 1.5, rotationY: Math.PI / 2, isValid: true },
+      {
+        structureId: 'wall',
+        x: 0.5,
+        z: 0.5,
+        rotationY: 0,
+        isValid: true,
+        status: 'valid',
+      },
+      {
+        structureId: 'wall',
+        x: 1.5,
+        z: 0.5,
+        rotationY: 0,
+        isValid: true,
+        status: 'valid',
+      },
+      {
+        structureId: 'wall',
+        x: 2.5,
+        z: 0.5,
+        rotationY: 0,
+        isValid: false,
+        status: 'blocked',
+      },
+      {
+        structureId: 'wall',
+        x: 2.5,
+        z: 1.5,
+        rotationY: Math.PI / 2,
+        isValid: true,
+        status: 'valid',
+      },
     ]);
 
     // Dominant Z drag builds vertical leg first
@@ -189,6 +265,83 @@ describe('structureSpec and building math', () => {
     ]);
   });
 
+  it('treats existing walls along a drag as existing_anchor and supports rectangular box mode', () => {
+    const existing = [
+      { structureId: 'wall', x: 0.5, z: 0.5, rotationY: 0 },
+      { structureId: 'wood_tower', x: 3, z: 0, rotationY: 0 },
+    ];
+    const anchored = computeWallLinePlacements(
+      wall,
+      { x: 0.2, z: 0.2 },
+      { x: 4.2, z: 0.2 },
+      0,
+      existing,
+      32
+    );
+    expect(anchored.map((p) => [p.x, p.z, p.isValid, p.status])).toEqual([
+      [0.5, 0.5, false, 'existing_anchor'],
+      [1.5, 0.5, true, 'valid'],
+      [2.5, 0.5, false, 'blocked'],
+      [3.5, 0.5, false, 'blocked'],
+      [4.5, 0.5, true, 'valid'],
+    ]);
+
+    // 2×2 box produces 4 unique cells
+    const box2x2 = computeWallLinePlacements(
+      wall,
+      { x: 0.2, z: 0.2 },
+      { x: 1.2, z: 1.2 },
+      0,
+      [],
+      32,
+      getStructureDefinition,
+      'box'
+    );
+    expect(box2x2).toHaveLength(4);
+    expect(new Set(box2x2.map((p) => `${p.x},${p.z}`)).size).toBe(4);
+
+    // 4×3 box produces 10 unique perimeter cells with zero duplicates
+    const box4x3 = computeWallLinePlacements(
+      wall,
+      { x: 0.2, z: 0.2 },
+      { x: 3.2, z: 2.2 },
+      0,
+      [],
+      32,
+      getStructureDefinition,
+      'box'
+    );
+    expect(box4x3).toHaveLength(10);
+    expect(new Set(box4x3.map((p) => `${p.x},${p.z}`)).size).toBe(10);
+    expect(box4x3.every((p) => p.isValid && p.status === 'valid')).toBe(true);
+
+    // Degenerate 1D box drag produces a straight line
+    const lineDegenerate = computeWallLinePlacements(
+      wall,
+      { x: 0.2, z: 0.2 },
+      { x: 3.2, z: 0.2 },
+      0,
+      [],
+      32,
+      getStructureDefinition,
+      'box'
+    );
+    expect(lineDegenerate).toHaveLength(4);
+
+    // Large box clamps cleanly to maxBuildBatchSize
+    const hugeBox = computeWallLinePlacements(
+      wall,
+      { x: -15.5, z: -15.5 },
+      { x: 15.5, z: 15.5 },
+      0,
+      [],
+      32,
+      getStructureDefinition,
+      'box'
+    );
+    expect(hugeBox).toHaveLength(WORLD_GRID_CONFIG.maxBuildBatchSize);
+  });
+
   it('sanitizes place_structures and remove_structure payloads and clamps batch size', () => {
     const oversized = Array.from({ length: WORLD_GRID_CONFIG.maxBuildBatchSize + 10 }, (_, idx) => ({
       structureId: 'wall',
@@ -203,7 +356,7 @@ describe('structureSpec and building math', () => {
       placements: [
         { structureId: ' wall ', x: 1.5, z: 2.5, rotationY: Math.PI * 2 },
         { structureId: '', x: 0, z: 0, rotationY: 0 },
-        { structureId: 'pillar', x: Number.NaN, z: 0, rotationY: 0 },
+        { structureId: 'wood_wall', x: Number.NaN, z: 0, rotationY: 0 },
         null,
       ],
     });
@@ -221,11 +374,16 @@ describe('structureSpec and building math', () => {
 
   it('scopes core structure registry helpers to multiplayer-allowed structures', () => {
     expect(isCoreStructureId('wall')).toBe(true);
-    expect(isCoreStructureId('pillar')).toBe(true);
+    expect(isCoreStructureId('wood_wall')).toBe(true);
+    expect(isCoreStructureId('wood_tower')).toBe(true);
+    expect(isCoreStructureId('pillar')).toBe(false);
     expect(isCoreStructureId('gate_2x1')).toBe(false);
     expect(isCoreStructureId('watchtower_2x2')).toBe(false);
     expect(isCoreStructureId('toString')).toBe(false);
     expect(getCoreStructureDefinition('wall')?.id).toBe('wall');
+    expect(getCoreStructureDefinition('wood_wall')?.id).toBe('wood_wall');
+    expect(getCoreStructureDefinition('wood_tower')?.id).toBe('wood_tower');
+    expect(getCoreStructureDefinition('pillar')).toBeUndefined();
     expect(getCoreStructureDefinition('gate_2x1')).toBeUndefined();
     expect(getCoreStructureDefinition('toString')).toBeUndefined();
   });
@@ -235,9 +393,10 @@ describe('structureSpec and building math', () => {
     const result = applyValidatedPlacements(
       [
         { structureId: 'wall', x: 0.2, z: 0.2, rotationY: 0 }, // overlaps existing
-        { structureId: 'pillar', x: 1.2, z: 0.2, rotationY: 0 }, // accepted
-        { structureId: 'wall', x: 1.4, z: 0.4, rotationY: 0 }, // overlaps intra-batch pillar
-        { structureId: 'gate_2x1', x: 3.0, z: 0.5, rotationY: 0 }, // disallowed in core catalog
+        { structureId: 'wood_wall', x: 1.2, z: 0.2, rotationY: 0 }, // accepted
+        { structureId: 'wall', x: 1.4, z: 0.4, rotationY: 0 }, // overlaps intra-batch wood_wall
+        { structureId: 'pillar', x: 3.0, z: 0.5, rotationY: 0 }, // removed structure
+        { structureId: 'gate_2x1', x: 3.0, z: 0.5, rotationY: 0 }, // removed structure
         { structureId: 'nonexistent', x: 5.5, z: 0.5, rotationY: 0 }, // unknown
       ],
       existing,
@@ -246,11 +405,12 @@ describe('structureSpec and building math', () => {
     );
 
     expect(result.accepted).toEqual([
-      { structureId: 'pillar', x: 1.5, z: 0.5, rotationY: 0 },
+      { structureId: 'wood_wall', x: 1.5, z: 0.5, rotationY: 0 },
     ]);
     expect(result.rejected).toEqual([
       { structureId: 'wall', reason: 'overlap' },
       { structureId: 'wall', reason: 'overlap' },
+      { structureId: 'pillar', reason: 'unknown_structure' },
       { structureId: 'gate_2x1', reason: 'unknown_structure' },
       { structureId: 'nonexistent', reason: 'unknown_structure' },
     ]);

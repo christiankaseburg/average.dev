@@ -25,7 +25,68 @@ export const NPC_ASSETS: readonly AssetDefinition[] = [];
 
 export const ITEM_ASSETS: readonly AssetDefinition[] = [];
 
-export const STRUCTURE_ASSETS: readonly AssetDefinition[] = [];
+export const STRUCTURE_ASSETS: readonly AssetDefinition[] = [
+  {
+    key: 'wood_wall_straight',
+    category: 'structure',
+    label: 'Wood Wall (Straight)',
+    description: '1m wooden palisade wall bay sliced from the Meshy palisade kit.',
+    targetHeightMeters: 1.9,
+    expectedAnimations: [],
+    preloadInMatch: true,
+    preview: {
+      cameraDistance: 3.0,
+      targetHeightRatio: 0.5,
+      pedestalSize: 1.4,
+      showFacingArrow: false,
+    },
+  },
+  {
+    key: 'wood_wall_arm',
+    category: 'structure',
+    label: 'Wood Wall (Arm)',
+    description: '0.5m wooden palisade connector arm used for corners, tees, crosses, and ends.',
+    targetHeightMeters: 1.9,
+    expectedAnimations: [],
+    preloadInMatch: true,
+    preview: {
+      cameraDistance: 2.6,
+      targetHeightRatio: 0.5,
+      pedestalSize: 1.0,
+      showFacingArrow: false,
+    },
+  },
+  {
+    key: 'wood_wall_post',
+    category: 'structure',
+    label: 'Wood Wall (Post)',
+    description: 'Stout wooden corner stake anchoring palisade wall junctions and endpoints.',
+    targetHeightMeters: 2.05,
+    expectedAnimations: [],
+    preloadInMatch: true,
+    preview: {
+      cameraDistance: 2.8,
+      targetHeightRatio: 0.5,
+      pedestalSize: 1.0,
+      showFacingArrow: false,
+    },
+  },
+  {
+    key: 'wood_tower',
+    category: 'structure',
+    label: 'Wood Tower',
+    description: '2×2 wooden watchtower with front ladder and spiked parapet.',
+    targetHeightMeters: 3.2,
+    expectedAnimations: [],
+    preloadInMatch: true,
+    preview: {
+      cameraDistance: 5.2,
+      targetHeightRatio: 0.5,
+      pedestalSize: 2.4,
+      showFacingArrow: true,
+    },
+  },
+];
 
 export const ASSET_CATALOG: readonly AssetDefinition[] = [
   ...CHARACTER_ASSETS,

@@ -41,7 +41,7 @@ const sampleStructures: StructureSnapshot[] = [
   },
   {
     id: 'struct_2',
-    structureId: 'pillar',
+    structureId: 'wood_wall',
     x: 1.5,
     y: 0,
     z: 0.5,
@@ -293,5 +293,104 @@ describe('useBuildMode', () => {
       );
     });
     expect(result.current.isBuildMode).toBe(false);
+  });
+
+  it('previews corner connections on L-drags, toggles Shift+drag box mode live, and anchors on existing walls', () => {
+    const container = document.createElement('div');
+    const canvas = document.createElement('canvas');
+    container.appendChild(canvas);
+    const mock = createMockEngine(container, canvas);
+    const onPlaceStructures = vi.fn();
+    const onPlacementBlocked = vi.fn();
+
+    const getLastPreview = () => {
+      const calls = mock.dispatch.mock.calls.filter(
+        ([action]) => action.type === 'build/previewUpdated' && action.preview !== null
+      );
+      return calls[calls.length - 1]?.[0].preview;
+    };
+
+    const { result } = renderHook(() =>
+      useBuildMode({
+        catalog: CORE_STRUCTURES,
+        structures: [{ ...sampleStructures[0], x: 0.5, z: 0.5 }],
+        engine: mock.engine,
+        onPlaceStructures,
+        onPlacementBlocked,
+      })
+    );
+
+    act(() => {
+      result.current.toggleBuildMode();
+    });
+
+    // Start drag on existing wall (0.5, 0.5) and drag to (3.5, 2.5)
+    act(() => {
+      mock.setCursor({ x: 0.2, z: 0.2 });
+      canvas.dispatchEvent(new MouseEvent('pointermove'));
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+      mock.setCursor({ x: 3.2, z: 2.2 });
+      canvas.dispatchEvent(new MouseEvent('pointermove'));
+    });
+
+    const lPreview = getLastPreview();
+    expect(lPreview.placements).toHaveLength(6);
+    expect(lPreview.placements[0].status).toBe('existing_anchor');
+    expect(lPreview.placements[0].wallConnection?.shape).toBe('end');
+    expect(lPreview.placements[3].wallConnection?.shape).toBe('corner');
+
+    // Holding Shift mid-drag switches preview live to 4×3 rectangular wall box (10 cells, 4 corners)
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key: 'Shift' }));
+    });
+    const boxPreview = getLastPreview();
+    expect(boxPreview.placements).toHaveLength(10);
+    expect(boxPreview.placements[0].status).toBe('existing_anchor');
+    expect(boxPreview.placements[0].wallConnection?.shape).toBe('corner');
+    const cornerCount = boxPreview.placements.filter(
+      (p: { wallConnection?: { shape: string } }) => p.wallConnection?.shape === 'corner'
+    ).length;
+    expect(cornerCount).toBe(4);
+
+    // Releasing submits only the 9 new cells and does NOT emit onPlacementBlocked
+    act(() => {
+      window.dispatchEvent(new MouseEvent('pointerup', { button: 0 }));
+    });
+    expect(onPlacementBlocked).not.toHaveBeenCalled();
+    expect(onPlaceStructures).toHaveBeenCalledTimes(1);
+    expect(onPlaceStructures.mock.calls[0][0]).toHaveLength(9);
+
+    // Release Shift and verify preview returns to single L-line drag on next drag
+    act(() => {
+      window.dispatchEvent(new KeyboardEvent('keyup', { key: 'Shift' }));
+      mock.setCursor({ x: 5.2, z: 5.2 });
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+      mock.setCursor({ x: 7.2, z: 6.2 });
+      canvas.dispatchEvent(new MouseEvent('pointermove'));
+    });
+    expect(getLastPreview().placements).toHaveLength(4);
+
+    // Verify Wood Wall Shift+drag 4×3 box builds 10 connected wood_wall segments
+    act(() => {
+      result.current.selectStructure('wood_wall');
+      mock.setCursor({ x: 0.2, z: 0.2 });
+      canvas.dispatchEvent(
+        new MouseEvent('pointerdown', { button: 0, bubbles: true, shiftKey: true })
+      );
+      mock.setCursor({ x: 3.2, z: 2.2 });
+      canvas.dispatchEvent(new MouseEvent('pointermove', { shiftKey: true }));
+    });
+    const woodBox = getLastPreview();
+    expect(woodBox.placements).toHaveLength(10);
+    expect(
+      woodBox.placements.every(
+        (p: { structure?: { id: string } }) => p.structure?.id === 'wood_wall'
+      )
+    ).toBe(true);
+    expect(
+      woodBox.placements.filter(
+        (p: { wallConnection?: { shape: string } }) => p.wallConnection?.shape === 'corner'
+      )
+    ).toHaveLength(4);
   });
 });

@@ -1,8 +1,14 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { getStructureDefinition } from '@average.dev/palisade-shared';
+import {
+  WALL_CONNECTION_MASK,
+  buildOccupiedCellMap,
+  computeWallConnectionProfile,
+  getStructureDefinition,
+} from '@average.dev/palisade-shared';
 import type { SceneContext, WorldStateKey } from '../core/SceneLayer';
 import {
+  ANCHOR_WIREFRAME_COLOR,
   BuildPreviewLayer,
   INVALID_WIREFRAME_COLOR,
   VALID_WIREFRAME_COLOR,
@@ -36,7 +42,7 @@ function getFirstMaterialColor(group: THREE.Group | undefined): string | null {
 
 describe('BuildPreviewLayer', () => {
   const wall = getStructureDefinition('wall')!;
-  const pillar = getStructureDefinition('pillar')!;
+  const woodTower = getStructureDefinition('wood_tower')!;
 
   it('renders pooled blue/red wireframe previews for multi-segment runs and hides when inactive', () => {
     const ctx = createContext();
@@ -67,19 +73,156 @@ describe('BuildPreviewLayer', () => {
       players: [],
       buildPreview: {
         active: true,
-        structure: pillar,
+        structure: woodTower,
         placements: [{ x: 3.5, z: -0.5, rotationY: Math.PI / 2, isValid: true }],
       },
     });
     expect(layer.getVisiblePreviewCount()).toBe(1);
-    expect(layer.getPreviewGroupAt(0)?.name).toBe('BuildPreview_pillar');
+    expect(layer.getPreviewGroupAt(0)?.name).toBe('BuildPreview_wood_tower');
 
     // Disabling preview hides pooled meshes
+    const pooledTowerGroup = layer.getPreviewGroupAt(0);
     layer.onStateChange(PREVIEW_KEY, { players: [], buildPreview: null });
     expect(layer.getVisiblePreviewCount()).toBe(0);
-    expect(layer.getPreviewGroupAt(0)?.visible).toBe(false);
+    expect(pooledTowerGroup?.visible).toBe(false);
+    expect(layer.getPreviewGroupAt(0)).toBeUndefined();
 
     layer.dispose();
     expect(ctx.scene.getObjectByName('BuildPreviewLayer')).toBeUndefined();
+  });
+
+  it('pools mixed connected wall variants (end, straight, corner) and colors existing_anchor emerald', () => {
+    const ctx = createContext();
+    const layer = new BuildPreviewLayer();
+    layer.init(ctx);
+
+    const previewItems = [
+      { structureId: 'wall', x: 0.5, z: 0.5, rotationY: 0 },
+      { structureId: 'wall', x: 1.5, z: 0.5, rotationY: 0 },
+      { structureId: 'wall', x: 2.5, z: 0.5, rotationY: 0 },
+      { structureId: 'wall', x: 2.5, z: 1.5, rotationY: Math.PI / 2 },
+    ];
+    const cellMap = buildOccupiedCellMap(previewItems);
+
+    layer.onStateChange(PREVIEW_KEY, {
+      players: [],
+      buildPreview: {
+        active: true,
+        structure: wall,
+        placements: previewItems.map((item, idx) => ({
+          x: item.x,
+          z: item.z,
+          rotationY: item.rotationY,
+          isValid: idx !== 0,
+          status: idx === 0 ? 'existing_anchor' : 'valid',
+          wallConnection: computeWallConnectionProfile(item, cellMap),
+        })),
+      },
+    });
+
+    expect(layer.getVisiblePreviewCount()).toBe(4);
+    expect(getFirstMaterialColor(layer.getPreviewGroupAt(0))).toBe(ANCHOR_WIREFRAME_COLOR);
+    expect(getFirstMaterialColor(layer.getPreviewGroupAt(1))).toBe(VALID_WIREFRAME_COLOR);
+    expect(getFirstMaterialColor(layer.getPreviewGroupAt(2))).toBe(VALID_WIREFRAME_COLOR);
+
+    const cornerProfile = computeWallConnectionProfile(previewItems[2], cellMap);
+    expect(cornerProfile.worldMask).toBe(
+      WALL_CONNECTION_MASK.WEST | WALL_CONNECTION_MASK.SOUTH
+    );
+    expect(layer.getPreviewGroupAt(2)?.rotation.y).toBeCloseTo(
+      cornerProfile.visualRotationY,
+      5
+    );
+
+    // Corner raised post reaches 1.64m height in wireframe preview
+    ctx.scene.updateMatrixWorld(true);
+    const cornerBounds = new THREE.Box3().setFromObject(layer.getPreviewGroupAt(2)!);
+    expect(cornerBounds.max.y).toBeCloseTo(1.64, 3);
+
+    layer.dispose();
+  });
+
+  it('supports mixed-structure preview batches (wood_tower + wood_wall) using loaded GLB silhouettes', () => {
+    const woodWall = getStructureDefinition('wood_wall')!;
+    const woodTower = getStructureDefinition('wood_tower')!;
+    const mockAsset = (key: string) => {
+      const dims =
+        key === 'wood_tower'
+          ? { w: 1.72, h: 3.2, d: 2.12 }
+          : key === 'wood_wall_straight'
+            ? { w: 1.0, h: 1.9, d: 0.34 }
+            : null;
+      if (!dims) {
+        return null;
+      }
+      const root = new THREE.Group();
+      const geo = new THREE.BoxGeometry(dims.w, dims.h, dims.d);
+      const mat = new THREE.MeshStandardMaterial({ color: '#6b472a' });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = dims.h / 2;
+      root.add(mesh);
+      return {
+        key,
+        category: 'structure' as const,
+        root,
+        clips: [],
+        clipNames: [],
+        boundingBox: new THREE.Box3().setFromObject(root),
+        dispose: () => {
+          root.remove(mesh);
+          geo.dispose();
+          mat.dispose();
+        },
+      };
+    };
+
+    const ctx = createContext();
+    const layer = new BuildPreviewLayer({
+      instantiateAsset: mockAsset,
+      subscribeAssetChanges: () => () => undefined,
+    });
+    layer.init(ctx);
+
+    layer.onStateChange(PREVIEW_KEY, {
+      players: [],
+      buildPreview: {
+        active: true,
+        structure: woodWall,
+        placements: [
+          {
+            x: 1,
+            z: 1,
+            rotationY: Math.PI,
+            isValid: true,
+            status: 'valid',
+            structure: woodTower,
+          },
+          {
+            x: 2.5,
+            z: 0.5,
+            rotationY: 0,
+            isValid: true,
+            status: 'valid',
+            structure: woodWall,
+          },
+        ],
+      },
+    });
+
+    expect(layer.getVisiblePreviewCount()).toBe(2);
+    expect(layer.getPreviewGroupAt(0)?.name).toBe('BuildPreview_wood_tower');
+    expect(layer.getPreviewGroupAt(1)?.name).toBe('BuildPreview_wood_wall');
+
+    ctx.scene.updateMatrixWorld(true);
+    expect(new THREE.Box3().setFromObject(layer.getPreviewGroupAt(0)!).max.y).toBeCloseTo(
+      3.2,
+      2
+    );
+    expect(new THREE.Box3().setFromObject(layer.getPreviewGroupAt(1)!).max.y).toBeCloseTo(
+      1.9,
+      2
+    );
+
+    layer.dispose();
   });
 });

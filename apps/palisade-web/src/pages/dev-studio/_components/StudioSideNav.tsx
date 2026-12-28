@@ -1,5 +1,5 @@
 import { Box, Button, Flex, Heading, HStack, Stack, Text } from '@chakra-ui/react';
-import { ArrowLeft, Box as BoxIcon, User, Wrench, X } from 'lucide-react';
+import { ArrowLeft, Box as BoxIcon, Castle, User, Wrench, X } from 'lucide-react';
 import type { StudioToolDefinition, StudioToolId } from '@average.dev/palisade-shared';
 
 export interface StudioSideNavProps {
@@ -16,6 +16,8 @@ function renderToolIcon(toolId: StudioToolId) {
       return <BoxIcon size={18} aria-hidden="true" />;
     case 'character-viewer':
       return <User size={18} aria-hidden="true" />;
+    case 'structure-viewer':
+      return <Castle size={18} aria-hidden="true" />;
     default:
       return <Wrench size={18} aria-hidden="true" />;
   }

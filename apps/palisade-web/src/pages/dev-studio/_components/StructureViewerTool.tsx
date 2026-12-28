@@ -1,0 +1,266 @@
+import { Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
+import { useEffect, useRef } from 'react';
+import {
+  isCoreStructureId,
+  type StructureDefinition,
+  type WallShapeKind,
+} from '@average.dev/palisade-shared';
+import { ModelPreviewEngine } from '../../../engine/preview/ModelPreviewEngine';
+import { ModelViewerPanel } from './model-viewer/ModelViewerPanel';
+import {
+  WALL_SHAPE_OPTIONS,
+  getStructureAssetKeys,
+  useStructureViewer,
+} from './useStructureViewer';
+
+function getRenderSourceLabel(def: StructureDefinition): string {
+  if (def.wallAssetKeys) {
+    return 'GLB Kit';
+  }
+  if (def.assetKey) {
+    return 'GLB Model';
+  }
+  return 'Procedural';
+}
+
+function getRenderSourceDetail(def: StructureDefinition): string {
+  if (def.wallAssetKeys) {
+    const count = getStructureAssetKeys(def).length;
+    return `GLB Kit (${count} pieces)`;
+  }
+  if (def.assetKey) {
+    return `GLB Model (${def.assetKey})`;
+  }
+  return `Procedural (${def.primitive.kind})`;
+}
+
+function formatWallConnectionSummary(def: StructureDefinition): string {
+  const config = def.wallConnection;
+  if (!config || config.enabled === false) {
+    return 'Disabled';
+  }
+  if (config.actsAsWall) {
+    return 'Auto-tiling (All sides)';
+  }
+  const insetSuffix =
+    config.edgeInsetMeters > 0 ? ` · ${config.edgeInsetMeters.toFixed(2)}m inset` : '';
+  if (config.sides === 'non_front') {
+    return `Non-front (+Z open)${insetSuffix}`;
+  }
+  if (config.sides === 'x_ends') {
+    return `X ends${insetSuffix}`;
+  }
+  return `All sides${insetSuffix}`;
+}
+
+function formatStatusBadgeText(
+  def: StructureDefinition | null,
+  isAutoTilingWall: boolean,
+  wallShape: WallShapeKind,
+  clipCount: number
+): string | undefined {
+  if (!def || clipCount > 0) {
+    return undefined;
+  }
+  const sourceLabel = getRenderSourceLabel(def);
+  if (isAutoTilingWall) {
+    const shapeLabel =
+      WALL_SHAPE_OPTIONS.find((opt) => opt.shape === wallShape)?.label ?? wallShape;
+    return `${sourceLabel} · ${shapeLabel}`;
+  }
+  return `${sourceLabel} · ${def.gridFootprint.widthCells}×${def.gridFootprint.depthCells}`;
+}
+
+interface StructureDetailTileProps {
+  label: string;
+  value: string;
+}
+
+function StructureDetailTile({ label, value }: StructureDetailTileProps) {
+  return (
+    <Box
+      bg="stone.900"
+      borderWidth="1px"
+      borderColor="whiteAlpha.200"
+      borderRadius="lg"
+      px={3}
+      py={2}
+    >
+      <Text
+        fontSize="2xs"
+        fontWeight="700"
+        letterSpacing="0.1em"
+        textTransform="uppercase"
+        color="stone.400"
+      >
+        {label}
+      </Text>
+      <Text fontSize="xs" fontWeight="600" color="stone.100" mt={0.5}>
+        {value}
+      </Text>
+    </Box>
+  );
+}
+
+/**
+ * Structure Viewer tool powered by the shared extensible ModelViewerPanel shell.
+ * Displays all buildable structures (GLB kits, single GLB models, and procedural
+ * primitives), footprint/connection metadata, and modular wall shape previews.
+ */
+export function StructureViewerTool() {
+  const viewer = useStructureViewer();
+  const containerRef = useRef<HTMLDivElement | null>(null);
+  const attachEngineRef = useRef(viewer.attachEngine);
+  attachEngineRef.current = viewer.attachEngine;
+
+  useEffect(() => {
+    const container = containerRef.current;
+    if (!container) {
+      return;
+    }
+    const engine = new ModelPreviewEngine({ container });
+    attachEngineRef.current(engine);
+    engine.start();
+
+    return () => {
+      attachEngineRef.current(null);
+      engine.dispose();
+    };
+  }, []);
+
+  const def = viewer.selectedStructure;
+  const statusBadgeText = formatStatusBadgeText(
+    def,
+    viewer.isAutoTilingWall,
+    viewer.wallShape,
+    viewer.availableClips.length
+  );
+  const viewportCaption =
+    viewer.previewConfig?.showFacingArrow === false
+      ? 'Drag to orbit · Scroll to zoom'
+      : 'Drag to orbit · Scroll to zoom · Green arrow shows +Z forward';
+
+  const extraControlsSlot = (
+    <>
+      {viewer.isAutoTilingWall && (
+        <Stack gap={2}>
+          <Text
+            fontSize="xs"
+            fontWeight="700"
+            letterSpacing="0.12em"
+            textTransform="uppercase"
+            color="stone.300"
+          >
+            Wall Shape
+          </Text>
+          <HStack gap={2} flexWrap="wrap">
+            {WALL_SHAPE_OPTIONS.map((option) => {
+              const isSelected = option.shape === viewer.wallShape;
+              return (
+                <Button
+                  key={option.shape}
+                  size="sm"
+                  borderWidth="1px"
+                  borderColor={isSelected ? 'banner.400' : 'whiteAlpha.200'}
+                  bg={isSelected ? 'rgba(214, 158, 46, 0.22)' : 'whiteAlpha.100'}
+                  color={isSelected ? 'banner.400' : 'stone.100'}
+                  aria-pressed={isSelected}
+                  onClick={() => viewer.selectWallShape(option.shape)}
+                >
+                  {option.label}
+                </Button>
+              );
+            })}
+          </HStack>
+          <Text fontSize="xs" color="stone.300">
+            Preview canonical auto-tiling wall variants used when adjacent segments connect.
+          </Text>
+        </Stack>
+      )}
+
+      {def && (
+        <Stack gap={2.5}>
+          <Text
+            fontSize="xs"
+            fontWeight="700"
+            letterSpacing="0.12em"
+            textTransform="uppercase"
+            color="stone.300"
+          >
+            Structure Details
+          </Text>
+          <Text fontSize="sm" color="stone.200">
+            {def.description}
+          </Text>
+          <Box
+            display="grid"
+            gridTemplateColumns={{ base: '1fr', sm: 'repeat(2, minmax(0, 1fr))' }}
+            gap={2.5}
+          >
+            <StructureDetailTile
+              label="Catalog"
+              value={isCoreStructureId(def.id) ? 'Core (Multiplayer)' : 'Sandbox (Playground)'}
+            />
+            <StructureDetailTile
+              label="Footprint"
+              value={`${def.gridFootprint.widthCells}×${def.gridFootprint.depthCells} cells`}
+            />
+            <StructureDetailTile
+              label="Dimensions"
+              value={`${def.dimensions.width.toFixed(2)} × ${def.dimensions.height.toFixed(2)} × ${def.dimensions.depth.toFixed(2)} m`}
+            />
+            <StructureDetailTile
+              label="Placement"
+              value={def.placementMode === 'line' ? 'Line Drag' : 'Single Cell'}
+            />
+            <StructureDetailTile
+              label="Render Source"
+              value={getRenderSourceDetail(def)}
+            />
+            <StructureDetailTile
+              label="Wall Connections"
+              value={formatWallConnectionSummary(def)}
+            />
+          </Box>
+        </Stack>
+      )}
+    </>
+  );
+
+  return (
+    <ModelViewerPanel
+      title="Structure Viewer"
+      description="Inspect all buildable structures, 3D models, footprints, and modular wall shapes."
+      assets={viewer.assets}
+      selectedAssetKey={viewer.selectedStructureId}
+      status={viewer.status}
+      error={viewer.error}
+      availableClips={viewer.availableClips}
+      selectedClip={viewer.selectedClip}
+      assetSectionLabel="Structure"
+      statusBadgeText={statusBadgeText}
+      viewportCaption={viewportCaption}
+      hideAnimationsWhenEmpty={true}
+      viewport={
+        <Box
+          ref={containerRef}
+          role="img"
+          aria-label="Structure 3D preview"
+          w="100%"
+          h="100%"
+          css={{ touchAction: 'none' }}
+        />
+      }
+      extraControlsSlot={extraControlsSlot}
+      isPlaying={viewer.isPlaying}
+      isLooping={viewer.isLooping}
+      onSelectAsset={viewer.selectStructure}
+      onSelectClip={viewer.selectClip}
+      onPlay={viewer.play}
+      onStop={viewer.stop}
+      onToggleLoop={viewer.toggleLoop}
+      onResetCamera={viewer.resetCamera}
+      onRetry={viewer.retry}
+    />
+  );
+}

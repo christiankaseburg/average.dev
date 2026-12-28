@@ -34,6 +34,12 @@ export const STUDIO_TOOLS: readonly StudioToolDefinition[] = [
     description: 'Inspect character models and preview Idle, Move, and Attack animations.',
     badge: 'Models',
   },
+  {
+    id: 'structure-viewer',
+    name: 'Structure Viewer',
+    description: 'Inspect all buildable structures, 3D models, and modular wall shapes.',
+    badge: 'Structures',
+  },
 ];
 
 interface DevStudioState {

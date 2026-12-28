@@ -4,6 +4,7 @@ import { useGameSession } from '../../context/GameSessionContext';
 import DevStudioCharacterViewerPage from '../../pages/dev-studio/character-viewer/page';
 import DevStudioPage from '../../pages/dev-studio/page';
 import DevStudioPlaygroundPage from '../../pages/dev-studio/playground/page';
+import DevStudioStructureViewerPage from '../../pages/dev-studio/structure-viewer/page';
 import GameRoomPage from '../../pages/game/[roomId]/page';
 import GameLobbyPage from '../../pages/game/page';
 import LandingPage from '../../pages/page';
@@ -44,6 +45,10 @@ export function AppRouter() {
         <Route
           path="/dev-studio/character-viewer"
           element={<DevStudioCharacterViewerPage />}
+        />
+        <Route
+          path="/dev-studio/structure-viewer"
+          element={<DevStudioStructureViewerPage />}
         />
       </Route>
 

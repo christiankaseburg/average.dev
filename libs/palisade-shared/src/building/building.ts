@@ -25,9 +25,14 @@ export interface SnappedPlacement {
   rotationY: number;
 }
 
+export type PlacementEvaluationStatus = 'valid' | 'existing_anchor' | 'blocked';
+
+export type WallDragMode = 'line' | 'box';
+
 export interface EvaluatedPlacement extends SnappedPlacement {
   structureId: string;
   isValid: boolean;
+  status: PlacementEvaluationStatus;
 }
 
 export interface ValidatedPlacement extends SnappedPlacement {
@@ -212,6 +217,55 @@ export function hasStructureOverlap(
   return false;
 }
 
+type OverlapKind = 'none' | 'existing_anchor' | 'blocked';
+
+function isWallDefinition(def: StructureDefinition | undefined): boolean {
+  return Boolean(def?.wallConnection?.actsAsWall && def.wallConnection.enabled !== false);
+}
+
+function classifyPlacementOverlap(
+  def: StructureDefinition,
+  x: number,
+  z: number,
+  rotationY: number,
+  existing: readonly StructureFootprintRef[],
+  resolveDefinition: StructureDefinitionResolver
+): OverlapKind {
+  const candidateRange = computeOccupiedCellRange(def, x, z, rotationY);
+  const candidateIsWall = isWallDefinition(def);
+  let matchedWallAnchor = false;
+
+  for (const item of existing) {
+    const existingDef = resolveDefinition(item.structureId);
+    if (!existingDef) {
+      continue;
+    }
+    const existingRange = computeOccupiedCellRange(
+      existingDef,
+      item.x,
+      item.z,
+      item.rotationY
+    );
+    if (!doCellRangesOverlap(candidateRange, existingRange)) {
+      continue;
+    }
+    const sameCellRange =
+      candidateRange.minX === existingRange.minX &&
+      candidateRange.maxX === existingRange.maxX &&
+      candidateRange.minZ === existingRange.minZ &&
+      candidateRange.maxZ === existingRange.maxZ;
+    const isWallAnchor = candidateIsWall && isWallDefinition(existingDef);
+    const isSameStructureAnchor = def.id === existingDef.id;
+    if (sameCellRange && (isWallAnchor || isSameStructureAnchor)) {
+      matchedWallAnchor = true;
+      continue;
+    }
+    return 'blocked';
+  }
+
+  return matchedWallAnchor ? 'existing_anchor' : 'none';
+}
+
 /**
  * Snaps and validates a single structure placement candidate.
  */
@@ -226,21 +280,26 @@ export function evaluateSinglePlacement(
 ): EvaluatedPlacement {
   const snapped = snapWorldToGrid(def, worldX, worldZ, rotationY, mapSize);
   const inBounds = isPlacementWithinMap(def, snapped.x, snapped.z, snapped.rotationY, mapSize);
-  const overlaps = hasStructureOverlap(
-    def,
-    snapped.x,
-    snapped.z,
-    snapped.rotationY,
-    existing,
-    resolveDefinition
-  );
+  const overlapKind = inBounds
+    ? classifyPlacementOverlap(
+        def,
+        snapped.x,
+        snapped.z,
+        snapped.rotationY,
+        existing,
+        resolveDefinition
+      )
+    : 'blocked';
+  const status: PlacementEvaluationStatus =
+    overlapKind === 'none' ? 'valid' : overlapKind;
 
   return {
     structureId: def.id,
     x: snapped.x,
     z: snapped.z,
     rotationY: snapped.rotationY,
-    isValid: inBounds && !overlaps,
+    isValid: status === 'valid',
+    status,
   };
 }
 
@@ -258,7 +317,8 @@ function appendAxisSteps(
   targetZ: number,
   rotationY: number,
   maxSteps: number,
-  skipFirst: boolean
+  skipFirst: boolean,
+  skipLast = false
 ): void {
   const cellSize = WORLD_GRID_CONFIG.cellSize;
   const dx = Math.round((targetX - startX) / cellSize);
@@ -267,8 +327,9 @@ function appendAxisSteps(
   const stepX = dx === 0 ? 0 : Math.sign(dx) * cellSize;
   const stepZ = dz === 0 ? 0 : Math.sign(dz) * cellSize;
   const startIndex = skipFirst ? 1 : 0;
+  const endIndex = skipLast ? stepCount - 1 : stepCount;
 
-  for (let i = startIndex; i <= stepCount && steps.length < maxSteps; i += 1) {
+  for (let i = startIndex; i <= endIndex && steps.length < maxSteps; i += 1) {
     steps.push({
       x: startX + stepX * i,
       z: startZ + stepZ * i,
@@ -277,9 +338,24 @@ function appendAxisSteps(
   }
 }
 
+function appendWallBoxSteps(
+  steps: LineStep[],
+  startX: number,
+  startZ: number,
+  endX: number,
+  endZ: number,
+  maxSteps: number
+): void {
+  appendAxisSteps(steps, startX, startZ, endX, startZ, 0, maxSteps, false, false);
+  appendAxisSteps(steps, endX, startZ, endX, endZ, QUARTER_TURN, maxSteps, true, false);
+  appendAxisSteps(steps, endX, endZ, startX, endZ, 0, maxSteps, true, false);
+  appendAxisSteps(steps, startX, endZ, startX, startZ, QUARTER_TURN, maxSteps, true, true);
+}
+
 /**
- * Generates an Age of Empires-style orthogonal straight or L-shaped wall line run
- * between two world coordinates, auto-orienting each segment along its run axis.
+ * Generates an Age of Empires-style orthogonal straight, L-shaped, or rectangular box
+ * wall run between two world coordinates, auto-orienting each segment along its run axis.
+ * Existing wall cells along the path are marked `'existing_anchor'` so drags connect cleanly.
  */
 export function computeWallLinePlacements(
   def: StructureDefinition,
@@ -288,7 +364,8 @@ export function computeWallLinePlacements(
   defaultRotationY: number,
   existing: readonly StructureFootprintRef[],
   mapSize: number = UV_MAP_CONFIG.size,
-  resolveDefinition: StructureDefinitionResolver = getStructureDefinition
+  resolveDefinition: StructureDefinitionResolver = getStructureDefinition,
+  dragMode: WallDragMode = 'line'
 ): EvaluatedPlacement[] {
   const start = snapWorldToGrid(def, startWorld.x, startWorld.z, defaultRotationY, mapSize);
   const end = snapWorldToGrid(def, endWorld.x, endWorld.z, defaultRotationY, mapSize);
@@ -311,9 +388,12 @@ export function computeWallLinePlacements(
 
   const maxSteps = WORLD_GRID_CONFIG.maxBuildBatchSize;
   const rawSteps: LineStep[] = [];
+  const hasBothAxes = Math.abs(dx) >= 0.001 && Math.abs(dz) >= 0.001;
   const xPrimary = Math.abs(dx) >= Math.abs(dz);
 
-  if (xPrimary) {
+  if (dragMode === 'box' && hasBothAxes) {
+    appendWallBoxSteps(rawSteps, start.x, start.z, end.x, end.z, maxSteps);
+  } else if (xPrimary) {
     appendAxisSteps(rawSteps, start.x, start.z, end.x, start.z, 0, maxSteps, false);
     if (Math.abs(dz) >= 0.001) {
       appendAxisSteps(rawSteps, end.x, start.z, end.x, end.z, QUARTER_TURN, maxSteps, true);
@@ -330,15 +410,19 @@ export function computeWallLinePlacements(
 
   for (const step of rawSteps) {
     const inBounds = isPlacementWithinMap(def, step.x, step.z, step.rotationY, mapSize);
-    const overlaps = hasStructureOverlap(
-      def,
-      step.x,
-      step.z,
-      step.rotationY,
-      occupied,
-      resolveDefinition
-    );
-    const isValid = inBounds && !overlaps;
+    const overlapKind = inBounds
+      ? classifyPlacementOverlap(
+          def,
+          step.x,
+          step.z,
+          step.rotationY,
+          occupied,
+          resolveDefinition
+        )
+      : 'blocked';
+    const status: PlacementEvaluationStatus =
+      overlapKind === 'none' ? 'valid' : overlapKind;
+    const isValid = status === 'valid';
 
     results.push({
       structureId: def.id,
@@ -346,6 +430,7 @@ export function computeWallLinePlacements(
       z: step.z,
       rotationY: step.rotationY,
       isValid,
+      status,
     });
 
     if (isValid) {

@@ -170,9 +170,11 @@ export class ModelPreviewEngine {
   }
 
   configureView(config?: AssetPreviewConfig): void {
-    const pedestalScale = (config?.pedestalSize ?? DEFAULT_PEDESTAL_RADIUS) / DEFAULT_PEDESTAL_RADIUS;
+    const pedestalRadius = config?.pedestalSize ?? DEFAULT_PEDESTAL_RADIUS;
+    const pedestalScale = pedestalRadius / DEFAULT_PEDESTAL_RADIUS;
     this.pedestalGroup.scale.set(pedestalScale, 1, pedestalScale);
     this.facingArrow.visible = config?.showFacingArrow ?? true;
+    this.facingArrow.position.z = Math.max(0, pedestalRadius - DEFAULT_PEDESTAL_RADIUS);
     const distance = config?.cameraDistance ?? DEFAULT_CAMERA_DISTANCE;
     const targetY = this.defaultTarget.y;
     this.defaultCameraPos.set(distance * 0.48, targetY + distance * 0.24, distance * 0.85);

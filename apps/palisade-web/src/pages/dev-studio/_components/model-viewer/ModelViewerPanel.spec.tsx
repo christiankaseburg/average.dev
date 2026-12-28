@@ -89,4 +89,81 @@ describe('ModelViewerPanel', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Retry' }));
     expect(onRetry).toHaveBeenCalledTimes(1);
   });
+
+  it('hides animation controls when hideAnimationsWhenEmpty is true and no clips exist, and shows them when clips exist', () => {
+    const assets = [
+      ...CHARACTER_ASSETS,
+      {
+        ...CHARACTER_ASSETS[0],
+        key: 'structure_wall',
+        category: 'structure' as const,
+        label: 'Wall',
+      },
+    ];
+
+    const { rerender } = render(
+      <ChakraProvider value={system}>
+        <ModelViewerPanel
+          title="Structure Viewer"
+          description="Inspect structures."
+          assets={assets}
+          selectedAssetKey="structure_wall"
+          status="ready"
+          availableClips={[]}
+          selectedClip={null}
+          assetSectionLabel="Structure"
+          statusBadgeText="Procedural · 1×1"
+          viewportCaption="Drag to orbit · Scroll to zoom"
+          hideAnimationsWhenEmpty={true}
+          isPlaying={false}
+          isLooping={true}
+          onSelectAsset={vi.fn()}
+          onSelectClip={vi.fn()}
+          onPlay={vi.fn()}
+          onStop={vi.fn()}
+          onToggleLoop={vi.fn()}
+          onResetCamera={vi.fn()}
+          onRetry={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByText('Structure')).toBeInTheDocument();
+    expect(screen.getByText('Procedural · 1×1')).toBeInTheDocument();
+    expect(screen.getByText('Drag to orbit · Scroll to zoom')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Loop:/i })).not.toBeInTheDocument();
+
+    rerender(
+      <ChakraProvider value={system}>
+        <ModelViewerPanel
+          title="Structure Viewer"
+          description="Inspect structures."
+          assets={assets}
+          selectedAssetKey="structure_wall"
+          status="ready"
+          availableClips={[{ name: 'Open', duration: 1.2 }]}
+          selectedClip="Open"
+          assetSectionLabel="Structure"
+          statusBadgeText="GLB Model · 1×1"
+          viewportCaption="Drag to orbit · Scroll to zoom"
+          hideAnimationsWhenEmpty={true}
+          isPlaying={true}
+          isLooping={true}
+          onSelectAsset={vi.fn()}
+          onSelectClip={vi.fn()}
+          onPlay={vi.fn()}
+          onStop={vi.fn()}
+          onToggleLoop={vi.fn()}
+          onResetCamera={vi.fn()}
+          onRetry={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Loop: On/i })).toBeInTheDocument();
+  });
 });
