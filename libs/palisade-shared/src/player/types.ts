@@ -1,3 +1,5 @@
+import type { WeaponStyle } from './combat';
+
 export type PlayerAction = 'idle' | 'move' | 'attack';
 
 export interface PlayerInputPayload {
@@ -22,6 +24,7 @@ export interface PlayerBoxSnapshot {
   vx: number;
   vz: number;
   action: PlayerAction;
+  weaponStyle?: WeaponStyle;
   lastInputSeq: number;
   joinOrder: number;
   connected: boolean;

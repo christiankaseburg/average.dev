@@ -100,6 +100,11 @@ export function computeCameraRelativeDirection(input: PlayerInputPayload): {
   };
 }
 
+export interface StepPlayerMovementOptions {
+  /** Multiplier applied to base moveSpeed (clamped to 0..1.5, default 1). */
+  moveSpeedMultiplier?: number;
+}
+
 /**
  * Advances a player entity's horizontal position, velocity, facing yaw, and action
  * for a single simulation step.
@@ -107,7 +112,8 @@ export function computeCameraRelativeDirection(input: PlayerInputPayload): {
 export function stepPlayerMovement(
   entity: MovablePlayerState,
   input: PlayerInputPayload,
-  dtSeconds: number
+  dtSeconds: number,
+  options: StepPlayerMovementOptions = {}
 ): void {
   if (dtSeconds <= 0 || !Number.isFinite(dtSeconds)) {
     return;
@@ -127,8 +133,15 @@ export function stepPlayerMovement(
     return;
   }
 
-  entity.vx = dx * PLAYER_MOVEMENT_CONFIG.moveSpeed;
-  entity.vz = dz * PLAYER_MOVEMENT_CONFIG.moveSpeed;
+  const rawMultiplier = options.moveSpeedMultiplier;
+  const speedMultiplier =
+    typeof rawMultiplier === 'number' && Number.isFinite(rawMultiplier)
+      ? Math.max(0, Math.min(1.5, rawMultiplier))
+      : 1;
+  const effectiveSpeed = PLAYER_MOVEMENT_CONFIG.moveSpeed * speedMultiplier;
+
+  entity.vx = dx * effectiveSpeed;
+  entity.vz = dz * effectiveSpeed;
   entity.action = 'move';
   if (!hasAimRotation) {
     entity.rotationY = Math.atan2(dx, dz);

@@ -6,19 +6,23 @@ import {
   MAX_CHAT_HISTORY,
   SERVER_EVENTS,
   SIM_RATE_HZ,
+  isWeaponStyle,
   normalizeYaw,
   sanitizeChatSendPayload,
   type BuildRejectedEventPayload,
   type ChatMessageEventPayload,
   type PlayerAction,
+  type PlayerAttackEventPayload,
   type PlayerInputPayload,
   type StructurePlacementInput,
   type StructureSnapshot,
+  type WeaponStyle,
 } from '@average.dev/palisade-shared';
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAssetPreloader } from '../../../../assets/useAssetPreloader';
 import { useBuildMode } from '../../../../components/builder/useBuildMode';
+import { useAttackInput } from '../../../../components/combat/useAttackInput';
 import type { ChatFilter } from '../../../../components/chat/ChatBox';
 import type { CameraModeId } from '../../../../engine/camera/CameraMode';
 import type { RenderPlayerCharacter } from '../../../../engine/core/SceneLayer';
@@ -41,6 +45,7 @@ interface RawPlayerBoxState {
   vx?: number;
   vz?: number;
   action?: string;
+  weaponStyle?: string;
   lastInputSeq?: number;
   joinOrder?: number;
 }
@@ -112,7 +117,10 @@ function extractStructures(room: Room): StructureSnapshot[] {
 
 function buildRosterSignature(gameName: string, players: RenderPlayerCharacter[]): string {
   const playerPart = players
-    .map((p) => `${p.sessionId}:${p.name}:${p.color}:${p.isLocal ? '1' : '0'}`)
+    .map(
+      (p) =>
+        `${p.sessionId}:${p.name}:${p.color}:${p.weaponStyle ?? 'unarmed'}:${p.isLocal ? '1' : '0'}`
+    )
     .join('|');
   return `${gameName}::${playerPart}`;
 }
@@ -127,6 +135,9 @@ function extractPlayers(room: Room): RenderPlayerCharacter[] {
   const collect = (player: RawPlayerBoxState, key: string): void => {
     const sessionId = player.sessionId || key;
     const action: PlayerAction = player.action === 'move' ? 'move' : 'idle';
+    const weaponStyle: WeaponStyle = isWeaponStyle(player.weaponStyle)
+      ? player.weaponStyle
+      : 'unarmed';
     players.push({
       sessionId,
       name: player.name || 'Settler',
@@ -138,6 +149,7 @@ function extractPlayers(room: Room): RenderPlayerCharacter[] {
       vx: typeof player.vx === 'number' ? player.vx : 0,
       vz: typeof player.vz === 'number' ? player.vz : 0,
       action,
+      weaponStyle,
       lastInputSeq: typeof player.lastInputSeq === 'number' ? player.lastInputSeq : 0,
       joinOrder: typeof player.joinOrder === 'number' ? player.joinOrder : 0,
       isLocal: sessionId === room.sessionId,
@@ -330,6 +342,7 @@ export function useGameRoom(roomId: string) {
     recordSentInput: recordViewportSentInput,
   } = viewport;
   const [activeRoomRef, setActiveRoomRef] = useState<Room | null>(null);
+  const [localWeaponStyle, setLocalWeaponStyle] = useState<WeaponStyle>('unarmed');
   const movementInputRef = useRef<KeyboardMovementInput | null>(null);
   const rosterSignatureRef = useRef('');
   const structuresSignatureRef = useRef('');
@@ -485,6 +498,28 @@ export function useGameRoom(roomId: string) {
           if (payload) {
             dispatch({ type: 'CHAT_MESSAGE_ADDED', payload });
           }
+        });
+
+        room.onMessage(SERVER_EVENTS.PLAYER_ATTACK, (rawPayload: unknown) => {
+          if (cancelled || typeof rawPayload !== 'object' || rawPayload === null) {
+            return;
+          }
+          const payload = rawPayload as Partial<PlayerAttackEventPayload>;
+          // Local player already triggers immediately for zero latency; skip self-echo.
+          if (!payload.sessionId || payload.sessionId === room.sessionId) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: {
+              type: 'evt:player:attack',
+              sessionId: payload.sessionId,
+              comboStep: payload.comboStep === 2 ? 2 : 1,
+              weaponStyle: isWeaponStyle(payload.weaponStyle)
+                ? payload.weaponStyle
+                : undefined,
+            },
+          });
         });
 
         room.onError((_code: number, message?: string) => {
@@ -663,6 +698,36 @@ export function useGameRoom(roomId: string) {
     onPlacementBlocked: pushLocalChatWarning,
   });
 
+  const handleSelectWeaponStyle = useCallback(
+    (style: WeaponStyle): void => {
+      setLocalWeaponStyle(style);
+      activeRoomRef?.send(CLIENT_COMMANDS.PLAYER_WEAPON, { weaponStyle: style });
+    },
+    [activeRoomRef]
+  );
+
+  const handleLocalAttack = useCallback(
+    (weaponStyle: WeaponStyle): void => {
+      if (!activeRoomRef) {
+        return;
+      }
+      activeRoomRef.send(CLIENT_COMMANDS.PLAYER_ATTACK, {
+        comboStep: 1,
+        weaponStyle,
+      });
+    },
+    [activeRoomRef]
+  );
+
+  useAttackInput({
+    engine: viewport.engine,
+    localSessionId: activeRoomRef?.sessionId ?? null,
+    weaponStyle: localWeaponStyle,
+    enabled: isConnected && isAssetsReady,
+    isBuildMode: buildMode.isBuildMode,
+    onAttack: handleLocalAttack,
+  });
+
   const localPlayerName =
     state.players.find((player) => player.isLocal)?.name || playerName.trim() || 'Settler';
 
@@ -713,6 +778,8 @@ export function useGameRoom(roomId: string) {
     isConnected,
     buildCatalog: CORE_STRUCTURES,
     buildMode,
+    localWeaponStyle,
+    handleSelectWeaponStyle,
     getMovementInput,
     handleCopyShareLink,
     handleLeaveGame,

@@ -2,11 +2,16 @@ import * as THREE from 'three';
 import {
   DEFAULT_CHARACTER_ASSET_KEY,
   PLAYER_BOX_CONFIG,
+  PLAYER_MOVEMENT_CONFIG,
   getAssetDefinition,
+  getCombatAttackStep,
+  getCombatWeaponProfile,
   normalizeYaw,
   resolveSlotMaterialColors,
+  type CombatAttackStep,
   type ModelInstanceOverrides,
   type PlayerAction,
+  type WeaponStyle,
 } from '@average.dev/palisade-shared';
 import { assetManager } from '../../assets/AssetManager';
 import {
@@ -16,6 +21,8 @@ import {
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
 import { getSavedCharacterOverrides } from '../../preferences/characterPreferencesStore';
 import { ModelAnimationController } from '../animation/ModelAnimationController';
+import { CharacterEquipmentController } from '../character/CharacterEquipmentController';
+import type { EngineEvent } from '../core/EngineActions';
 import type {
   RenderPlayerCharacter,
   SceneContext,
@@ -28,6 +35,7 @@ interface PlayerCharacterEntry {
   overridesSignature: string;
   group: THREE.Group;
   modelInstance: InstantiatedModelAsset;
+  equipmentController: CharacterEquipmentController;
   animationController: ModelAnimationController;
   ringMaterial: THREE.MeshBasicMaterial | null;
   currentX: number;
@@ -39,6 +47,11 @@ interface PlayerCharacterEntry {
   targetZ: number;
   targetRotationY: number;
   action: PlayerAction;
+  weaponStyle: WeaponStyle;
+  equippedWeaponSynced: boolean;
+  activeAttackStyle: WeaponStyle | null;
+  activeComboStep: 1 | 2 | null;
+  bufferedCombo: boolean;
 }
 
 export interface PlayerCharacterLayerOptions {
@@ -53,34 +66,93 @@ export interface PlayerCharacterLayerOptions {
 
 const REMOTE_INTERPOLATION_SPEED = 15;
 const LOCAL_ROTATION_SPEED = 24;
-const CLIP_FADE_SECONDS = 0.14;
+const CLIP_FADE_SECONDS = 0.12;
+const IDLE_RETURN_FADE_SECONDS = 0.16;
+const LAYER_TRANSITION_SECONDS = 0.08;
 
 function dampAngle(current: number, target: number, alpha: number): number {
   const diff = normalizeYaw(target - current);
   return current + diff * alpha;
 }
 
-function mapActionToClip(action: PlayerAction): string {
+function mapActionToClips(action: PlayerAction): readonly string[] {
   switch (action) {
     case 'move':
-      return 'Move';
+      return ['Run', 'Walk', 'Move'];
     case 'attack':
-      return 'Attack';
+      return ['Attack_Punch_1', 'Attack'];
     case 'idle':
     default:
-      return 'Idle';
+      return ['Idle'];
   }
+}
+
+function computeWalkTimeScale(vx: number, vz: number): number {
+  const speedRatio = Math.hypot(vx, vz) / PLAYER_MOVEMENT_CONFIG.moveSpeed;
+  return Math.max(0.7, Math.min(1.3, speedRatio * 1.65));
+}
+
+function playActionClip(
+  controller: ModelAnimationController,
+  action: PlayerAction,
+  fadeSeconds: number
+): boolean {
+  const candidates = mapActionToClips(action);
+  const loop = action !== 'attack';
+  for (const clipName of candidates) {
+    if (controller.hasClip(clipName)) {
+      return controller.play(clipName, {
+        loop,
+        fadeSeconds,
+        timeScale: 1,
+      });
+    }
+  }
+  return controller.play('Idle', { loop: true, fadeSeconds, timeScale: 1 });
+}
+
+function playCombatStepClip(
+  controller: ModelAnimationController,
+  step: CombatAttackStep,
+  fadeSeconds: number,
+  options: { isMoving: boolean; walkTimeScale: number }
+): boolean {
+  const clipName = controller.hasClip(step.clipName)
+    ? step.clipName
+    : controller.hasClip('Attack_Punch_1')
+      ? 'Attack_Punch_1'
+      : 'Attack';
+  if (!controller.hasClip(clipName)) {
+    return false;
+  }
+
+  if (options.isMoving && step.bodyLayerWhenMoving === 'upper') {
+    const lowerClip = controller.hasClip('Walk') ? 'Walk' : 'Idle';
+    return controller.playLayered(lowerClip, clipName, {
+      fadeSeconds,
+      lowerTimeScale: lowerClip === 'Walk' ? options.walkTimeScale : 1,
+      upperTimeScale: step.timeScale,
+      forceRestartUpper: true,
+    });
+  }
+
+  return controller.play(clipName, {
+    loop: false,
+    fadeSeconds,
+    forceRestart: true,
+    timeScale: step.timeScale,
+  });
 }
 
 /**
  * Renders every active player using the base character model (`character_base`)
- * with saved local character preferences and any per-player semantic overrides
- * (`skinTone`, `subligaculumColor`) resolved into `ModelInstanceOverrides`
- * at instantiation time.
+ * with saved local character preferences, live modular weapon equipping, smooth
+ * locomotion blending, and bone-masked upper/lower combat animation layering.
  */
 export class PlayerCharacterLayer implements SceneLayer {
   readonly id = 'player-characters';
   readonly subscribedStates = ['players'] as const;
+  readonly subscribedEvents = ['evt:player:attack'] as const;
 
   private readonly assetKey: string;
   private readonly instantiateAsset: (
@@ -115,7 +187,12 @@ export class PlayerCharacterLayer implements SceneLayer {
 
     this.sharedRingGeometry = new THREE.RingGeometry(0.36, 0.48, 24);
     this.unsubscribeAssets = this.subscribeAssetChanges(() => {
-      // Asset cache updated; pending players will be instantiated on next sync/tick.
+      // Mark entries whose weapons haven't loaded yet so next sync retries cleanly.
+      for (const entry of this.entries.values()) {
+        if (!entry.equippedWeaponSynced) {
+          this.syncWeaponEquipment(entry, entry.weaponStyle);
+        }
+      }
     });
 
     scene.add(root);
@@ -123,6 +200,22 @@ export class PlayerCharacterLayer implements SceneLayer {
 
   onStateChange(_changed: ReadonlySet<WorldStateKey>, state: WorldRenderState): void {
     this.syncPlayers(0, state);
+  }
+
+  onEvent(event: EngineEvent): void {
+    if (event.type !== 'evt:player:attack') {
+      return;
+    }
+    const entry = this.entries.get(event.sessionId);
+    if (!entry) {
+      return;
+    }
+    const style = event.weaponStyle ?? entry.weaponStyle;
+    if (style !== entry.weaponStyle) {
+      entry.weaponStyle = style;
+      this.syncWeaponEquipment(entry, style);
+    }
+    this.triggerAttack(entry, style, event.comboStep);
   }
 
   onTick(dtSeconds: number, state: WorldRenderState): void {
@@ -149,6 +242,88 @@ export class PlayerCharacterLayer implements SceneLayer {
     this.sharedRingGeometry = null;
     this.root = null;
     this.scene = null;
+  }
+
+  private triggerAttack(
+    entry: PlayerCharacterEntry,
+    weaponStyle: WeaponStyle,
+    explicitComboStep?: 1 | 2
+  ): void {
+    const profile = getCombatWeaponProfile(weaponStyle);
+    const isMoving = entry.action === 'move';
+    const walkTimeScale = entry.animationController.isLayered() ? 1 : 0.9;
+
+    if (explicitComboStep === 2 && profile.steps.length > 1) {
+      const step2 = getCombatAttackStep(weaponStyle, 2);
+      if (
+        playCombatStepClip(entry.animationController, step2, step2.crossFadeSeconds, {
+          isMoving,
+          walkTimeScale,
+        })
+      ) {
+        entry.activeAttackStyle = weaponStyle;
+        entry.activeComboStep = 2;
+        entry.bufferedCombo = false;
+      }
+      return;
+    }
+
+    if (entry.activeComboStep === null || entry.activeAttackStyle !== weaponStyle) {
+      const step1 = getCombatAttackStep(weaponStyle, 1);
+      if (
+        playCombatStepClip(entry.animationController, step1, step1.fadeInSeconds, {
+          isMoving,
+          walkTimeScale,
+        })
+      ) {
+        entry.activeAttackStyle = weaponStyle;
+        entry.activeComboStep = 1;
+        entry.bufferedCombo = false;
+      }
+      return;
+    }
+
+    if (profile.steps.length > 1 && entry.activeComboStep === 1) {
+      const step1 = getCombatAttackStep(weaponStyle, 1);
+      if (entry.animationController.getActiveProgress() >= step1.comboBufferMinProgress) {
+        entry.bufferedCombo = true;
+      }
+    }
+  }
+
+  private syncWeaponEquipment(entry: PlayerCharacterEntry, style: WeaponStyle): void {
+    const profile = getCombatWeaponProfile(style);
+    let allSynced = true;
+
+    const mainKey = profile.mainHandAssetKey;
+    if (entry.equipmentController.getEquippedAssetKey('mainHand') !== mainKey) {
+      if (!mainKey) {
+        entry.equipmentController.setSlot('mainHand', null);
+      } else {
+        const instance = this.instantiateAsset(mainKey);
+        if (instance) {
+          entry.equipmentController.setSlot('mainHand', instance);
+        } else {
+          allSynced = false;
+        }
+      }
+    }
+
+    const offKey = profile.offHandAssetKey;
+    if (entry.equipmentController.getEquippedAssetKey('offHand') !== offKey) {
+      if (!offKey) {
+        entry.equipmentController.setSlot('offHand', null);
+      } else {
+        const instance = this.instantiateAsset(offKey);
+        if (instance) {
+          entry.equipmentController.setSlot('offHand', instance);
+        } else {
+          allSynced = false;
+        }
+      }
+    }
+
+    entry.equippedWeaponSynced = allSynced;
   }
 
   private resolveOverrides(player: RenderPlayerCharacter): ModelInstanceOverrides {
@@ -225,26 +400,28 @@ export class PlayerCharacterLayer implements SceneLayer {
       group.add(ring);
     }
 
+    const equipmentController = new CharacterEquipmentController(
+      instance.root,
+      this.assetKey
+    );
     const animationController = new ModelAnimationController(
       instance.root,
       instance.clips
     );
     const action: PlayerAction = player.action ?? 'idle';
-    const desiredClip = mapActionToClip(action);
-    const loop = action !== 'attack';
-    if (!animationController.play(desiredClip, { loop, fadeSeconds: 0 })) {
-      animationController.play('Idle', { loop: true, fadeSeconds: 0 });
-    }
+    const weaponStyle: WeaponStyle = player.weaponStyle ?? 'unarmed';
+    playActionClip(animationController, action, 0);
 
     const rotationY = player.rotationY ?? 0;
     group.position.set(player.x, player.y, player.z);
     group.rotation.y = rotationY;
     this.root?.add(group);
 
-    return {
+    const entry: PlayerCharacterEntry = {
       overridesSignature: serializeModelOverrides(overrides),
       group,
       modelInstance: instance,
+      equipmentController,
       animationController,
       ringMaterial,
       currentX: player.x,
@@ -256,7 +433,14 @@ export class PlayerCharacterLayer implements SceneLayer {
       targetZ: player.z,
       targetRotationY: rotationY,
       action,
+      weaponStyle,
+      equippedWeaponSynced: false,
+      activeAttackStyle: null,
+      activeComboStep: null,
+      bufferedCombo: false,
     };
+    this.syncWeaponEquipment(entry, weaponStyle);
+    return entry;
   }
 
   private syncEntry(
@@ -307,22 +491,115 @@ export class PlayerCharacterLayer implements SceneLayer {
       entry.overridesSignature = nextOverridesSig;
     }
 
-    const nextAction: PlayerAction = player.action ?? 'idle';
-    if (nextAction !== entry.action) {
-      entry.action = nextAction;
-      const clip = mapActionToClip(nextAction);
-      entry.animationController.play(clip, {
-        loop: nextAction !== 'attack',
-        fadeSeconds: CLIP_FADE_SECONDS,
-      });
+    const nextWeaponStyle: WeaponStyle = player.weaponStyle ?? 'unarmed';
+    if (nextWeaponStyle !== entry.weaponStyle || !entry.equippedWeaponSynced) {
+      entry.weaponStyle = nextWeaponStyle;
+      this.syncWeaponEquipment(entry, nextWeaponStyle);
     }
+
+    const nextAction: PlayerAction = player.action ?? 'idle';
     if (dtSeconds > 0) {
       entry.animationController.update(dtSeconds);
     }
+
+    if (entry.activeComboStep !== null && entry.activeAttackStyle !== null) {
+      this.syncActiveAttack(entry, player, nextAction);
+      return;
+    }
+
+    entry.equipmentController.updateBowDraw(0, false);
+
+    if (nextAction !== entry.action) {
+      entry.action = nextAction;
+      playActionClip(entry.animationController, nextAction, CLIP_FADE_SECONDS);
+    }
+  }
+
+  private syncActiveAttack(
+    entry: PlayerCharacterEntry,
+    player: RenderPlayerCharacter,
+    nextAction: PlayerAction
+  ): void {
+    const attackStyle = entry.activeAttackStyle as WeaponStyle;
+    const profile = getCombatWeaponProfile(attackStyle);
+    const activeStep = getCombatAttackStep(attackStyle, entry.activeComboStep ?? 1);
+    const progress = entry.animationController.getActiveProgress();
+    const stillPlaying = entry.animationController.getState().isPlaying;
+
+    const vx = player.vx ?? 0;
+    const vz = player.vz ?? 0;
+    const speedRatio = Math.hypot(vx, vz) / PLAYER_MOVEMENT_CONFIG.moveSpeed;
+    const isMovingNow = nextAction === 'move' || speedRatio > 0.05;
+    const walkTimeScale = computeWalkTimeScale(vx, vz);
+
+    if (
+      entry.activeComboStep === 1 &&
+      entry.bufferedCombo &&
+      profile.steps.length > 1 &&
+      activeStep.comboCancelProgress !== undefined &&
+      progress >= activeStep.comboCancelProgress
+    ) {
+      const step2 = getCombatAttackStep(attackStyle, 2);
+      entry.activeComboStep = 2;
+      entry.bufferedCombo = false;
+      entry.action = nextAction;
+      playCombatStepClip(entry.animationController, step2, activeStep.crossFadeSeconds, {
+        isMoving: isMovingNow,
+        walkTimeScale,
+      });
+      return;
+    }
+
+    const allowMoveCancel =
+      progress >= activeStep.moveCancelProgress &&
+      isMovingNow &&
+      !entry.bufferedCombo;
+    const attackEnded =
+      !stillPlaying || progress >= (isMovingNow ? 0.99 : 0.95);
+
+    if (allowMoveCancel || attackEnded) {
+      entry.activeAttackStyle = null;
+      entry.activeComboStep = null;
+      entry.bufferedCombo = false;
+      entry.action = nextAction;
+      entry.equipmentController.updateBowDraw(0, false);
+      const returnFade = isMovingNow ? CLIP_FADE_SECONDS : IDLE_RETURN_FADE_SECONDS;
+      playActionClip(entry.animationController, nextAction, returnFade);
+      return;
+    }
+
+    if (attackStyle === 'bow') {
+      entry.equipmentController.updateBowDraw(progress, true);
+    } else {
+      entry.equipmentController.updateBowDraw(0, false);
+    }
+
+    // Keep lower-body walk/idle synchronized with actual slowed speed while upper body attacks.
+    if (isMovingNow && activeStep.bodyLayerWhenMoving === 'upper') {
+      const lowerClip = entry.animationController.hasClip('Walk') ? 'Walk' : 'Idle';
+      if (!entry.animationController.isLayered()) {
+        entry.animationController.promoteToLayered(lowerClip, {
+          fadeSeconds: LAYER_TRANSITION_SECONDS,
+          lowerTimeScale: lowerClip === 'Walk' ? walkTimeScale : 1,
+        });
+      } else {
+        entry.animationController.updateLowerBody(lowerClip, {
+          fadeSeconds: LAYER_TRANSITION_SECONDS,
+          timeScale: lowerClip === 'Walk' ? walkTimeScale : 1,
+        });
+      }
+    } else if (!isMovingNow && entry.animationController.isLayered()) {
+      entry.animationController.updateLowerBody('Idle', {
+        fadeSeconds: 0.1,
+        timeScale: 1,
+      });
+    }
+    entry.action = nextAction;
   }
 
   private removeEntry(sessionId: string, entry: PlayerCharacterEntry): void {
     this.root?.remove(entry.group);
+    entry.equipmentController.dispose();
     entry.animationController.dispose();
     entry.modelInstance.dispose();
     entry.ringMaterial?.dispose();

@@ -1,6 +1,7 @@
 import { type ReactNode, useCallback, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import type { StudioToolId } from '@average.dev/palisade-shared';
+import type { StudioToolId, WeaponStyle } from '@average.dev/palisade-shared';
+import { CombatWeaponBar } from '../../../components/combat/CombatWeaponBar';
 import { PalisadeCanvas } from '../../../components/scene/PalisadeCanvas';
 import { PalisadeViewportProvider } from '../../../context/PalisadeViewportContext';
 import type { EnvironmentLayerOptions } from '../../../engine/layers/EnvironmentLayer';
@@ -79,6 +80,13 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
         isBuildMode={studio.buildMode.isBuildMode}
         canDeleteSelectedStructure={studio.buildMode.canDeleteSelectedStructure}
         isNavOpen={studio.isNavOpen}
+        weaponBarSlot={
+          <CombatWeaponBar
+            activeStyle={studio.weaponStyle}
+            disabled={studio.buildMode.isBuildMode}
+            onSelectStyle={(style: WeaponStyle) => studio.setWeaponStyle(style)}
+          />
+        }
         viewport={
           <PalisadeCanvas
             ariaLabel="Developer Studio Playground viewport"

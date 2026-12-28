@@ -1,6 +1,7 @@
 import type {
   BuildRejectedEventPayload,
   StructureSnapshot,
+  WeaponStyle,
 } from '@average.dev/palisade-shared';
 import type { CameraModeCapabilities, CameraModeId } from '../camera/CameraMode';
 import type { BuildPreviewState, RenderPlayerCharacter } from './SceneLayer';
@@ -12,7 +13,13 @@ export type LocalSimulationMode = 'none' | 'local' | 'networked';
  */
 export type EngineEvent =
   | { type: 'evt:build:rejected'; payload: BuildRejectedEventPayload }
-  | { type: 'evt:camera:modeChanged'; mode: CameraModeId };
+  | { type: 'evt:camera:modeChanged'; mode: CameraModeId }
+  | {
+      type: 'evt:player:attack';
+      sessionId: string;
+      comboStep?: 1 | 2;
+      weaponStyle?: WeaponStyle;
+    };
 
 /**
  * Redux-style discriminated command union accepted by PalisadeEngine.dispatch().

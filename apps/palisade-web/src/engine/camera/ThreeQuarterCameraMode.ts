@@ -58,8 +58,8 @@ export class ThreeQuarterCameraMode implements CameraMode {
     usesPointerLock: false,
     getControlsHint: ({ prefix }) =>
       prefix
-        ? `${prefix} · WASD move · Arrows camera · Scroll zoom · B build`
-        : 'WASD move · Arrows camera · Scroll zoom · B build',
+        ? `${prefix} · WASD move · Click attack · Arrows camera · Scroll zoom · B build`
+        : 'WASD move · Click attack · Arrows camera · Scroll zoom · B build',
   };
 
   private ctx: CameraModeContext | null = null;

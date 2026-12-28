@@ -1,3 +1,4 @@
+import { CombatWeaponBar } from '../../../../components/combat/CombatWeaponBar';
 import { PalisadeCanvas } from '../../../../components/scene/PalisadeCanvas';
 import { PalisadeViewportProvider } from '../../../../context/PalisadeViewportContext';
 import { GameRoomView } from './GameRoomView';
@@ -38,6 +39,13 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         isBuildMode={room.buildMode.isBuildMode}
         isChatOpen={room.state.isChatOpen}
         canDeleteSelectedStructure={room.buildMode.canDeleteSelectedStructure}
+        weaponBarSlot={
+          <CombatWeaponBar
+            activeStyle={room.localWeaponStyle}
+            disabled={room.buildMode.isBuildMode}
+            onSelectStyle={room.handleSelectWeaponStyle}
+          />
+        }
         viewport={
           <PalisadeCanvas
             ariaLabel="Palisade game viewport"

@@ -1,6 +1,7 @@
 import type { Client } from 'colyseus';
 import {
   CLIENT_COMMANDS,
+  COMBAT_WEAPON_PROFILES,
   PLAYER_MOVEMENT_CONFIG,
   SERVER_EVENTS,
   getMapMovementHalfBound,
@@ -456,5 +457,54 @@ describe('PalisadeRoom', () => {
         text: 'Alice left the realm.',
       })
     );
+  });
+
+  it('broadcasts validated player attacks with weaponStyle and applies server-authoritative slowdown', () => {
+    const { room, broadcastSpy, sendMessage, tick } = createTestableRoom();
+    room.onCreate({ gameName: 'Combat Keep' });
+
+    const alice = createMockClient('sess-1');
+    const ghost = createMockClient('ghost');
+    room.onJoin(alice, { playerName: 'Alice' });
+    broadcastSpy.mockClear();
+
+    sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, ghost, { comboStep: 1 });
+    expect(broadcastSpy).not.toHaveBeenCalled();
+
+    // Switch weapon to sword and ignore invalid weapon style
+    sendMessage(CLIENT_COMMANDS.PLAYER_WEAPON, alice, { weaponStyle: 'laser' });
+    expect(room.state.players.get('sess-1')!.weaponStyle).toBe('unarmed');
+    sendMessage(CLIENT_COMMANDS.PLAYER_WEAPON, alice, { weaponStyle: 'sword' });
+    expect(room.state.players.get('sess-1')!.weaponStyle).toBe('sword');
+
+    sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, alice, { comboStep: 2 });
+    expect(broadcastSpy).toHaveBeenLastCalledWith(
+      SERVER_EVENTS.PLAYER_ATTACK,
+      expect.objectContaining({
+        sessionId: 'sess-1',
+        comboStep: 2,
+        weaponStyle: 'sword',
+      })
+    );
+
+    // Moving while swinging sword slows velocity to step 2 multiplier
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
+      forward: false,
+      backward: false,
+      left: false,
+      right: true,
+      cameraYaw: 0,
+      seq: 1,
+    });
+    tick(100);
+    const aliceState = room.state.players.get('sess-1')!;
+    const expectedMult = COMBAT_WEAPON_PROFILES.sword.steps[1].moveSpeedMultiplier;
+    expect(aliceState.vx).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * expectedMult, 4);
+
+    // After recovery elapses, speed returns to 1.0x
+    for (let i = 0; i < 10; i += 1) {
+      tick(100);
+    }
+    expect(aliceState.vx).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed, 4);
   });
 });

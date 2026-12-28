@@ -3,6 +3,7 @@ import {
   DEFAULT_CHARACTER_ASSET_KEY,
   getAssetDefinition,
   getDefaultMaterialColors,
+  isKnownAssetKey,
   type ModelInstanceOverrides,
 } from '@average.dev/palisade-shared';
 
@@ -11,10 +12,14 @@ const HEX_COLOR_PATTERN = /^#[0-9a-fA-F]{6}$/;
 
 export interface CharacterPreferences {
   readonly materialColors: Readonly<Record<string, string>>;
+  readonly hairAssetKey: string | null;
+  readonly facialHairAssetKey: string | null;
 }
 
 const EMPTY_PREFERENCES: CharacterPreferences = {
   materialColors: {},
+  hairAssetKey: null,
+  facialHairAssetKey: null,
 };
 
 const listeners = new Set<() => void>();
@@ -41,15 +46,26 @@ function sanitizeColorRecord(raw: unknown): Record<string, string> {
   return cleaned;
 }
 
+function sanitizeOptionalAssetKey(raw: unknown): string | null {
+  return isKnownAssetKey(raw) ? raw : null;
+}
+
 function sanitizeStoredPreferences(raw: unknown): CharacterPreferences {
   if (typeof raw !== 'object' || raw === null) {
     return EMPTY_PREFERENCES;
   }
   const record = raw as Record<string, unknown>;
+  const hairAssetKey = sanitizeOptionalAssetKey(record.hairAssetKey);
+  const facialHairAssetKey = sanitizeOptionalAssetKey(record.facialHairAssetKey);
+
   // Support legacy { materialColorsByAsset: { character_base: ... } } payloads gracefully.
   const directColors = sanitizeColorRecord(record.materialColors);
-  if (Object.keys(directColors).length > 0) {
-    return { materialColors: directColors };
+  if (Object.keys(directColors).length > 0 || hairAssetKey || facialHairAssetKey) {
+    return {
+      materialColors: directColors,
+      hairAssetKey,
+      facialHairAssetKey,
+    };
   }
   const byAsset = record.materialColorsByAsset;
   if (typeof byAsset === 'object' && byAsset !== null) {
@@ -57,7 +73,11 @@ function sanitizeStoredPreferences(raw: unknown): CharacterPreferences {
       (byAsset as Record<string, unknown>)[DEFAULT_CHARACTER_ASSET_KEY]
     );
     if (Object.keys(baseColors).length > 0) {
-      return { materialColors: baseColors };
+      return {
+        materialColors: baseColors,
+        hairAssetKey: null,
+        facialHairAssetKey: null,
+      };
     }
   }
   return EMPTY_PREFERENCES;
@@ -148,11 +168,33 @@ export function setSavedMaterialSlotColor(
   if (!changed) {
     return;
   }
-  persistAndNotify({ materialColors: updated });
+  persistAndNotify({ ...currentPreferences, materialColors: updated });
+}
+
+export function setSavedHairAssetKey(hairAssetKey: string | null): void {
+  const sanitized = hairAssetKey ? sanitizeOptionalAssetKey(hairAssetKey) : null;
+  if (currentPreferences.hairAssetKey === sanitized) {
+    return;
+  }
+  persistAndNotify({ ...currentPreferences, hairAssetKey: sanitized });
+}
+
+export function setSavedFacialHairAssetKey(facialHairAssetKey: string | null): void {
+  const sanitized = facialHairAssetKey
+    ? sanitizeOptionalAssetKey(facialHairAssetKey)
+    : null;
+  if (currentPreferences.facialHairAssetKey === sanitized) {
+    return;
+  }
+  persistAndNotify({ ...currentPreferences, facialHairAssetKey: sanitized });
 }
 
 export function resetSavedCharacterPreferences(): void {
-  if (Object.keys(currentPreferences.materialColors).length === 0) {
+  if (
+    Object.keys(currentPreferences.materialColors).length === 0 &&
+    currentPreferences.hairAssetKey === null &&
+    currentPreferences.facialHairAssetKey === null
+  ) {
     return;
   }
   persistAndNotify(EMPTY_PREFERENCES);

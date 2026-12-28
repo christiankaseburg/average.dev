@@ -554,6 +554,15 @@ export class PalisadeEngine {
   }
 
   private emitEvent(event: EngineEvent): void {
+    if (event.type === 'evt:player:attack' && this.localSimulationMode !== 'none') {
+      const localPlayer = findLocalPlayer(this.worldState);
+      if (localPlayer && event.sessionId === localPlayer.sessionId) {
+        this.localPredictor.triggerAttack(
+          event.weaponStyle ?? localPlayer.weaponStyle ?? 'unarmed',
+          event.comboStep
+        );
+      }
+    }
     const renderState = this.getRenderWorldState();
     for (const layer of this.layers) {
       if (!layer.onEvent) {

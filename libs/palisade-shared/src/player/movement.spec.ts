@@ -192,4 +192,35 @@ describe('palisade-shared movement helpers', () => {
     expect(entity.z).toBeGreaterThan(0);
     expect(entity.rotationY).toBeCloseTo(Math.PI, 5);
   });
+
+  it('scales velocity and displacement by moveSpeedMultiplier and clamps extreme values', () => {
+    const entity = createEntity();
+    stepPlayerMovement(
+      entity,
+      { ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0 },
+      1,
+      { moveSpeedMultiplier: 0.5 }
+    );
+    expect(entity.vx).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.5, 5);
+    expect(entity.x).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.5, 5);
+
+    const clampedLow = createEntity();
+    stepPlayerMovement(
+      clampedLow,
+      { ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0 },
+      1,
+      { moveSpeedMultiplier: -2 }
+    );
+    expect(clampedLow.vx).toBe(0);
+    expect(clampedLow.x).toBe(0);
+
+    const clampedHigh = createEntity();
+    stepPlayerMovement(
+      clampedHigh,
+      { ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0 },
+      1,
+      { moveSpeedMultiplier: 5 }
+    );
+    expect(clampedHigh.vx).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * 1.5, 5);
+  });
 });

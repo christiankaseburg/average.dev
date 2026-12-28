@@ -1,9 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import {
   ASSET_CATALOG,
+  BOW_SHOT_CHAIN,
   CHARACTER_ASSETS,
+  CHARACTER_BODY_REGIONS,
+  CHARACTER_HAIR_COLOR_PRESETS,
   CHARACTER_SKIN_COLOR_PRESETS,
+  CHARACTER_SOCKETS,
   DEFAULT_CHARACTER_ASSET_KEY,
+  DEFAULT_CHARACTER_HAIR_COLOR,
   DEFAULT_CHARACTER_SKIN_COLOR,
   DEFAULT_SUBLIGACULUM_COLOR,
   ITEM_ASSETS,
@@ -11,15 +16,18 @@ import {
   NPC_ASSETS,
   STRUCTURE_ASSETS,
   SUBLIGACULUM_COLOR_PRESETS,
+  SWORD_COMBO,
+  UNARMED_PUNCH_COMBO,
   getAssetDefinition,
   getAssetsByCategory,
   getDefaultMaterialColors,
+  getItemsByEquipmentSlot,
   isKnownAssetKey,
   resolveSlotMaterialColors,
 } from './catalog';
 
 describe('asset catalog', () => {
-  it('registers the base character with expected clips and preload flag', () => {
+  it('registers the base character with expected clips, sockets, body regions, combo chain, and preload flag', () => {
     expect(DEFAULT_CHARACTER_ASSET_KEY).toBe('character_base');
     expect(CHARACTER_ASSETS.map((a) => a.key)).toEqual(['character_base']);
 
@@ -27,36 +35,67 @@ describe('asset catalog', () => {
     expect(base).toBeDefined();
     expect(base?.category).toBe('character');
     expect(base?.targetHeightMeters).toBe(1.7);
-    expect(base?.expectedAnimations).toEqual(['Idle', 'Move', 'Attack']);
+    expect(base?.expectedAnimations).toEqual([
+      'Idle',
+      'Walk',
+      'Run',
+      'Attack_Punch_1',
+      'Attack_Punch_2',
+      'Attack_Sword_1',
+      'Attack_Sword_2',
+      'Attack_Bow_Shot',
+    ]);
     expect(base?.preloadInMatch).toBe(true);
     expect(MATCH_PRELOAD_ASSET_KEYS).toContain(DEFAULT_CHARACTER_ASSET_KEY);
+    expect(MATCH_PRELOAD_ASSET_KEYS).toContain('weapon_sword_iron');
+    expect(MATCH_PRELOAD_ASSET_KEYS).toContain('weapon_bow_wood');
+    expect(base?.sockets).toEqual(CHARACTER_SOCKETS);
+    expect(base?.sockets?.length).toBe(12);
+    expect(base?.bodyRegions).toEqual(CHARACTER_BODY_REGIONS);
+    expect(base?.bodyRegions?.length).toBe(7);
+    expect(base?.comboChains?.unarmed).toEqual(UNARMED_PUNCH_COMBO);
+    expect(base?.comboChains?.sword).toEqual(SWORD_COMBO);
+    expect(base?.comboChains?.bow).toEqual(BOW_SHOT_CHAIN);
+    expect(UNARMED_PUNCH_COMBO.map((s) => s.clipName)).toEqual([
+      'Attack_Punch_1',
+      'Attack_Punch_2',
+    ]);
+    expect(SWORD_COMBO.map((s) => s.clipName)).toEqual([
+      'Attack_Sword_1',
+      'Attack_Sword_2',
+    ]);
+    expect(BOW_SHOT_CHAIN.map((s) => s.clipName)).toEqual(['Attack_Bow_Shot']);
   });
 
-  it('defines default tan skin tone matching a curated preset entry', () => {
+  it('defines default tan skin tone, burlap subligaculum, and espresso hair colors matching curated presets', () => {
     expect(DEFAULT_CHARACTER_SKIN_COLOR).toBe('#DCAA82');
-    const tanPreset = CHARACTER_SKIN_COLOR_PRESETS.find((p) => p.id === 'tan');
-    expect(tanPreset).toBeDefined();
-    expect(tanPreset?.hex).toBe(DEFAULT_CHARACTER_SKIN_COLOR);
-    expect(CHARACTER_SKIN_COLOR_PRESETS.length).toBeGreaterThanOrEqual(5);
-  });
+    expect(CHARACTER_SKIN_COLOR_PRESETS.find((p) => p.id === 'tan')?.hex).toBe(
+      DEFAULT_CHARACTER_SKIN_COLOR
+    );
 
-  it('defines default burlap subligaculum color matching a curated preset entry', () => {
     expect(DEFAULT_SUBLIGACULUM_COLOR).toBe('#7A634B');
-    const burlapPreset = SUBLIGACULUM_COLOR_PRESETS.find((p) => p.id === 'burlap');
-    expect(burlapPreset).toBeDefined();
-    expect(burlapPreset?.hex).toBe(DEFAULT_SUBLIGACULUM_COLOR);
-    expect(SUBLIGACULUM_COLOR_PRESETS.length).toBeGreaterThanOrEqual(5);
+    expect(SUBLIGACULUM_COLOR_PRESETS.find((p) => p.id === 'burlap')?.hex).toBe(
+      DEFAULT_SUBLIGACULUM_COLOR
+    );
+
+    expect(DEFAULT_CHARACTER_HAIR_COLOR).toBe('#3B281E');
+    expect(CHARACTER_HAIR_COLOR_PRESETS.find((p) => p.id === 'espresso')?.hex).toBe(
+      DEFAULT_CHARACTER_HAIR_COLOR
+    );
+    expect(CHARACTER_HAIR_COLOR_PRESETS.length).toBeGreaterThanOrEqual(5);
   });
 
-  it('exposes declarative customizableMaterials and default material color maps', () => {
+  it('exposes declarative customizableMaterials including hair and default material color maps', () => {
     const base = getAssetDefinition('character_base');
     expect(base?.customizableMaterials?.map((s) => s.slotId)).toEqual([
       'skin',
       'subligaculum',
+      'hair',
     ]);
     expect(getDefaultMaterialColors(base)).toEqual({
       Character_Skin: '#DCAA82',
       Character_Cloth: '#7A634B',
+      Character_Hair: '#3B281E',
     });
 
     expect(getDefaultMaterialColors(undefined)).toEqual({});
@@ -67,12 +106,13 @@ describe('asset catalog', () => {
     expect(
       resolveSlotMaterialColors(
         base,
-        { skin: '#4E2F1E', subligaculum: undefined },
+        { skin: '#4E2F1E', subligaculum: undefined, hair: '#8A3F26' },
         { Character_Skin: '#A46C46', Character_Cloth: '#7E2E2B' }
       )
     ).toEqual({
       Character_Skin: '#4E2F1E',
       Character_Cloth: '#7E2E2B',
+      Character_Hair: '#8A3F26',
     });
 
     expect(
@@ -82,7 +122,38 @@ describe('asset catalog', () => {
     ).toEqual({
       Character_Skin: '#DCAA82',
       Character_Cloth: '#33486B',
+      Character_Hair: '#3B281E',
     });
+  });
+
+  it('registers all 13 cosmetic and equipment test assets with valid attachment metadata', () => {
+    expect(ITEM_ASSETS.length).toBe(13);
+    expect(getItemsByEquipmentSlot('hair').map((i) => i.key)).toEqual([
+      'hair_short_crop',
+      'hair_swept_warrior',
+      'hair_topknot',
+    ]);
+    expect(getItemsByEquipmentSlot('facialHair').map((i) => i.key)).toEqual([
+      'facial_hair_moustache',
+    ]);
+
+    const legs = getAssetDefinition('gear_legs_trousers');
+    expect(legs?.equipment?.mode).toBe('skinned');
+    expect(legs?.equipment?.hidesBodyRegions).toContain('legs_default');
+    expect(legs?.equipment?.hidesBodyRegions).toContain('pelvis');
+    expect(legs?.equipment?.hidesBodyRegions).toContain('upper_legs');
+
+    const helm = getAssetDefinition('gear_helm_iron');
+    expect(helm?.equipment?.mode).toBe('socket');
+    expect(helm?.equipment?.socketName).toBe('HelmSocket');
+    expect(helm?.equipment?.hidesSlots).toEqual(['hair']);
+
+    expect(getAssetDefinition('weapon_sword_iron')?.equipment?.socketName).toBe(
+      'HandSocket.R'
+    );
+    expect(getAssetDefinition('weapon_bow_wood')?.equipment?.socketName).toBe(
+      'HandSocket.L'
+    );
   });
 
   it('registers structure assets for the wood wall kit and wood tower with preload enabled', () => {

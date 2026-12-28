@@ -28,6 +28,7 @@ export interface DevStudioViewProps {
   isBuildMode?: boolean;
   canDeleteSelectedStructure?: boolean;
   isNavOpen: boolean;
+  weaponBarSlot?: ReactNode;
   viewport?: ReactNode;
   toolContent?: ReactNode;
   onToggleBuildMode?: () => void;
@@ -57,6 +58,7 @@ export function DevStudioView({
   isBuildMode = false,
   canDeleteSelectedStructure = true,
   isNavOpen,
+  weaponBarSlot,
   viewport,
   toolContent,
   onToggleBuildMode = () => undefined,
@@ -177,6 +179,7 @@ export function DevStudioView({
               selectedPlacedStructureId={selectedPlacedStructureId}
               controlsHintPrefix="Playground"
               topLeftSlot={mobileMenuButton}
+              weaponBarSlot={weaponBarSlot}
               isPointerLocked={isPointerLocked}
               isBuildMode={isBuildMode}
               canDeleteSelectedStructure={canDeleteSelectedStructure}

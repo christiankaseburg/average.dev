@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ITEM_ASSETS,
   PALISADE_SCALE_ANCHORS,
   STRUCTURE_REGISTRY,
 } from '@average.dev/palisade-shared';
@@ -21,7 +22,7 @@ describe('public asset manifest bounds parity', () => {
   it('includes measured positive bounds on every exported model', () => {
     const manifest = loadManifest();
     const entries = Object.values(manifest.assets);
-    expect(entries.length).toBeGreaterThanOrEqual(5);
+    expect(entries.length).toBeGreaterThanOrEqual(18);
 
     for (const entry of entries) {
       expect(entry.bounds).toBeDefined();
@@ -31,11 +32,24 @@ describe('public asset manifest bounds parity', () => {
     }
   });
 
-  it('keeps character_base and wood_wall_straight locked to canonical scale anchors', () => {
+  it('keeps character_base locked to canonical scale with all 8 expected animation clips', () => {
     const manifest = loadManifest();
-    const heroBounds = manifest.assets.character_base.bounds!;
+    const heroEntry = manifest.assets.character_base;
+    const heroBounds = heroEntry.bounds!;
     const fenceBounds = manifest.assets.wood_wall_straight.bounds!;
 
+    expect(heroEntry.animations).toEqual(
+      expect.arrayContaining([
+        'Idle',
+        'Walk',
+        'Run',
+        'Attack_Punch_1',
+        'Attack_Punch_2',
+        'Attack_Sword_1',
+        'Attack_Sword_2',
+        'Attack_Bow_Shot',
+      ])
+    );
     expect(
       Math.abs(heroBounds.height - PALISADE_SCALE_ANCHORS.heroHeightMeters)
     ).toBeLessThanOrEqual(0.05);
@@ -43,6 +57,14 @@ describe('public asset manifest bounds parity', () => {
       Math.abs(fenceBounds.height - PALISADE_SCALE_ANCHORS.palisadeFenceHeightMeters)
     ).toBeLessThanOrEqual(0.05);
     expect(Math.abs(fenceBounds.width - 1.0)).toBeLessThanOrEqual(0.05);
+  });
+
+  it('includes all 13 cosmetic and equipment test assets in the manifest', () => {
+    const manifest = loadManifest();
+    for (const item of ITEM_ASSETS) {
+      expect(manifest.assets[item.key]).toBeDefined();
+      expect(manifest.assets[item.key].category).toBe('item');
+    }
   });
 
   it('matches wood_tower exported bounds with its 3x3 STRUCTURE_REGISTRY definition', () => {

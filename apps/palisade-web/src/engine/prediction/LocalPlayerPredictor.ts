@@ -1,8 +1,14 @@
 import {
   SIM_RATE_HZ,
+  createCombatSlowdownState,
+  getCombatMoveSpeedMultiplier,
+  resetCombatSlowdownState,
+  stepCombatSlowdown,
   stepPlayerMovement,
+  triggerCombatAttack,
   type PlayerAction,
   type PlayerInputPayload,
+  type WeaponStyle,
 } from '@average.dev/palisade-shared';
 import type { RenderPlayerCharacter } from '../core/SceneLayer';
 
@@ -21,6 +27,7 @@ interface PendingInput {
   seq: number;
   input: PlayerInputPayload;
   dtSeconds: number;
+  moveSpeedMultiplier: number;
 }
 
 const MAX_PENDING_INPUTS = 120;
@@ -42,6 +49,7 @@ export class LocalPlayerPredictor {
   private state: PredictedLocalState | null = null;
   private pendingInputs: PendingInput[] = [];
   private lastRecordedInputMs: number | null = null;
+  private readonly combatState = createCombatSlowdownState('unarmed');
 
   syncFromSpawn(player: RenderPlayerCharacter): void {
     if (this.state && this.state.sessionId === player.sessionId) {
@@ -59,13 +67,31 @@ export class LocalPlayerPredictor {
     };
     this.pendingInputs = [];
     this.lastRecordedInputMs = null;
+    this.combatState.activeStyle = player.weaponStyle ?? 'unarmed';
+    resetCombatSlowdownState(this.combatState);
+  }
+
+  triggerAttack(weaponStyle: WeaponStyle, explicitComboStep?: 1 | 2): void {
+    if (!this.state) {
+      return;
+    }
+    triggerCombatAttack(this.combatState, weaponStyle, explicitComboStep);
+  }
+
+  resetCombatState(): void {
+    resetCombatSlowdownState(this.combatState);
+  }
+
+  getActiveMoveSpeedMultiplier(): number {
+    return getCombatMoveSpeedMultiplier(this.combatState);
   }
 
   stepFrame(input: PlayerInputPayload, dtSeconds: number): void {
     if (!this.state) {
       return;
     }
-    stepPlayerMovement(this.state, input, dtSeconds);
+    const moveSpeedMultiplier = stepCombatSlowdown(this.combatState, dtSeconds);
+    stepPlayerMovement(this.state, input, dtSeconds, { moveSpeedMultiplier });
   }
 
   // [CAMERA_VIEW: third-person]
@@ -90,6 +116,7 @@ export class LocalPlayerPredictor {
       seq: input.seq,
       input: { ...input },
       dtSeconds: effectiveDt,
+      moveSpeedMultiplier: getCombatMoveSpeedMultiplier(this.combatState),
     });
     if (this.pendingInputs.length > MAX_PENDING_INPUTS) {
       this.pendingInputs.splice(0, this.pendingInputs.length - MAX_PENDING_INPUTS);
@@ -115,7 +142,9 @@ export class LocalPlayerPredictor {
     };
 
     for (const pending of this.pendingInputs) {
-      stepPlayerMovement(replayed, pending.input, pending.dtSeconds);
+      stepPlayerMovement(replayed, pending.input, pending.dtSeconds, {
+        moveSpeedMultiplier: pending.moveSpeedMultiplier,
+      });
     }
 
     const errX = replayed.x - this.state.x;
@@ -148,6 +177,7 @@ export class LocalPlayerPredictor {
     this.state = null;
     this.pendingInputs = [];
     this.lastRecordedInputMs = null;
+    resetCombatSlowdownState(this.combatState);
   }
 
   private resolveInputDt(dtSeconds?: number, nowMs?: number): number | null {

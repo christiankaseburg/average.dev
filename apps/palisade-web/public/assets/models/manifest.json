@@ -5,25 +5,316 @@
       "key": "character_base",
       "category": "character",
       "file": "characters/character_base.glb",
-      "bytes": 197980,
+      "bytes": 538120,
       "animations": [
         "Idle",
-        "Move",
-        "Attack"
+        "Walk",
+        "Run",
+        "Attack_Punch_1",
+        "Attack_Punch_2",
+        "Attack_Sword_1",
+        "Attack_Sword_2",
+        "Attack_Bow_Shot"
       ],
       "bounds": {
         "width": 0.786,
         "height": 1.7,
         "depth": 0.317,
         "min": [
-          -0.391,
+          -0.393,
           0,
           -0.159
         ],
         "max": [
-          0.395,
+          0.393,
           1.7,
-          0.158
+          0.159
+        ]
+      }
+    },
+    "hair_short_crop": {
+      "key": "hair_short_crop",
+      "category": "item",
+      "file": "items/hair_short_crop.glb",
+      "bytes": 7448,
+      "animations": [],
+      "bounds": {
+        "width": 0.203,
+        "height": 0.214,
+        "depth": 0.236,
+        "min": [
+          -0.102,
+          -0.1,
+          -0.104
+        ],
+        "max": [
+          0.101,
+          0.114,
+          0.131
+        ]
+      }
+    },
+    "hair_swept_warrior": {
+      "key": "hair_swept_warrior",
+      "category": "item",
+      "file": "items/hair_swept_warrior.glb",
+      "bytes": 9268,
+      "animations": [],
+      "bounds": {
+        "width": 0.209,
+        "height": 0.231,
+        "depth": 0.243,
+        "min": [
+          -0.103,
+          -0.102,
+          -0.108
+        ],
+        "max": [
+          0.106,
+          0.129,
+          0.135
+        ]
+      }
+    },
+    "hair_topknot": {
+      "key": "hair_topknot",
+      "category": "item",
+      "file": "items/hair_topknot.glb",
+      "bytes": 9008,
+      "animations": [],
+      "bounds": {
+        "width": 0.199,
+        "height": 0.279,
+        "depth": 0.265,
+        "min": [
+          -0.101,
+          -0.1,
+          -0.14
+        ],
+        "max": [
+          0.098,
+          0.179,
+          0.125
+        ]
+      }
+    },
+    "facial_hair_moustache": {
+      "key": "facial_hair_moustache",
+      "category": "item",
+      "file": "items/facial_hair_moustache.glb",
+      "bytes": 5932,
+      "animations": [],
+      "bounds": {
+        "width": 0.128,
+        "height": 0.035,
+        "depth": 0.049,
+        "min": [
+          -0.064,
+          -0.022,
+          -0.009
+        ],
+        "max": [
+          0.064,
+          0.013,
+          0.04
+        ]
+      }
+    },
+    "gear_helm_iron": {
+      "key": "gear_helm_iron",
+      "category": "item",
+      "file": "items/gear_helm_iron.glb",
+      "bytes": 9860,
+      "animations": [],
+      "bounds": {
+        "width": 0.23,
+        "height": 0.222,
+        "depth": 0.25,
+        "min": [
+          -0.115,
+          -0.056,
+          -0.118
+        ],
+        "max": [
+          0.115,
+          0.166,
+          0.132
+        ]
+      }
+    },
+    "gear_cape_cloak": {
+      "key": "gear_cape_cloak",
+      "category": "item",
+      "file": "items/gear_cape_cloak.glb",
+      "bytes": 12432,
+      "animations": [],
+      "bounds": {
+        "width": 0.68,
+        "height": 0.828,
+        "depth": 0.47,
+        "min": [
+          -0.34,
+          -0.74,
+          -0.343
+        ],
+        "max": [
+          0.34,
+          0.088,
+          0.127
+        ]
+      }
+    },
+    "gear_belt_leather": {
+      "key": "gear_belt_leather",
+      "category": "item",
+      "file": "items/gear_belt_leather.glb",
+      "bytes": 5724,
+      "animations": [],
+      "bounds": {
+        "width": 0.386,
+        "height": 0.137,
+        "depth": 0.263,
+        "min": [
+          -0.214,
+          -0.101,
+          -0.122
+        ],
+        "max": [
+          0.172,
+          0.036,
+          0.141
+        ]
+      }
+    },
+    "weapon_sword_iron": {
+      "key": "weapon_sword_iron",
+      "category": "item",
+      "file": "items/weapon_sword_iron.glb",
+      "bytes": 11468,
+      "animations": [],
+      "bounds": {
+        "width": 0.204,
+        "height": 0.046,
+        "depth": 1.026,
+        "min": [
+          -0.102,
+          -0.023,
+          -0.146
+        ],
+        "max": [
+          0.102,
+          0.023,
+          0.88
+        ]
+      }
+    },
+    "weapon_bow_wood": {
+      "key": "weapon_bow_wood",
+      "category": "item",
+      "file": "items/weapon_bow_wood.glb",
+      "bytes": 10976,
+      "animations": [],
+      "bounds": {
+        "width": 0.207,
+        "height": 0.475,
+        "depth": 1.061,
+        "min": [
+          -0.148,
+          -0.128,
+          -0.589
+        ],
+        "max": [
+          0.058,
+          0.347,
+          0.472
+        ]
+      }
+    },
+    "gear_body_tunic": {
+      "key": "gear_body_tunic",
+      "category": "item",
+      "file": "items/gear_body_tunic.glb",
+      "bytes": 40152,
+      "animations": [],
+      "bounds": {
+        "width": 0.79,
+        "height": 0.638,
+        "depth": 0.323,
+        "min": [
+          -0.397,
+          0.788,
+          -0.172
+        ],
+        "max": [
+          0.393,
+          1.426,
+          0.151
+        ]
+      }
+    },
+    "gear_legs_trousers": {
+      "key": "gear_legs_trousers",
+      "category": "item",
+      "file": "items/gear_legs_trousers.glb",
+      "bytes": 22168,
+      "animations": [],
+      "bounds": {
+        "width": 0.471,
+        "height": 0.837,
+        "depth": 0.223,
+        "min": [
+          -0.239,
+          0.123,
+          -0.112
+        ],
+        "max": [
+          0.232,
+          0.96,
+          0.11
+        ]
+      }
+    },
+    "gear_boots_leather": {
+      "key": "gear_boots_leather",
+      "category": "item",
+      "file": "items/gear_boots_leather.glb",
+      "bytes": 23408,
+      "animations": [],
+      "bounds": {
+        "width": 0.577,
+        "height": 0.243,
+        "depth": 0.288,
+        "min": [
+          -0.292,
+          -0.013,
+          -0.119
+        ],
+        "max": [
+          0.284,
+          0.23,
+          0.169
+        ]
+      }
+    },
+    "gear_gloves_leather": {
+      "key": "gear_gloves_leather",
+      "category": "item",
+      "file": "items/gear_gloves_leather.glb",
+      "bytes": 31796,
+      "animations": [],
+      "bounds": {
+        "width": 0.802,
+        "height": 0.217,
+        "depth": 0.149,
+        "min": [
+          -0.401,
+          0.653,
+          -0.035
+        ],
+        "max": [
+          0.401,
+          0.87,
+          0.114
         ]
       }
     },

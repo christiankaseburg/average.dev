@@ -11,20 +11,28 @@ import {
   applyValidatedPlacements,
   assignPlayerColor,
   computePlayerSpawnPosition,
+  createCombatSlowdownState,
   getCoreStructureDefinition,
   isValidStructureId,
+  isWeaponStyle,
+  resetCombatSlowdownState,
   sanitizeChatSendPayload,
   sanitizeDisplayName,
   sanitizePlaceStructuresPayload,
   sanitizePlayerInput,
   sanitizeRemoveStructurePayload,
+  stepCombatSlowdown,
   stepPlayerMovement,
+  triggerCombatAttack,
   type BuildRejectionReason,
   type ChatMessageEventPayload,
+  type CombatSlowdownState,
   type CreateGameOptions,
   type GameMetadata,
   type JoinGameOptions,
+  type PlayerAttackPayload,
   type PlayerInputPayload,
+  type PlayerWeaponPayload,
   type RejectedPlacement,
   type ServerEventName,
   type ServerEventPayloads,
@@ -33,6 +41,7 @@ import {
 import { PalisadeState, PlayerSchema, StructureSchema } from './schema/PalisadeState';
 
 const MAX_QUEUED_INPUTS_PER_PLAYER = 8;
+const MIN_ATTACK_INTERVAL_MS = 120;
 
 function describePlacementRejection(rejected: RejectedPlacement): {
   reason: BuildRejectionReason;
@@ -76,6 +85,8 @@ export class PalisadeRoom extends Room<{
   private createdAt = Date.now();
   private readonly latestPlayerInputs = new Map<string, PlayerInputPayload>();
   private readonly pendingPlayerInputs = new Map<string, PlayerInputPayload[]>();
+  private readonly lastAttackAtMs = new Map<string, number>();
+  private readonly playerCombatStates = new Map<string, CombatSlowdownState>();
 
   onCreate(options: Partial<CreateGameOptions> = {}): void {
     this.createdAt = Date.now();
@@ -84,6 +95,8 @@ export class PalisadeRoom extends Room<{
     this.nextChatSeq = 0;
     this.latestPlayerInputs.clear();
     this.pendingPlayerInputs.clear();
+    this.lastAttackAtMs.clear();
+    this.playerCombatStates.clear();
 
     const state = new PalisadeState();
     state.gameName = sanitizeDisplayName(
@@ -96,6 +109,14 @@ export class PalisadeRoom extends Room<{
 
     this.onMessage(CLIENT_COMMANDS.PLAYER_INPUT, (client, payload: unknown) => {
       this.enqueuePlayerInput(client.sessionId, payload);
+    });
+
+    this.onMessage(CLIENT_COMMANDS.PLAYER_ATTACK, (client, payload: unknown) => {
+      this.handlePlayerAttack(client, payload);
+    });
+
+    this.onMessage(CLIENT_COMMANDS.PLAYER_WEAPON, (client, payload: unknown) => {
+      this.handlePlayerWeapon(client, payload);
     });
 
     this.onMessage(CLIENT_COMMANDS.BUILD_PLACE, (client, payload: unknown) => {
@@ -134,6 +155,7 @@ export class PalisadeRoom extends Room<{
     player.vx = 0;
     player.vz = 0;
     player.action = 'idle';
+    player.weaponStyle = 'unarmed';
     player.lastInputSeq = 0;
     player.joinOrder = joinOrder;
     player.connected = true;
@@ -141,6 +163,7 @@ export class PalisadeRoom extends Room<{
     this.state.players.set(client.sessionId, player);
     this.latestPlayerInputs.set(client.sessionId, { ...EMPTY_PLAYER_INPUT });
     this.pendingPlayerInputs.set(client.sessionId, []);
+    this.playerCombatStates.set(client.sessionId, createCombatSlowdownState('unarmed'));
     if (!this.state.hostSessionId) {
       this.state.hostSessionId = client.sessionId;
     }
@@ -157,6 +180,8 @@ export class PalisadeRoom extends Room<{
     this.state.players.delete(client.sessionId);
     this.latestPlayerInputs.delete(client.sessionId);
     this.pendingPlayerInputs.delete(client.sessionId);
+    this.lastAttackAtMs.delete(client.sessionId);
+    this.playerCombatStates.delete(client.sessionId);
 
     if (this.state.hostSessionId === client.sessionId) {
       const nextHost = this.state.players.values().next().value;
@@ -180,6 +205,8 @@ export class PalisadeRoom extends Room<{
   onDispose(): void {
     this.latestPlayerInputs.clear();
     this.pendingPlayerInputs.clear();
+    this.lastAttackAtMs.clear();
+    this.playerCombatStates.clear();
     this.state.players.clear();
     this.state.structures.clear();
   }
@@ -226,6 +253,64 @@ export class PalisadeRoom extends Room<{
       senderSessionId: player.sessionId,
       text: sanitized.text,
     });
+  }
+
+  private handlePlayerWeapon(client: Client, payload: unknown): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player || typeof payload !== 'object' || payload === null) {
+      return;
+    }
+    const record = payload as Partial<PlayerWeaponPayload>;
+    if (!isWeaponStyle(record.weaponStyle)) {
+      return;
+    }
+    player.weaponStyle = record.weaponStyle;
+    const combatState = this.getOrCreateCombatState(client.sessionId, record.weaponStyle);
+    combatState.activeStyle = record.weaponStyle;
+    resetCombatSlowdownState(combatState);
+  }
+
+  private handlePlayerAttack(client: Client, payload: unknown): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player) {
+      return;
+    }
+    const now = Date.now();
+    const lastAt = this.lastAttackAtMs.get(client.sessionId) ?? 0;
+    if (now - lastAt < MIN_ATTACK_INTERVAL_MS) {
+      return;
+    }
+    this.lastAttackAtMs.set(client.sessionId, now);
+
+    const record =
+      typeof payload === 'object' && payload !== null
+        ? (payload as Partial<PlayerAttackPayload>)
+        : {};
+    const weaponStyle = isWeaponStyle(record.weaponStyle)
+      ? record.weaponStyle
+      : player.weaponStyle;
+    const explicitStep = record.comboStep === 2 ? 2 : undefined;
+    const combatState = this.getOrCreateCombatState(client.sessionId, weaponStyle);
+    triggerCombatAttack(combatState, weaponStyle, explicitStep);
+
+    this.broadcastEvent(SERVER_EVENTS.PLAYER_ATTACK, {
+      sessionId: client.sessionId,
+      comboStep: record.comboStep === 2 ? 2 : 1,
+      weaponStyle,
+      timestamp: now,
+    });
+  }
+
+  private getOrCreateCombatState(
+    sessionId: string,
+    fallbackStyle: PlayerSchema['weaponStyle'] = 'unarmed'
+  ): CombatSlowdownState {
+    let state = this.playerCombatStates.get(sessionId);
+    if (!state) {
+      state = createCombatSlowdownState(fallbackStyle);
+      this.playerCombatStates.set(sessionId, state);
+    }
+    return state;
   }
 
   private enqueuePlayerInput(sessionId: string, payload: unknown): void {
@@ -350,10 +435,12 @@ export class PalisadeRoom extends Room<{
   }
 
   private simulatePlayer(player: PlayerSchema, sessionId: string, dtSeconds: number): void {
+    const combatState = this.getOrCreateCombatState(sessionId, player.weaponStyle);
     const queue = this.pendingPlayerInputs.get(sessionId);
     if (!queue || queue.length === 0) {
       const latest = this.latestPlayerInputs.get(sessionId) ?? EMPTY_PLAYER_INPUT;
-      stepPlayerMovement(player, latest, dtSeconds);
+      const moveSpeedMultiplier = stepCombatSlowdown(combatState, dtSeconds);
+      stepPlayerMovement(player, latest, dtSeconds, { moveSpeedMultiplier });
       if (typeof latest.seq === 'number' && latest.seq > player.lastInputSeq) {
         player.lastInputSeq = latest.seq;
       }
@@ -362,7 +449,8 @@ export class PalisadeRoom extends Room<{
 
     const subDt = dtSeconds / queue.length;
     for (const input of queue) {
-      stepPlayerMovement(player, input, subDt);
+      const moveSpeedMultiplier = stepCombatSlowdown(combatState, subDt);
+      stepPlayerMovement(player, input, subDt, { moveSpeedMultiplier });
       if (typeof input.seq === 'number' && input.seq > player.lastInputSeq) {
         player.lastInputSeq = input.seq;
       }

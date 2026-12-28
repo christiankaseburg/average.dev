@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useReducer, useRef } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
   MATCH_PRELOAD_ASSET_KEYS,
   PLAYGROUND_STRUCTURES,
@@ -10,9 +10,11 @@ import {
   type StructureSnapshot,
   type StudioToolDefinition,
   type StudioToolId,
+  type WeaponStyle,
 } from '@average.dev/palisade-shared';
 import { assetManager } from '../../../assets/AssetManager';
 import { useBuildMode } from '../../../components/builder/useBuildMode';
+import { useAttackInput } from '../../../components/combat/useAttackInput';
 import { usePalisadeViewportController } from '../../../context/PalisadeViewportContext';
 import type { CameraModeId } from '../../../engine/camera/CameraMode';
 import type { RenderPlayerCharacter } from '../../../engine/core/SceneLayer';
@@ -128,6 +130,7 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     nextStructureSeq: 0,
   });
   const movementInputRef = useRef<KeyboardMovementInput | null>(null);
+  const [weaponStyle, setWeaponStyle] = useState<WeaponStyle>('unarmed');
 
   useEffect(() => {
     void assetManager.preload(MATCH_PRELOAD_ASSET_KEYS);
@@ -158,10 +161,11 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
         z: spawn.z,
         rotationY: 0,
         action: 'idle',
+        weaponStyle,
         isLocal: true,
       },
     ];
-  }, []);
+  }, [weaponStyle]);
 
   useEffect(() => {
     dispatchViewport({ type: 'world/playersSynced', players: previewPlayers });
@@ -213,6 +217,14 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     onRemoveStructure: removeStructure,
   });
 
+  useAttackInput({
+    engine: viewport.engine,
+    localSessionId: 'playground-0',
+    weaponStyle,
+    enabled: state.activeTool === 'playground',
+    isBuildMode: buildMode.isBuildMode,
+  });
+
   const openNav = useCallback(() => {
     dispatch({ type: 'NAV_OPENED' });
   }, []);
@@ -231,6 +243,8 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     placedCount: state.structures.length,
     buildCatalog: PLAYGROUND_STRUCTURES,
     buildMode,
+    weaponStyle,
+    setWeaponStyle,
     viewport,
     isNavOpen: state.isNavOpen,
     getMovementInput,

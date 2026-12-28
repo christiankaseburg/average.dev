@@ -1,6 +1,6 @@
-import { act, renderHook } from '@testing-library/react';
 import { beforeEach, describe, expect, it } from 'vitest';
 import {
+  DEFAULT_CHARACTER_HAIR_COLOR,
   DEFAULT_CHARACTER_SKIN_COLOR,
   DEFAULT_SUBLIGACULUM_COLOR,
 } from '@average.dev/palisade-shared';
@@ -9,8 +9,10 @@ import {
   getSavedCharacterMaterialColors,
   getSavedCharacterOverrides,
   resetSavedCharacterPreferences,
+  setSavedFacialHairAssetKey,
+  setSavedHairAssetKey,
   setSavedMaterialSlotColor,
-  useCharacterPreferences,
+  subscribeCharacterPreferences,
 } from './characterPreferencesStore';
 
 describe('characterPreferencesStore', () => {
@@ -19,46 +21,65 @@ describe('characterPreferencesStore', () => {
     resetSavedCharacterPreferences();
   });
 
-  it('defaults to the base character catalog material colors', () => {
-    expect(getCharacterPreferences()).toEqual({ materialColors: {} });
+  it('returns default catalog colors and null hair/facialHair when no overrides are saved', () => {
+    expect(getCharacterPreferences()).toEqual({
+      materialColors: {},
+      hairAssetKey: null,
+      facialHairAssetKey: null,
+    });
     expect(getSavedCharacterOverrides()).toEqual({
       materialColors: {
         Character_Skin: DEFAULT_CHARACTER_SKIN_COLOR,
         Character_Cloth: DEFAULT_SUBLIGACULUM_COLOR,
+        Character_Hair: DEFAULT_CHARACTER_HAIR_COLOR,
       },
     });
   });
 
-  it('persists material overrides, ignores invalid hex, and resets cleanly', () => {
-    const { result } = renderHook(() => useCharacterPreferences());
-
-    act(() => {
-      setSavedMaterialSlotColor(['Character_Skin'], '#7a4b2e');
-      setSavedMaterialSlotColor(['Character_Cloth'], '#7e2e2b');
-      setSavedMaterialSlotColor(['Character_Skin'], 'not-a-hex');
+  it('persists valid material slot colors, hair, and facial hair selections while ignoring invalid values', () => {
+    let notifications = 0;
+    const unsubscribe = subscribeCharacterPreferences(() => {
+      notifications += 1;
     });
 
-    expect(result.current.materialColors).toEqual({
-      Character_Skin: '#7A4B2E',
-      Character_Cloth: '#7E2E2B',
-    });
+    setSavedMaterialSlotColor(['Character_Skin'], '#7a4b2e');
+    setSavedMaterialSlotColor(['Character_Cloth'], '#7e2e2b');
+    setSavedMaterialSlotColor(['Character_Hair'], '#8a3f26');
+    setSavedMaterialSlotColor(['Character_Skin'], 'not-a-hex');
+    setSavedHairAssetKey('hair_topknot');
+    setSavedFacialHairAssetKey('facial_hair_moustache');
+    setSavedHairAssetKey('nonexistent_hair_key');
+    unsubscribe();
+
+    expect(notifications).toBe(6);
     expect(getSavedCharacterMaterialColors()).toEqual({
       Character_Skin: '#7A4B2E',
       Character_Cloth: '#7E2E2B',
+      Character_Hair: '#8A3F26',
+    });
+    expect(getCharacterPreferences()).toEqual({
+      materialColors: {
+        Character_Skin: '#7A4B2E',
+        Character_Cloth: '#7E2E2B',
+        Character_Hair: '#8A3F26',
+      },
+      hairAssetKey: null,
+      facialHairAssetKey: 'facial_hair_moustache',
     });
 
     const persisted = JSON.parse(
       window.localStorage.getItem('palisade.characterPreferences') ?? '{}'
     );
     expect(persisted.materialColors.Character_Skin).toBe('#7A4B2E');
+    expect(persisted.materialColors.Character_Hair).toBe('#8A3F26');
+    expect(persisted.facialHairAssetKey).toBe('facial_hair_moustache');
 
-    act(() => {
-      resetSavedCharacterPreferences();
-    });
-
-    expect(getSavedCharacterOverrides().materialColors).toEqual({
+    resetSavedCharacterPreferences();
+    expect(getSavedCharacterMaterialColors()).toEqual({
       Character_Skin: DEFAULT_CHARACTER_SKIN_COLOR,
       Character_Cloth: DEFAULT_SUBLIGACULUM_COLOR,
+      Character_Hair: DEFAULT_CHARACTER_HAIR_COLOR,
     });
+    expect(getCharacterPreferences().facialHairAssetKey).toBeNull();
   });
 });

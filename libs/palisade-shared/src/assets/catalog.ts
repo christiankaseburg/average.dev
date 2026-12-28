@@ -1,12 +1,23 @@
-import type { AssetCategory, AssetDefinition, ColorSwatchPreset } from './types';
+import { COMBAT_WEAPON_PROFILES } from '../player/combat';
+import type {
+  AssetCategory,
+  AssetDefinition,
+  AttackComboStep,
+  CharacterBodyRegionDefinition,
+  CharacterSocketDefinition,
+  ColorSwatchPreset,
+  EquipmentSlotId,
+} from './types';
 
 export const DEFAULT_CHARACTER_ASSET_KEY = 'character_base';
 
 export const DEFAULT_CHARACTER_SKIN_COLOR = '#DCAA82';
 export const DEFAULT_SUBLIGACULUM_COLOR = '#7A634B';
+export const DEFAULT_CHARACTER_HAIR_COLOR = '#3B281E';
 
 export type SkinTonePreset = ColorSwatchPreset;
 export type SubligaculumColorPreset = ColorSwatchPreset;
+export type HairColorPreset = ColorSwatchPreset;
 
 export const CHARACTER_SKIN_COLOR_PRESETS: readonly SkinTonePreset[] = [
   { id: 'porcelain', label: 'Porcelain', hex: '#F2D3BC' },
@@ -28,16 +39,169 @@ export const SUBLIGACULUM_COLOR_PRESETS: readonly SubligaculumColorPreset[] = [
   { id: 'indigo', label: 'Indigo', hex: '#33486B' },
 ];
 
+export const CHARACTER_HAIR_COLOR_PRESETS: readonly HairColorPreset[] = [
+  { id: 'raven', label: 'Raven', hex: '#1C1B1E' },
+  { id: 'espresso', label: 'Espresso (Default)', hex: '#3B281E' },
+  { id: 'chestnut', label: 'Chestnut', hex: '#5E3A24' },
+  { id: 'auburn', label: 'Auburn', hex: '#8A3F26' },
+  { id: 'honey', label: 'Honey Blonde', hex: '#B98D4E' },
+  { id: 'ash', label: 'Ash Grey', hex: '#73767A' },
+  { id: 'silver', label: 'Silver', hex: '#C4C8CE' },
+];
+
+export const CHARACTER_SOCKETS: readonly CharacterSocketDefinition[] = [
+  {
+    name: 'HairSocket',
+    label: 'Hair',
+    parentBone: 'mixamorig:Head',
+    attachmentMode: 'socket',
+    supportedGear: ['hair'],
+    gizmoColor: '#F6E05E',
+  },
+  {
+    name: 'FacialHairSocket',
+    label: 'Facial Hair',
+    parentBone: 'mixamorig:Head',
+    attachmentMode: 'socket',
+    supportedGear: ['facialHair'],
+    gizmoColor: '#ECC94B',
+  },
+  {
+    name: 'HelmSocket',
+    label: 'Helm',
+    parentBone: 'mixamorig:Head',
+    attachmentMode: 'socket',
+    supportedGear: ['helm'],
+    gizmoColor: '#D69E2E',
+  },
+  {
+    name: 'CapeSocket',
+    label: 'Cape',
+    parentBone: 'mixamorig:Spine2',
+    attachmentMode: 'both',
+    supportedGear: ['cape'],
+    gizmoColor: '#9F7AEA',
+  },
+  {
+    name: 'BackSocket',
+    label: 'Back / Stowed',
+    parentBone: 'mixamorig:Spine2',
+    attachmentMode: 'socket',
+    supportedGear: ['quiver', 'stowedBow', 'stowed2H', 'backpack'],
+    gizmoColor: '#805AD5',
+  },
+  {
+    name: 'BodySocket',
+    label: 'Body / Chest',
+    parentBone: 'mixamorig:Spine2',
+    attachmentMode: 'both',
+    supportedGear: ['body'],
+    gizmoColor: '#48BB78',
+  },
+  {
+    name: 'WaistSocket',
+    label: 'Waist / Belt',
+    parentBone: 'mixamorig:Hips',
+    attachmentMode: 'both',
+    supportedGear: ['belt', 'legs', 'sidearm'],
+    gizmoColor: '#38A169',
+  },
+  {
+    name: 'HandSocket.R',
+    label: 'Main Hand (R)',
+    parentBone: 'mixamorig:RightHand',
+    attachmentMode: 'socket',
+    supportedGear: ['sword', 'axe', 'mace', 'dagger', 'tool', 'potion'],
+    gizmoColor: '#FC8181',
+  },
+  {
+    name: 'HandSocket.L',
+    label: 'Off Hand (L)',
+    parentBone: 'mixamorig:LeftHand',
+    attachmentMode: 'socket',
+    supportedGear: ['bow', 'dualWield1H', 'torch', 'potion'],
+    gizmoColor: '#63B3ED',
+  },
+  {
+    name: 'ShieldSocket.L',
+    label: 'Shield (L Forearm)',
+    parentBone: 'mixamorig:LeftForeArm',
+    attachmentMode: 'socket',
+    supportedGear: ['shield'],
+    gizmoColor: '#4FD1C5',
+  },
+  {
+    name: 'BootSocket.L',
+    label: 'Boot (L)',
+    parentBone: 'mixamorig:LeftFoot',
+    attachmentMode: 'both',
+    supportedGear: ['boots'],
+    gizmoColor: '#68D391',
+  },
+  {
+    name: 'BootSocket.R',
+    label: 'Boot (R)',
+    parentBone: 'mixamorig:RightFoot',
+    attachmentMode: 'both',
+    supportedGear: ['boots'],
+    gizmoColor: '#68D391',
+  },
+];
+
+export const CHARACTER_BODY_REGIONS: readonly CharacterBodyRegionDefinition[] = [
+  { regionId: 'head', meshName: 'BaseCharacter_Head', label: 'Head & Neck' },
+  { regionId: 'torso', meshName: 'BaseCharacter_Torso', label: 'Torso & Arms' },
+  { regionId: 'hands', meshName: 'BaseCharacter_Hands', label: 'Hands' },
+  { regionId: 'pelvis', meshName: 'BaseCharacter_Pelvis', label: 'Pelvis Core' },
+  {
+    regionId: 'legs_default',
+    meshName: 'BaseCharacter_Legs_Default',
+    label: 'Default Subligaculum',
+  },
+  { regionId: 'upper_legs', meshName: 'BaseCharacter_UpperLegs', label: 'Thighs & Shins' },
+  { regionId: 'feet', meshName: 'BaseCharacter_Feet', label: 'Feet & Ankles' },
+];
+
+export const UNARMED_PUNCH_COMBO: readonly AttackComboStep[] =
+  COMBAT_WEAPON_PROFILES.unarmed.steps.map((step) => ({
+    clipName: step.clipName,
+    comboCancelProgress: step.comboCancelProgress ?? step.moveCancelProgress,
+    crossFadeSeconds: step.crossFadeSeconds,
+  }));
+
+export const SWORD_COMBO: readonly AttackComboStep[] =
+  COMBAT_WEAPON_PROFILES.sword.steps.map((step) => ({
+    clipName: step.clipName,
+    comboCancelProgress: step.comboCancelProgress ?? step.moveCancelProgress,
+    crossFadeSeconds: step.crossFadeSeconds,
+  }));
+
+export const BOW_SHOT_CHAIN: readonly AttackComboStep[] =
+  COMBAT_WEAPON_PROFILES.bow.steps.map((step) => ({
+    clipName: step.clipName,
+    comboCancelProgress: step.comboCancelProgress ?? step.moveCancelProgress,
+    crossFadeSeconds: step.crossFadeSeconds,
+  }));
+
 export const CHARACTER_ASSETS: readonly AssetDefinition[] = [
   {
     key: DEFAULT_CHARACTER_ASSET_KEY,
     category: 'character',
     label: 'Base Character',
     description:
-      'Sculpted 1.7m base character with modular loincloth slot, customizable skin tone, and smooth Idle, Move, and Attack animations.',
+      'Sculpted 1.7m Mixamo-rigged base character with 7 cullable body regions, 12 canonical equipment sockets, modular hair/gear support, and Idle, Walk, Run, Punch, Sword, and Bow animations.',
     targetHeightMeters: 1.7,
     scaleArchetype: 'character_human',
-    expectedAnimations: ['Idle', 'Move', 'Attack'],
+    expectedAnimations: [
+      'Idle',
+      'Walk',
+      'Run',
+      'Attack_Punch_1',
+      'Attack_Punch_2',
+      'Attack_Sword_1',
+      'Attack_Sword_2',
+      'Attack_Bow_Shot',
+    ],
     preloadInMatch: true,
     preview: {
       cameraDistance: 3.4,
@@ -60,13 +224,237 @@ export const CHARACTER_ASSETS: readonly AssetDefinition[] = [
         defaultColor: DEFAULT_SUBLIGACULUM_COLOR,
         presets: SUBLIGACULUM_COLOR_PRESETS,
       },
+      {
+        slotId: 'hair',
+        label: 'Hair Color',
+        materialNames: ['Character_Hair'],
+        defaultColor: DEFAULT_CHARACTER_HAIR_COLOR,
+        presets: CHARACTER_HAIR_COLOR_PRESETS,
+      },
     ],
+    sockets: CHARACTER_SOCKETS,
+    bodyRegions: CHARACTER_BODY_REGIONS,
+    comboChains: {
+      unarmed: UNARMED_PUNCH_COMBO,
+      sword: SWORD_COMBO,
+      bow: BOW_SHOT_CHAIN,
+    },
   },
 ];
 
 export const NPC_ASSETS: readonly AssetDefinition[] = [];
 
-export const ITEM_ASSETS: readonly AssetDefinition[] = [];
+export const ITEM_ASSETS: readonly AssetDefinition[] = [
+  // Hairstyles & Facial Hair (share Character_Hair material)
+  {
+    key: 'hair_short_crop',
+    category: 'item',
+    label: 'Short Crop',
+    description: 'Short cropped soldier hairstyle with subtle swept fringe.',
+    targetHeightMeters: 0.2,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: true,
+    itemAttachment: { socketName: 'HairSocket' },
+    equipment: {
+      slot: 'hair',
+      mode: 'socket',
+      socketName: 'HairSocket',
+    },
+  },
+  {
+    key: 'hair_swept_warrior',
+    category: 'item',
+    label: 'Swept Warrior',
+    description: 'Medium swept-back medieval hair with layered side sweeps.',
+    targetHeightMeters: 0.28,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: true,
+    itemAttachment: { socketName: 'HairSocket' },
+    equipment: {
+      slot: 'hair',
+      mode: 'socket',
+      socketName: 'HairSocket',
+    },
+  },
+  {
+    key: 'hair_topknot',
+    category: 'item',
+    label: 'Warrior Topknot',
+    description: 'Pulled-back hair gathered into a bound warrior topknot.',
+    targetHeightMeters: 0.28,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: true,
+    itemAttachment: { socketName: 'HairSocket' },
+    equipment: {
+      slot: 'hair',
+      mode: 'socket',
+      socketName: 'HairSocket',
+    },
+  },
+  {
+    key: 'facial_hair_moustache',
+    category: 'item',
+    label: 'Moustache',
+    description: 'Sculpted medieval handlebar moustache synced with hair color.',
+    targetHeightMeters: 0.06,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: true,
+    itemAttachment: { socketName: 'FacialHairSocket' },
+    equipment: {
+      slot: 'facialHair',
+      mode: 'socket',
+      socketName: 'FacialHairSocket',
+    },
+  },
+  // Rigid Socket Gear & Weapons
+  {
+    key: 'gear_helm_iron',
+    category: 'item',
+    label: 'Iron Nasal Helm',
+    description: 'Burnished iron medieval helm with riveted brow band and nose guard.',
+    targetHeightMeters: 0.28,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: false,
+    itemAttachment: { socketName: 'HelmSocket' },
+    equipment: {
+      slot: 'helm',
+      mode: 'socket',
+      socketName: 'HelmSocket',
+      hidesSlots: ['hair'],
+    },
+  },
+  {
+    key: 'gear_cape_cloak',
+    category: 'item',
+    label: 'Traveler Cape',
+    description: 'Shoulder-clasped crimson wool cloak draped clear of the upper back.',
+    targetHeightMeters: 0.92,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: false,
+    itemAttachment: { socketName: 'CapeSocket' },
+    equipment: {
+      slot: 'cape',
+      mode: 'socket',
+      socketName: 'CapeSocket',
+    },
+  },
+  {
+    key: 'gear_belt_leather',
+    category: 'item',
+    label: 'Leather Belt',
+    description: 'Weathered leather waist belt with bronze buckle and side pouch.',
+    targetHeightMeters: 0.14,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: false,
+    itemAttachment: { socketName: 'WaistSocket' },
+    equipment: {
+      slot: 'belt',
+      mode: 'socket',
+      socketName: 'WaistSocket',
+    },
+  },
+  {
+    key: 'weapon_sword_iron',
+    category: 'item',
+    label: 'Iron Arming Sword',
+    description: 'One-handed iron medieval sword with crossguard, leather grip, and pommel.',
+    targetHeightMeters: 0.95,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: true,
+    itemAttachment: { socketName: 'HandSocket.R' },
+    equipment: {
+      slot: 'mainHand',
+      mode: 'socket',
+      socketName: 'HandSocket.R',
+    },
+  },
+  {
+    key: 'weapon_bow_wood',
+    category: 'item',
+    label: 'Ashwood Bow',
+    description: 'Curved ashwood recurve bow with wrapped leather grip and taut bowstring.',
+    targetHeightMeters: 1.15,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: true,
+    itemAttachment: { socketName: 'HandSocket.L' },
+    equipment: {
+      slot: 'offHand',
+      mode: 'socket',
+      socketName: 'HandSocket.L',
+    },
+  },
+  // Shared-Skeleton Skinned Armor (zero z-fighting via body-region culling)
+  {
+    key: 'gear_body_tunic',
+    category: 'item',
+    label: 'Quilted Tunic',
+    description: 'Medieval linen/leather tunic with cuffed sleeves that hides the torso mesh.',
+    targetHeightMeters: 0.62,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: false,
+    equipment: {
+      slot: 'body',
+      mode: 'skinned',
+      hidesBodyRegions: ['torso'],
+    },
+  },
+  {
+    key: 'gear_legs_trousers',
+    category: 'item',
+    label: 'Woven Trousers',
+    description:
+      'Fitted medieval trousers that replace the default subligaculum and hide pelvis/leg skin.',
+    targetHeightMeters: 0.85,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: false,
+    equipment: {
+      slot: 'legs',
+      mode: 'skinned',
+      hidesBodyRegions: ['legs_default', 'pelvis', 'upper_legs'],
+    },
+  },
+  {
+    key: 'gear_boots_leather',
+    category: 'item',
+    label: 'Leather Boots',
+    description: 'Cuffed leather boots covering ankles, feet, and toes.',
+    targetHeightMeters: 0.24,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: false,
+    equipment: {
+      slot: 'boots',
+      mode: 'skinned',
+      hidesBodyRegions: ['feet'],
+    },
+  },
+  {
+    key: 'gear_gloves_leather',
+    category: 'item',
+    label: 'Leather Gloves',
+    description: 'Cuffed leather gauntlets weighted to hand and finger bones for clean fists.',
+    targetHeightMeters: 0.22,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: false,
+    equipment: {
+      slot: 'gloves',
+      mode: 'skinned',
+      hidesBodyRegions: ['hands'],
+    },
+  },
+];
 
 export const STRUCTURE_ASSETS: readonly AssetDefinition[] = [
   {
@@ -166,6 +554,12 @@ export function getAssetsByCategory(
   return ASSET_CATALOG.filter((asset) => asset.category === category);
 }
 
+export function getItemsByEquipmentSlot(
+  slot: EquipmentSlotId
+): readonly AssetDefinition[] {
+  return ITEM_ASSETS.filter((asset) => asset.equipment?.slot === slot);
+}
+
 export function getDefaultMaterialColors(
   asset: AssetDefinition | undefined
 ): Record<string, string> {
@@ -179,7 +573,7 @@ export function getDefaultMaterialColors(
 }
 
 /**
- * Resolves logical customization slot colors (e.g. `{ skin, subligaculum }`) into
+ * Resolves logical customization slot colors (e.g. `{ skin, subligaculum, hair }`) into
  * a GLTF material-name color override map for the given asset definition.
  */
 export function resolveSlotMaterialColors(

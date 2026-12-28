@@ -2,7 +2,83 @@ import type { ScaleArchetypeId } from './scaleStandards';
 
 export type AssetCategory = 'character' | 'npc' | 'item' | 'structure';
 
-export type CharacterClipName = 'Idle' | 'Move' | 'Attack';
+export type CharacterClipName =
+  | 'Idle'
+  | 'Walk'
+  | 'Run'
+  | 'Attack_Punch_1'
+  | 'Attack_Punch_2'
+  | 'Attack_Sword_1'
+  | 'Attack_Sword_2'
+  | 'Attack_Bow_Shot';
+
+export type CharacterSocketName =
+  | 'HairSocket'
+  | 'FacialHairSocket'
+  | 'HelmSocket'
+  | 'CapeSocket'
+  | 'BackSocket'
+  | 'BodySocket'
+  | 'WaistSocket'
+  | 'HandSocket.R'
+  | 'HandSocket.L'
+  | 'ShieldSocket.L'
+  | 'BootSocket.L'
+  | 'BootSocket.R';
+
+export type CharacterBodyRegion =
+  | 'head'
+  | 'torso'
+  | 'hands'
+  | 'pelvis'
+  | 'legs_default'
+  | 'upper_legs'
+  | 'feet';
+
+export type EquipmentSlotId =
+  | 'hair'
+  | 'facialHair'
+  | 'helm'
+  | 'body'
+  | 'legs'
+  | 'boots'
+  | 'cape'
+  | 'gloves'
+  | 'belt'
+  | 'mainHand'
+  | 'offHand';
+
+export type EquipmentAttachmentMode = 'socket' | 'skinned' | 'both';
+
+export interface CharacterSocketDefinition {
+  readonly name: CharacterSocketName;
+  readonly label: string;
+  readonly parentBone: string;
+  readonly attachmentMode: EquipmentAttachmentMode;
+  readonly supportedGear: readonly string[];
+  readonly gizmoColor: string;
+}
+
+export interface CharacterBodyRegionDefinition {
+  readonly regionId: CharacterBodyRegion;
+  readonly meshName: string;
+  readonly label: string;
+}
+
+export interface EquipmentAttachmentSpec {
+  readonly slot: EquipmentSlotId;
+  readonly mode: 'socket' | 'skinned';
+  readonly socketName?: CharacterSocketName;
+  readonly hidesBodyRegions?: readonly CharacterBodyRegion[];
+  readonly hidesSlots?: readonly EquipmentSlotId[];
+}
+
+export interface AttackComboStep {
+  readonly clipName: CharacterClipName;
+  /** Normalized progress (0..1) where the next combo hit cross-fades in. */
+  readonly comboCancelProgress: number;
+  readonly crossFadeSeconds: number;
+}
 
 export interface AssetBoundsMetadata {
   width: number;
@@ -70,4 +146,8 @@ export interface AssetDefinition {
   preview?: AssetPreviewConfig;
   itemAttachment?: ItemAttachmentSpec;
   customizableMaterials?: readonly CustomizableMaterialDefinition[];
+  sockets?: readonly CharacterSocketDefinition[];
+  bodyRegions?: readonly CharacterBodyRegionDefinition[];
+  comboChains?: Readonly<Record<string, readonly AttackComboStep[]>>;
+  equipment?: EquipmentAttachmentSpec;
 }

@@ -1,4 +1,8 @@
-import { EMPTY_PLAYER_INPUT, PLAYER_MOVEMENT_CONFIG } from '@average.dev/palisade-shared';
+import {
+  COMBAT_WEAPON_PROFILES,
+  EMPTY_PLAYER_INPUT,
+  PLAYER_MOVEMENT_CONFIG,
+} from '@average.dev/palisade-shared';
 import { describe, expect, it } from 'vitest';
 import type { RenderPlayerCharacter } from '../core/SceneLayer';
 import { LocalPlayerPredictor } from './LocalPlayerPredictor';
@@ -99,5 +103,31 @@ describe('LocalPlayerPredictor', () => {
     // Server acks seq 0; replaying seq 1 (0.05s) + seq 2 (0.005s) matches 0.055s exactly
     predictor.reconcile(createPlayer({ x: 0, z: 0, lastInputSeq: 0 }));
     expect(predictor.getState()?.x).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.055, 4);
+  });
+
+  it('slows local movement during attacks and replays exact slowed velocity on reconciliation', () => {
+    const predictor = new LocalPlayerPredictor();
+    predictor.syncFromSpawn(createPlayer({ x: 0, z: 0, weaponStyle: 'sword' }));
+
+    const right1 = { ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0, seq: 1 };
+    predictor.triggerAttack('sword');
+    const swordMult = COMBAT_WEAPON_PROFILES.sword.steps[0].moveSpeedMultiplier;
+    predictor.recordSentInput(right1, 0.1);
+    predictor.stepFrame(right1, 0.1);
+
+    const slowed = predictor.getState()!;
+    expect(slowed.vx).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * swordMult, 4);
+    expect(slowed.x).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * swordMult * 0.1, 4);
+
+    // Reconcile against un-acked server position preserves slowed displacement cleanly
+    predictor.reconcile(createPlayer({ x: 0, z: 0, lastInputSeq: 0 }));
+    expect(predictor.getState()?.x).toBeCloseTo(
+      PLAYER_MOVEMENT_CONFIG.moveSpeed * swordMult * 0.1,
+      4
+    );
+
+    // After recovery window ends, movement returns to full speed
+    predictor.stepFrame(right1, 0.8);
+    expect(predictor.getState()?.vx).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed, 4);
   });
 });

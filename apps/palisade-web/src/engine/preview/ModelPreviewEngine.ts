@@ -5,6 +5,7 @@ import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
 import {
   ModelAnimationController,
   type AnimationClipSummary,
+  type AnimationSequenceStep,
 } from '../animation/ModelAnimationController';
 
 export interface ModelPreviewContext {
@@ -145,7 +146,7 @@ export class ModelPreviewEngine {
 
   private activeInstance: InstantiatedModelAsset | null = null;
   private animationController: ModelAnimationController | null = null;
-  private activePlugin: ModelPreviewPlugin | null = null;
+  private activePlugins: ModelPreviewPlugin[] = [];
   private defaultCameraPos = new THREE.Vector3(1.6, 1.55, 3.0);
   private defaultTarget = new THREE.Vector3(0, DEFAULT_TARGET_Y, 0);
   private rafId: number | null = null;
@@ -262,7 +263,9 @@ export class ModelPreviewEngine {
     }
 
     if (!instance) {
-      this.activePlugin?.onAssetSet?.(null, this.getPluginContext());
+      for (const plugin of this.activePlugins) {
+        plugin.onAssetSet?.(null, this.getPluginContext());
+      }
       this.updateSnapshot({
         activeClip: null,
         isPlaying: false,
@@ -296,13 +299,18 @@ export class ModelPreviewEngine {
 
     this.configureView(previewConfig);
     this.resetCamera();
-    this.activePlugin?.onAssetSet?.(instance, this.getPluginContext());
+    for (const plugin of this.activePlugins) {
+      plugin.onAssetSet?.(instance, this.getPluginContext());
+    }
 
     const metadata = computeModelMetadata(instance.root, instance.bytes ?? null);
     this.snapshot = { ...this.snapshot, metadata };
 
     const controller = new ModelAnimationController(instance.root, instance.clips);
     controller.onFinished(() => {
+      this.syncSnapshotFromController();
+    });
+    controller.onClipChange(() => {
       this.syncSnapshotFromController();
     });
     this.animationController = controller;
@@ -335,16 +343,38 @@ export class ModelPreviewEngine {
   }
 
   setPreviewPlugin(plugin: ModelPreviewPlugin | null): void {
+    this.setPreviewPlugins(plugin ? [plugin] : []);
+  }
+
+  setPreviewPlugins(plugins: readonly ModelPreviewPlugin[]): void {
     if (this.disposed) {
       return;
     }
     const ctx = this.getPluginContext();
-    this.activePlugin?.onDispose?.(ctx);
-    this.activePlugin = plugin;
-    this.activePlugin?.onAttach?.(ctx);
-    if (this.activeInstance) {
-      this.activePlugin?.onAssetSet?.(this.activeInstance, ctx);
+    for (const existing of this.activePlugins) {
+      existing.onDispose?.(ctx);
     }
+    this.activePlugins = [...plugins];
+    for (const plugin of this.activePlugins) {
+      plugin.onAttach?.(ctx);
+      if (this.activeInstance) {
+        plugin.onAssetSet?.(this.activeInstance, ctx);
+      }
+    }
+  }
+
+  playSequence(
+    steps: readonly AnimationSequenceStep[],
+    returnToClip?: string
+  ): boolean {
+    if (!this.animationController) {
+      return false;
+    }
+    const played = this.animationController.playSequence(steps, returnToClip);
+    if (played) {
+      this.syncSnapshotFromController();
+    }
+    return played;
   }
 
   playClip(clipName: string, loop?: boolean, forceRestart = true): boolean {
@@ -405,7 +435,10 @@ export class ModelPreviewEngine {
       return;
     }
     this.animationController?.update(dtSeconds);
-    this.activePlugin?.onTick?.(dtSeconds, this.getPluginContext());
+    const pluginCtx = this.getPluginContext();
+    for (const plugin of this.activePlugins) {
+      plugin.onTick?.(dtSeconds, pluginCtx);
+    }
     this.controls?.update();
     this.renderer.render(this.scene, this.camera);
   }
@@ -443,8 +476,11 @@ export class ModelPreviewEngine {
     this.disposed = true;
     this.stopLoop();
     this.resizeObserver?.disconnect();
-    this.activePlugin?.onDispose?.(this.getPluginContext());
-    this.activePlugin = null;
+    const pluginCtx = this.getPluginContext();
+    for (const plugin of this.activePlugins) {
+      plugin.onDispose?.(pluginCtx);
+    }
+    this.activePlugins = [];
     this.clearAttachments();
     this.animationController?.dispose();
     this.animationController = null;

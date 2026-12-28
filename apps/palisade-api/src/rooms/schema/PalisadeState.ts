@@ -1,5 +1,5 @@
 import { MapSchema, Schema, type } from '@colyseus/schema';
-import type { PlayerAction } from '@average.dev/palisade-shared';
+import type { PlayerAction, WeaponStyle } from '@average.dev/palisade-shared';
 
 export class PlayerSchema extends Schema {
   @type('string') sessionId = '';
@@ -12,6 +12,7 @@ export class PlayerSchema extends Schema {
   @type('float32') vx = 0;
   @type('float32') vz = 0;
   @type('string') action: PlayerAction = 'idle';
+  @type('string') weaponStyle: WeaponStyle = 'unarmed';
   @type('uint32') lastInputSeq = 0;
   @type('uint16') joinOrder = 0;
   @type('boolean') connected = true;

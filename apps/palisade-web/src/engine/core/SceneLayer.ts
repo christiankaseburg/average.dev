@@ -5,6 +5,7 @@ import type {
   StructureDefinition,
   StructureSnapshot,
   WallConnectionProfile,
+  WeaponStyle,
 } from '@average.dev/palisade-shared';
 import type { EngineEvent } from './EngineActions';
 
@@ -21,6 +22,7 @@ export interface RenderPlayerCharacter {
   vx?: number;
   vz?: number;
   action?: PlayerAction;
+  weaponStyle?: WeaponStyle;
   lastInputSeq?: number;
   isLocal?: boolean;
 }

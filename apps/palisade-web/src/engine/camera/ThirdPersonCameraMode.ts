@@ -42,7 +42,7 @@ export class ThirdPersonCameraMode implements CameraMode {
     usesPointerLock: true,
     getControlsHint: ({ isPointerLocked, prefix }) => {
       const body = isPointerLocked
-        ? 'Mouse to look · WASD strafe · B build · Esc unlock'
+        ? 'Mouse to look · WASD strafe · Click attack · B build · Esc unlock'
         : 'Click viewport to lock mouse · WASD strafe · B build';
       return prefix ? `${prefix} · ${body}` : body;
     },

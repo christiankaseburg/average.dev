@@ -24,6 +24,23 @@ function createFakeInstance(
   overrides?: ModelInstanceOverrides
 ): InstantiatedModelAsset {
   const root = new THREE.Group();
+  if (key === 'weapon_sword_iron' || key === 'weapon_bow_wood') {
+    const mesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.1, 0.8, 0.1),
+      new THREE.MeshStandardMaterial({ color: '#999999' })
+    );
+    mesh.name = key;
+    root.add(mesh);
+    return {
+      key,
+      category: 'item',
+      root,
+      clips: [],
+      clipNames: [],
+      boundingBox: new THREE.Box3(),
+      dispose: () => undefined,
+    };
+  }
   const body = new THREE.Mesh(
     new THREE.BoxGeometry(0.5, 1.7, 0.35),
     new THREE.MeshStandardMaterial({ name: 'Character_Skin', color: '#DCAA82' })
@@ -32,25 +49,39 @@ function createFakeInstance(
     new THREE.BoxGeometry(0.5, 0.4, 0.36),
     new THREE.MeshStandardMaterial({ name: 'Character_Cloth', color: '#7A634B' })
   );
-  root.add(body, cloth);
+  const handR = new THREE.Object3D();
+  handR.name = 'HandSocket.R';
+  const handL = new THREE.Object3D();
+  handL.name = 'HandSocket.L';
+  root.add(body, cloth, handR, handL);
   if (overrides) {
     applyModelOverrides(root, overrides);
   }
 
   const idleTrack = new THREE.VectorKeyframeTrack('.position', [0, 1], [0, 0, 0, 0, 0.05, 0]);
-  const moveTrack = new THREE.VectorKeyframeTrack('.position', [0, 0.8], [0, 0, 0, 0, 0.1, 0]);
-  const attackTrack = new THREE.VectorKeyframeTrack('.position', [0, 0.6], [0, 0, 0, 0.2, 0, 0]);
+  const walkTrack = new THREE.VectorKeyframeTrack('.position', [0, 1], [0, 0, 0, 0, 0.08, 0]);
+  const runTrack = new THREE.VectorKeyframeTrack('.position', [0, 0.8], [0, 0, 0, 0, 0.1, 0]);
+  const punch1Track = new THREE.VectorKeyframeTrack('.position', [0, 0.6], [0, 0, 0, 0.2, 0, 0]);
+  const punch2Track = new THREE.VectorKeyframeTrack('.position', [0, 0.6], [0, 0, 0, -0.2, 0, 0]);
+  const sword1Track = new THREE.VectorKeyframeTrack('.position', [0, 0.77], [0, 0, 0, 0.3, 0, 0]);
+  const sword2Track = new THREE.VectorKeyframeTrack('.position', [0, 0.8], [0, 0, 0, -0.3, 0, 0]);
+  const bowTrack = new THREE.VectorKeyframeTrack('.position', [0, 0.87], [0, 0, 0, 0, 0, 0.2]);
   const clips = [
     new THREE.AnimationClip('Idle', 1.0, [idleTrack]),
-    new THREE.AnimationClip('Move', 0.8, [moveTrack]),
-    new THREE.AnimationClip('Attack', 0.6, [attackTrack]),
+    new THREE.AnimationClip('Walk', 1.0, [walkTrack]),
+    new THREE.AnimationClip('Run', 0.8, [runTrack]),
+    new THREE.AnimationClip('Attack_Punch_1', 0.6, [punch1Track]),
+    new THREE.AnimationClip('Attack_Punch_2', 0.6, [punch2Track]),
+    new THREE.AnimationClip('Attack_Sword_1', 0.77, [sword1Track]),
+    new THREE.AnimationClip('Attack_Sword_2', 0.8, [sword2Track]),
+    new THREE.AnimationClip('Attack_Bow_Shot', 0.87, [bowTrack]),
   ];
   return {
     key,
     category: 'character',
     root,
     clips,
-    clipNames: ['Idle', 'Move', 'Attack'],
+    clipNames: clips.map((c) => c.name),
     boundingBox: new THREE.Box3(
       new THREE.Vector3(-0.25, 0, -0.175),
       new THREE.Vector3(0.25, 1.7, 0.175)
@@ -244,6 +275,140 @@ describe('PlayerCharacterLayer', () => {
     });
     expect(layer.getPlayerCount()).toBe(1);
     expect(ctx.scene.getObjectByName('PlayerCharacter_remote')).toBeUndefined();
+
+    layer.dispose();
+  });
+
+  it('triggers single punch and buffers a smooth 2-hit combo via evt:player:attack', () => {
+    const ctx = createContext();
+    const layer = new PlayerCharacterLayer({
+      instantiateAsset: (key, overrides) => createFakeInstance(key, overrides),
+      subscribeAssetChanges: () => () => undefined,
+      getLocalCharacterOverrides: () => ({}),
+    });
+    layer.init(ctx);
+
+    const idleState = {
+      players: [
+        {
+          sessionId: 'local',
+          name: 'Alice',
+          color: '#2F855A',
+          x: 0,
+          y: 0.5,
+          z: 0,
+          action: 'idle' as const,
+          isLocal: true,
+        },
+      ],
+    };
+    layer.onStateChange(PLAYERS_KEY, idleState);
+
+    // Hit 1 triggered
+    layer.onEvent({ type: 'evt:player:attack', sessionId: 'local' });
+    // Advance past 18% of punch 1 (0.6s / 1.3x = 0.46s) and buffer Hit 2
+    layer.onTick(0.15, idleState);
+    layer.onEvent({ type: 'evt:player:attack', sessionId: 'local' });
+    // Advance past 54% combo cancel window -> blends into Attack_Punch_2
+    layer.onTick(0.15, idleState);
+    // Advance past end of Hit 2 -> returns cleanly to Idle
+    layer.onTick(0.3, idleState);
+    layer.onTick(0.3, idleState);
+
+    // Should also allow explicit remote comboStep === 2 without throwing
+    layer.onEvent({ type: 'evt:player:attack', sessionId: 'local', comboStep: 2 });
+    layer.onTick(0.05, idleState);
+
+    layer.dispose();
+  });
+
+  it('equips sword and bow into hand sockets dynamically and plays weapon attacks while moving', () => {
+    const ctx = createContext();
+    const layer = new PlayerCharacterLayer({
+      instantiateAsset: (key, overrides) => createFakeInstance(key, overrides),
+      subscribeAssetChanges: () => () => undefined,
+      getLocalCharacterOverrides: () => ({}),
+    });
+    layer.init(ctx);
+
+    layer.onStateChange(PLAYERS_KEY, {
+      players: [
+        {
+          sessionId: 'local',
+          name: 'Alice',
+          color: '#2F855A',
+          x: 0,
+          y: 0.5,
+          z: 0,
+          vx: 2.6,
+          vz: 0,
+          action: 'move',
+          weaponStyle: 'sword',
+          isLocal: true,
+        },
+      ],
+    });
+
+    const group = ctx.scene.getObjectByName('PlayerCharacter_local')!;
+    expect(group.getObjectByName('weapon_sword_iron')).toBeDefined();
+    expect(group.getObjectByName('weapon_bow_wood')).toBeUndefined();
+
+    layer.onEvent({ type: 'evt:player:attack', sessionId: 'local', weaponStyle: 'sword' });
+    layer.onTick(0.2, {
+      players: [
+        {
+          sessionId: 'local',
+          name: 'Alice',
+          color: '#2F855A',
+          x: 0.5,
+          y: 0.5,
+          z: 0,
+          vx: 2.6,
+          vz: 0,
+          action: 'move',
+          weaponStyle: 'sword',
+          isLocal: true,
+        },
+      ],
+    });
+
+    // Switch to bow -> unmounts sword and mounts bow on HandSocket.L
+    layer.onTick(0.2, {
+      players: [
+        {
+          sessionId: 'local',
+          name: 'Alice',
+          color: '#2F855A',
+          x: 0.8,
+          y: 0.5,
+          z: 0,
+          vx: 0,
+          vz: 0,
+          action: 'idle',
+          weaponStyle: 'bow',
+          isLocal: true,
+        },
+      ],
+    });
+    expect(group.getObjectByName('weapon_sword_iron')).toBeUndefined();
+    expect(group.getObjectByName('weapon_bow_wood')).toBeDefined();
+
+    layer.onEvent({ type: 'evt:player:attack', sessionId: 'local', weaponStyle: 'bow' });
+    layer.onTick(0.9, {
+      players: [
+        {
+          sessionId: 'local',
+          name: 'Alice',
+          color: '#2F855A',
+          x: 0.8,
+          y: 0.5,
+          z: 0,
+          action: 'idle',
+          weaponStyle: 'bow',
+          isLocal: true,
+        },
+      ],
+    });
 
     layer.dispose();
   });
