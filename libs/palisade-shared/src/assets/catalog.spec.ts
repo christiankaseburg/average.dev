@@ -44,6 +44,8 @@ describe('asset catalog', () => {
       'Attack_Sword_1',
       'Attack_Sword_2',
       'Attack_Bow_Shot',
+      'Attack_Mage_1',
+      'Attack_Mage_2',
     ]);
     expect(base?.preloadInMatch).toBe(true);
     expect(MATCH_PRELOAD_ASSET_KEYS).toContain(DEFAULT_CHARACTER_ASSET_KEY);

@@ -242,8 +242,10 @@ export function GameLobbyView({
           <Button
             size="sm"
             variant="outline"
-            borderColor="whiteAlpha.300"
-            color="stone.100"
+            bg="rgba(255, 255, 255, 0.08)"
+            borderColor="rgba(255, 255, 255, 0.28)"
+            color="#f4efe6"
+            _hover={{ bg: 'rgba(255, 255, 255, 0.16)' }}
             loading={isLoadingGames}
             onClick={onRefreshGames}
           >
@@ -272,11 +274,26 @@ export function GameLobbyView({
                 borderColor="whiteAlpha.200"
               >
                 <Box minW="0" flex="1">
-                  <Text fontWeight="600" color="stone.50">
-                    {game.gameName}
-                  </Text>
+                  <Flex align="center" gap={2} flexWrap="wrap">
+                    <Text fontWeight="600" color="stone.50">
+                      {game.gameName}
+                    </Text>
+                    <Badge
+                      size="xs"
+                      borderRadius="full"
+                      px={2}
+                      bg={
+                        game.phase === 'playing'
+                          ? 'rgba(214, 158, 46, 0.22)'
+                          : 'rgba(34, 197, 94, 0.2)'
+                      }
+                      color={game.phase === 'playing' ? 'banner.400' : '#86efac'}
+                    >
+                      {game.phase === 'playing' ? 'In Match' : 'Waiting in Lobby'}
+                    </Badge>
+                  </Flex>
                   <Text fontSize="xs" color="stone.200">
-                    ID: {game.roomId} · Host: {game.hostName || 'Unknown'} · {game.playerCount}/
+                    ID: {game.roomId} · Leader: {game.hostName || 'Unknown'} · {game.playerCount}/
                     {game.maxPlayers} players
                   </Text>
                 </Box>

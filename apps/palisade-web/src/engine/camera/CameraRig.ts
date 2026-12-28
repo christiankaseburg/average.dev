@@ -91,6 +91,10 @@ export class CameraRig {
     return this.activeMode.getCameraYaw();
   }
 
+  getAimPitch(): number {
+    return this.activeMode.getAimPitch?.() ?? 0;
+  }
+
   getMovementContext(): CameraMovementContext {
     return this.activeMode.getMovementContext();
   }

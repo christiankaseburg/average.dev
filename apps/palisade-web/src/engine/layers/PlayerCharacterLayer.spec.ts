@@ -63,8 +63,8 @@ function createFakeInstance(
   const runTrack = new THREE.VectorKeyframeTrack('.position', [0, 0.8], [0, 0, 0, 0, 0.1, 0]);
   const punch1Track = new THREE.VectorKeyframeTrack('.position', [0, 0.6], [0, 0, 0, 0.2, 0, 0]);
   const punch2Track = new THREE.VectorKeyframeTrack('.position', [0, 0.6], [0, 0, 0, -0.2, 0, 0]);
-  const sword1Track = new THREE.VectorKeyframeTrack('.position', [0, 0.77], [0, 0, 0, 0.3, 0, 0]);
-  const sword2Track = new THREE.VectorKeyframeTrack('.position', [0, 0.8], [0, 0, 0, -0.3, 0, 0]);
+  const sword1Track = new THREE.VectorKeyframeTrack('.position', [0, 1.2], [0, 0, 0, 0.3, 0, 0]);
+  const sword2Track = new THREE.VectorKeyframeTrack('.position', [0, 0.97], [0, 0, 0, -0.3, 0, 0]);
   const bowTrack = new THREE.VectorKeyframeTrack('.position', [0, 0.87], [0, 0, 0, 0, 0, 0.2]);
   const clips = [
     new THREE.AnimationClip('Idle', 1.0, [idleTrack]),
@@ -72,8 +72,8 @@ function createFakeInstance(
     new THREE.AnimationClip('Run', 0.8, [runTrack]),
     new THREE.AnimationClip('Attack_Punch_1', 0.6, [punch1Track]),
     new THREE.AnimationClip('Attack_Punch_2', 0.6, [punch2Track]),
-    new THREE.AnimationClip('Attack_Sword_1', 0.77, [sword1Track]),
-    new THREE.AnimationClip('Attack_Sword_2', 0.8, [sword2Track]),
+    new THREE.AnimationClip('Attack_Sword_1', 1.2, [sword1Track]),
+    new THREE.AnimationClip('Attack_Sword_2', 0.97, [sword2Track]),
     new THREE.AnimationClip('Attack_Bow_Shot', 0.87, [bowTrack]),
   ];
   return {
@@ -409,6 +409,113 @@ describe('PlayerCharacterLayer', () => {
         },
       ],
     });
+
+    layer.dispose();
+  });
+
+  it('buffers authoritative step 2 even at progress 0 and loops 1 -> 2 -> 1 -> 2 seamlessly during hold-attack', () => {
+    const ctx = createContext();
+    const layer = new PlayerCharacterLayer({
+      instantiateAsset: (key, overrides) => createFakeInstance(key, overrides),
+      subscribeAssetChanges: () => () => undefined,
+      getLocalCharacterOverrides: () => ({}),
+    });
+    layer.init(ctx);
+
+    const state = {
+      players: [
+        {
+          sessionId: 'local',
+          name: 'Alice',
+          color: '#2F855A',
+          x: 0,
+          y: 0.5,
+          z: 0,
+          action: 'idle' as const,
+          weaponStyle: 'sword' as const,
+          isLocal: true,
+        },
+      ],
+    };
+    layer.onStateChange(PLAYERS_KEY, state);
+
+    const entry = (
+      layer as unknown as {
+        entries: Map<string, { animationController: { getState: () => { activeClip: string | null } } }>;
+      }
+    ).entries.get('local');
+    expect(entry).toBeDefined();
+    if (!entry) {
+      return;
+    }
+    const activeClips: Array<string | null> = [];
+    const recordClip = () => {
+      const clip = entry.animationController.getState().activeClip;
+      if (activeClips[activeClips.length - 1] !== clip) {
+        activeClips.push(clip);
+      }
+    };
+
+    // Trigger Step 1, then immediately send buffered Step 2 at progress 0 (simulating mixer lag).
+    layer.onEvent({
+      type: 'evt:player:attack',
+      sessionId: 'local',
+      weaponStyle: 'sword',
+      comboStep: 1,
+      buffered: false,
+    });
+    recordClip();
+    layer.onEvent({
+      type: 'evt:player:attack',
+      sessionId: 'local',
+      weaponStyle: 'sword',
+      comboStep: 2,
+      buffered: true,
+    });
+    // Still plays Step 1 until comboCancelProgress (0.53 * 1.2s / 1.15 = 0.553s)
+    layer.onTick(0.25, state);
+    recordClip();
+    expect(entry.animationController.getState().activeClip).toBe('Attack_Sword_1');
+
+    // Cross comboCancelProgress -> transitions cleanly to Attack_Sword_2
+    layer.onTick(0.35, state);
+    recordClip();
+    expect(entry.animationController.getState().activeClip).toBe('Attack_Sword_2');
+
+    // At ~0.75 of Step 2 (well before 0.97 idle cutoff), trigger Cycle 2 Step 1
+    layer.onTick(0.62, state);
+    layer.onEvent({
+      type: 'evt:player:attack',
+      sessionId: 'local',
+      weaponStyle: 'sword',
+      comboStep: 1,
+      buffered: false,
+    });
+    recordClip();
+    expect(entry.animationController.getState().activeClip).toBe('Attack_Sword_1');
+
+    // Buffer Cycle 2 Step 2 right away and cross comboCancelProgress
+    layer.onEvent({
+      type: 'evt:player:attack',
+      sessionId: 'local',
+      weaponStyle: 'sword',
+      comboStep: 2,
+      buffered: true,
+    });
+    layer.onTick(0.6, state);
+    recordClip();
+    expect(entry.animationController.getState().activeClip).toBe('Attack_Sword_2');
+
+    // Release hold -> finishes full settle and returns smoothly to Idle
+    layer.onTick(0.95, state);
+    recordClip();
+    expect(activeClips).toEqual([
+      'Attack_Sword_1',
+      'Attack_Sword_2',
+      'Attack_Sword_1',
+      'Attack_Sword_2',
+      'Idle',
+    ]);
 
     layer.dispose();
   });

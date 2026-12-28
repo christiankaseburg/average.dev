@@ -1,5 +1,11 @@
 import * as THREE from 'three';
-import type { PlayerInputPayload } from '@average.dev/palisade-shared';
+import {
+  normalizeYaw,
+  type CharacterSocketName,
+  type PlayerInputPayload,
+  type Vec3,
+  type WeaponStyle,
+} from '@average.dev/palisade-shared';
 import type {
   CameraModeId,
   CameraMovementContext,
@@ -95,6 +101,14 @@ export class PalisadeEngine {
   private readonly resizeObserver: ResizeObserver | null;
   private readonly raycaster = new THREE.Raycaster();
   private readonly groundPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  private readonly aimReticle: THREE.Group;
+  private readonly aimReticleGeometries: THREE.BufferGeometry[] = [];
+  private readonly aimReticleMaterials: THREE.Material[] = [];
+  private readonly handlePointerMoveAim: (event: PointerEvent) => void;
+  private readonly handlePointerLeaveAim: () => void;
+  private lastPointerClientPos: { x: number; y: number } | null = null;
+  private lastAimPoint: Vec3 | null = null;
+  private buildInputActive = false;
 
   private localSimulationMode: LocalSimulationMode;
   private movementInputProvider: (() => MovementKeyState | null) | null;
@@ -151,6 +165,48 @@ export class PalisadeEngine {
         ? new ResizeObserver(() => this.handleResize())
         : null;
     this.resizeObserver?.observe(this.container);
+
+    // Lightweight ground aim reticle for 3/4 cursor aiming (zero React state churn)
+    this.aimReticle = new THREE.Group();
+    this.aimReticle.name = 'AimGroundReticle';
+    this.aimReticle.visible = false;
+    const outerRingGeo = new THREE.RingGeometry(0.28, 0.35, 24);
+    const outerRingMat = new THREE.MeshBasicMaterial({
+      color: '#f59e0b',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.72,
+      depthWrite: false,
+    });
+    const outerRing = new THREE.Mesh(outerRingGeo, outerRingMat);
+    outerRing.rotation.x = -Math.PI / 2;
+    const dotGeo = new THREE.CircleGeometry(0.06, 12);
+    const dotMat = new THREE.MeshBasicMaterial({
+      color: '#fde68a',
+      side: THREE.DoubleSide,
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+    });
+    const dot = new THREE.Mesh(dotGeo, dotMat);
+    dot.rotation.x = -Math.PI / 2;
+    dot.position.y = 0.002;
+    this.aimReticle.add(outerRing, dot);
+    this.aimReticleGeometries.push(outerRingGeo, dotGeo);
+    this.aimReticleMaterials.push(outerRingMat, dotMat);
+    this.scene.add(this.aimReticle);
+
+    this.handlePointerMoveAim = (event: PointerEvent): void => {
+      this.lastPointerClientPos = { x: event.clientX, y: event.clientY };
+      this.updateGroundAimReticle();
+    };
+    this.handlePointerLeaveAim = (): void => {
+      this.aimReticle.visible = false;
+    };
+    const canvasEl = this.renderer.domElement;
+    canvasEl?.addEventListener?.('pointermove', this.handlePointerMoveAim);
+    canvasEl?.addEventListener?.('pointerdown', this.handlePointerMoveAim);
+    canvasEl?.addEventListener?.('pointerleave', this.handlePointerLeaveAim);
   }
 
   dispatch(action: EngineAction): void {
@@ -159,15 +215,37 @@ export class PalisadeEngine {
     }
 
     switch (action.type) {
-      case 'world/playersSynced':
+      case 'world/playersSynced': {
         this.worldState = { ...this.worldState, players: action.players };
+        const local = findLocalPlayer(this.worldState);
+        if (local) {
+          this.localPredictor.setLocalAlive(
+            local.alive !== false && local.action !== 'downed'
+          );
+        }
         this.syncLocalPredictorFromWorldState(this.worldState);
         this.notifyStateChange(new Set<WorldStateKey>(['players']));
         break;
+      }
 
       case 'world/structuresSynced':
         this.worldState = { ...this.worldState, structures: action.structures };
         this.notifyStateChange(new Set<WorldStateKey>(['structures']));
+        break;
+
+      case 'world/projectilesSynced':
+        this.worldState = { ...this.worldState, projectiles: action.projectiles };
+        this.notifyStateChange(new Set<WorldStateKey>(['projectiles']));
+        break;
+
+      case 'world/npcsSynced':
+        this.worldState = { ...this.worldState, npcs: action.npcs };
+        this.notifyStateChange(new Set<WorldStateKey>(['npcs']));
+        break;
+
+      case 'world/aimPointUpdated':
+        this.worldState = { ...this.worldState, aimGroundPoint: action.point };
+        this.notifyStateChange(new Set<WorldStateKey>(['aimGroundPoint']));
         break;
 
       case 'build/previewUpdated':
@@ -198,6 +276,10 @@ export class PalisadeEngine {
         break;
 
       case 'build/inputModeChanged':
+        this.buildInputActive = action.active;
+        if (action.active) {
+          this.aimReticle.visible = false;
+        }
         this.cameraRig.setInputSuspended(action.active);
         break;
 
@@ -305,6 +387,157 @@ export class PalisadeEngine {
   }
 
   /**
+   * Computes aim yaw/pitch from pointer coordinates (3/4 ground raycast) or crosshair (OTS).
+   * Always uses Y = 0 ground plane so the shot direction matches the ground reticle exactly.
+   */
+  computeAimFromPointer(
+    clientX?: number,
+    clientY?: number
+  ): { aimYaw: number; aimPitch: number; aimPoint: Vec3 | null } {
+    if (typeof clientX === 'number' && typeof clientY === 'number') {
+      this.lastPointerClientPos = { x: clientX, y: clientY };
+    }
+    const modeId = this.cameraRig.getModeId();
+    const local = findLocalPlayer(this.getRenderWorldState());
+    if (modeId === 'third-person') {
+      const ctx = this.cameraRig.getMovementContext();
+      return {
+        aimYaw: ctx.facingYawOverride ?? normalizeYaw(ctx.cameraYaw + Math.PI),
+        aimPitch: this.cameraRig.getAimPitch(),
+        aimPoint: null,
+      };
+    }
+
+    let aimPoint: Vec3 | null = this.lastAimPoint;
+    const pointer =
+      typeof clientX === 'number' && typeof clientY === 'number'
+        ? { x: clientX, y: clientY }
+        : this.lastPointerClientPos;
+    if (pointer) {
+      const ground = this.screenToGroundPoint(pointer.x, pointer.y);
+      if (ground) {
+        aimPoint = { x: ground.x, y: 0.03, z: ground.z };
+        this.lastAimPoint = aimPoint;
+      }
+    }
+
+    if (!local || !aimPoint) {
+      return {
+        aimYaw: local?.rotationY ?? 0,
+        aimPitch: 0,
+        aimPoint,
+      };
+    }
+
+    const dx = aimPoint.x - local.x;
+    const dz = aimPoint.z - local.z;
+    if (Math.hypot(dx, dz) < 0.05) {
+      return {
+        aimYaw: local.rotationY ?? 0,
+        aimPitch: 0,
+        aimPoint,
+      };
+    }
+
+    return {
+      aimYaw: normalizeYaw(Math.atan2(dx, dz)),
+      aimPitch: 0,
+      aimPoint,
+    };
+  }
+
+  /**
+   * Re-evaluates aim using the latest known cursor screen coordinates and current camera/player pose.
+   */
+  computeCurrentAim(): { aimYaw: number; aimPitch: number; aimPoint: Vec3 | null } {
+    return this.computeAimFromPointer(
+      this.lastPointerClientPos?.x,
+      this.lastPointerClientPos?.y
+    );
+  }
+
+  isLocalAttacking(): boolean {
+    return this.localPredictor.isAttackAimLocked();
+  }
+
+  updateLocalAttackAim(aimYaw: number): void {
+    this.localPredictor.updateAttackAimYaw(aimYaw);
+  }
+
+  private updateGroundAimReticle(): void {
+    if (
+      this.buildInputActive ||
+      this.cameraRig.getModeId() !== 'three-quarter' ||
+      !this.lastPointerClientPos
+    ) {
+      this.aimReticle.visible = false;
+      return;
+    }
+    const ground = this.screenToGroundPoint(
+      this.lastPointerClientPos.x,
+      this.lastPointerClientPos.y
+    );
+    if (!ground) {
+      this.aimReticle.visible = false;
+      return;
+    }
+    this.lastAimPoint = { x: ground.x, y: 0.03, z: ground.z };
+    this.aimReticle.position.set(ground.x, 0.03, ground.z);
+    this.aimReticle.visible = true;
+  }
+
+  getPlayerSocketWorldPosition(
+    sessionId: string,
+    socketName: CharacterSocketName
+  ): Vec3 | null {
+    const layer = this.layers.find((entry) => entry.id === 'players') as
+      | (SceneLayer & {
+          getSocketWorldPosition?: (id: string, socket: string) => Vec3 | null;
+        })
+      | undefined;
+    return layer?.getSocketWorldPosition?.(sessionId, socketName) ?? null;
+  }
+
+  getLocalPlayerPosition(): Vec3 | null {
+    const local = findLocalPlayer(this.getRenderWorldState());
+    return local ? { x: local.x, y: local.y, z: local.z } : null;
+  }
+
+  /**
+   * Attempts to trigger or buffer a local attack strictly gated by animation cadence.
+   * Returns null when spam-clicking faster than animation speed.
+   */
+  tryTriggerLocalAttack(
+    sessionId: string,
+    weaponStyle: WeaponStyle,
+    aimYaw?: number
+  ): { step: 1 | 2; comboDelaySeconds: number } | null {
+    if (this.disposed || this.localSimulationMode === 'none') {
+      return null;
+    }
+    const step = this.localPredictor.triggerAttack(weaponStyle, undefined, aimYaw);
+    if (step === null) {
+      return null;
+    }
+    const buffered = step === 2 && this.localPredictor.isComboBuffered();
+    const comboDelaySeconds = buffered
+      ? this.localPredictor.getBufferedComboDelaySeconds()
+      : 0;
+    this.emitEvent(
+      {
+        type: 'evt:player:attack',
+        sessionId,
+        comboStep: step,
+        buffered,
+        weaponStyle,
+        aimYaw,
+      },
+      true
+    );
+    return { step, comboDelaySeconds };
+  }
+
+  /**
    * Intersects a viewport client coordinate with registered layers implementing pickStructure().
    */
   screenToStructureId(clientX: number, clientY: number): string | null {
@@ -401,6 +634,19 @@ export class PalisadeEngine {
     this.resizeObserver?.disconnect();
     this.cameraRig.dispose();
     this.uiListeners.clear();
+    const canvasEl = this.renderer.domElement;
+    canvasEl?.removeEventListener?.('pointermove', this.handlePointerMoveAim);
+    canvasEl?.removeEventListener?.('pointerdown', this.handlePointerMoveAim);
+    canvasEl?.removeEventListener?.('pointerleave', this.handlePointerLeaveAim);
+    this.scene.remove(this.aimReticle);
+    for (const geo of this.aimReticleGeometries) {
+      geo.dispose();
+    }
+    for (const mat of this.aimReticleMaterials) {
+      mat.dispose();
+    }
+    this.aimReticleGeometries.length = 0;
+    this.aimReticleMaterials.length = 0;
 
     for (let i = this.layers.length - 1; i >= 0; i -= 1) {
       this.layers[i].dispose();
@@ -542,6 +788,11 @@ export class PalisadeEngine {
       },
       dtSeconds
     );
+    this.updateGroundAimReticle();
+    if (this.localPredictor.isAttackAimLocked()) {
+      const liveAim = this.computeCurrentAim();
+      this.localPredictor.updateAttackAimYaw(liveAim.aimYaw);
+    }
   }
 
   private notifyStateChange(changed: ReadonlySet<WorldStateKey>): void {
@@ -553,13 +804,18 @@ export class PalisadeEngine {
     }
   }
 
-  private emitEvent(event: EngineEvent): void {
-    if (event.type === 'evt:player:attack' && this.localSimulationMode !== 'none') {
+  private emitEvent(event: EngineEvent, skipLocalAttackPrediction = false): void {
+    if (
+      !skipLocalAttackPrediction &&
+      event.type === 'evt:player:attack' &&
+      this.localSimulationMode !== 'none'
+    ) {
       const localPlayer = findLocalPlayer(this.worldState);
       if (localPlayer && event.sessionId === localPlayer.sessionId) {
         this.localPredictor.triggerAttack(
           event.weaponStyle ?? localPlayer.weaponStyle ?? 'unarmed',
-          event.comboStep
+          event.comboStep,
+          event.aimYaw
         );
       }
     }

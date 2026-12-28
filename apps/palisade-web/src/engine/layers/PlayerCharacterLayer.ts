@@ -11,6 +11,7 @@ import {
   type CombatAttackStep,
   type ModelInstanceOverrides,
   type PlayerAction,
+  type Vec3,
   type WeaponStyle,
 } from '@average.dev/palisade-shared';
 import { assetManager } from '../../assets/AssetManager';
@@ -52,6 +53,8 @@ interface PlayerCharacterEntry {
   activeAttackStyle: WeaponStyle | null;
   activeComboStep: 1 | 2 | null;
   bufferedCombo: boolean;
+  hitFlashSeconds: number;
+  downedBlend: number;
 }
 
 export interface PlayerCharacterLayerOptions {
@@ -65,9 +68,10 @@ export interface PlayerCharacterLayerOptions {
 }
 
 const REMOTE_INTERPOLATION_SPEED = 15;
-const LOCAL_ROTATION_SPEED = 24;
+const LOCAL_ROTATION_SPEED = 36;
 const CLIP_FADE_SECONDS = 0.12;
-const IDLE_RETURN_FADE_SECONDS = 0.16;
+const IDLE_RETURN_FADE_SECONDS = 0.22;
+const MOVE_RETURN_FADE_SECONDS = 0.2;
 const LAYER_TRANSITION_SECONDS = 0.08;
 
 function dampAngle(current: number, target: number, alpha: number): number {
@@ -152,7 +156,7 @@ function playCombatStepClip(
 export class PlayerCharacterLayer implements SceneLayer {
   readonly id = 'player-characters';
   readonly subscribedStates = ['players'] as const;
-  readonly subscribedEvents = ['evt:player:attack'] as const;
+  readonly subscribedEvents = ['evt:player:attack', 'evt:combat:hit'] as const;
 
   private readonly assetKey: string;
   private readonly instantiateAsset: (
@@ -203,6 +207,14 @@ export class PlayerCharacterLayer implements SceneLayer {
   }
 
   onEvent(event: EngineEvent): void {
+    if (event.type === 'evt:combat:hit') {
+      const targetEntry = this.entries.get(event.payload.targetId);
+      if (targetEntry) {
+        targetEntry.hitFlashSeconds = 0.14;
+        this.applyHitFlash(targetEntry, 1);
+      }
+      return;
+    }
     if (event.type !== 'evt:player:attack') {
       return;
     }
@@ -215,7 +227,44 @@ export class PlayerCharacterLayer implements SceneLayer {
       entry.weaponStyle = style;
       this.syncWeaponEquipment(entry, style);
     }
-    this.triggerAttack(entry, style, event.comboStep);
+    this.triggerAttack(entry, style, event.comboStep, event.buffered);
+  }
+
+  getSocketWorldPosition(sessionId: string, socketName: string): Vec3 | null {
+    const entry = this.entries.get(sessionId);
+    if (!entry) {
+      return null;
+    }
+    entry.group.updateMatrixWorld(true);
+    const socket = entry.modelInstance.root.getObjectByName(socketName);
+    if (!socket) {
+      return null;
+    }
+    const worldPos = new THREE.Vector3();
+    socket.getWorldPosition(worldPos);
+    return { x: worldPos.x, y: worldPos.y, z: worldPos.z };
+  }
+
+  getVisualPosition(sessionId: string): Vec3 | null {
+    const entry = this.entries.get(sessionId);
+    if (!entry) {
+      return null;
+    }
+    return { x: entry.currentX, y: entry.currentY, z: entry.currentZ };
+  }
+
+  private applyHitFlash(entry: PlayerCharacterEntry, intensity: number): void {
+    entry.modelInstance.root.traverse((obj) => {
+      if (!(obj instanceof THREE.Mesh)) {
+        return;
+      }
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const mat of mats) {
+        if ('emissive' in mat && mat.emissive instanceof THREE.Color) {
+          mat.emissive.setRGB(0.85 * intensity, 0.12 * intensity, 0.12 * intensity);
+        }
+      }
+    });
   }
 
   onTick(dtSeconds: number, state: WorldRenderState): void {
@@ -247,13 +296,34 @@ export class PlayerCharacterLayer implements SceneLayer {
   private triggerAttack(
     entry: PlayerCharacterEntry,
     weaponStyle: WeaponStyle,
-    explicitComboStep?: 1 | 2
+    explicitComboStep?: 1 | 2,
+    buffered?: boolean
   ): void {
     const profile = getCombatWeaponProfile(weaponStyle);
     const isMoving = entry.action === 'move';
     const walkTimeScale = entry.animationController.isLayered() ? 1 : 0.9;
+    const step1 = getCombatAttackStep(weaponStyle, 1);
+
+    if (
+      buffered &&
+      profile.steps.length > 1 &&
+      entry.activeComboStep === 1 &&
+      entry.activeAttackStyle === weaponStyle
+    ) {
+      entry.bufferedCombo = true;
+      return;
+    }
 
     if (explicitComboStep === 2 && profile.steps.length > 1) {
+      if (
+        !buffered &&
+        entry.activeComboStep === 1 &&
+        entry.activeAttackStyle === weaponStyle &&
+        entry.animationController.getActiveProgress() < (step1.comboCancelProgress ?? 0.55)
+      ) {
+        entry.bufferedCombo = true;
+        return;
+      }
       const step2 = getCombatAttackStep(weaponStyle, 2);
       if (
         playCombatStepClip(entry.animationController, step2, step2.crossFadeSeconds, {
@@ -268,10 +338,11 @@ export class PlayerCharacterLayer implements SceneLayer {
       return;
     }
 
-    if (entry.activeComboStep === null || entry.activeAttackStyle !== weaponStyle) {
-      const step1 = getCombatAttackStep(weaponStyle, 1);
+    if (explicitComboStep === 1) {
+      const fadeSeconds =
+        entry.activeComboStep !== null ? step1.crossFadeSeconds : step1.fadeInSeconds;
       if (
-        playCombatStepClip(entry.animationController, step1, step1.fadeInSeconds, {
+        playCombatStepClip(entry.animationController, step1, fadeSeconds, {
           isMoving,
           walkTimeScale,
         })
@@ -283,11 +354,32 @@ export class PlayerCharacterLayer implements SceneLayer {
       return;
     }
 
-    if (profile.steps.length > 1 && entry.activeComboStep === 1) {
-      const step1 = getCombatAttackStep(weaponStyle, 1);
-      if (entry.animationController.getActiveProgress() >= step1.comboBufferMinProgress) {
-        entry.bufferedCombo = true;
+    if (
+      entry.activeComboStep === null ||
+      entry.activeAttackStyle !== weaponStyle ||
+      entry.activeComboStep === 2
+    ) {
+      const fadeSeconds =
+        entry.activeComboStep === 2 ? step1.crossFadeSeconds : step1.fadeInSeconds;
+      if (
+        playCombatStepClip(entry.animationController, step1, fadeSeconds, {
+          isMoving,
+          walkTimeScale,
+        })
+      ) {
+        entry.activeAttackStyle = weaponStyle;
+        entry.activeComboStep = 1;
+        entry.bufferedCombo = false;
       }
+      return;
+    }
+
+    if (
+      profile.steps.length > 1 &&
+      entry.activeComboStep === 1 &&
+      entry.animationController.getActiveProgress() >= step1.comboBufferMinProgress
+    ) {
+      entry.bufferedCombo = true;
     }
   }
 
@@ -438,6 +530,8 @@ export class PlayerCharacterLayer implements SceneLayer {
       activeAttackStyle: null,
       activeComboStep: null,
       bufferedCombo: false,
+      hitFlashSeconds: 0,
+      downedBlend: action === 'downed' ? 1 : 0,
     };
     this.syncWeaponEquipment(entry, weaponStyle);
     return entry;
@@ -497,9 +591,38 @@ export class PlayerCharacterLayer implements SceneLayer {
       this.syncWeaponEquipment(entry, nextWeaponStyle);
     }
 
-    const nextAction: PlayerAction = player.action ?? 'idle';
+    const nextAction: PlayerAction =
+      player.alive === false ? 'downed' : (player.action ?? 'idle');
     if (dtSeconds > 0) {
       entry.animationController.update(dtSeconds);
+      if (entry.hitFlashSeconds > 0) {
+        entry.hitFlashSeconds = Math.max(0, entry.hitFlashSeconds - dtSeconds);
+        this.applyHitFlash(entry, entry.hitFlashSeconds / 0.14);
+      }
+    }
+
+    const downedTarget = nextAction === 'downed' ? 1 : 0;
+    if (entry.downedBlend !== downedTarget) {
+      const blendAlpha = dtSeconds > 0 ? Math.min(1, dtSeconds * 8) : 1;
+      entry.downedBlend += (downedTarget - entry.downedBlend) * blendAlpha;
+      if (Math.abs(downedTarget - entry.downedBlend) < 0.01) {
+        entry.downedBlend = downedTarget;
+      }
+      entry.modelInstance.root.rotation.x = -entry.downedBlend * (Math.PI / 2 - 0.08);
+      entry.modelInstance.root.position.y =
+        -PLAYER_BOX_CONFIG.yOffset + entry.downedBlend * 0.16;
+    }
+
+    if (nextAction === 'downed') {
+      entry.activeAttackStyle = null;
+      entry.activeComboStep = null;
+      entry.bufferedCombo = false;
+      entry.equipmentController.updateBowDraw(0, false);
+      if (entry.action !== 'downed') {
+        entry.action = 'downed';
+        playActionClip(entry.animationController, 'idle', CLIP_FADE_SECONDS);
+      }
+      return;
     }
 
     if (entry.activeComboStep !== null && entry.activeAttackStyle !== null) {
@@ -555,7 +678,7 @@ export class PlayerCharacterLayer implements SceneLayer {
       isMovingNow &&
       !entry.bufferedCombo;
     const attackEnded =
-      !stillPlaying || progress >= (isMovingNow ? 0.99 : 0.95);
+      !stillPlaying || progress >= (isMovingNow ? 0.99 : 0.97);
 
     if (allowMoveCancel || attackEnded) {
       entry.activeAttackStyle = null;
@@ -563,7 +686,7 @@ export class PlayerCharacterLayer implements SceneLayer {
       entry.bufferedCombo = false;
       entry.action = nextAction;
       entry.equipmentController.updateBowDraw(0, false);
-      const returnFade = isMovingNow ? CLIP_FADE_SECONDS : IDLE_RETURN_FADE_SECONDS;
+      const returnFade = isMovingNow ? MOVE_RETURN_FADE_SECONDS : IDLE_RETURN_FADE_SECONDS;
       playActionClip(entry.animationController, nextAction, returnFade);
       return;
     }

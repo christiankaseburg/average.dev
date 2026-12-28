@@ -312,4 +312,57 @@ describe('PalisadeEngine', () => {
     expect(engine.getContainerElement()).toBe(container);
     engine.dispose();
   });
+
+  it('emits authoritative comboStep and buffered flag across continuous tryTriggerLocalAttack cycles', () => {
+    const container = document.createElement('div');
+    const playerSpy = createSpyLayer('players', {
+      subscribedStates: ['players'],
+      subscribedEvents: ['evt:player:attack'],
+    });
+    const engine = new PalisadeEngine({
+      container,
+      layers: [playerSpy.layer],
+      enableControls: false,
+      localSimulationMode: 'local',
+      rendererFactory: () => createStubRenderer(),
+    });
+    engine.setMovementInputProvider(() => ({
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+    }));
+    engine.dispatch({
+      type: 'world/playersSynced',
+      players: [
+        {
+          sessionId: 'local',
+          name: 'Alice',
+          color: '#2F855A',
+          x: 0,
+          y: 0.5,
+          z: 0,
+          weaponStyle: 'sword',
+          isLocal: true,
+        },
+      ],
+    });
+
+    const emitted: Array<{ comboStep?: 1 | 2; buffered?: boolean }> = [];
+    playerSpy.onEvent.mockImplementation((ev: { comboStep?: 1 | 2; buffered?: boolean }) => {
+      emitted.push({ comboStep: ev.comboStep, buffered: ev.buffered });
+    });
+
+    for (let i = 0; i < 200 && emitted.length < 3; i += 1) {
+      engine.renderFrame(1 / 60);
+      engine.tryTriggerLocalAttack('local', 'sword', 0);
+    }
+
+    expect(emitted).toEqual([
+      { comboStep: 1, buffered: false },
+      { comboStep: 2, buffered: true },
+      { comboStep: 1, buffered: false },
+    ]);
+    engine.dispose();
+  });
 });

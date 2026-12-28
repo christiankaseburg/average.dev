@@ -25,6 +25,7 @@ vi.mock('../../../assets/AssetManager', () => ({
 
 vi.mock('react-router-dom', () => ({
   useNavigate: () => navigateMock,
+  useLocation: () => ({ state: null }),
 }));
 
 vi.mock('../../../context/GameSessionContext', () => ({

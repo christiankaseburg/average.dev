@@ -1,5 +1,12 @@
 import { MapSchema, Schema, type } from '@colyseus/schema';
-import type { PlayerAction, WeaponStyle } from '@average.dev/palisade-shared';
+import {
+  PLAYER_MAX_HP,
+  type CharacterBuildType,
+  type ConnectionQuality,
+  type PlayerAction,
+  type RoomPhase,
+  type WeaponStyle,
+} from '@average.dev/palisade-shared';
 
 export class PlayerSchema extends Schema {
   @type('string') sessionId = '';
@@ -13,6 +20,15 @@ export class PlayerSchema extends Schema {
   @type('float32') vz = 0;
   @type('string') action: PlayerAction = 'idle';
   @type('string') weaponStyle: WeaponStyle = 'unarmed';
+  @type('uint8') hp = PLAYER_MAX_HP;
+  @type('uint8') maxHp = PLAYER_MAX_HP;
+  @type('boolean') alive = true;
+  @type('string') buildType: CharacterBuildType = 'regular';
+  @type('boolean') ready = false;
+  @type('boolean') hasChosenBuild = false;
+  @type('string') selectedProjectileId = 'wood_arrow';
+  @type('uint16') pingMs = 0;
+  @type('string') connectionQuality: ConnectionQuality = 'good';
   @type('uint32') lastInputSeq = 0;
   @type('uint16') joinOrder = 0;
   @type('boolean') connected = true;
@@ -29,10 +45,40 @@ export class StructureSchema extends Schema {
   @type('float64') createdAt = 0;
 }
 
+export class ProjectileSchema extends Schema {
+  @type('string') id = '';
+  @type('string') definitionId = '';
+  @type('string') ownerId = '';
+  @type('float32') x = 0;
+  @type('float32') y = 0;
+  @type('float32') z = 0;
+  @type('float32') vx = 0;
+  @type('float32') vy = 0;
+  @type('float32') vz = 0;
+  @type('float64') createdAtMs = 0;
+}
+
+export class NpcSchema extends Schema {
+  @type('string') id = '';
+  @type('string') name = '';
+  @type('string') kind: 'training_dummy' | 'npc' = 'npc';
+  @type('float32') x = 0;
+  @type('float32') y = 0.5;
+  @type('float32') z = 0;
+  @type('float32') rotationY = 0;
+  @type('uint8') hp = PLAYER_MAX_HP;
+  @type('uint8') maxHp = PLAYER_MAX_HP;
+  @type('boolean') alive = true;
+}
+
 export class PalisadeState extends Schema {
   @type('string') gameName = '';
   @type('string') hostSessionId = '';
+  @type('string') phase: RoomPhase = 'lobby';
+  @type('uint16') roundNumber = 1;
   @type('float64') createdAt = 0;
   @type({ map: PlayerSchema }) players = new MapSchema<PlayerSchema>();
   @type({ map: StructureSchema }) structures = new MapSchema<StructureSchema>();
+  @type({ map: ProjectileSchema }) projectiles = new MapSchema<ProjectileSchema>();
+  @type({ map: NpcSchema }) npcs = new MapSchema<NpcSchema>();
 }

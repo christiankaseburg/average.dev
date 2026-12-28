@@ -59,7 +59,9 @@ export interface GameRoomViewProps {
   isBuildMode?: boolean;
   isChatOpen?: boolean;
   canDeleteSelectedStructure?: boolean;
+  healthBarSlot?: ReactNode;
   weaponBarSlot?: ReactNode;
+  overlaySlot?: ReactNode;
   viewport?: ReactNode;
   onRetryPreload?: () => void;
   onToggleBuildMode?: () => void;
@@ -101,7 +103,9 @@ export function GameRoomView({
   isBuildMode = false,
   isChatOpen = true,
   canDeleteSelectedStructure = false,
+  healthBarSlot,
   weaponBarSlot,
+  overlaySlot,
   viewport,
   onRetryPreload,
   onToggleBuildMode = () => undefined,
@@ -358,6 +362,7 @@ export function GameRoomView({
         selectedPlacedStructureId={selectedPlacedStructureId}
         topLeftSlot={roomInfoCard}
         topRightExtraSlot={roomActions}
+        healthBarSlot={healthBarSlot}
         weaponBarSlot={weaponBarSlot}
         bottomExtraSlot={rosterPill}
         isPointerLocked={isPointerLocked}
@@ -380,6 +385,7 @@ export function GameRoomView({
         onChangeFilter={onChangeChatFilter}
         onSendMessage={onSendChatMessage}
       />
+      {overlaySlot}
     </Box>
   );
 }

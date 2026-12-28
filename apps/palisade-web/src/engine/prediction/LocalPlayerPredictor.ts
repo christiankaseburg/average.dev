@@ -1,7 +1,10 @@
 import {
   SIM_RATE_HZ,
   createCombatSlowdownState,
+  getBufferedComboStartDelaySeconds,
+  getCombatAttackStep,
   getCombatMoveSpeedMultiplier,
+  normalizeYaw,
   resetCombatSlowdownState,
   stepCombatSlowdown,
   stepPlayerMovement,
@@ -50,6 +53,9 @@ export class LocalPlayerPredictor {
   private pendingInputs: PendingInput[] = [];
   private lastRecordedInputMs: number | null = null;
   private readonly combatState = createCombatSlowdownState('unarmed');
+  private attackAimYaw: number | null = null;
+  private attackAimTimerSeconds = 0;
+  private localAlive = true;
 
   syncFromSpawn(player: RenderPlayerCharacter): void {
     if (this.state && this.state.sessionId === player.sessionId) {
@@ -71,14 +77,75 @@ export class LocalPlayerPredictor {
     resetCombatSlowdownState(this.combatState);
   }
 
-  triggerAttack(weaponStyle: WeaponStyle, explicitComboStep?: 1 | 2): void {
-    if (!this.state) {
+  triggerAttack(
+    weaponStyle: WeaponStyle,
+    explicitComboStep?: 1 | 2,
+    aimYaw?: number
+  ): 1 | 2 | null {
+    if (!this.state || !this.localAlive) {
+      return null;
+    }
+    const stepNumber = triggerCombatAttack(this.combatState, weaponStyle, explicitComboStep);
+    if (stepNumber === null) {
+      return null;
+    }
+    if (typeof aimYaw === 'number' && Number.isFinite(aimYaw)) {
+      const normalized = normalizeYaw(aimYaw);
+      const step = getCombatAttackStep(weaponStyle, stepNumber);
+      const timeScale = step.timeScale > 0 ? step.timeScale : 1;
+      const comboDelay =
+        stepNumber === 2 && this.combatState.bufferedNext
+          ? getBufferedComboStartDelaySeconds(this.combatState)
+          : 0;
+      const releaseSeconds = step.delivery.releaseOffsetSeconds / timeScale;
+      const readySeconds =
+        (step.clipDurationSeconds / timeScale) * (step.attackReadyProgress ?? 0.94);
+      this.attackAimYaw = normalized;
+      this.attackAimTimerSeconds =
+        comboDelay + Math.max(readySeconds, releaseSeconds + 0.14);
+      this.state.rotationY = normalized;
+    }
+    return stepNumber;
+  }
+
+  isAttackAimLocked(): boolean {
+    return this.attackAimTimerSeconds > 0 || this.combatState.activeStep !== null;
+  }
+
+  updateAttackAimYaw(aimYaw: number): void {
+    if (!this.state || !this.isAttackAimLocked() || !Number.isFinite(aimYaw)) {
       return;
     }
-    triggerCombatAttack(this.combatState, weaponStyle, explicitComboStep);
+    const normalized = normalizeYaw(aimYaw);
+    this.attackAimYaw = normalized;
+    this.state.rotationY = normalized;
+  }
+
+  getBufferedComboDelaySeconds(): number {
+    return getBufferedComboStartDelaySeconds(this.combatState);
+  }
+
+  isComboBuffered(): boolean {
+    return this.combatState.bufferedNext;
+  }
+
+  setLocalAlive(alive: boolean): void {
+    this.localAlive = alive;
+    if (!alive && this.state) {
+      this.state.vx = 0;
+      this.state.vz = 0;
+      this.state.action = 'downed';
+      this.attackAimYaw = null;
+      this.attackAimTimerSeconds = 0;
+      resetCombatSlowdownState(this.combatState);
+    } else if (alive && this.state && this.state.action === 'downed') {
+      this.state.action = 'idle';
+    }
   }
 
   resetCombatState(): void {
+    this.attackAimYaw = null;
+    this.attackAimTimerSeconds = 0;
     resetCombatSlowdownState(this.combatState);
   }
 
@@ -90,8 +157,21 @@ export class LocalPlayerPredictor {
     if (!this.state) {
       return;
     }
+    if (!this.localAlive) {
+      this.state.vx = 0;
+      this.state.vz = 0;
+      this.state.action = 'downed';
+      return;
+    }
     const moveSpeedMultiplier = stepCombatSlowdown(this.combatState, dtSeconds);
     stepPlayerMovement(this.state, input, dtSeconds, { moveSpeedMultiplier });
+    if (this.attackAimTimerSeconds > 0 && this.attackAimYaw !== null) {
+      this.attackAimTimerSeconds = Math.max(0, this.attackAimTimerSeconds - dtSeconds);
+      this.state.rotationY = this.attackAimYaw;
+      if (this.attackAimTimerSeconds <= 0) {
+        this.attackAimYaw = null;
+      }
+    }
   }
 
   // [CAMERA_VIEW: third-person]
@@ -166,6 +246,9 @@ export class LocalPlayerPredictor {
     if (errorDist > 0.001) {
       this.state.x += errX * SMOOTH_CORRECTION_FACTOR;
       this.state.z += errZ * SMOOTH_CORRECTION_FACTOR;
+    }
+    if (this.attackAimTimerSeconds > 0 && this.attackAimYaw !== null) {
+      this.state.rotationY = this.attackAimYaw;
     }
   }
 

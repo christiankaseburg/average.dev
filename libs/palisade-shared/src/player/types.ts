@@ -1,6 +1,6 @@
-import type { WeaponStyle } from './combat';
+import type { CharacterBuildType, ConnectionQuality, WeaponStyle } from './combat';
 
-export type PlayerAction = 'idle' | 'move' | 'attack';
+export type PlayerAction = 'idle' | 'move' | 'attack' | 'downed';
 
 export interface PlayerInputPayload {
   forward: boolean;
@@ -10,6 +10,8 @@ export interface PlayerInputPayload {
   cameraYaw: number;
   // [CAMERA_VIEW: third-person]
   aimRotationY?: number;
+  aimYaw?: number;
+  aimPitch?: number;
   seq?: number;
 }
 
@@ -25,6 +27,15 @@ export interface PlayerBoxSnapshot {
   vz: number;
   action: PlayerAction;
   weaponStyle?: WeaponStyle;
+  hp: number;
+  maxHp: number;
+  alive: boolean;
+  buildType: CharacterBuildType;
+  ready: boolean;
+  hasChosenBuild: boolean;
+  selectedProjectileId: string;
+  pingMs: number;
+  connectionQuality: ConnectionQuality;
   lastInputSeq: number;
   joinOrder: number;
   connected: boolean;

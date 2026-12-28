@@ -132,6 +132,11 @@ export class ThirdPersonCameraMode implements CameraMode {
     return normalizeYaw(this.yaw);
   }
 
+  getAimPitch(): number {
+    // Positive pitch in OTS orbits camera below looking upward; align projectile aim vertically.
+    return -this.pitch;
+  }
+
   getAimRotationY(): number {
     // Camera looks along (-sin(yaw), -cos(yaw)); player +Z visor faces (sin(rotY), cos(rotY)).
     return normalizeYaw(this.yaw + Math.PI);

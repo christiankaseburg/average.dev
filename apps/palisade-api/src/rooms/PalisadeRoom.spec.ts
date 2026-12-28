@@ -11,27 +11,42 @@ import { PalisadeRoom } from './PalisadeRoom';
 
 type MessageHandler = (client: Client, message: unknown) => void;
 
-type MockClient = Client & { send: ReturnType<typeof vi.fn> };
+type MockClient = Client & {
+  send: ReturnType<typeof vi.fn>;
+  leave: ReturnType<typeof vi.fn>;
+};
 
 function createMockClient(sessionId: string): MockClient {
-  return { sessionId, send: vi.fn() } as unknown as MockClient;
+  return {
+    sessionId,
+    send: vi.fn(),
+    leave: vi.fn().mockResolvedValue(undefined),
+  } as unknown as MockClient;
 }
 
 function createTestableRoom(): {
   room: PalisadeRoom;
+  clients: MockClient[];
   disconnectSpy: ReturnType<typeof vi.fn>;
   setMetadataSpy: ReturnType<typeof vi.fn>;
   broadcastSpy: ReturnType<typeof vi.fn>;
   sendMessage: (type: string, client: Client, payload: unknown) => void;
   tick: (deltaMs: number) => void;
+  joinClient: (client: MockClient, options?: { playerName?: string }) => void;
+  readyAndStart: (
+    host: MockClient,
+    players: Array<{ client: MockClient; buildType?: 'regular' | 'mage' }>
+  ) => void;
 } {
   const room = new PalisadeRoom();
+  const clients: MockClient[] = [];
   const disconnectSpy = vi.fn().mockResolvedValue(undefined);
   const setMetadataSpy = vi.fn().mockResolvedValue(undefined);
   const broadcastSpy = vi.fn();
   const messageHandlers = new Map<string, MessageHandler>();
   let simulationCallback: ((deltaMs: number) => void) | null = null;
 
+  (room as unknown as { clients: MockClient[] }).clients = clients;
   room.setMetadata = setMetadataSpy;
   room.disconnect = disconnectSpy;
   room.broadcast = broadcastSpy as PalisadeRoom['broadcast'];
@@ -46,16 +61,32 @@ function createTestableRoom(): {
     simulationCallback = callback;
   }) as PalisadeRoom['setSimulationInterval'];
 
+  const sendMessage = (type: string, client: Client, payload: unknown) => {
+    messageHandlers.get(type)?.(client, payload);
+  };
+
   return {
     room,
+    clients,
     disconnectSpy,
     setMetadataSpy,
     broadcastSpy,
-    sendMessage: (type: string, client: Client, payload: unknown) => {
-      messageHandlers.get(type)?.(client, payload);
-    },
+    sendMessage,
     tick: (deltaMs: number) => {
       simulationCallback?.(deltaMs);
+    },
+    joinClient: (client: MockClient, options = {}) => {
+      clients.push(client);
+      room.onJoin(client, options);
+    },
+    readyAndStart: (host, players) => {
+      for (const entry of players) {
+        sendMessage(CLIENT_COMMANDS.LOBBY_READY, entry.client, {
+          buildType: entry.buildType ?? 'regular',
+          ready: true,
+        });
+      }
+      sendMessage(CLIENT_COMMANDS.LOBBY_START, host, {});
     },
   };
 }
@@ -124,13 +155,14 @@ describe('PalisadeRoom', () => {
   });
 
   it('moves players on simulation ticks from sanitized cmd:player:input messages', () => {
-    const { room, sendMessage, tick } = createTestableRoom();
+    const { room, sendMessage, tick, readyAndStart } = createTestableRoom();
     room.onCreate({ gameName: 'Move Keep' });
 
     const alice = createMockClient('sess-1');
     const bob = createMockClient('sess-2');
     room.onJoin(alice, { playerName: 'Alice' });
     room.onJoin(bob, { playerName: 'Bob' });
+    readyAndStart(alice, [{ client: alice }, { client: bob }]);
 
     const bobInitialX = room.state.players.get('sess-2')!.x;
     const bobInitialZ = room.state.players.get('sess-2')!.z;
@@ -179,7 +211,7 @@ describe('PalisadeRoom', () => {
   });
 
   it('isolates multiple players, clamps to map bounds, and ignores unknown clients', async () => {
-    const { room, sendMessage, tick } = createTestableRoom();
+    const { room, sendMessage, tick, readyAndStart } = createTestableRoom();
     room.onCreate({});
 
     const alice = createMockClient('sess-1');
@@ -187,6 +219,7 @@ describe('PalisadeRoom', () => {
     const ghost = createMockClient('ghost');
     room.onJoin(alice, { playerName: 'Alice' });
     room.onJoin(bob, { playerName: 'Bob' });
+    readyAndStart(alice, [{ client: alice }, { client: bob }]);
 
     const bobInitialZ = room.state.players.get('sess-2')!.z;
 
@@ -227,11 +260,12 @@ describe('PalisadeRoom', () => {
   });
 
   it('steps multiple queued inputs sequentially within a single simulation tick', () => {
-    const { room, sendMessage, tick } = createTestableRoom();
+    const { room, sendMessage, tick, readyAndStart } = createTestableRoom();
     room.onCreate({ gameName: 'Queue Keep' });
 
     const alice = createMockClient('sess-1');
     room.onJoin(alice, { playerName: 'Alice' });
+    readyAndStart(alice, [{ client: alice }]);
 
     // Queue moving right then forward within one 100ms tick (50ms each)
     sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
@@ -261,11 +295,12 @@ describe('PalisadeRoom', () => {
   });
 
   it('replicates aimRotationY facing while strafing or standing idle in OTS mode', () => {
-    const { room, sendMessage, tick } = createTestableRoom();
+    const { room, sendMessage, tick, readyAndStart } = createTestableRoom();
     room.onCreate({ gameName: 'OTS Keep' });
 
     const alice = createMockClient('sess-1');
     room.onJoin(alice, { playerName: 'Alice' });
+    readyAndStart(alice, [{ client: alice }]);
 
     // Strafe right relative to cameraYaw=0 while aiming downrange (PI)
     sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
@@ -460,12 +495,13 @@ describe('PalisadeRoom', () => {
   });
 
   it('broadcasts validated player attacks with weaponStyle and applies server-authoritative slowdown', () => {
-    const { room, broadcastSpy, sendMessage, tick } = createTestableRoom();
+    const { room, broadcastSpy, sendMessage, tick, readyAndStart } = createTestableRoom();
     room.onCreate({ gameName: 'Combat Keep' });
 
     const alice = createMockClient('sess-1');
     const ghost = createMockClient('ghost');
     room.onJoin(alice, { playerName: 'Alice' });
+    readyAndStart(alice, [{ client: alice }]);
     broadcastSpy.mockClear();
 
     sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, ghost, { comboStep: 1 });
@@ -477,17 +513,17 @@ describe('PalisadeRoom', () => {
     sendMessage(CLIENT_COMMANDS.PLAYER_WEAPON, alice, { weaponStyle: 'sword' });
     expect(room.state.players.get('sess-1')!.weaponStyle).toBe('sword');
 
-    sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, alice, { comboStep: 2 });
+    sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, alice, { comboStep: 1 });
     expect(broadcastSpy).toHaveBeenLastCalledWith(
       SERVER_EVENTS.PLAYER_ATTACK,
       expect.objectContaining({
         sessionId: 'sess-1',
-        comboStep: 2,
+        comboStep: 1,
         weaponStyle: 'sword',
       })
     );
 
-    // Moving while swinging sword slows velocity to step 2 multiplier
+    // Moving while swinging sword slows velocity to step 1 multiplier
     sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
       forward: false,
       backward: false,
@@ -498,7 +534,7 @@ describe('PalisadeRoom', () => {
     });
     tick(100);
     const aliceState = room.state.players.get('sess-1')!;
-    const expectedMult = COMBAT_WEAPON_PROFILES.sword.steps[1].moveSpeedMultiplier;
+    const expectedMult = COMBAT_WEAPON_PROFILES.sword.steps[0].moveSpeedMultiplier;
     expect(aliceState.vx).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * expectedMult, 4);
 
     // After recovery elapses, speed returns to 1.0x
@@ -506,5 +542,239 @@ describe('PalisadeRoom', () => {
       tick(100);
     }
     expect(aliceState.vx).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed, 4);
+  });
+
+  it('rejects spam-clicked attacks faster than animation cadence', () => {
+    vi.useFakeTimers();
+    try {
+      const { room, joinClient, sendMessage, tick, readyAndStart, broadcastSpy } =
+        createTestableRoom();
+      room.onCreate({ gameName: 'Cadence Keep' });
+
+      const alice = createMockClient('sess-1');
+      joinClient(alice, { playerName: 'Alice' });
+      readyAndStart(alice, [{ client: alice, buildType: 'regular' }]);
+
+      // Bow: spam 6 attacks quickly -> only 1 accepted until animation finishes
+      sendMessage(CLIENT_COMMANDS.PLAYER_WEAPON, alice, { weaponStyle: 'bow' });
+      broadcastSpy.mockClear();
+      for (let i = 0; i < 6; i += 1) {
+        sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, alice, { weaponStyle: 'bow', aimYaw: 0 });
+        vi.advanceTimersByTime(50);
+        tick(50);
+      }
+      const bowEvents = broadcastSpy.mock.calls.filter(
+        (call) => call[0] === SERVER_EVENTS.PLAYER_ATTACK
+      );
+      expect(bowEvents).toHaveLength(1);
+
+      // Wait for bow clip to finish -> next shot accepted
+      for (let i = 0; i < 12; i += 1) {
+        vi.advanceTimersByTime(50);
+        tick(50);
+      }
+      sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, alice, { weaponStyle: 'bow', aimYaw: 0 });
+      const bowEventsAfter = broadcastSpy.mock.calls.filter(
+        (call) => call[0] === SERVER_EVENTS.PLAYER_ATTACK
+      );
+      expect(bowEventsAfter).toHaveLength(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('broadcasts buffered flag and loops 1 -> 2 -> 1 -> 2 on held sword attack packets', () => {
+    vi.useFakeTimers();
+    try {
+      const { room, joinClient, sendMessage, tick, readyAndStart, broadcastSpy } =
+        createTestableRoom();
+      room.onCreate({ gameName: 'Hold Combo Keep' });
+
+      const alice = createMockClient('sess-1');
+      joinClient(alice, { playerName: 'Alice' });
+      readyAndStart(alice, [{ client: alice, buildType: 'regular' }]);
+      sendMessage(CLIENT_COMMANDS.PLAYER_WEAPON, alice, { weaponStyle: 'sword' });
+      broadcastSpy.mockClear();
+
+      for (let i = 0; i < 65; i += 1) {
+        sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, alice, {
+          weaponStyle: 'sword',
+          aimYaw: 0,
+        });
+        vi.advanceTimersByTime(50);
+        tick(50);
+      }
+
+      const swordEvents = broadcastSpy.mock.calls
+        .filter((call) => call[0] === SERVER_EVENTS.PLAYER_ATTACK)
+        .map((call) => call[1] as { comboStep: 1 | 2; buffered?: boolean });
+
+      expect(swordEvents.length).toBeGreaterThanOrEqual(4);
+      expect(swordEvents.slice(0, 4).map((e) => e.comboStep)).toEqual([1, 2, 1, 2]);
+      expect(swordEvents[1].buffered).toBe(true);
+      expect(swordEvents[3].buffered).toBe(true);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('enforces lobby ready gate, leader transfer, kick, and ping connectivity levels', () => {
+    const { room, joinClient, sendMessage, broadcastSpy } = createTestableRoom();
+    room.onCreate({ gameName: 'Lobby Keep' });
+
+    const alice = createMockClient('sess-1');
+    const bob = createMockClient('sess-2');
+    joinClient(alice, { playerName: 'Alice' });
+    joinClient(bob, { playerName: 'Bob' });
+
+    expect(room.state.phase).toBe('lobby');
+    expect(alice.send).toHaveBeenCalledWith(SERVER_EVENTS.PLAYER_PING, { seq: 1 });
+
+    // Pong updates ping & connection quality
+    sendMessage(CLIENT_COMMANDS.PLAYER_PONG, alice, { seq: 1 });
+    expect(room.state.players.get('sess-1')?.connectionQuality).toBe('good');
+
+    // Cannot start before everyone is ready
+    sendMessage(CLIENT_COMMANDS.LOBBY_READY, alice, { buildType: 'regular', ready: true });
+    sendMessage(CLIENT_COMMANDS.LOBBY_START, alice, {});
+    expect(room.state.phase).toBe('lobby');
+
+    // Non-host cannot kick or transfer leader
+    sendMessage(CLIENT_COMMANDS.LOBBY_KICK, bob, { targetSessionId: 'sess-1' });
+    expect(alice.leave).not.toHaveBeenCalled();
+
+    // Leader transfers party leader to Bob
+    sendMessage(CLIENT_COMMANDS.LOBBY_TRANSFER_LEADER, alice, { targetSessionId: 'sess-2' });
+    expect(room.state.hostSessionId).toBe('sess-2');
+
+    // New leader kicks Alice
+    sendMessage(CLIENT_COMMANDS.LOBBY_KICK, bob, { targetSessionId: 'sess-1' });
+    expect(alice.send).toHaveBeenCalledWith(
+      SERVER_EVENTS.LOBBY_KICKED,
+      expect.objectContaining({ kickedByName: 'Bob' })
+    );
+    expect(alice.leave).toHaveBeenCalledWith(4001, 'Kicked by party leader');
+
+    // Bob selects Mage, marks Ready, and starts solo
+    room.state.players.delete('sess-1');
+    sendMessage(CLIENT_COMMANDS.LOBBY_READY, bob, { buildType: 'mage', ready: true });
+    expect(room.state.players.get('sess-2')?.weaponStyle).toBe('mage_hand');
+    expect(room.state.players.get('sess-2')?.selectedProjectileId).toBe('arcane_orb');
+
+    // Mage cannot switch to sword
+    sendMessage(CLIENT_COMMANDS.PLAYER_WEAPON, bob, { weaponStyle: 'sword' });
+    expect(room.state.players.get('sess-2')?.weaponStyle).toBe('mage_hand');
+
+    broadcastSpy.mockClear();
+    sendMessage(CLIENT_COMMANDS.LOBBY_START, bob, {});
+    expect(room.state.phase).toBe('playing');
+  });
+
+  it('resolves mage orb hits, eliminates at 0 HP, blocks downed input, and respawns cleanly', () => {
+    const { room, joinClient, sendMessage, tick, readyAndStart, broadcastSpy } =
+      createTestableRoom();
+    room.onCreate({ gameName: 'Arena Keep' });
+
+    const mage = createMockClient('mage-1');
+    const target = createMockClient('reg-1');
+    joinClient(mage, { playerName: 'Merlin' });
+    joinClient(target, { playerName: 'Knight' });
+    readyAndStart(mage, [
+      { client: mage, buildType: 'mage' },
+      { client: target, buildType: 'regular' },
+    ]);
+
+    const mageState = room.state.players.get('mage-1')!;
+    const targetState = room.state.players.get('reg-1')!;
+    mageState.x = 0;
+    mageState.z = 0;
+    targetState.x = 0;
+    targetState.z = 3;
+    targetState.hp = 18;
+
+    sendMessage(CLIENT_COMMANDS.PLAYER_PROJECTILE, mage, { projectileId: 'arcane_orb' });
+    sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, mage, {
+      weaponStyle: 'mage_hand',
+      comboStep: 1,
+      aimYaw: 0,
+      aimPitch: 0,
+    });
+
+    // Advance past release delay (~290ms) + projectile flight (~150ms)
+    for (let i = 0; i < 12; i += 1) {
+      tick(50);
+    }
+
+    expect(targetState.hp).toBe(0);
+    expect(targetState.alive).toBe(false);
+    expect(targetState.action).toBe('downed');
+    expect(broadcastSpy).toHaveBeenCalledWith(
+      SERVER_EVENTS.COMBAT_ELIMINATED,
+      expect.objectContaining({ targetId: 'reg-1', attackerId: 'mage-1' })
+    );
+
+    // Downed player cannot move
+    const downedX = targetState.x;
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, target, {
+      right: true,
+      cameraYaw: 0,
+      seq: 10,
+    });
+    tick(100);
+    expect(targetState.x).toBe(downedX);
+
+    // Manual Respawn restores 100 HP and alive state
+    sendMessage(CLIENT_COMMANDS.PLAYER_RESPAWN, target, {});
+    expect(targetState.hp).toBe(100);
+    expect(targetState.alive).toBe(true);
+    expect(targetState.action).toBe('idle');
+
+    // Late joiner must pick build before spawning alive
+    const late = createMockClient('late-1');
+    joinClient(late, { playerName: 'Late' });
+    expect(room.state.players.get('late-1')?.alive).toBe(false);
+    expect(room.state.players.get('late-1')?.hasChosenBuild).toBe(false);
+    sendMessage(CLIENT_COMMANDS.LOBBY_READY, late, { buildType: 'regular', ready: true });
+    expect(room.state.players.get('late-1')?.alive).toBe(true);
+    expect(room.state.players.get('late-1')?.hp).toBe(100);
+  });
+
+  it('tracks live cursor aimYaw while moving during windup and fires at the release-time aim', () => {
+    const { room, joinClient, sendMessage, tick, readyAndStart } = createTestableRoom();
+    room.onCreate({ gameName: 'LiveAim Keep' });
+
+    const alice = createMockClient('alice-1');
+    joinClient(alice, { playerName: 'Alice' });
+    readyAndStart(alice, [{ client: alice, buildType: 'regular' }]);
+    sendMessage(CLIENT_COMMANDS.PLAYER_WEAPON, alice, { weaponStyle: 'bow' });
+
+    // Start bow draw aimed north (0 rad)
+    sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, alice, {
+      weaponStyle: 'bow',
+      aimYaw: 0,
+      aimPitch: 0,
+    });
+    // Strafe right while sweeping cursor east (+PI/2) before arrow releases
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
+      right: true,
+      cameraYaw: 0,
+      aimYaw: Math.PI / 2,
+      aimPitch: 0,
+      seq: 1,
+    });
+
+    // Advance into draw window -> player keeps facing live aimYaw (+PI/2) even while moving
+    tick(100);
+    const aliceState = room.state.players.get('alice-1')!;
+    expect(aliceState.rotationY).toBeCloseTo(Math.PI / 2, 3);
+
+    // Advance past bow release (~435ms at 1.15x) -> spawned arrow travels east (+X)!
+    for (let i = 0; i < 8; i += 1) {
+      tick(50);
+    }
+    expect(room.state.projectiles.size).toBe(1);
+    const arrow = Array.from(room.state.projectiles.values())[0];
+    expect(arrow.vx).toBeGreaterThan(20);
+    expect(Math.abs(arrow.vz)).toBeLessThan(2);
   });
 });

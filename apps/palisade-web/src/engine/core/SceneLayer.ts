@@ -1,9 +1,13 @@
 import type * as THREE from 'three';
 import type {
+  CharacterBuildType,
+  NpcCombatSnapshot,
   PlacementEvaluationStatus,
   PlayerAction,
+  ProjectileSnapshot,
   StructureDefinition,
   StructureSnapshot,
+  Vec3,
   WallConnectionProfile,
   WeaponStyle,
 } from '@average.dev/palisade-shared';
@@ -23,6 +27,10 @@ export interface RenderPlayerCharacter {
   vz?: number;
   action?: PlayerAction;
   weaponStyle?: WeaponStyle;
+  hp?: number;
+  maxHp?: number;
+  alive?: boolean;
+  buildType?: CharacterBuildType;
   lastInputSeq?: number;
   isLocal?: boolean;
 }
@@ -46,6 +54,9 @@ export interface BuildPreviewState {
 export interface WorldRenderState {
   players: RenderPlayerCharacter[];
   structures?: StructureSnapshot[];
+  projectiles?: ProjectileSnapshot[];
+  npcs?: NpcCombatSnapshot[];
+  aimGroundPoint?: Vec3 | null;
   buildPreview?: BuildPreviewState | null;
   selectedStructureId?: string | null;
   hoveredStructureId?: string | null;

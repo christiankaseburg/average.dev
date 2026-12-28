@@ -59,6 +59,23 @@ describe('palisade-shared movement helpers', () => {
       right: false,
       cameraYaw: 0,
     });
+
+    expect(
+      sanitizePlayerInput({
+        forward: false,
+        cameraYaw: 0,
+        aimYaw: Math.PI * 2 - 0.3,
+        aimPitch: 2.5,
+      })
+    ).toEqual({
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+      aimYaw: expect.closeTo(-0.3, 5),
+      aimPitch: 0.9,
+    });
   });
 
   it('computes cardinal movement relative to cameraYaw', () => {

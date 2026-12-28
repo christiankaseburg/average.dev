@@ -1,0 +1,180 @@
+import { describe, expect, it } from 'vitest';
+import type { StructureSnapshot } from '../building';
+import {
+  PROJECTILE_DEFINITIONS,
+  computeAimDirectionFromYawPitch,
+  createProjectileState,
+  getProjectileDefinition,
+  stepProjectileSimulation,
+} from './projectiles';
+import type { CombatantTarget } from './types';
+
+function makeTarget(overrides: Partial<CombatantTarget> = {}): CombatantTarget {
+  return {
+    id: 'target-1',
+    kind: 'player',
+    x: 0,
+    y: 0.5,
+    z: 6,
+    radius: 0.48,
+    height: 1.7,
+    alive: true,
+    ...overrides,
+  };
+}
+
+function makeWall(x: number, z: number): StructureSnapshot {
+  return {
+    id: 'wall-1',
+    structureId: 'wood_wall',
+    x,
+    y: 0,
+    z,
+    rotationY: 0,
+    ownerSessionId: 'host',
+    createdAt: 0,
+  };
+}
+
+describe('projectile simulation (domain-agnostic)', () => {
+  it('exposes starter extensible definitions with zero weapon-class logic', () => {
+    expect(Object.keys(PROJECTILE_DEFINITIONS)).toEqual(
+      expect.arrayContaining([
+        'wood_arrow',
+        'heavy_bolt',
+        'fire_arrow',
+        'arcane_orb',
+        'ember_orb',
+        'frost_shard',
+      ])
+    );
+    expect(getProjectileDefinition('arcane_orb')?.physics.gravityMetersPerSec2).toBe(0);
+    expect(getProjectileDefinition('wood_arrow')?.physics.gravityMetersPerSec2).toBeGreaterThan(0);
+  });
+
+  it('uses swept segment checks so fast projectiles hit targets without tunneling', () => {
+    const def = getProjectileDefinition('heavy_bolt')!;
+    const proj = createProjectileState({
+      id: 'p1',
+      ownerId: 'attacker',
+      origin: { x: 0, y: 1.1, z: 0 },
+      direction: { x: 0, y: 0, z: 1 },
+      definition: def,
+      createdAtMs: 0,
+    });
+    const target = makeTarget({ z: 1.4 });
+    // Single 0.1s tick advances 2.8m, sweeping directly past target at z=1.4
+    const result = stepProjectileSimulation([proj], [], [target], 0.1);
+
+    expect(result.active).toHaveLength(0);
+    expect(result.removedIds).toEqual(['p1']);
+    expect(result.targetImpacts).toHaveLength(1);
+    expect(result.targetImpacts[0]).toMatchObject({
+      targetId: 'target-1',
+      damage: def.damage.baseDamage,
+      isSplash: false,
+    });
+  });
+
+  it('stops on placed structures and blocks hits behind walls', () => {
+    const def = getProjectileDefinition('arcane_orb')!;
+    const proj = createProjectileState({
+      id: 'p2',
+      ownerId: 'attacker',
+      origin: { x: 0, y: 1.2, z: 0 },
+      direction: computeAimDirectionFromYawPitch(0, 0),
+      definition: def,
+      createdAtMs: 0,
+    });
+    let active = [proj];
+    let envImpacts: ReturnType<typeof stepProjectileSimulation>['environmentImpacts'] = [];
+    let targetImpacts: ReturnType<typeof stepProjectileSimulation>['targetImpacts'] = [];
+    for (let i = 0; i < 4 && active.length > 0; i += 1) {
+      const result = stepProjectileSimulation(
+        active,
+        [makeWall(0, 3)],
+        [makeTarget({ z: 5 })],
+        0.1
+      );
+      active = result.active;
+      envImpacts = [...envImpacts, ...result.environmentImpacts];
+      targetImpacts = [...targetImpacts, ...result.targetImpacts];
+    }
+
+    expect(active).toHaveLength(0);
+    expect(targetImpacts).toHaveLength(0);
+    expect(envImpacts).toHaveLength(1);
+    expect(envImpacts[0].surface).toBe('structure');
+  });
+
+  it('supports splash radius damage and excludes the owner', () => {
+    const def = getProjectileDefinition('ember_orb')!;
+    const proj = createProjectileState({
+      id: 'p3',
+      ownerId: 'owner',
+      origin: { x: 0, y: 1.2, z: 0 },
+      direction: { x: 0, y: 0, z: 1 },
+      definition: def,
+      createdAtMs: 0,
+    });
+    const targets: CombatantTarget[] = [
+      makeTarget({ id: 'owner', x: 0, z: 1.0 }),
+      makeTarget({ id: 'direct', x: 0, z: 1.2 }),
+      makeTarget({ id: 'nearby', x: 1.1, z: 1.2 }),
+      makeTarget({ id: 'far', x: 4.5, z: 1.2 }),
+    ];
+
+    const result = stepProjectileSimulation([proj], [], targets, 0.1);
+    expect(result.targetImpacts.map((i) => i.targetId)).toEqual(['direct', 'nearby']);
+    expect(result.targetImpacts[0].isSplash).toBe(false);
+    expect(result.targetImpacts[1].isSplash).toBe(true);
+  });
+
+  it('supports piercing projectiles passing through first target', () => {
+    const def = getProjectileDefinition('frost_shard')!;
+    const proj = createProjectileState({
+      id: 'p4',
+      ownerId: 'attacker',
+      origin: { x: 0, y: 1.2, z: 0 },
+      direction: { x: 0, y: 0, z: 1 },
+      definition: def,
+      createdAtMs: 0,
+    });
+    const targets = [
+      makeTarget({ id: 'first', x: 0, z: 1.0 }),
+      makeTarget({ id: 'second', x: 0, z: 3.0 }),
+    ];
+
+    const step1 = stepProjectileSimulation([proj], [], targets, 0.08);
+    expect(step1.targetImpacts.map((i) => i.targetId)).toEqual(['first']);
+    expect(step1.active).toHaveLength(1);
+
+    const step2 = stepProjectileSimulation(step1.active, [], targets, 0.1);
+    expect(step2.targetImpacts.map((i) => i.targetId)).toEqual(['second']);
+    expect(step2.active).toHaveLength(0);
+  });
+
+  it('applies gravity to ballistic projectiles and stops at ground', () => {
+    const def = getProjectileDefinition('wood_arrow')!;
+    const proj = createProjectileState({
+      id: 'p5',
+      ownerId: 'attacker',
+      origin: { x: 0, y: 1.2, z: 0 },
+      direction: { x: 0, y: 0, z: 1 },
+      definition: def,
+      createdAtMs: 0,
+    });
+    let active = [proj];
+    let hitGround = false;
+    for (let i = 0; i < 40; i += 1) {
+      const res = stepProjectileSimulation(active, [], [], 0.05);
+      active = res.active;
+      if (res.environmentImpacts.some((e) => e.surface === 'ground')) {
+        hitGround = true;
+        break;
+      }
+    }
+    expect(hitGround).toBe(true);
+    expect(active).toHaveLength(0);
+  });
+});

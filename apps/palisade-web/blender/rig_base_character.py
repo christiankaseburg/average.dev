@@ -53,6 +53,7 @@ UPDATED_GLB = DEV_CHARS_DIR / "base_character_updated.glb"
 PUNCHES_GLB = DEV_CHARS_DIR / "base_character_punches_raw.glb"
 WEAPONS_GLB = DEV_CHARS_DIR / "base_character_weapons_raw.glb"
 SWORD_COMBOS_GLB = DEV_CHARS_DIR / "base_character_sword_combos_raw.glb"
+MAGE_GLB = DEV_CHARS_DIR / "base_character_mage_fantasy_raw.glb"
 LEGACY_DEV_BLEND = DEV_CHARS_DIR / "base_character.blend"
 
 STAGING_DIR = REPO_ROOT / "apps/palisade-web/assets/staging/characters"
@@ -577,6 +578,29 @@ def smoothstep(edge0: float, edge1: float, x: float) -> float:
     return u * u * (3.0 - 2.0 * u)
 
 
+def smootherstep(edge0: float, edge1: float, x: float) -> float:
+    if edge1 <= edge0:
+        return 1.0 if x >= edge1 else 0.0
+    u = max(0.0, min(1.0, (x - edge0) / (edge1 - edge0)))
+    return u * u * u * (u * (6.0 * u - 15.0) + 10.0)
+
+
+ARM_BONE_TOKENS = (
+    "LeftShoulder",
+    "LeftArm",
+    "LeftForeArm",
+    "LeftHand",
+    "RightShoulder",
+    "RightArm",
+    "RightForeArm",
+    "RightHand",
+)
+
+
+def is_arm_bone(bone_name: str) -> bool:
+    return any(tok in bone_name for tok in ARM_BONE_TOKENS)
+
+
 def set_bezier_auto_clamped(action: bpy.types.Action) -> None:
     for fc in get_action_fcurves(action):
         for kp in fc.keyframe_points:
@@ -673,6 +697,13 @@ def build_hand_grip_quats(side: str, grip_mode: str) -> dict[str, Quaternion]:
             "Pinky1": 0.48, "Pinky2": 0.52, "Pinky3": 0.36,
             "Thumb1": 0.18, "Thumb2": 0.20, "Thumb3": 0.12,
         },
+        "open_palm": {
+            "Index1": 0.08, "Index2": 0.10, "Index3": 0.06,
+            "Middle1": 0.10, "Middle2": 0.12, "Middle3": 0.08,
+            "Ring1": 0.14, "Ring2": 0.16, "Ring3": 0.10,
+            "Pinky1": 0.18, "Pinky2": 0.20, "Pinky3": 0.12,
+            "Thumb1": 0.05, "Thumb2": 0.06, "Thumb3": 0.04,
+        },
     }
     curl = presets.get(grip_mode, presets["fist"])
     out: dict[str, Quaternion] = {}
@@ -704,12 +735,15 @@ def retarget_action(
     hand_grip_r: str = "fist",
     yaw_offset_deg: float = 0.0,
     head_aim_downrange: bool = False,
+    keep_hips_yaw_forward: bool = False,
     bowstring_release_start: float = 0.72,
     bowstring_release_end: float = 0.82,
     entry_pose_quats: dict[str, Quaternion] | None = None,
     lead_in_frames: int = 0,
     recovery_tail_frames: int = 0,
     recovery_hold_frac: float = 0.12,
+    recovery_arm_lag: float = 0.0,
+    recovery_smootherstep: bool = False,
 ) -> bpy.types.Action:
     """Analytical parent-first hierarchical retargeting with zero stale parent matrices,
     strict quaternion hemisphere continuity, optional dedicated lead-in anticipation
@@ -813,6 +847,7 @@ def retarget_action(
         # Fresh world-space rotations for THIS frame (never reading stale dpb.parent.matrix!)
         dst_pose_w: dict[str, Matrix] = {}
         frame_quats: dict[str, Quaternion] = {}
+        absorbed_hips_yaw = 0.0
 
         for bone in topo_bones:
             db = bone.name
@@ -827,6 +862,16 @@ def retarget_action(
                 src_pose_w = (src_arm.matrix_world @ spb.matrix).to_3x3()
                 delta_w = src_pose_w @ src_rest_w[sb].inverted()
                 desired_w = yaw_rot @ delta_w @ dst_rest_w[db]
+
+                if keep_hips_yaw_forward:
+                    if db == "mixamorig:Hips":
+                        hips_fwd = desired_w @ dst_rest_w[db].inverted() @ Vector((0.0, -1.0, 0.0))
+                        absorbed_hips_yaw = math.atan2(hips_fwd.x, -hips_fwd.y)
+                        desired_w = Matrix.Rotation(-absorbed_hips_yaw, 3, "Z") @ desired_w
+                    elif db == "mixamorig:Spine":
+                        desired_w = Matrix.Rotation(-absorbed_hips_yaw * 0.58, 3, "Z") @ desired_w
+                    elif db == "mixamorig:Spine1":
+                        desired_w = Matrix.Rotation(-absorbed_hips_yaw * 0.25, 3, "Z") @ desired_w
 
                 if head_aim_downrange and db in ("mixamorig:Neck", "mixamorig:Head"):
                     fwd_w = desired_w @ dst_rest_w[db].inverted() @ Vector((0.0, -1.0, 0.0))
@@ -896,8 +941,9 @@ def retarget_action(
     # 1. Dedicated lead-in anticipation (Idle -> frame_start pose)
     if lead_in_frames > 0:
         start_quats, start_hips = sampled_frames[0]
+        ease_fn = smootherstep if recovery_smootherstep else smoothstep
         for k in range(lead_in_frames):
-            t = smoothstep(0.0, float(lead_in_frames), float(k))
+            t = ease_fn(0.0, float(lead_in_frames), float(k))
             blended: dict[str, Quaternion] = {}
             for bone in topo_bones:
                 db = bone.name
@@ -916,7 +962,15 @@ def retarget_action(
     if recovery_tail_frames > 0:
         end_quats, end_hips = sampled_frames[-1]
         for k in range(1, recovery_tail_frames + 1):
-            t = smoothstep(recovery_hold_frac, 1.0, float(k) / float(recovery_tail_frames))
+            frac = float(k) / float(recovery_tail_frames)
+            if recovery_smootherstep:
+                body_end = max(recovery_hold_frac + 0.05, 1.0 - recovery_arm_lag)
+                arm_start = min(0.95, recovery_hold_frac + recovery_arm_lag)
+                t_body = smootherstep(recovery_hold_frac, body_end, frac)
+                t_arm = smootherstep(arm_start, 1.0, frac)
+            else:
+                t_body = smoothstep(recovery_hold_frac, 1.0, frac)
+                t_arm = t_body
             blended = {}
             for bone in topo_bones:
                 db = bone.name
@@ -924,8 +978,9 @@ def retarget_action(
                 iq = idle_quats.get(db, Quaternion((1.0, 0.0, 0.0, 0.0)))
                 if eq.dot(iq) < 0.0:
                     iq = -iq
+                t = t_arm if is_arm_bone(db) else t_body
                 blended[db] = eq.slerp(iq, t).normalized()
-            emit_pose(blended, end_hips.lerp(idle_hips_loc, t))
+            emit_pose(blended, end_hips.lerp(idle_hips_loc, t_body))
 
     set_bezier_auto_clamped(dst_action)
     return dst_action
@@ -1219,6 +1274,7 @@ def run() -> dict:
         hand_grip_r="bowstring",
         yaw_offset_deg=-90.0,
         head_aim_downrange=True,
+        keep_hips_yaw_forward=True,
         bowstring_release_start=0.72,
         bowstring_release_end=0.82,
     )
@@ -1251,9 +1307,11 @@ def run() -> dict:
         idle_hips_loc=idle_hips_loc,
         entry_blend_frames=0,
         exit_blend_frames=0,
-        lead_in_frames=3,
-        recovery_tail_frames=9,
-        recovery_hold_frac=0.14,
+        lead_in_frames=5,
+        recovery_tail_frames=16,
+        recovery_hold_frac=0.06,
+        recovery_arm_lag=0.16,
+        recovery_smootherstep=True,
         hand_grip_l="relaxed",
         hand_grip_r="sword",
     )
@@ -1263,15 +1321,18 @@ def run() -> dict:
         arm_obj,
         "Sword2_Tmp",
         frame_start=23,
-        frame_end=38,
-        output_frames=15,
+        frame_end=36,
+        output_frames=14,
         idle_quats=idle_quats,
         idle_hips_loc=idle_hips_loc,
         entry_blend_frames=2,
         entry_start_weight=0.85,
         exit_blend_frames=0,
-        recovery_tail_frames=10,
-        recovery_hold_frac=0.14,
+        lead_in_frames=0,
+        recovery_tail_frames=15,
+        recovery_hold_frac=0.06,
+        recovery_arm_lag=0.16,
+        recovery_smootherstep=True,
         hand_grip_l="relaxed",
         hand_grip_r="sword",
     )
@@ -1279,6 +1340,61 @@ def run() -> dict:
     for obj in sc_objs:
         bpy.data.objects.remove(obj, do_unlink=True)
     for act in sc_acts:
+        if act not in action_map.values():
+            bpy.data.actions.remove(act, do_unlink=True)
+
+    # Import medieval fantasy palm-cast combo (Meshy CastingSpell presets 136 & 137)
+    before_m_objs = set(bpy.data.objects)
+    before_m_acts = set(bpy.data.actions)
+    bpy.ops.import_scene.gltf(filepath=str(MAGE_GLB))
+    m_objs = [o for o in bpy.data.objects if o not in before_m_objs]
+    m_acts = [a for a in bpy.data.actions if a not in before_m_acts]
+
+    mage_arm = next(o for o in m_objs if o.type == "ARMATURE")
+    mage_act_1 = next(a for a in m_acts if a.name == "mage_soell_cast_7")
+    mage_act_2 = next(a for a in m_acts if a.name == "mage_soell_cast_8")
+
+    action_map["Attack_Mage_1"] = retarget_action(
+        mage_arm,
+        mage_act_1,
+        arm_obj,
+        "Mage1_Tmp",
+        frame_start=4,
+        frame_end=46,
+        output_frames=16,
+        idle_quats=idle_quats,
+        idle_hips_loc=idle_hips_loc,
+        entry_blend_frames=0,
+        exit_blend_frames=0,
+        lead_in_frames=3,
+        recovery_tail_frames=8,
+        recovery_hold_frac=0.14,
+        keep_hips_yaw_forward=True,
+        hand_grip_l="open_palm",
+        hand_grip_r="open_palm",
+    )
+    action_map["Attack_Mage_2"] = retarget_action(
+        mage_arm,
+        mage_act_2,
+        arm_obj,
+        "Mage2_Tmp",
+        frame_start=2,
+        frame_end=26,
+        output_frames=14,
+        idle_quats=idle_quats,
+        idle_hips_loc=idle_hips_loc,
+        entry_blend_frames=2,
+        entry_start_weight=0.75,
+        exit_blend_frames=0,
+        recovery_tail_frames=8,
+        recovery_hold_frac=0.14,
+        hand_grip_l="open_palm",
+        hand_grip_r="open_palm",
+    )
+
+    for obj in m_objs:
+        bpy.data.objects.remove(obj, do_unlink=True)
+    for act in m_acts:
         if act not in action_map.values():
             bpy.data.actions.remove(act, do_unlink=True)
 
@@ -1291,6 +1407,8 @@ def run() -> dict:
         "Attack_Sword_1",
         "Attack_Sword_2",
         "Attack_Bow_Shot",
+        "Attack_Mage_1",
+        "Attack_Mage_2",
     )
     # Strip redundant tracks and enforce in-place loops
     for clip_name in all_clips:

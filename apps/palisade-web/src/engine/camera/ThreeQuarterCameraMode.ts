@@ -58,8 +58,8 @@ export class ThreeQuarterCameraMode implements CameraMode {
     usesPointerLock: false,
     getControlsHint: ({ prefix }) =>
       prefix
-        ? `${prefix} · WASD move · Click attack · Arrows camera · Scroll zoom · B build`
-        : 'WASD move · Click attack · Arrows camera · Scroll zoom · B build',
+        ? `${prefix} · WASD move · Hold Click attack · Right-drag / Arrows camera · Scroll zoom · B build`
+        : 'WASD move · Hold Click attack · Right-drag / Arrows camera · Scroll zoom · B build',
   };
 
   private ctx: CameraModeContext | null = null;
@@ -307,8 +307,17 @@ export class ThreeQuarterCameraMode implements CameraMode {
     };
 
     const onPointerDown = (event: PointerEvent): void => {
+      // Reserve mouse left-click for hold-to-attack; mouse orbits with right/middle drag.
+      // Touch single-finger orbit and two-finger pinch continue working as before.
+      if (event.pointerType === 'mouse' && event.button !== 1 && event.button !== 2) {
+        return;
+      }
       this.activePointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
       this.lastPinchDistance = this.getPinchDistance();
+    };
+
+    const onContextMenu = (event: MouseEvent): void => {
+      event.preventDefault();
     };
 
     const onPointerMove = (event: PointerEvent): void => {
@@ -344,6 +353,7 @@ export class ThreeQuarterCameraMode implements CameraMode {
     window.addEventListener('blur', onBlur);
     domElement.addEventListener('wheel', onWheel, { passive: false });
     domElement.addEventListener('pointerdown', onPointerDown);
+    domElement.addEventListener('contextmenu', onContextMenu);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
     window.addEventListener('pointercancel', onPointerUp);
@@ -354,6 +364,7 @@ export class ThreeQuarterCameraMode implements CameraMode {
       window.removeEventListener('blur', onBlur);
       domElement.removeEventListener('wheel', onWheel);
       domElement.removeEventListener('pointerdown', onPointerDown);
+      domElement.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);
       window.removeEventListener('pointercancel', onPointerUp);

@@ -20,6 +20,7 @@ export interface ViewportHudProps {
   controlsHintPrefix?: string;
   topLeftSlot?: ReactNode;
   topRightExtraSlot?: ReactNode;
+  healthBarSlot?: ReactNode;
   weaponBarSlot?: ReactNode;
   bottomExtraSlot?: ReactNode;
   isPointerLocked: boolean;
@@ -49,6 +50,7 @@ export function ViewportHud({
   controlsHintPrefix,
   topLeftSlot,
   topRightExtraSlot,
+  healthBarSlot,
   weaponBarSlot,
   bottomExtraSlot,
   isPointerLocked,
@@ -154,6 +156,7 @@ export function ViewportHud({
           onDeleteSelectedStructure={onDeleteSelectedStructure}
           onClearAll={onClearStructures}
         />
+        {healthBarSlot}
         {!isBuildMode && weaponBarSlot}
         {!isBuildMode && (
           <Text

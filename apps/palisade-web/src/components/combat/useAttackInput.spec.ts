@@ -3,13 +3,19 @@ import { describe, expect, it, vi } from 'vitest';
 import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
 import { useAttackInput } from './useAttackInput';
 
-function createFakeEngine(usesPointerLock = false, isLocked = false) {
+function createFakeEngine(
+  usesPointerLock = false,
+  isLocked = false,
+  cameraMode: 'three-quarter' | 'third-person' | 'free-orbit' = usesPointerLock
+    ? 'third-person'
+    : 'three-quarter'
+) {
   const canvas = document.createElement('canvas');
-  const dispatch = vi.fn();
+  const tryTriggerLocalAttack = vi.fn(() => ({ step: 1 as const, comboDelaySeconds: 0 }));
   const engine = {
     getCanvasElement: () => canvas,
     getUiSnapshot: () => ({
-      cameraMode: usesPointerLock ? 'third-person' : 'three-quarter',
+      cameraMode,
       isPointerLocked: isLocked,
       cameraCapabilities: {
         showCrosshair: usesPointerLock,
@@ -18,14 +24,15 @@ function createFakeEngine(usesPointerLock = false, isLocked = false) {
       },
     }),
     isPointerLocked: () => isLocked,
-    dispatch,
+    computeAimFromPointer: () => ({ aimYaw: 0.4, aimPitch: 0, aimPoint: null }),
+    tryTriggerLocalAttack,
   } as unknown as PalisadeEngine;
-  return { canvas, dispatch, engine };
+  return { canvas, tryTriggerLocalAttack, engine };
 }
 
 describe('useAttackInput', () => {
-  it('triggers punch on short left-click and ignores drag-orbits in 3/4 mode', () => {
-    const { canvas, dispatch, engine } = createFakeEngine(false, false);
+  it('fires on left pointerdown in 3/4 mode, suppresses spam when gated, and stops on pointerup', () => {
+    const { canvas, tryTriggerLocalAttack, engine } = createFakeEngine(false, false, 'three-quarter');
     const onAttack = vi.fn();
 
     const { unmount } = renderHook(() =>
@@ -38,28 +45,77 @@ describe('useAttackInput', () => {
       })
     );
 
-    // Short click -> attack
     canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
-    window.dispatchEvent(new PointerEvent('pointerup', { button: 0, clientX: 102, clientY: 101 }));
-    expect(dispatch).toHaveBeenCalledWith({
-      type: 'event/emitted',
-      event: { type: 'evt:player:attack', sessionId: 'p1', weaponStyle: 'unarmed' },
-    });
-    expect(onAttack).toHaveBeenCalledWith('unarmed');
+    expect(tryTriggerLocalAttack).toHaveBeenCalledWith('p1', 'unarmed', 0.4);
+    expect(onAttack).toHaveBeenCalledWith('unarmed', { aimYaw: 0.4, aimPitch: 0 }, 1, 0);
 
-    // Drag orbit (>6px) -> ignored
-    dispatch.mockClear();
+    // Spam click while engine cadence gate returns null -> onAttack must NOT fire
     onAttack.mockClear();
+    tryTriggerLocalAttack.mockReturnValueOnce(null as never);
     canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
-    window.dispatchEvent(new PointerEvent('pointerup', { button: 0, clientX: 140, clientY: 110 }));
-    expect(dispatch).not.toHaveBeenCalled();
     expect(onAttack).not.toHaveBeenCalled();
 
+    window.dispatchEvent(new PointerEvent('pointerup', { button: 0, clientX: 100, clientY: 100 }));
     unmount();
   });
 
+  it('loops attacks while holding left-click and stops on release', () => {
+    const { canvas, tryTriggerLocalAttack, engine } = createFakeEngine(false, false, 'three-quarter');
+    const onAttack = vi.fn();
+    let rafCallback: FrameRequestCallback | null = null;
+    const origRaf = window.requestAnimationFrame;
+    const origCancel = window.cancelAnimationFrame;
+    window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafCallback = cb;
+      return 1;
+    });
+    window.cancelAnimationFrame = vi.fn();
+
+    try {
+      const { unmount } = renderHook(() =>
+        useAttackInput({
+          engine,
+          localSessionId: 'p1',
+          weaponStyle: 'mage_hand',
+          enabled: true,
+          isBuildMode: false,
+          onAttack,
+        })
+      );
+
+      canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 80, clientY: 90 }));
+      expect(onAttack).toHaveBeenCalledTimes(1);
+
+      // Next frame while held -> cadence blocks (returns null)
+      tryTriggerLocalAttack.mockReturnValueOnce(null as never);
+      rafCallback?.(16);
+      expect(onAttack).toHaveBeenCalledTimes(1);
+
+      // Next frame while held -> cadence opens step 2
+      tryTriggerLocalAttack.mockReturnValueOnce({ step: 2, comboDelaySeconds: 0.15 });
+      rafCallback?.(32);
+      expect(onAttack).toHaveBeenCalledTimes(2);
+      expect(onAttack).toHaveBeenLastCalledWith(
+        'mage_hand',
+        { aimYaw: 0.4, aimPitch: 0 },
+        2,
+        0.15
+      );
+
+      // Release stops the hold loop
+      window.dispatchEvent(new PointerEvent('pointerup', { button: 0, clientX: 80, clientY: 90 }));
+      const countAtRelease = onAttack.mock.calls.length;
+      rafCallback?.(48);
+      expect(onAttack).toHaveBeenCalledTimes(countAtRelease);
+      unmount();
+    } finally {
+      window.requestAnimationFrame = origRaf;
+      window.cancelAnimationFrame = origCancel;
+    }
+  });
+
   it('disables attack when Build Mode is active and requires pointer lock in OTS mode', () => {
-    const { canvas, dispatch, engine } = createFakeEngine(true, false);
+    const { canvas, tryTriggerLocalAttack, engine } = createFakeEngine(true, false);
     const { rerender, unmount } = renderHook(
       ({ isBuildMode }: { isBuildMode: boolean }) =>
         useAttackInput({
@@ -72,15 +128,13 @@ describe('useAttackInput', () => {
     );
 
     canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
-    expect(dispatch).not.toHaveBeenCalled();
+    expect(tryTriggerLocalAttack).not.toHaveBeenCalled();
 
-    // Unlocked OTS click should not fire stray punch
     rerender({ isBuildMode: false });
     canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
-    expect(dispatch).not.toHaveBeenCalled();
+    expect(tryTriggerLocalAttack).not.toHaveBeenCalled();
     unmount();
 
-    // Locked OTS click fires immediately on pointerdown
     const locked = createFakeEngine(true, true);
     const lockedHook = renderHook(() =>
       useAttackInput({
@@ -91,10 +145,7 @@ describe('useAttackInput', () => {
       })
     );
     locked.canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
-    expect(locked.dispatch).toHaveBeenCalledWith({
-      type: 'event/emitted',
-      event: { type: 'evt:player:attack', sessionId: 'p1', weaponStyle: 'unarmed' },
-    });
+    expect(locked.tryTriggerLocalAttack).toHaveBeenCalledWith('p1', 'unarmed', 0.4);
     lockedHook.unmount();
   });
 });

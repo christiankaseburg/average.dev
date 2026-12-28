@@ -88,7 +88,7 @@
       "category": "character",
       "file": "characters/character_base.glb",
       "out": "characters/character_base.glb",
-      "budgetKb": 560,
+      "budgetKb": 650,
       "maxTextureSize": 512,
       "webpQuality": 84,
       "skinned": true,
@@ -100,7 +100,9 @@
         "Attack_Punch_2",
         "Attack_Sword_1",
         "Attack_Sword_2",
-        "Attack_Bow_Shot"
+        "Attack_Bow_Shot",
+        "Attack_Mage_1",
+        "Attack_Mage_2"
       ],
       "requiredNodes": [
         "HairSocket",

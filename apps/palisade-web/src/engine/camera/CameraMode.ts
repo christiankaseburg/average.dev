@@ -50,6 +50,7 @@ export interface CameraMode {
   deactivate?(): void;
   update(dtSeconds: number, target: CameraTarget | null): void;
   getCameraYaw(): number;
+  getAimPitch?(): number;
   getMovementContext(): CameraMovementContext;
   setInputSuspended?(suspended: boolean): void;
   isPointerLocked?(): boolean;

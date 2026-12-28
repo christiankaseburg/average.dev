@@ -80,6 +80,7 @@ export function createPalisadeServer(config: AppConfig): PalisadeServerInstance 
               hostName: meta.hostName ?? '',
               playerCount: room.clients,
               maxPlayers: meta.maxPlayers ?? MAX_PLAYERS,
+              phase: meta.phase ?? 'lobby',
               createdAt: meta.createdAt ?? 0,
             };
           });

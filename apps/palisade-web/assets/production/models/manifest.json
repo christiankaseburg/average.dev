@@ -5,7 +5,7 @@
       "key": "character_base",
       "category": "character",
       "file": "characters/character_base.glb",
-      "bytes": 538120,
+      "bytes": 627780,
       "animations": [
         "Idle",
         "Walk",
@@ -14,7 +14,9 @@
         "Attack_Punch_2",
         "Attack_Sword_1",
         "Attack_Sword_2",
-        "Attack_Bow_Shot"
+        "Attack_Bow_Shot",
+        "Attack_Mage_1",
+        "Attack_Mage_2"
       ],
       "bounds": {
         "width": 0.786,

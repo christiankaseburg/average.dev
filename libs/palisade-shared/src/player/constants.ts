@@ -26,4 +26,8 @@ export const PLAYER_BOX_COLORS = [
   '#B83280', // Herald Rose
 ] as const;
 
+export const PLAYER_MAX_HP = 100;
+export const PLAYER_HIT_RADIUS = 0.48;
+export const PLAYER_HIT_HEIGHT = 1.7;
+
 export const DEFAULT_PLAYER_NAME = 'Settler';

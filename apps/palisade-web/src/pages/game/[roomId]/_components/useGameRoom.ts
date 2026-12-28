@@ -4,16 +4,30 @@ import {
   CORE_STRUCTURES,
   MATCH_PRELOAD_ASSET_KEYS,
   MAX_CHAT_HISTORY,
+  PLAYER_MAX_HP,
   SERVER_EVENTS,
   SIM_RATE_HZ,
+  getDefaultProjectileIdForStyle,
+  isCharacterBuildType,
+  isConnectionQuality,
   isWeaponStyle,
   normalizeYaw,
   sanitizeChatSendPayload,
+  sanitizeProjectileIdForStyle,
+  sanitizeWeaponStyleForBuild,
   type BuildRejectedEventPayload,
+  type CharacterBuildType,
   type ChatMessageEventPayload,
+  type CombatHitEventPayload,
+  type ConnectionQuality,
+  type LobbyKickedEventPayload,
   type PlayerAction,
   type PlayerAttackEventPayload,
+  type PlayerBoxSnapshot,
   type PlayerInputPayload,
+  type PlayerPingEventPayload,
+  type ProjectileSnapshot,
+  type RoomPhase,
   type StructurePlacementInput,
   type StructureSnapshot,
   type WeaponStyle,
@@ -22,7 +36,7 @@ import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAssetPreloader } from '../../../../assets/useAssetPreloader';
 import { useBuildMode } from '../../../../components/builder/useBuildMode';
-import { useAttackInput } from '../../../../components/combat/useAttackInput';
+import { useAttackInput, type AttackAimInfo } from '../../../../components/combat/useAttackInput';
 import type { ChatFilter } from '../../../../components/chat/ChatBox';
 import type { CameraModeId } from '../../../../engine/camera/CameraMode';
 import type { RenderPlayerCharacter } from '../../../../engine/core/SceneLayer';
@@ -46,8 +60,31 @@ interface RawPlayerBoxState {
   vz?: number;
   action?: string;
   weaponStyle?: string;
+  hp?: number;
+  maxHp?: number;
+  alive?: boolean;
+  buildType?: string;
+  ready?: boolean;
+  hasChosenBuild?: boolean;
+  selectedProjectileId?: string;
+  pingMs?: number;
+  connectionQuality?: string;
   lastInputSeq?: number;
   joinOrder?: number;
+  connected?: boolean;
+}
+
+interface RawProjectileState {
+  id?: string;
+  definitionId?: string;
+  ownerId?: string;
+  x?: number;
+  y?: number;
+  z?: number;
+  vx?: number;
+  vy?: number;
+  vz?: number;
+  createdAtMs?: number;
 }
 
 interface RawStructureState {
@@ -63,12 +100,54 @@ interface RawStructureState {
 
 interface RawPalisadeState {
   gameName?: string;
+  hostSessionId?: string;
+  phase?: string;
+  roundNumber?: number;
   players?: Iterable<RawPlayerBoxState> & {
     forEach?: (cb: (player: RawPlayerBoxState, key: string) => void) => void;
   };
   structures?: Iterable<RawStructureState> & {
     forEach?: (cb: (structure: RawStructureState, key: string) => void) => void;
   };
+  projectiles?: Iterable<RawProjectileState> & {
+    forEach?: (cb: (proj: RawProjectileState, key: string) => void) => void;
+  };
+}
+
+function extractProjectiles(room: Room): ProjectileSnapshot[] {
+  const rawState = room.state as RawPalisadeState | undefined;
+  if (!rawState?.projectiles) {
+    return [];
+  }
+  const out: ProjectileSnapshot[] = [];
+  const collect = (item: RawProjectileState, key: string): void => {
+    const id = item.id || key;
+    if (!id || !item.definitionId) {
+      return;
+    }
+    out.push({
+      id,
+      definitionId: item.definitionId,
+      ownerId: item.ownerId || '',
+      x: typeof item.x === 'number' ? item.x : 0,
+      y: typeof item.y === 'number' ? item.y : 0,
+      z: typeof item.z === 'number' ? item.z : 0,
+      vx: typeof item.vx === 'number' ? item.vx : 0,
+      vy: typeof item.vy === 'number' ? item.vy : 0,
+      vz: typeof item.vz === 'number' ? item.vz : 0,
+      createdAtMs: typeof item.createdAtMs === 'number' ? item.createdAtMs : 0,
+    });
+  };
+  if (typeof rawState.projectiles.forEach === 'function') {
+    rawState.projectiles.forEach(collect);
+  } else {
+    let idx = 0;
+    for (const item of rawState.projectiles) {
+      collect(item, item.id || String(idx));
+      idx += 1;
+    }
+  }
+  return out;
 }
 
 function buildStructuresSignature(structures: StructureSnapshot[]): string {
@@ -115,30 +194,54 @@ function extractStructures(room: Room): StructureSnapshot[] {
   return structures;
 }
 
-function buildRosterSignature(gameName: string, players: RenderPlayerCharacter[]): string {
+function buildRosterSignature(
+  gameName: string,
+  phase: RoomPhase,
+  hostSessionId: string,
+  players: PlayerBoxSnapshot[]
+): string {
   const playerPart = players
     .map(
       (p) =>
-        `${p.sessionId}:${p.name}:${p.color}:${p.weaponStyle ?? 'unarmed'}:${p.isLocal ? '1' : '0'}`
+        `${p.sessionId}:${p.name}:${p.color}:${p.buildType}:${p.ready ? '1' : '0'}:${p.hasChosenBuild ? '1' : '0'}:${p.hp}:${p.alive ? '1' : '0'}:${p.weaponStyle ?? 'unarmed'}:${p.selectedProjectileId}:${p.connectionQuality}:${Math.round(p.pingMs / 10)}`
     )
     .join('|');
-  return `${gameName}::${playerPart}`;
+  return `${gameName}::${phase}::${hostSessionId}::${playerPart}`;
 }
 
-function extractPlayers(room: Room): RenderPlayerCharacter[] {
+function extractPlayers(room: Room): {
+  renderPlayers: RenderPlayerCharacter[];
+  lobbyPlayers: PlayerBoxSnapshot[];
+} {
   const rawState = room.state as RawPalisadeState | undefined;
   if (!rawState?.players) {
-    return [];
+    return { renderPlayers: [], lobbyPlayers: [] };
   }
 
-  const players: Array<RenderPlayerCharacter & { joinOrder: number }> = [];
+  const collected: PlayerBoxSnapshot[] = [];
   const collect = (player: RawPlayerBoxState, key: string): void => {
     const sessionId = player.sessionId || key;
-    const action: PlayerAction = player.action === 'move' ? 'move' : 'idle';
+    const action: PlayerAction =
+      player.action === 'move' || player.action === 'downed' || player.action === 'attack'
+        ? player.action
+        : 'idle';
+    const buildType: CharacterBuildType = isCharacterBuildType(player.buildType)
+      ? player.buildType
+      : 'regular';
     const weaponStyle: WeaponStyle = isWeaponStyle(player.weaponStyle)
-      ? player.weaponStyle
-      : 'unarmed';
-    players.push({
+      ? sanitizeWeaponStyleForBuild(buildType, player.weaponStyle)
+      : buildType === 'mage'
+        ? 'mage_hand'
+        : 'unarmed';
+    const connectionQuality: ConnectionQuality = isConnectionQuality(
+      player.connectionQuality
+    )
+      ? player.connectionQuality
+      : 'good';
+    const maxHp = typeof player.maxHp === 'number' ? player.maxHp : PLAYER_MAX_HP;
+    const hp = typeof player.hp === 'number' ? player.hp : maxHp;
+    const alive = typeof player.alive === 'boolean' ? player.alive : hp > 0;
+    collected.push({
       sessionId,
       name: player.name || 'Settler',
       color: player.color || '#2F855A',
@@ -150,9 +253,21 @@ function extractPlayers(room: Room): RenderPlayerCharacter[] {
       vz: typeof player.vz === 'number' ? player.vz : 0,
       action,
       weaponStyle,
+      hp,
+      maxHp,
+      alive,
+      buildType,
+      ready: Boolean(player.ready),
+      hasChosenBuild: Boolean(player.hasChosenBuild),
+      selectedProjectileId:
+        typeof player.selectedProjectileId === 'string'
+          ? player.selectedProjectileId
+          : getDefaultProjectileIdForStyle(buildType === 'mage' ? 'mage_hand' : 'bow'),
+      pingMs: typeof player.pingMs === 'number' ? player.pingMs : 0,
+      connectionQuality,
       lastInputSeq: typeof player.lastInputSeq === 'number' ? player.lastInputSeq : 0,
       joinOrder: typeof player.joinOrder === 'number' ? player.joinOrder : 0,
-      isLocal: sessionId === room.sessionId,
+      connected: player.connected !== false,
     });
   };
 
@@ -166,8 +281,27 @@ function extractPlayers(room: Room): RenderPlayerCharacter[] {
     }
   }
 
-  players.sort((a, b) => a.joinOrder - b.joinOrder);
-  return players.map(({ joinOrder: _order, ...rest }) => rest);
+  collected.sort((a, b) => a.joinOrder - b.joinOrder);
+  const renderPlayers: RenderPlayerCharacter[] = collected.map((p) => ({
+    sessionId: p.sessionId,
+    name: p.name,
+    color: p.color,
+    x: p.x,
+    y: p.y,
+    z: p.z,
+    rotationY: p.rotationY,
+    vx: p.vx,
+    vz: p.vz,
+    action: p.action,
+    weaponStyle: p.weaponStyle,
+    hp: p.hp,
+    maxHp: p.maxHp,
+    alive: p.alive,
+    buildType: p.buildType,
+    lastInputSeq: p.lastInputSeq,
+    isLocal: p.sessionId === room.sessionId,
+  }));
+  return { renderPlayers, lobbyPlayers: collected };
 }
 
 function toBuildRejectedPayload(raw: unknown): BuildRejectedEventPayload {
@@ -255,8 +389,12 @@ type ConnectionStatus = 'connecting' | 'connected' | 'error';
 
 interface GameRoomState {
   status: ConnectionStatus;
+  phase: RoomPhase;
+  hostSessionId: string;
+  roundNumber: number;
   gameName: string;
   players: RenderPlayerCharacter[];
+  lobbyPlayers: PlayerBoxSnapshot[];
   structures: StructureSnapshot[];
   chatMessages: ChatMessageEventPayload[];
   chatFilter: ChatFilter;
@@ -269,7 +407,17 @@ interface GameRoomState {
 
 type GameRoomAction =
   | { type: 'CONNECT_STARTED' }
-  | { type: 'STATE_SYNCED'; payload: { gameName: string; players: RenderPlayerCharacter[] } }
+  | {
+      type: 'STATE_SYNCED';
+      payload: {
+        gameName: string;
+        phase: RoomPhase;
+        hostSessionId: string;
+        roundNumber: number;
+        players: RenderPlayerCharacter[];
+        lobbyPlayers: PlayerBoxSnapshot[];
+      };
+    }
   | { type: 'STRUCTURES_SYNCED'; payload: StructureSnapshot[] }
   | { type: 'CHAT_MESSAGE_ADDED'; payload: ChatMessageEventPayload }
   | { type: 'CHAT_TOGGLED' }
@@ -284,6 +432,8 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
       return {
         ...state,
         status: 'connecting',
+        phase: 'lobby',
+        hostSessionId: '',
         chatMessages: [],
         unreadChatCount: 0,
         error: '',
@@ -294,7 +444,11 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
         ...state,
         status: 'connected',
         gameName: action.payload.gameName,
+        phase: action.payload.phase,
+        hostSessionId: action.payload.hostSessionId,
+        roundNumber: action.payload.roundNumber,
         players: action.payload.players,
+        lobbyPlayers: action.payload.lobbyPlayers,
         error: '',
       };
     case 'STRUCTURES_SYNCED':
@@ -343,6 +497,9 @@ export function useGameRoom(roomId: string) {
   } = viewport;
   const [activeRoomRef, setActiveRoomRef] = useState<Room | null>(null);
   const [localWeaponStyle, setLocalWeaponStyle] = useState<WeaponStyle>('unarmed');
+  const [localProjectileId, setLocalProjectileId] = useState<string>(
+    getDefaultProjectileIdForStyle('bow')
+  );
   const movementInputRef = useRef<KeyboardMovementInput | null>(null);
   const rosterSignatureRef = useRef('');
   const structuresSignatureRef = useRef('');
@@ -351,6 +508,7 @@ export function useGameRoom(roomId: string) {
   const lastSentHasAimRef = useRef(false);
   const lastSentMovingRef = useRef(false);
   const intentionalLeaveRef = useRef(false);
+  const kickedMessageRef = useRef<string | null>(null);
   const copiedTimerRef = useRef<number | null>(null);
   const noticeTimerRef = useRef<number | null>(null);
   const localEventSeqRef = useRef(0);
@@ -358,8 +516,12 @@ export function useGameRoom(roomId: string) {
 
   const [state, dispatch] = useReducer(roomReducer, {
     status: 'connecting',
+    phase: 'lobby',
+    hostSessionId: '',
+    roundNumber: 1,
     gameName: 'Palisade Game',
     players: [],
+    lobbyPlayers: [],
     structures: [],
     chatMessages: [],
     chatFilter: 'all',
@@ -427,11 +589,16 @@ export function useGameRoom(roomId: string) {
     const syncSnapshot = (room: Room, forceRosterSync: boolean): void => {
       const rawState = room.state as RawPalisadeState | undefined;
       const gameName = rawState?.gameName || 'Palisade Game';
-      const players = extractPlayers(room);
+      const phase: RoomPhase = rawState?.phase === 'playing' ? 'playing' : 'lobby';
+      const hostSessionId = rawState?.hostSessionId || '';
+      const roundNumber = typeof rawState?.roundNumber === 'number' ? rawState.roundNumber : 1;
+      const { renderPlayers, lobbyPlayers } = extractPlayers(room);
       const structures = extractStructures(room);
+      const projectiles = extractProjectiles(room);
 
-      // Push continuous transforms directly to the 3D engine to avoid 20Hz React re-renders.
-      dispatchViewport({ type: 'world/playersSynced', players });
+      // Push continuous transforms & projectiles directly to the 3D engine (zero React churn).
+      dispatchViewport({ type: 'world/playersSynced', players: renderPlayers });
+      dispatchViewport({ type: 'world/projectilesSynced', projectiles });
 
       const nextStructuresSignature = buildStructuresSignature(structures);
       if (forceRosterSync || nextStructuresSignature !== structuresSignatureRef.current) {
@@ -440,12 +607,26 @@ export function useGameRoom(roomId: string) {
         dispatch({ type: 'STRUCTURES_SYNCED', payload: structures });
       }
 
-      const nextSignature = buildRosterSignature(gameName, players);
+      const nextSignature = buildRosterSignature(gameName, phase, hostSessionId, lobbyPlayers);
       if (forceRosterSync || nextSignature !== rosterSignatureRef.current) {
         rosterSignatureRef.current = nextSignature;
+        const localSnap = lobbyPlayers.find((p) => p.sessionId === room.sessionId);
+        if (localSnap?.weaponStyle) {
+          setLocalWeaponStyle(localSnap.weaponStyle);
+          if (localSnap.selectedProjectileId) {
+            setLocalProjectileId(localSnap.selectedProjectileId);
+          }
+        }
         dispatch({
           type: 'STATE_SYNCED',
-          payload: { gameName, players },
+          payload: {
+            gameName,
+            phase,
+            hostSessionId,
+            roundNumber,
+            players: renderPlayers,
+            lobbyPlayers,
+          },
         });
       }
     };
@@ -505,7 +686,6 @@ export function useGameRoom(roomId: string) {
             return;
           }
           const payload = rawPayload as Partial<PlayerAttackEventPayload>;
-          // Local player already triggers immediately for zero latency; skip self-echo.
           if (!payload.sessionId || payload.sessionId === room.sessionId) {
             return;
           }
@@ -515,11 +695,50 @@ export function useGameRoom(roomId: string) {
               type: 'evt:player:attack',
               sessionId: payload.sessionId,
               comboStep: payload.comboStep === 2 ? 2 : 1,
+              buffered: Boolean(payload.buffered),
               weaponStyle: isWeaponStyle(payload.weaponStyle)
                 ? payload.weaponStyle
                 : undefined,
+              aimYaw: payload.aimYaw,
             },
           });
+        });
+
+        room.onMessage(SERVER_EVENTS.COMBAT_HIT, (rawPayload: unknown) => {
+          if (cancelled || typeof rawPayload !== 'object' || rawPayload === null) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: {
+              type: 'evt:combat:hit',
+              payload: rawPayload as CombatHitEventPayload,
+            },
+          });
+        });
+
+        room.onMessage(SERVER_EVENTS.PLAYER_PING, (rawPayload: unknown) => {
+          if (cancelled || typeof rawPayload !== 'object' || rawPayload === null) {
+            return;
+          }
+          const record = rawPayload as Partial<PlayerPingEventPayload>;
+          if (typeof record.seq === 'number') {
+            room.send(CLIENT_COMMANDS.PLAYER_PONG, { seq: record.seq });
+          }
+        });
+
+        room.onMessage(SERVER_EVENTS.LOBBY_KICKED, (rawPayload: unknown) => {
+          if (cancelled) {
+            return;
+          }
+          const record =
+            typeof rawPayload === 'object' && rawPayload !== null
+              ? (rawPayload as Partial<LobbyKickedEventPayload>)
+              : {};
+          const msg = record.kickedByName
+            ? `You were kicked from the lobby by ${record.kickedByName}.`
+            : 'You were kicked from the lobby by the party leader.';
+          kickedMessageRef.current = msg;
         });
 
         room.onError((_code: number, message?: string) => {
@@ -538,6 +757,14 @@ export function useGameRoom(roomId: string) {
           }
           setActiveRoomRef(null);
           setActiveRoom(null);
+          if (code === 4001 || kickedMessageRef.current) {
+            const kickedMessage =
+              kickedMessageRef.current ??
+              'You were kicked from the lobby by the party leader.';
+            kickedMessageRef.current = null;
+            navigate('/game', { state: { kickedMessage } });
+            return;
+          }
           dispatch({
             type: 'CONNECT_FAILED',
             payload:
@@ -576,23 +803,33 @@ export function useGameRoom(roomId: string) {
   ]);
 
   useEffect(() => {
-    if (!activeRoomRef || state.status !== 'connected' || preload.status !== 'ready') {
+    if (
+      !activeRoomRef ||
+      state.status !== 'connected' ||
+      state.phase !== 'playing' ||
+      preload.status !== 'ready'
+    ) {
       return;
     }
 
     const inputTracker = new KeyboardMovementInput();
     movementInputRef.current = inputTracker;
     const tickIntervalMs = Math.round(1000 / SIM_RATE_HZ);
+    let lastSentAttackAimYaw: number | null = null;
 
     const sendMovementInput = (keys: MovementKeyState): void => {
-      const movementContext = viewportEngineRef.current?.getCameraMovementContext();
+      const engine = viewportEngineRef.current;
+      const movementContext = engine?.getCameraMovementContext();
       const cameraYaw = movementContext?.cameraYaw ?? 0;
       const aimRotationY = movementContext?.facingYawOverride;
       const isMoving = keys.forward || keys.backward || keys.left || keys.right;
+      const isAttacking = Boolean(engine?.isLocalAttacking?.());
+      const liveAim = isAttacking ? engine?.computeCurrentAim?.() : null;
       inputSeqRef.current += 1;
       lastSentYawRef.current = cameraYaw;
       lastSentHasAimRef.current = aimRotationY !== undefined;
       lastSentMovingRef.current = isMoving;
+      lastSentAttackAimYaw = liveAim ? liveAim.aimYaw : null;
 
       const payload: PlayerInputPayload = {
         forward: keys.forward,
@@ -604,6 +841,10 @@ export function useGameRoom(roomId: string) {
       };
       if (aimRotationY !== undefined) {
         payload.aimRotationY = aimRotationY;
+      }
+      if (liveAim) {
+        payload.aimYaw = liveAim.aimYaw;
+        payload.aimPitch = liveAim.aimPitch;
       }
 
       activeRoomRef.send(CLIENT_COMMANDS.PLAYER_INPUT, payload);
@@ -618,13 +859,27 @@ export function useGameRoom(roomId: string) {
     const intervalId = window.setInterval(() => {
       const keys = inputTracker.getState();
       const isMoving = keys.forward || keys.backward || keys.left || keys.right;
-      const movementContext = viewportEngineRef.current?.getCameraMovementContext();
+      const engine = viewportEngineRef.current;
+      const movementContext = engine?.getCameraMovementContext();
       const currentYaw = movementContext?.cameraYaw ?? 0;
       const currentHasAim = movementContext?.facingYawOverride !== undefined;
       const yawChanged = Math.abs(normalizeYaw(currentYaw - lastSentYawRef.current)) > 0.02;
       const aimModeChanged = currentHasAim !== lastSentHasAimRef.current;
+      const isAttacking = Boolean(engine?.isLocalAttacking?.());
+      const liveAim = isAttacking ? engine?.computeCurrentAim?.() : null;
+      const attackAimChanged =
+        liveAim !== null &&
+        liveAim !== undefined &&
+        (lastSentAttackAimYaw === null ||
+          Math.abs(normalizeYaw(liveAim.aimYaw - lastSentAttackAimYaw)) > 0.03);
 
-      if (isMoving || lastSentMovingRef.current || yawChanged || aimModeChanged) {
+      if (
+        isMoving ||
+        lastSentMovingRef.current ||
+        yawChanged ||
+        aimModeChanged ||
+        attackAimChanged
+      ) {
         sendMovementInput(keys);
       }
     }, tickIntervalMs);
@@ -639,6 +894,7 @@ export function useGameRoom(roomId: string) {
     activeRoomRef,
     preload.status,
     recordViewportSentInput,
+    state.phase,
     state.status,
     viewportEngineRef,
   ]);
@@ -685,6 +941,15 @@ export function useGameRoom(roomId: string) {
     dispatch({ type: 'CHAT_FILTER_CHANGED', payload: filter });
   }, []);
 
+  const localPlayer = state.lobbyPlayers.find(
+    (player) => player.sessionId === activeRoomRef?.sessionId
+  );
+  const localBuildType: CharacterBuildType = localPlayer?.buildType ?? 'regular';
+  const isPlaying = state.phase === 'playing';
+  const isLocalAlive = localPlayer?.alive ?? true;
+  const needsBuildChoice =
+    state.status === 'connected' && isPlaying && Boolean(localPlayer) && !localPlayer!.hasChosenBuild;
+
   const isConnected = Boolean(activeRoomRef) && state.status === 'connected';
   const isAssetsReady = preload.status === 'ready';
   const buildMode = useBuildMode({
@@ -692,7 +957,7 @@ export function useGameRoom(roomId: string) {
     structures: state.structures,
     engine: viewport.engine,
     localSessionId: activeRoomRef?.sessionId ?? null,
-    enabled: isConnected && isAssetsReady,
+    enabled: isConnected && isAssetsReady && isPlaying && isLocalAlive && !needsBuildChoice,
     onPlaceStructures: handlePlaceStructures,
     onRemoveStructure: handleRemoveStructure,
     onPlacementBlocked: pushLocalChatWarning,
@@ -700,36 +965,89 @@ export function useGameRoom(roomId: string) {
 
   const handleSelectWeaponStyle = useCallback(
     (style: WeaponStyle): void => {
-      setLocalWeaponStyle(style);
-      activeRoomRef?.send(CLIENT_COMMANDS.PLAYER_WEAPON, { weaponStyle: style });
+      const sanitized = sanitizeWeaponStyleForBuild(localBuildType, style);
+      setLocalWeaponStyle(sanitized);
+      const defaultProj = getDefaultProjectileIdForStyle(sanitized);
+      if (defaultProj) {
+        setLocalProjectileId((prev) => sanitizeProjectileIdForStyle(sanitized, prev));
+      }
+      activeRoomRef?.send(CLIENT_COMMANDS.PLAYER_WEAPON, { weaponStyle: sanitized });
+    },
+    [activeRoomRef, localBuildType]
+  );
+
+  const handleSelectProjectile = useCallback(
+    (projectileId: string): void => {
+      const sanitized = sanitizeProjectileIdForStyle(localWeaponStyle, projectileId);
+      if (!sanitized) {
+        return;
+      }
+      setLocalProjectileId(sanitized);
+      activeRoomRef?.send(CLIENT_COMMANDS.PLAYER_PROJECTILE, { projectileId: sanitized });
+    },
+    [activeRoomRef, localWeaponStyle]
+  );
+
+  const handleLocalAttack = useCallback(
+    (weaponStyle: WeaponStyle, aim: AttackAimInfo, triggeredStep: 1 | 2): void => {
+      if (!activeRoomRef || !isPlaying || !isLocalAlive || needsBuildChoice) {
+        return;
+      }
+      activeRoomRef.send(CLIENT_COMMANDS.PLAYER_ATTACK, {
+        comboStep: triggeredStep,
+        weaponStyle,
+        aimYaw: aim.aimYaw,
+        aimPitch: aim.aimPitch,
+        projectileId: sanitizeProjectileIdForStyle(weaponStyle, localProjectileId) || undefined,
+      });
+    },
+    [activeRoomRef, isLocalAlive, isPlaying, localProjectileId, needsBuildChoice]
+  );
+
+  const handleLobbyReady = useCallback(
+    (buildType: CharacterBuildType, ready: boolean): void => {
+      activeRoomRef?.send(CLIENT_COMMANDS.LOBBY_READY, { buildType, ready });
     },
     [activeRoomRef]
   );
 
-  const handleLocalAttack = useCallback(
-    (weaponStyle: WeaponStyle): void => {
-      if (!activeRoomRef) {
-        return;
-      }
-      activeRoomRef.send(CLIENT_COMMANDS.PLAYER_ATTACK, {
-        comboStep: 1,
-        weaponStyle,
-      });
+  const handleLobbyStart = useCallback((): void => {
+    activeRoomRef?.send(CLIENT_COMMANDS.LOBBY_START, {});
+  }, [activeRoomRef]);
+
+  const handleTransferLeader = useCallback(
+    (targetSessionId: string): void => {
+      activeRoomRef?.send(CLIENT_COMMANDS.LOBBY_TRANSFER_LEADER, { targetSessionId });
     },
     [activeRoomRef]
   );
+
+  const handleKickPlayer = useCallback(
+    (targetSessionId: string): void => {
+      activeRoomRef?.send(CLIENT_COMMANDS.LOBBY_KICK, { targetSessionId });
+    },
+    [activeRoomRef]
+  );
+
+  const handleResetRound = useCallback((): void => {
+    activeRoomRef?.send(CLIENT_COMMANDS.LOBBY_RESET_ROUND, {});
+  }, [activeRoomRef]);
+
+  const handleRespawn = useCallback((): void => {
+    activeRoomRef?.send(CLIENT_COMMANDS.PLAYER_RESPAWN, {});
+  }, [activeRoomRef]);
 
   useAttackInput({
     engine: viewport.engine,
     localSessionId: activeRoomRef?.sessionId ?? null,
     weaponStyle: localWeaponStyle,
-    enabled: isConnected && isAssetsReady,
+    enabled: isConnected && isAssetsReady && isPlaying && isLocalAlive && !needsBuildChoice,
     isBuildMode: buildMode.isBuildMode,
     onAttack: handleLocalAttack,
   });
 
   const localPlayerName =
-    state.players.find((player) => player.isLocal)?.name || playerName.trim() || 'Settler';
+    localPlayer?.name || playerName.trim() || 'Settler';
 
   const getMovementInput = useCallback((): MovementKeyState | null => {
     return movementInputRef.current?.getState() ?? null;
@@ -772,7 +1090,13 @@ export function useGameRoom(roomId: string) {
     state,
     roomId,
     shareUrl,
+    localPlayer,
+    localSessionId: activeRoomRef?.sessionId ?? '',
+    localBuildType,
     localPlayerName,
+    localProjectileId,
+    needsBuildChoice,
+    isLeader: Boolean(activeRoomRef?.sessionId) && activeRoomRef?.sessionId === state.hostSessionId,
     viewport,
     preload,
     isConnected,
@@ -780,6 +1104,13 @@ export function useGameRoom(roomId: string) {
     buildMode,
     localWeaponStyle,
     handleSelectWeaponStyle,
+    handleSelectProjectile,
+    handleLobbyReady,
+    handleLobbyStart,
+    handleTransferLeader,
+    handleKickPlayer,
+    handleResetRound,
+    handleRespawn,
     getMovementInput,
     handleCopyShareLink,
     handleLeaveGame,

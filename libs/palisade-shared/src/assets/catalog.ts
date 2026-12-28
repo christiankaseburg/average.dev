@@ -201,6 +201,8 @@ export const CHARACTER_ASSETS: readonly AssetDefinition[] = [
       'Attack_Sword_1',
       'Attack_Sword_2',
       'Attack_Bow_Shot',
+      'Attack_Mage_1',
+      'Attack_Mage_2',
     ],
     preloadInMatch: true,
     preview: {

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useReducer, type FormEvent } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import {
   DEFAULT_GAME_NAME,
   MATCH_PRELOAD_ASSET_KEYS,
@@ -84,6 +84,12 @@ function lobbyReducer(state: GameLobbyState, action: GameLobbyAction): GameLobby
 
 export function useGameLobby() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const locationState = location.state as { kickedMessage?: string } | null;
+  const initialError =
+    typeof locationState?.kickedMessage === 'string'
+      ? locationState.kickedMessage
+      : '';
   const {
     playerName: storedPlayerName,
     setPlayerName,
@@ -99,7 +105,7 @@ export function useGameLobby() {
     serverStatus: 'checking',
     isLoadingGames: false,
     isCreating: false,
-    error: '',
+    error: initialError,
   });
 
   useEffect(() => {
@@ -134,7 +140,7 @@ export function useGameLobby() {
     void refreshGames(controller.signal);
     const interval = window.setInterval(() => {
       void refreshGames(controller.signal);
-    }, 5000);
+    }, 3000);
     return () => {
       controller.abort();
       window.clearInterval(interval);

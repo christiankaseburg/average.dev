@@ -13,11 +13,14 @@ export interface JoinGameOptions {
   playerName?: string;
 }
 
+export type RoomPhase = 'lobby' | 'playing';
+
 export interface GameMetadata {
   gameName: string;
   hostName: string;
   playerCount: number;
   maxPlayers: number;
+  phase: RoomPhase;
   createdAt: number;
 }
 
@@ -27,6 +30,7 @@ export interface GameSummary {
   hostName: string;
   playerCount: number;
   maxPlayers: number;
+  phase: RoomPhase;
   createdAt: number;
 }
 

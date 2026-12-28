@@ -43,6 +43,14 @@ export function sanitizePlayerInput(raw: unknown): PlayerInputPayload {
     sanitized.aimRotationY = normalizeYaw(record.aimRotationY);
   }
 
+  if (typeof record.aimYaw === 'number' && Number.isFinite(record.aimYaw)) {
+    sanitized.aimYaw = normalizeYaw(record.aimYaw);
+  }
+
+  if (typeof record.aimPitch === 'number' && Number.isFinite(record.aimPitch)) {
+    sanitized.aimPitch = Math.max(-0.6, Math.min(0.9, record.aimPitch));
+  }
+
   if (typeof record.seq === 'number' && Number.isFinite(record.seq) && record.seq >= 0) {
     sanitized.seq = Math.floor(record.seq);
   }

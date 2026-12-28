@@ -8,7 +8,10 @@ import {
   EnvironmentLayer,
   type EnvironmentLayerOptions,
 } from '../../engine/layers/EnvironmentLayer';
+import { NpcTargetLayer } from '../../engine/layers/NpcTargetLayer';
+import { OverheadHealthBarLayer } from '../../engine/layers/OverheadHealthBarLayer';
 import { PlayerCharacterLayer } from '../../engine/layers/PlayerCharacterLayer';
+import { ProjectileLayer } from '../../engine/layers/ProjectileLayer';
 import { StructureLayer } from '../../engine/layers/StructureLayer';
 import { UvEditorMapLayer } from '../../engine/layers/UvEditorMapLayer';
 
@@ -43,13 +46,20 @@ export function PalisadeCanvas({
     }
 
     const activeController = controllerRef.current;
+    const playerLayer = new PlayerCharacterLayer();
     const engine = new PalisadeEngine({
       container,
       layers: [
         new EnvironmentLayer(environmentOptionsRef.current),
         new UvEditorMapLayer(),
-        new PlayerCharacterLayer(),
+        playerLayer,
+        new NpcTargetLayer(),
         new StructureLayer(),
+        new ProjectileLayer(),
+        new OverheadHealthBarLayer({
+          getPlayerVisualPosition: (sessionId) =>
+            playerLayer.getVisualPosition(sessionId),
+        }),
         new BuildPreviewLayer(),
       ],
       initialState: activeController.getInitialEngineState(),

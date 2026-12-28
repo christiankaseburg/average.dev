@@ -10,7 +10,9 @@ export type CharacterClipName =
   | 'Attack_Punch_2'
   | 'Attack_Sword_1'
   | 'Attack_Sword_2'
-  | 'Attack_Bow_Shot';
+  | 'Attack_Bow_Shot'
+  | 'Attack_Mage_1'
+  | 'Attack_Mage_2';
 
 export type CharacterSocketName =
   | 'HairSocket'

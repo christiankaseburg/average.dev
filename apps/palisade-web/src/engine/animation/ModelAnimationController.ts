@@ -227,6 +227,7 @@ export class ModelAnimationController {
     nextUpper.setEffectiveTimeScale(upperTimeScale);
 
     // Fade out full-body action when entering layered mode
+    const wasFullBody = Boolean(this.activeAction && !this.isLayered());
     if (this.activeAction && !this.isLayered()) {
       if (fadeSeconds > 0) {
         this.activeAction.fadeOut(fadeSeconds);
@@ -264,7 +265,8 @@ export class ModelAnimationController {
       if (typeof options.upperStartTime === 'number' && options.upperStartTime > 0) {
         nextUpper.time = Math.min(options.upperStartTime, upperSplit.upper.duration);
       }
-      if (fadeSeconds > 0) {
+      const hadOtherUpper = prevOverlay !== null && prevOverlay !== nextUpper;
+      if (fadeSeconds > 0 && (hadOtherUpper || wasFullBody)) {
         nextUpper.fadeIn(fadeSeconds);
       }
       nextUpper.play();
