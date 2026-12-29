@@ -1,9 +1,9 @@
-import { useNavigate } from 'react-router-dom';
+import { useTransitionNavigate } from '../../../app/router/useTransitionNavigate';
 import { GameLobbyView } from './GameLobbyView';
 import { useGameLobby } from './useGameLobby';
 
 export function GameLobbyContainer() {
-  const navigate = useNavigate();
+  const navigate = useTransitionNavigate();
   const lobby = useGameLobby();
 
   return (

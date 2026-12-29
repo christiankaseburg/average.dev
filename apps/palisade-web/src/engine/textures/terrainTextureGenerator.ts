@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { MapDefinition, TerrainBrushPaletteEntry } from '@average.dev/palisade-shared';
 
-const TERRAIN_TEXTURE_SIZE = 1024;
+const TERRAIN_TEXTURE_SIZE = 512;
 const DEFAULT_GRASS_HEX = '#6f8746';
 const DEFAULT_GRASS_DETAIL_HEX = '#5d7339';
 

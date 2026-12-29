@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { buildSpatialBoxGrid, buildStructureColliders } from '../collision';
 import type { StructureSnapshot } from '../building';
 import {
   PROJECTILE_DEFINITIONS,
@@ -176,5 +177,58 @@ describe('projectile simulation (domain-agnostic)', () => {
     }
     expect(hitGround).toBe(true);
     expect(active).toHaveLength(0);
+  });
+
+  it('produces identical impacts using cachedSolidBoxes and solidBoxGrid without rebuilding AABBs', () => {
+    const def = getProjectileDefinition('arcane_orb');
+    if (!def) {
+      throw new Error('Expected arcane_orb definition');
+    }
+    const walls = [makeWall(0, 3), makeWall(1, 3)];
+    const cachedBoxes = buildStructureColliders(walls);
+    const grid = buildSpatialBoxGrid(cachedBoxes);
+
+    const makeProj = () =>
+      createProjectileState({
+        id: 'p-grid',
+        ownerId: 'attacker',
+        origin: { x: 0, y: 1.2, z: 0 },
+        direction: computeAimDirectionFromYawPitch(0, 0),
+        definition: def,
+        createdAtMs: 0,
+      });
+
+    const target = makeTarget({ z: 5 });
+    const resUncached = stepProjectileSimulation([makeProj()], walls, [target], 0.25);
+    const resCached = stepProjectileSimulation([makeProj()], [], [target], 0.25, [], cachedBoxes);
+    const resGrid = stepProjectileSimulation([makeProj()], [], [target], 0.25, [], cachedBoxes, grid);
+
+    // dt is clamped to 0.1s; run 3 steps to hit wall at z=3
+    const runSteps = (mode: 'uncached' | 'cached' | 'grid') => {
+      let active = [makeProj()];
+      for (let i = 0; i < 4 && active.length > 0; i += 1) {
+        const res =
+          mode === 'uncached'
+            ? stepProjectileSimulation(active, walls, [target], 0.1)
+            : mode === 'cached'
+              ? stepProjectileSimulation(active, [], [target], 0.1, [], cachedBoxes)
+              : stepProjectileSimulation(active, [], [target], 0.1, [], cachedBoxes, grid);
+        if (res.environmentImpacts.length > 0) {
+          return res.environmentImpacts[0];
+        }
+        active = res.active;
+      }
+      return null;
+    };
+
+    expect(resCached.active.length).toBe(resUncached.active.length);
+    expect(resGrid.active.length).toBe(resUncached.active.length);
+
+    const hitUncached = runSteps('uncached');
+    const hitCached = runSteps('cached');
+    const hitGrid = runSteps('grid');
+    expect(hitUncached?.surface).toBe('structure');
+    expect(hitCached?.hitPosition.z).toBeCloseTo(hitUncached?.hitPosition.z ?? -99, 6);
+    expect(hitGrid?.hitPosition.z).toBeCloseTo(hitUncached?.hitPosition.z ?? -99, 6);
   });
 });

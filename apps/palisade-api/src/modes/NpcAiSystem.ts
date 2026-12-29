@@ -3,13 +3,16 @@ import {
   SERVER_EVENTS,
   buildDualPassFlowField,
   findEarliestBoxHit,
+  findEarliestBoxHitInGrid,
   getNpcArchetype,
   getProjectileDefinition,
   getStructureDefinition,
+  normalizeYaw,
   stepSweptCircleMovement,
   type CircleCollider2D,
   type FlowFieldResult,
   type NpcArchetypeDefinition,
+  type SpatialBoxGrid,
   type StructureSnapshot,
   type Vec3,
   type WorldBox,
@@ -86,16 +89,23 @@ export class NpcAiSystem {
   private readonly towerToArcher = new Map<string, string>();
   private flowField: FlowFieldResult | null = null;
   private flowDirty = true;
+  private flowUrgent = false;
+  private flowRebuildCooldownSeconds = 0;
 
   reset(): void {
     this.runtime.clear();
     this.towerToArcher.clear();
     this.flowField = null;
     this.flowDirty = true;
+    this.flowUrgent = false;
+    this.flowRebuildCooldownSeconds = 0;
   }
 
-  markFlowDirty(): void {
+  markFlowDirty(urgent = false): void {
     this.flowDirty = true;
+    if (urgent) {
+      this.flowUrgent = true;
+    }
   }
 
   registerNpc(npcId: string, towerStructureId: string | null = null): void {
@@ -168,29 +178,6 @@ export class NpcAiSystem {
   }
 
   step(ctx: GameModeContext, dtSeconds: number): void {
-    if (this.flowDirty || !this.flowField) {
-      const mapCol = ctx.getMapCollision();
-      this.flowField = buildDualPassFlowField({
-        mapSize: ctx.map.playableSize,
-        movementBoxes: mapCol.movementBoxes,
-        movementCircles: mapCol.movementCircles,
-        structures: ctx.collectStructureSnapshots(),
-        resolveDefinition: getStructureDefinition,
-      });
-      this.flowDirty = false;
-    }
-
-    const structBoxes = ctx.getStructureColliders();
-    const mapCol = ctx.getMapCollision();
-    const solidBoxes: readonly WorldBox[] =
-      mapCol.movementBoxes.length > 0
-        ? [...structBoxes, ...mapCol.movementBoxes]
-        : structBoxes;
-    const structureSnapshots = ctx.collectStructureSnapshots();
-    const structuresById = new Map<string, StructureSnapshot>(
-      structureSnapshots.map((s) => [s.id, s])
-    );
-
     const alivePlayers: PlayerSchema[] = [];
     ctx.state.players.forEach((p) => {
       if (p.alive) {
@@ -207,13 +194,61 @@ export class NpcAiSystem {
       }
     });
 
+    let solidBoxes: readonly WorldBox[] = [];
+    let solidBoxGrid: SpatialBoxGrid | undefined;
+    let mapCircles: readonly CircleCollider2D[] = [];
+    let structureSnapshots: readonly StructureSnapshot[] = [];
+    let structuresById: ReadonlyMap<string, StructureSnapshot> = new Map();
+
+    if (hostiles.length > 0) {
+      this.flowRebuildCooldownSeconds = Math.max(
+        0,
+        this.flowRebuildCooldownSeconds - dtSeconds
+      );
+      const mapCol = ctx.getMapCollision();
+      structureSnapshots = ctx.collectStructureSnapshots();
+      const shouldRebuildFlow =
+        this.flowField === null ||
+        (this.flowDirty && (this.flowUrgent || this.flowRebuildCooldownSeconds <= 0));
+      if (shouldRebuildFlow) {
+        this.flowField = buildDualPassFlowField({
+          mapSize: ctx.map.playableSize,
+          movementBoxes: mapCol.movementBoxes,
+          movementCircles: mapCol.movementCircles,
+          structures: structureSnapshots,
+          resolveDefinition: getStructureDefinition,
+        });
+        this.flowDirty = false;
+        this.flowUrgent = false;
+        this.flowRebuildCooldownSeconds = 0.15;
+      }
+
+      solidBoxGrid = ctx.getSolidBoxGrid?.();
+      if (!solidBoxGrid) {
+        const structBoxes = ctx.getStructureColliders();
+        solidBoxes =
+          mapCol.movementBoxes.length > 0
+            ? [...structBoxes, ...mapCol.movementBoxes]
+            : structBoxes;
+      }
+      mapCircles = mapCol.movementCircles;
+      const byId = new Map<string, StructureSnapshot>();
+      for (const s of structureSnapshots) {
+        byId.set(s.id, s);
+      }
+      structuresById = byId;
+    }
+
     const toRemove: string[] = [];
 
     for (const npc of npcList) {
       let rt = this.runtime.get(npc.id);
       if (!rt) {
         this.registerNpc(npc.id);
-        rt = this.runtime.get(npc.id)!;
+        rt = this.runtime.get(npc.id);
+      }
+      if (!rt) {
+        continue;
       }
 
       if (!npc.alive) {
@@ -248,7 +283,8 @@ export class NpcAiSystem {
           structuresById,
           structureSnapshots,
           solidBoxes,
-          mapCol.movementCircles,
+          solidBoxGrid,
+          mapCircles,
           hostiles,
           dtSeconds
         );
@@ -345,7 +381,10 @@ export class NpcAiSystem {
     const dx = bestTarget.x - npc.x;
     const dz = bestTarget.z - npc.z;
     npc.targetId = bestTarget.id;
-    npc.rotationY = Math.atan2(dx, dz);
+    const nextYaw = Math.atan2(dx, dz);
+    if (Math.abs(normalizeYaw(nextYaw - npc.rotationY)) > 0.03) {
+      npc.rotationY = nextYaw;
+    }
 
     if (rt.attackCooldown > 0 || !arch.projectileId) {
       if (!rt.pendingShot && rt.attackCooldown < arch.attackCooldownSeconds - 0.6) {
@@ -354,6 +393,7 @@ export class NpcAiSystem {
       return;
     }
 
+    npc.rotationY = nextYaw;
     rt.attackCooldown = arch.attackCooldownSeconds;
     npc.action = 'attack';
     const targetArch = getNpcArchetype(bestTarget.archetypeId);
@@ -396,6 +436,7 @@ export class NpcAiSystem {
     structuresById: ReadonlyMap<string, StructureSnapshot>,
     allStructures: readonly StructureSnapshot[],
     solidBoxes: readonly WorldBox[],
+    solidBoxGrid: SpatialBoxGrid | undefined,
     mapCircles: readonly CircleCollider2D[],
     hostiles: readonly NpcSchema[],
     dtSeconds: number
@@ -443,6 +484,7 @@ export class NpcAiSystem {
       rt,
       alivePlayers,
       solidBoxes,
+      solidBoxGrid,
       dtSeconds
     );
 
@@ -532,6 +574,7 @@ export class NpcAiSystem {
             arch.collisionRadius,
             ctx.map.playableSize,
             solidBoxes,
+            solidBoxGrid,
             mapCircles,
             hostiles,
             alivePlayers,
@@ -555,6 +598,7 @@ export class NpcAiSystem {
         arch.collisionRadius,
         ctx.map.playableSize,
         solidBoxes,
+        solidBoxGrid,
         mapCircles,
         hostiles,
         alivePlayers,
@@ -654,6 +698,7 @@ export class NpcAiSystem {
         arch.collisionRadius,
         ctx.map.playableSize,
         solidBoxes,
+        solidBoxGrid,
         mapCircles,
         hostiles,
         alivePlayers,
@@ -673,6 +718,7 @@ export class NpcAiSystem {
     rt: NpcRuntimeData,
     alivePlayers: readonly PlayerSchema[],
     solidBoxes: readonly WorldBox[],
+    solidBoxGrid: SpatialBoxGrid | undefined,
     dtSeconds: number
   ): PlayerSchema | null {
     if (arch.aggroRadiusMeters <= 0 || alivePlayers.length === 0) {
@@ -686,13 +732,12 @@ export class NpcAiSystem {
       if (dist <= arch.attackRangeMeters + PLAYER_COLLISION_RADIUS + 0.5) {
         return true;
       }
-      return (
-        findEarliestBoxHit(
-          { x: npc.x, y: 0.9, z: npc.z },
-          { x: p.x, y: 0.9, z: p.z },
-          solidBoxes
-        ) === null
-      );
+      const start = { x: npc.x, y: 0.9, z: npc.z };
+      const end = { x: p.x, y: 0.9, z: p.z };
+      const hit = solidBoxGrid
+        ? findEarliestBoxHitInGrid(start, end, solidBoxGrid)
+        : findEarliestBoxHit(start, end, solidBoxes);
+      return hit === null;
     };
 
     if (rt.aggroPlayerId) {
@@ -799,6 +844,7 @@ export class NpcAiSystem {
     radius: number,
     mapSize: number,
     solidBoxes: readonly WorldBox[],
+    solidBoxGrid: SpatialBoxGrid | undefined,
     mapCircles: readonly CircleCollider2D[],
     hostiles: readonly NpcSchema[],
     alivePlayers: readonly PlayerSchema[],
@@ -839,7 +885,8 @@ export class NpcAiSystem {
         x: Math.max(-half, Math.min(half, cx)),
         z: Math.max(-half, Math.min(half, cz)),
       }),
-      mapCircles
+      mapCircles,
+      solidBoxGrid
     );
     npc.x = clamped.x;
     npc.z = clamped.z;

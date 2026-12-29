@@ -15,6 +15,7 @@ interface MountedSlotEntry {
   mode: 'socket' | 'skinned';
   instance: InstantiatedModelAsset;
   attachedNodes: THREE.Object3D[];
+  ownedSkeletons: THREE.Skeleton[];
   hidesBodyRegions: readonly CharacterBodyRegion[];
   hidesSlots: readonly EquipmentSlotId[];
 }
@@ -42,6 +43,32 @@ const BOW_ARROW_SHOW = 0.14;
 const BOW_MAX_PULL_METERS = 0.54;
 const BOW_DEFAULT_PULL_METERS = 0.44;
 const UP_AXIS = new THREE.Vector3(0, 1, 0);
+const MATRIX_EPSILON = 1e-5;
+
+function matricesMatch(a: THREE.Matrix4, b: THREE.Matrix4): boolean {
+  for (let i = 0; i < 16; i += 1) {
+    if (Math.abs(a.elements[i] - b.elements[i]) > MATRIX_EPSILON) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function skeletonMatchesBonesAndInverses(
+  skeleton: THREE.Skeleton,
+  bones: readonly THREE.Bone[],
+  inverses: readonly THREE.Matrix4[]
+): boolean {
+  if (skeleton.bones.length !== bones.length || skeleton.boneInverses.length !== inverses.length) {
+    return false;
+  }
+  for (let i = 0; i < bones.length; i += 1) {
+    if (skeleton.bones[i] !== bones[i] || !matricesMatch(skeleton.boneInverses[i], inverses[i])) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function smoothstep01(edge0: number, edge1: number, x: number): number {
   if (edge1 <= edge0) {
@@ -83,6 +110,7 @@ export class CharacterEquipmentController {
   private readonly bodyRegionNodes = new Map<CharacterBodyRegion, THREE.Object3D>();
   private readonly mountedSlots = new Map<EquipmentSlotId, MountedSlotEntry>();
   private readonly skeletonHostParent: THREE.Object3D;
+  private baseSkeleton: THREE.Skeleton | null = null;
   private bowDrawRig: BowDrawRig | null = null;
   private bowDrawWeight = 0;
   private readonly scratchA = new THREE.Vector3();
@@ -163,10 +191,11 @@ export class CharacterEquipmentController {
     const hidesBodyRegions = spec?.hidesBodyRegions ?? [];
     const hidesSlots = spec?.hidesSlots ?? [];
 
-    const attachedNodes =
+    const mountResult =
       mode === 'skinned'
         ? this.mountSkinnedAsset(instance)
-        : this.mountSocketAsset(instance, spec?.socketName);
+        : { attachedNodes: this.mountSocketAsset(instance, spec?.socketName), ownedSkeletons: [] };
+    const { attachedNodes, ownedSkeletons } = mountResult;
 
     if (attachedNodes.length === 0) {
       instance.dispose();
@@ -186,6 +215,7 @@ export class CharacterEquipmentController {
       mode,
       instance,
       attachedNodes,
+      ownedSkeletons,
       hidesBodyRegions,
       hidesSlots,
     });
@@ -326,6 +356,7 @@ export class CharacterEquipmentController {
     }
     this.bonesByName.clear();
     this.bodyRegionNodes.clear();
+    this.baseSkeleton = null;
   }
 
   private indexCharacterRig(root: THREE.Object3D): THREE.Object3D {
@@ -345,6 +376,9 @@ export class CharacterEquipmentController {
         if (sanitized !== obj.name && !this.bonesByName.has(sanitized)) {
           this.bonesByName.set(sanitized, obj);
         }
+      }
+      if (obj instanceof THREE.SkinnedMesh && !this.baseSkeleton && obj.skeleton) {
+        this.baseSkeleton = obj.skeleton;
       }
       if (obj instanceof THREE.SkinnedMesh && hostParent === root && obj.parent) {
         hostParent = obj.parent;
@@ -376,7 +410,10 @@ export class CharacterEquipmentController {
     return [instance.root];
   }
 
-  private mountSkinnedAsset(instance: InstantiatedModelAsset): THREE.Object3D[] {
+  private mountSkinnedAsset(instance: InstantiatedModelAsset): {
+    attachedNodes: THREE.Object3D[];
+    ownedSkeletons: THREE.Skeleton[];
+  } {
     const skinnedMeshes: THREE.SkinnedMesh[] = [];
     instance.root.traverse((obj) => {
       if (obj instanceof THREE.SkinnedMesh) {
@@ -384,29 +421,29 @@ export class CharacterEquipmentController {
       }
     });
     if (skinnedMeshes.length === 0) {
-      return [];
+      return { attachedNodes: [], ownedSkeletons: [] };
     }
 
     const attached: THREE.Object3D[] = [];
+    const ownedSkeletons: THREE.Skeleton[] = [];
+    const replacedSkeletons = new Set<THREE.Skeleton>();
     for (const mesh of skinnedMeshes) {
-      const mappedBones: THREE.Bone[] = [];
-      let allFound = true;
-      for (const bone of mesh.skeleton.bones) {
-        const liveBone = this.bonesByName.get(bone.name);
-        if (!liveBone) {
-          allFound = false;
-          break;
-        }
-        mappedBones.push(liveBone);
-      }
-
-      if (!allFound) {
+      const mappedBones = this.resolveMappedBones(mesh.skeleton.bones);
+      if (!mappedBones) {
         continue;
       }
 
-      const boneInverses = mesh.skeleton.boneInverses.map((inv) => inv.clone());
-      const sharedSkeleton = new THREE.Skeleton(mappedBones, boneInverses);
-      mesh.bind(sharedSkeleton, mesh.bindMatrix.clone());
+      const prevSkeleton = mesh.skeleton;
+      if (prevSkeleton) {
+        replacedSkeletons.add(prevSkeleton);
+      }
+
+      const targetSkeleton = this.resolveTargetSkeleton(
+        mappedBones,
+        mesh.skeleton.boneInverses,
+        ownedSkeletons
+      );
+      mesh.bind(targetSkeleton, mesh.bindMatrix.clone());
       mesh.castShadow = true;
       mesh.receiveShadow = true;
       // Attach directly alongside the base character skinned meshes so one mixer drives all.
@@ -414,7 +451,48 @@ export class CharacterEquipmentController {
       attached.push(mesh);
     }
 
-    return attached;
+    for (const prev of replacedSkeletons) {
+      if (prev !== this.baseSkeleton && !ownedSkeletons.includes(prev)) {
+        prev.dispose();
+      }
+    }
+
+    return { attachedNodes: attached, ownedSkeletons };
+  }
+
+  private resolveMappedBones(bones: readonly THREE.Bone[]): THREE.Bone[] | null {
+    const mappedBones: THREE.Bone[] = [];
+    for (const bone of bones) {
+      const liveBone = this.bonesByName.get(bone.name);
+      if (!liveBone) {
+        return null;
+      }
+      mappedBones.push(liveBone);
+    }
+    return mappedBones;
+  }
+
+  private resolveTargetSkeleton(
+    mappedBones: THREE.Bone[],
+    sourceInverses: readonly THREE.Matrix4[],
+    ownedSkeletons: THREE.Skeleton[]
+  ): THREE.Skeleton {
+    if (
+      this.baseSkeleton &&
+      skeletonMatchesBonesAndInverses(this.baseSkeleton, mappedBones, sourceInverses)
+    ) {
+      return this.baseSkeleton;
+    }
+    const existingOwned = ownedSkeletons.find((candidate) =>
+      skeletonMatchesBonesAndInverses(candidate, mappedBones, sourceInverses)
+    );
+    if (existingOwned) {
+      return existingOwned;
+    }
+    const boneInverses = sourceInverses.map((inv) => inv.clone());
+    const sharedSkeleton = new THREE.Skeleton(mappedBones, boneInverses);
+    ownedSkeletons.push(sharedSkeleton);
+    return sharedSkeleton;
   }
 
   private removeSlot(slot: EquipmentSlotId): void {
@@ -427,6 +505,11 @@ export class CharacterEquipmentController {
     }
     for (const node of existing.attachedNodes) {
       node.parent?.remove(node);
+    }
+    for (const skeleton of existing.ownedSkeletons) {
+      if (skeleton !== this.baseSkeleton) {
+        skeleton.dispose();
+      }
     }
     existing.instance.dispose();
     this.mountedSlots.delete(slot);

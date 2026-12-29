@@ -1,16 +1,16 @@
 import { useCallback, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   DEFAULT_GAME_MAP_ID,
   DEFAULT_GAME_MODE,
   DEFAULT_GAME_NAME,
 } from '@average.dev/palisade-shared';
+import { useTransitionNavigate } from '../../app/router/useTransitionNavigate';
 import { useGameSession } from '../../context/GameSessionContext';
 import { createPalisadeGame } from '../../network/colyseusClient';
 import { LandingView } from './LandingView';
 
 export function LandingContainer() {
-  const navigate = useNavigate();
+  const navigate = useTransitionNavigate();
   const { playerName, setActiveRoom } = useGameSession();
   const [isStartingGame, setIsStartingGame] = useState(false);
   const [startError, setStartError] = useState('');

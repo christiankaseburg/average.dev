@@ -69,7 +69,7 @@ export function PalisadeSplashScreen({
         </Box>
 
         <Box mt={{ base: '-2rem', md: '-4rem' }} textAlign="center">
-          <PalisadeCrestLogo size="lg" />
+          <PalisadeCrestLogo asHeading={false} size="lg" />
         </Box>
 
         <Stack w="full" maxW="720px" gap={2.5} align="center">

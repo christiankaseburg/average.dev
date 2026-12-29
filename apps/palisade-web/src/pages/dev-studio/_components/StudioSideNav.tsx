@@ -132,7 +132,7 @@ export function StudioSideNav({
           borderColor="#c7933b"
           boxShadow="inset 0 1px 0 rgba(255, 224, 150, 0.2), 0 4px 12px rgba(0,0,0,0.3)"
         >
-          <PalisadeCrestLogo size="sm" />
+          <PalisadeCrestLogo asHeading={false} size="sm" />
           <Heading
             as="h1"
             size="xs"

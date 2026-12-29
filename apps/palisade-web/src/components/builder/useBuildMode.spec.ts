@@ -1,6 +1,10 @@
 import { act, renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import { CORE_STRUCTURES, type StructureSnapshot } from '@average.dev/palisade-shared';
+import {
+  CORE_STRUCTURES,
+  PLAYER_BUILDABLE_STRUCTURES,
+  type StructureSnapshot,
+} from '@average.dev/palisade-shared';
 import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
 import { useBuildMode } from './useBuildMode';
 
@@ -392,5 +396,92 @@ describe('useBuildMode', () => {
         (p: { wallConnection?: { shape: string } }) => p.wallConnection?.shape === 'corner'
       )
     ).toHaveLength(4);
+  });
+
+  it('blocks build previews and placement over the non-buildable 3x3 medieval_keep while keeping palette restricted', () => {
+    const container = document.createElement('div');
+    const canvas = document.createElement('canvas');
+    container.appendChild(canvas);
+    const mock = createMockEngine(container, canvas);
+    const onPlaceStructures = vi.fn();
+    const onPlacementBlocked = vi.fn();
+
+    const structuresWithKeep: StructureSnapshot[] = [
+      {
+        id: 'keep_1',
+        structureId: 'medieval_keep',
+        x: 0.5,
+        y: 0,
+        z: 0.5,
+        rotationY: 0,
+        ownerSessionId: 'system',
+        createdAt: 1,
+      },
+    ];
+
+    const { result } = renderHook(() =>
+      useBuildMode({
+        catalog: PLAYER_BUILDABLE_STRUCTURES,
+        structures: structuresWithKeep,
+        engine: mock.engine,
+        mapSize: 80,
+        enabled: true,
+        onPlaceStructures,
+        onPlacementBlocked,
+      })
+    );
+
+    const getLastPreview = () => {
+      for (let i = mock.dispatch.mock.calls.length - 1; i >= 0; i -= 1) {
+        const action = mock.dispatch.mock.calls[i][0];
+        if (action.type === 'build/previewUpdated' && action.preview) {
+          return action.preview;
+        }
+      }
+      throw new Error('Expected build/previewUpdated action');
+    };
+
+    act(() => {
+      result.current.toggleBuildMode();
+    });
+    act(() => {
+      result.current.selectStructure('wood_wall');
+    });
+    act(() => {
+      mock.setCursor({ x: -0.5, z: -0.5 }); // north-west cell of Keep [-1, 2) x [-1, 2)
+      canvas.dispatchEvent(new MouseEvent('pointermove'));
+    });
+
+    expect(getLastPreview().placements[0]).toMatchObject({
+      x: -0.5,
+      z: -0.5,
+      isValid: false,
+      status: 'blocked',
+    });
+
+    act(() => {
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+      window.dispatchEvent(new MouseEvent('pointerup', { button: 0 }));
+    });
+    expect(onPlaceStructures).not.toHaveBeenCalled();
+    expect(onPlacementBlocked).toHaveBeenCalledTimes(1);
+
+    // Selecting medieval_keep remains disallowed in player Build Mode
+    act(() => {
+      result.current.selectStructure('medieval_keep');
+    });
+    expect(result.current.selectedStructureId).toBe('wood_wall');
+
+    // Cell flush outside the 3x3 Keep is valid
+    act(() => {
+      mock.setCursor({ x: 2.5, z: 0.5 });
+      canvas.dispatchEvent(new MouseEvent('pointermove'));
+    });
+    expect(getLastPreview().placements[0]).toMatchObject({
+      x: 2.5,
+      z: 0.5,
+      isValid: true,
+      status: 'valid',
+    });
   });
 });

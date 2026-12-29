@@ -314,13 +314,62 @@ function extractProjectiles(room: Room): ProjectileSnapshot[] {
   return out;
 }
 
-function buildStructuresSignature(structures: StructureSnapshot[]): string {
-  return structures
-    .map(
-      (s) =>
-        `${s.id}:${s.structureId}:${s.x}:${s.z}:${s.rotationY}:${s.hp ?? ''}:${s.interactionState ?? ''}`
-    )
-    .join('|');
+function computeRawNpcsSignature(room: Room): string {
+  const rawState = room.state as RawPalisadeState | undefined;
+  if (!rawState?.npcs) {
+    return '';
+  }
+  const parts: string[] = [];
+  const push = (item: RawNpcState, key: string): void => {
+    const id = item.id || key;
+    if (!id) {
+      return;
+    }
+    parts.push(
+      `${id}:${item.x ?? 0}:${item.y ?? 0}:${item.z ?? 0}:${item.rotationY ?? 0}:${item.hp ?? 0}:${item.alive === false ? 0 : 1}:${item.action ?? ''}`
+    );
+  };
+  if (typeof rawState.npcs.forEach === 'function') {
+    rawState.npcs.forEach(push);
+  } else {
+    let idx = 0;
+    for (const item of rawState.npcs) {
+      push(item, item.id || String(idx));
+      idx += 1;
+    }
+  }
+  return parts.join('|');
+}
+
+function computeRawStructuresSignatures(room: Room): {
+  layoutSig: string;
+  fullSig: string;
+} {
+  const rawState = room.state as RawPalisadeState | undefined;
+  if (!rawState?.structures) {
+    return { layoutSig: '', fullSig: '' };
+  }
+  const layoutParts: string[] = [];
+  const fullParts: string[] = [];
+  const push = (item: RawStructureState, key: string): void => {
+    const id = item.id || key;
+    if (!id || !item.structureId) {
+      return;
+    }
+    const base = `${id}:${item.structureId}:${item.x ?? 0}:${item.z ?? 0}:${item.rotationY ?? 0}:${item.interactionState ?? ''}`;
+    layoutParts.push(base);
+    fullParts.push(`${base}:${item.hp ?? ''}`);
+  };
+  if (typeof rawState.structures.forEach === 'function') {
+    rawState.structures.forEach(push);
+  } else {
+    let idx = 0;
+    for (const item of rawState.structures) {
+      push(item, item.id || String(idx));
+      idx += 1;
+    }
+  }
+  return { layoutSig: layoutParts.join('|'), fullSig: fullParts.join('|') };
 }
 
 function extractStructures(room: Room): StructureSnapshot[] {
@@ -729,7 +778,10 @@ export function useGameRoom(roomId: string) {
   const sendMovementInputRef = useRef<((keys: MovementKeyState) => void) | null>(null);
   const isPauseOpenRef = useRef(false);
   const rosterSignatureRef = useRef('');
-  const structuresSignatureRef = useRef('');
+  const structuresLayoutSignatureRef = useRef('');
+  const structuresFullSignatureRef = useRef('');
+  const npcsSignatureRef = useRef('');
+  const lastProjectileCountRef = useRef(-1);
   const resourcesSignatureRef = useRef('');
   const waveSignatureRef = useRef('');
   const inputSeqRef = useRef(0);
@@ -837,7 +889,10 @@ export function useGameRoom(roomId: string) {
     let joinedRoom: Room | null = null;
     intentionalLeaveRef.current = false;
     rosterSignatureRef.current = '';
-    structuresSignatureRef.current = '';
+    structuresLayoutSignatureRef.current = '';
+    structuresFullSignatureRef.current = '';
+    npcsSignatureRef.current = '';
+    lastProjectileCountRef.current = -1;
     resourcesSignatureRef.current = '';
     waveSignatureRef.current = '';
 
@@ -852,15 +907,27 @@ export function useGameRoom(roomId: string) {
         : DEFAULT_GAME_MODE;
       const roundNumber = typeof rawState?.roundNumber === 'number' ? rawState.roundNumber : 1;
       const { renderPlayers, lobbyPlayers } = extractPlayers(room);
-      const structures = extractStructures(room);
       const resources = extractResources(room);
-      const projectiles = extractProjectiles(room);
-      const npcs = extractNpcs(room);
 
       // Push continuous transforms, projectiles, and NPCs directly to the 3D engine (zero React churn).
       dispatchViewport({ type: 'world/playersSynced', players: renderPlayers });
-      dispatchViewport({ type: 'world/projectilesSynced', projectiles });
-      dispatchViewport({ type: 'world/npcsSynced', npcs });
+
+      const projectiles = extractProjectiles(room);
+      if (
+        forceRosterSync ||
+        projectiles.length > 0 ||
+        lastProjectileCountRef.current !== 0
+      ) {
+        lastProjectileCountRef.current = projectiles.length;
+        dispatchViewport({ type: 'world/projectilesSynced', projectiles });
+      }
+
+      const nextNpcsSig = computeRawNpcsSignature(room);
+      if (forceRosterSync || nextNpcsSig !== npcsSignatureRef.current) {
+        npcsSignatureRef.current = nextNpcsSig;
+        const npcs = extractNpcs(room);
+        dispatchViewport({ type: 'world/npcsSynced', npcs });
+      }
 
       const waveNumber = typeof rawState?.waveNumber === 'number' ? rawState.waveNumber : 0;
       const rawWavePhase = rawState?.wavePhase;
@@ -905,11 +972,21 @@ export function useGameRoom(roomId: string) {
         dispatch({ type: 'RESOURCES_SYNCED', payload: resources });
       }
 
-      const nextStructuresSignature = buildStructuresSignature(structures);
-      if (forceRosterSync || nextStructuresSignature !== structuresSignatureRef.current) {
-        structuresSignatureRef.current = nextStructuresSignature;
-        dispatchViewport({ type: 'world/structuresSynced', structures });
-        dispatch({ type: 'STRUCTURES_SYNCED', payload: structures });
+      const { layoutSig, fullSig } = computeRawStructuresSignatures(room);
+      if (forceRosterSync || fullSig !== structuresFullSignatureRef.current) {
+        const layoutChanged =
+          forceRosterSync || layoutSig !== structuresLayoutSignatureRef.current;
+        structuresLayoutSignatureRef.current = layoutSig;
+        structuresFullSignatureRef.current = fullSig;
+        const structures = extractStructures(room);
+        dispatchViewport({
+          type: 'world/structuresSynced',
+          structures,
+          layoutChanged,
+        });
+        if (layoutChanged) {
+          dispatch({ type: 'STRUCTURES_SYNCED', payload: structures });
+        }
       }
 
       const nextSignature = buildRosterSignature(

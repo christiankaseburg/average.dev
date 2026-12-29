@@ -12,7 +12,7 @@ import {
   CrossedSpearsIcon,
   LyreIcon,
   PalisadeButton,
-  PalisadeCrestLogo,
+  PalisadePageLayout,
   PalisadePanel,
   PalisadeSelect,
   PalisadeSlider,
@@ -23,6 +23,7 @@ import {
 import type { ThemePreference } from '../../../context/ThemeContext';
 import type { CameraModeId } from '../../../engine/camera/CameraMode';
 import type {
+  FpsLimitOption,
   GraphicsQuality,
   ResolutionScaleOption,
   UserSettings,
@@ -34,6 +35,7 @@ export interface SettingsViewProps {
   settings: UserSettings;
   themePreference: ThemePreference;
   statusMessage?: string;
+  embedded?: boolean;
   onTabChange: (tab: SettingsTabId) => void;
   onSettingChange: <K extends keyof UserSettings>(
     key: K,
@@ -71,6 +73,12 @@ const RESOLUTION_OPTIONS = [
   { value: '70', label: 'Performance (70%)' },
 ];
 
+const FPS_LIMIT_OPTIONS: ReadonlyArray<{ value: FpsLimitOption; label: string }> = [
+  { value: '60', label: '60 FPS (Recommended)' },
+  { value: '30', label: '30 FPS (Battery Saver)' },
+  { value: 'uncapped', label: 'Display Native (Uncapped)' },
+];
+
 const CAMERA_OPTIONS = [
   { value: 'three-quarter', label: '3/4 View' },
   { value: 'third-person', label: '3rd Person' },
@@ -93,6 +101,7 @@ export function SettingsView({
   settings,
   themePreference,
   statusMessage = '',
+  embedded = false,
   onTabChange,
   onSettingChange,
   onThemePreferenceChange,
@@ -236,6 +245,20 @@ export function SettingsView({
           />
         </Flex>
 
+        <Flex align="center" flexWrap="wrap" gap={3} justify="space-between">
+          <Text color="var(--palisade-text)" fontSize="sm" fontWeight="600">
+            Frame Rate Cap
+          </Text>
+          <PalisadeSelect
+            ariaLabel="Frame Rate Cap"
+            options={FPS_LIMIT_OPTIONS}
+            value={settings.fpsLimit}
+            onValueChange={(value) =>
+              onSettingChange('fpsLimit', value as FpsLimitOption)
+            }
+          />
+        </Flex>
+
         <Stack gap={1.5}>
           <Text color="var(--palisade-text)" fontSize="sm" fontWeight="600">
             Theme Preference
@@ -272,12 +295,12 @@ export function SettingsView({
             label="Shadows"
             onCheckedChange={(checked) => onSettingChange('shadowsEnabled', checked)}
           />
-          <PalisadeSwitch
-            checked={settings.vsync}
-            label="V-Sync"
-            onCheckedChange={(checked) => onSettingChange('vsync', checked)}
-          />
         </Stack>
+
+        <Text color="var(--palisade-text-muted)" fontSize="xs">
+          Browser V-Sync is always enabled automatically. Capping to 60 FPS reduces heat
+          and battery usage on 120Hz displays.
+        </Text>
       </Stack>
     </Box>
   );
@@ -369,86 +392,100 @@ export function SettingsView({
     </Grid>
   );
 
-  return (
-    <Stack gap={{ base: 4, md: 5 }} maxW="960px" mx="auto" py={{ base: 2, md: 4 }} w="full">
-      {/* Top centered logo — theme toggle is pinned to far top-right corner by MenuTemplate */}
-      <Flex align="center" justify="center" pt={{ base: 2, md: 1 }} w="full">
-        <PalisadeCrestLogo size="md" />
-      </Flex>
+  const settingsPanel = (
+    <PalisadePanel
+      cornerStyle="meander"
+      mt={embedded ? 3 : 1}
+      p={{ base: 4, md: 6 }}
+      showLaurels={embedded}
+      showMeander={true}
+      title={embedded ? 'Settings' : undefined}
+      variant="stone"
+      w="full"
+    >
+      <Stack gap={5}>
+        <Flex justify="center">
+          <PalisadeTabs<SettingsTabId>
+            activeId={activeTab}
+            ariaLabel="Settings categories"
+            items={tabItems}
+            onSelect={onTabChange}
+          />
+        </Flex>
 
-      {/* Main Settings Frame */}
-      <PalisadePanel
-        cornerStyle="meander"
-        mt={3}
-        p={{ base: 4, md: 6 }}
-        showLaurels={true}
-        showMeander={true}
-        title="Settings"
-        variant="stone"
-        w="full"
-      >
-        <Stack gap={5}>
-          <Flex justify="center">
-            <PalisadeTabs<SettingsTabId>
-              activeId={activeTab}
-              ariaLabel="Settings categories"
-              items={tabItems}
-              onSelect={onTabChange}
-            />
-          </Flex>
+        {activeTab === 'audio' ? (
+          <Box aria-label="Audio settings" maxW="640px" mx="auto" role="tabpanel" w="full">
+            {audioPanel}
+          </Box>
+        ) : activeTab === 'graphics' ? (
+          <Box aria-label="Graphics settings" maxW="640px" mx="auto" role="tabpanel" w="full">
+            {graphicsPanel}
+          </Box>
+        ) : (
+          <Box aria-label="Controls settings" role="tabpanel">
+            {controlsPanel}
+          </Box>
+        )}
 
-          {activeTab === 'audio' ? (
-            <Box aria-label="Audio settings" maxW="640px" mx="auto" role="tabpanel" w="full">
-              {audioPanel}
-            </Box>
-          ) : activeTab === 'graphics' ? (
-            <Box aria-label="Graphics settings" maxW="640px" mx="auto" role="tabpanel" w="full">
-              {graphicsPanel}
-            </Box>
-          ) : (
-            <Box aria-label="Controls settings" role="tabpanel">
-              {controlsPanel}
-            </Box>
-          )}
-
-          {statusMessage && (
-            <Text
-              color="var(--palisade-heading-accent)"
-              fontSize="xs"
-              fontWeight="700"
-              role="status"
-              textAlign="center"
-            >
-              {statusMessage}
-            </Text>
-          )}
-
-          {/* Bottom Action Bar */}
-          <Flex
-            align="center"
-            borderColor="var(--palisade-panel-border)"
-            borderTopWidth="1.5px"
-            flexWrap="wrap"
-            gap={3}
-            justify="space-between"
-            pt={3}
+        {statusMessage && (
+          <Text
+            color="var(--palisade-heading-accent)"
+            fontSize="xs"
+            fontWeight="700"
+            role="status"
+            textAlign="center"
           >
-            <HStack flexWrap="wrap" gap={2.5}>
-              <PalisadeButton size="sm" type="button" variant="stone" onClick={onResetDefaults}>
-                Reset Defaults
-              </PalisadeButton>
+            {statusMessage}
+          </Text>
+        )}
+
+        {/* Bottom Action Bar */}
+        <Flex
+          align="center"
+          borderColor="var(--palisade-panel-border)"
+          borderTopWidth="1.5px"
+          flexWrap="wrap"
+          gap={3}
+          justify="space-between"
+          pt={3}
+        >
+          <HStack flexWrap="wrap" gap={2.5}>
+            <PalisadeButton size="sm" type="button" variant="stone" onClick={onResetDefaults}>
+              Reset Defaults
+            </PalisadeButton>
+            {embedded && (
               <PalisadeButton size="sm" type="button" variant="stone" onClick={onBack}>
                 <ArrowLeft aria-hidden="true" size={15} />
                 Back
               </PalisadeButton>
-            </HStack>
+            )}
+          </HStack>
 
-            <PalisadeButton minW="140px" size="md" type="button" variant="gold" onClick={onApply}>
-              Apply
-            </PalisadeButton>
-          </Flex>
-        </Stack>
-      </PalisadePanel>
-    </Stack>
+          <PalisadeButton minW="140px" size="md" type="button" variant="gold" onClick={onApply}>
+            Apply
+          </PalisadeButton>
+        </Flex>
+      </Stack>
+    </PalisadePanel>
+  );
+
+  if (embedded) {
+    return (
+      <Stack gap={{ base: 3, md: 4 }} maxW="960px" mx="auto" py={{ base: 1, md: 2 }} w="full">
+        {settingsPanel}
+      </Stack>
+    );
+  }
+
+  return (
+    <PalisadePageLayout
+      backLabel="Back to Menu"
+      contentMaxW="960px"
+      showThemeToggle={true}
+      subtitle="Settings"
+      onBack={onBack}
+    >
+      {settingsPanel}
+    </PalisadePageLayout>
   );
 }

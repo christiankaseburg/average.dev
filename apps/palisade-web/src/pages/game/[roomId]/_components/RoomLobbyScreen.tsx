@@ -26,14 +26,11 @@ import {
 } from '@average.dev/palisade-shared';
 import { ConnectionBadge } from '../../../../components/combat/ConnectionBadge';
 import {
-  PalisadeBackdrop,
   PalisadeButton,
-  PalisadeCrestLogo,
-  PalisadeHeaderBar,
   PalisadeInfoBox,
+  PalisadePageLayout,
   PalisadePanel,
   PalisadeSelect,
-  PalisadeThemeToggle,
   SwordGladiusIcon,
   TowerShieldIcon,
   TrowelBrickIcon,
@@ -137,36 +134,15 @@ export function RoomLobbyScreen({
   ];
 
   return (
-    <PalisadeBackdrop showSideFlames={true} scrimOpacity={0.2}>
-      {/* Far top-right corner theme toggle */}
-      <Box
-        position="fixed"
-        top="max(0.85rem, env(safe-area-inset-top, 0px))"
-        right="max(1rem, env(safe-area-inset-right, 0px))"
-        zIndex={45}
-      >
-        <PalisadeThemeToggle />
-      </Box>
-
-      <Box
-        w="full"
-        minH="100dvh"
-        maxH="100dvh"
-        overflowY="auto"
-        px={{ base: 3, sm: 5, md: 8 }}
-        pt="max(0.5rem, env(safe-area-inset-top, 0px))"
-        pb="max(1.25rem, env(safe-area-inset-bottom, 0px))"
-        display="flex"
-        flexDirection="column"
-        alignItems="center"
-      >
-        <Stack gap={{ base: 4, md: 6 }} w="full" maxW="1240px" flex="1">
-          <PalisadeHeaderBar
-            backLabel="Back to Menu"
-            centerSlot={<PalisadeCrestLogo subtitle="Game Lobby" size="md" />}
-            onBack={onLeaveLobby}
-          />
-
+    <PalisadePageLayout
+      backLabel="Back to Menu"
+      scrimOpacity={0.2}
+      showThemeToggle={true}
+      subtitle="Game Lobby"
+      withBackdrop={true}
+      onBack={onLeaveLobby}
+    >
+      <Stack gap={{ base: 5, md: 6 }} w="full" flex="1">
           {/* Two-column lobby body */}
           <Grid
             templateColumns={{ base: '1fr', lg: 'minmax(0, 1.45fr) minmax(320px, 1fr)' }}
@@ -602,8 +578,7 @@ export function RoomLobbyScreen({
               </HStack>
             </Flex>
           </PalisadePanel>
-        </Stack>
-      </Box>
-    </PalisadeBackdrop>
+      </Stack>
+    </PalisadePageLayout>
   );
 }

@@ -1,50 +1,62 @@
-import { Box, Flex, HStack } from '@chakra-ui/react';
+import { Box, Grid, HStack } from '@chakra-ui/react';
 import { ArrowLeft } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { PalisadeButton } from './PalisadeButton';
-import {
-  HangingBannerRibbonSvg,
-  LaurelBranchSvg,
-} from './PalisadeIcons';
+import { PalisadeCrestLogo } from './PalisadeIcons';
 import { PalisadeThemeToggle } from './PalisadeThemeToggle';
 
 export interface PalisadeHeaderBarProps {
   title?: string;
+  subtitle?: string;
+  crestSize?: 'sm' | 'md' | 'lg';
+  showCrest?: boolean;
+  transitionName?: string;
   centerSlot?: ReactNode;
   backLabel?: string;
   rightExtraSlot?: ReactNode;
-  showBanners?: boolean;
   showThemeToggle?: boolean;
   onBack?: () => void;
 }
 
 /**
- * Shared top chrome bar with optional Back to Menu plaque, centered carved title
- * ribbon with olive laurels, optional hanging banners, right-side status slot,
- * and quick Light/Dark toggle.
+ * Shared non-fixed 3-column header bar used across Home, Find Games, Settings,
+ * Customize Character, and Game Lobby. Keeps the top-left Back button, centered
+ * PALISADE crest + subtitle pill, and top-right theme toggle anchored in identical
+ * coordinates across pages to prevent layout shift.
  */
 export function PalisadeHeaderBar({
   title,
+  subtitle,
+  crestSize = 'md',
+  showCrest = true,
+  transitionName = 'palisade-crest',
   centerSlot,
   backLabel = 'Back to Menu',
   rightExtraSlot,
-  showBanners = false,
-  showThemeToggle = false,
+  showThemeToggle = true,
   onBack,
 }: PalisadeHeaderBarProps) {
+  const resolvedSubtitle = subtitle ?? title;
+
   return (
-    <Flex
+    <Grid
       as="header"
       w="full"
-      align="center"
-      justify="space-between"
+      templateColumns={{ base: '1fr auto', md: '1fr auto 1fr' }}
+      alignItems="start"
       gap={3}
-      flexWrap="wrap"
-      pt="max(0.75rem, env(safe-area-inset-top, 0px))"
+      pt={1}
       pb={2}
     >
       {/* Left slot */}
-      <Box flex={{ base: 'none', md: '1' }} display="flex" justifyContent="flex-start">
+      <Box
+        gridColumn="1"
+        gridRow="1"
+        display="flex"
+        justifyContent="flex-start"
+        alignItems="center"
+        minH="40px"
+      >
         {onBack && (
           <PalisadeButton
             size="sm"
@@ -58,91 +70,45 @@ export function PalisadeHeaderBar({
         )}
       </Box>
 
-      {/* Center plaque or crest */}
-      <Flex
-        justify="center"
-        align="center"
-        order={{ base: 3, md: 2 }}
-        w={{ base: '100%', md: 'auto' }}
+      {/* Center crest & subtitle pill */}
+      <Box
+        gridColumn={{ base: '1 / -1', md: '2' }}
+        gridRow={{ base: '2', md: '1' }}
+        justifySelf="center"
+        display="flex"
+        justifyContent="center"
+        alignItems="center"
+        textAlign="center"
+        minH={crestSize === 'lg' ? undefined : '82px'}
       >
         {centerSlot ??
-          (title ? (
-            <Box position="relative" display="inline-flex" alignItems="center">
-              {showBanners && (
-                <>
-                  <Box
-                    aria-hidden="true"
-                    position="absolute"
-                    left="-10px"
-                    top="10px"
-                    zIndex={0}
-                    pointerEvents="none"
-                    display={{ base: 'none', sm: 'block' }}
-                  >
-                    <HangingBannerRibbonSvg side="left" />
-                  </Box>
-                  <Box
-                    aria-hidden="true"
-                    position="absolute"
-                    right="-10px"
-                    top="10px"
-                    zIndex={0}
-                    pointerEvents="none"
-                    display={{ base: 'none', sm: 'block' }}
-                  >
-                    <HangingBannerRibbonSvg side="right" />
-                  </Box>
-                </>
-              )}
-              <Flex
-                position="relative"
-                zIndex={1}
-                align="center"
-                gap={2.5}
-                px={{ base: 5, md: 8 }}
-                py={{ base: 2, md: 2.5 }}
-                borderRadius="xl"
-                bg="var(--palisade-panel-bg-strong)"
-                borderWidth="3px"
-                borderColor="var(--palisade-panel-border-strong)"
-                boxShadow="0 10px 24px rgba(0, 0, 0, 0.3), inset 0 0 0 3px var(--palisade-panel-frame-inner), inset 0 1px 0 var(--palisade-panel-highlight)"
-              >
-                <Box color="var(--palisade-gold-bottom)" display="inline-flex">
-                  <LaurelBranchSvg />
-                </Box>
-                <Box
-                  as="h1"
-                  fontFamily="heading"
-                  fontWeight="800"
-                  fontSize={{ base: 'lg', md: '2xl' }}
-                  letterSpacing="0.1em"
-                  textTransform="uppercase"
-                  color="var(--palisade-heading)"
-                  lineHeight="1.1"
-                  m={0}
-                >
-                  {title}
-                </Box>
-                <Box color="var(--palisade-gold-bottom)" display="inline-flex">
-                  <LaurelBranchSvg flip />
-                </Box>
-              </Flex>
-            </Box>
+          (showCrest ? (
+            <PalisadeCrestLogo
+              size={crestSize}
+              subtitle={resolvedSubtitle}
+              transitionName={transitionName}
+            />
           ) : null)}
-      </Flex>
+      </Box>
 
-      {/* Right slot — leaves breathing room for far-right fixed theme toggle */}
+      {/* Right slot — scrolls naturally with the page (not fixed) */}
       <HStack
-        flex={{ base: 'none', md: '1' }}
+        gridColumn={{ base: '2', md: '3' }}
+        gridRow="1"
+        justifySelf="end"
         justify="flex-end"
+        align="center"
         gap={2}
-        order={{ base: 2, md: 3 }}
+        minH="40px"
         flexWrap="wrap"
-        pr={showThemeToggle ? 0 : { base: '76px', xl: '44px' }}
       >
         {rightExtraSlot}
-        {showThemeToggle && <PalisadeThemeToggle />}
+        {showThemeToggle && (
+          <Box className="palisade-theme-toggle-slot">
+            <PalisadeThemeToggle />
+          </Box>
+        )}
       </HStack>
-    </Flex>
+    </Grid>
   );
 }

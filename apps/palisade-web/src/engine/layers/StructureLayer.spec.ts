@@ -352,25 +352,18 @@ describe('StructureLayer', () => {
     expect(layer.getEntryRenderKind('ww_corner')).toBe('model');
     expect(layer.getEntryRenderKind('ww_east')).toBe('model');
     expect(layer.getEntryRenderKind('wt_1')).toBe('model');
+    // Only post, arm, and tower pieces are used by the corner + two end walls + tower layout.
+    expect(layer.getInstancedBatchCount()).toBe(3);
 
-    // Highlighting toggles the GLB bounding-box outline cleanly
+    // Highlighting reuses the 2 shared bounding-box outlines across all model structures
     layer.onStateChange(HIGHLIGHT_KEYS, {
       players: [],
       structures,
       selectedStructureId: 'wt_1',
       hoveredStructureId: 'ww_corner',
     });
-    const findOutline = (obj: THREE.Object3D | undefined): THREE.LineSegments | null => {
-      let found: THREE.LineSegments | null = null;
-      obj?.traverse((child) => {
-        if (child instanceof THREE.LineSegments && child.userData.isHighlightOutline) {
-          found = child;
-        }
-      });
-      return found;
-    };
-    const towerOutline = findOutline(ctx.scene.getObjectByName('Structure_wt_1'));
-    const wallOutline = findOutline(ctx.scene.getObjectByName('Structure_ww_corner'));
+    const towerOutline = ctx.scene.getObjectByName('StructureHighlight_Selected') as THREE.LineSegments | undefined;
+    const wallOutline = ctx.scene.getObjectByName('StructureHighlight_Hovered') as THREE.LineSegments | undefined;
     expect(towerOutline?.visible).toBe(true);
     expect((towerOutline?.material as THREE.LineBasicMaterial).color.getHexString()).toBe(
       SELECTED_STRUCTURE_EDGE_COLOR.slice(1)
@@ -380,13 +373,93 @@ describe('StructureLayer', () => {
       HOVERED_STRUCTURE_EDGE_COLOR.slice(1)
     );
 
-    // Raycast picking works on GLB meshes
+    // Raycast picking works on InstancedMesh batches
     ctx.scene.updateMatrixWorld(true);
     const towerRay = new THREE.Raycaster(
       new THREE.Vector3(4.5, 2.0, 6),
       new THREE.Vector3(0, 0, -1)
     );
     expect(layer.pickStructure(towerRay)).toBe('wt_1');
+
+    // Hit flash tints instanceColor without rebuilding batches and restores after expiry
+    layer.onEvent({
+      type: 'evt:structure:hit',
+      payload: {
+        structureId: 'wt_1',
+        damage: 15,
+        remainingHp: 305,
+        maxHp: 320,
+        x: 4.5,
+        y: 0,
+        z: 1.5,
+      },
+    });
+    const towerBatch = ctx.scene.getObjectByName('StructureBatch_wood_tower_0') as THREE.InstancedMesh;
+    const hitColor = new THREE.Color();
+    towerBatch.getColorAt(0, hitColor);
+    expect(hitColor.getHexString()).not.toBe('ffffff');
+    layer.onTick(0.25);
+    towerBatch.getColorAt(0, hitColor);
+    expect(hitColor.getHexString()).toBe('ffffff');
+
+    layer.dispose();
+  });
+
+  it('reuses pooled InstancedMesh buffers within capacity and chunks distant structures', () => {
+    const makeMockAsset = (key: string) => {
+      const root = new THREE.Group();
+      const geo = new THREE.BoxGeometry(2.93, 5.5, 3.61);
+      const mat = new THREE.MeshStandardMaterial({ color: '#6b472a' });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = 2.75;
+      root.add(mesh);
+      return {
+        key,
+        category: 'structure' as const,
+        root,
+        clips: [],
+        clipNames: [],
+        boundingBox: new THREE.Box3().setFromObject(root),
+        dispose: () => {
+          root.remove(mesh);
+          geo.dispose();
+          mat.dispose();
+        },
+      };
+    };
+
+    const ctx = createContext();
+    const layer = new StructureLayer({
+      instantiateAsset: makeMockAsset,
+      subscribeAssetChanges: () => () => undefined,
+    });
+    layer.init(ctx);
+
+    const t1 = makeSnapshot({ id: 't1', structureId: 'wood_tower', x: 0, z: 0 });
+    const t2 = makeSnapshot({ id: 't2', structureId: 'wood_tower', x: 5, z: 0 });
+    layer.onStateChange(STRUCTURES_KEY, { players: [], structures: [t1] });
+    const firstBatch = ctx.scene.getObjectByName('StructureBatch_wood_tower_0') as THREE.InstancedMesh;
+    expect(firstBatch.count).toBe(1);
+
+    // Adding a second tower in the same chunk reuses the exact same InstancedMesh instance
+    layer.onStateChange(STRUCTURES_KEY, { players: [], structures: [t1, t2] });
+    const secondBatch = ctx.scene.getObjectByName('StructureBatch_wood_tower_0') as THREE.InstancedMesh;
+    expect(secondBatch).toBe(firstBatch);
+    expect(secondBatch.count).toBe(2);
+
+    // Placing a distant tower (x = 30) creates a separate spatial chunk batch
+    const tFar = makeSnapshot({ id: 't_far', structureId: 'wood_tower', x: 30, z: 0 });
+    layer.onStateChange(STRUCTURES_KEY, { players: [], structures: [t1, t2, tFar] });
+    expect(layer.getInstancedBatchCount()).toBe(2);
+    const farBatch = ctx.scene.getObjectByName('StructureBatch_wood_tower_0_c1_0') as THREE.InstancedMesh | undefined;
+    expect(farBatch?.count).toBe(1);
+
+    // Removing the distant tower hides its pooled batch instead of reallocating center chunk
+    layer.onStateChange(STRUCTURES_KEY, { players: [], structures: [t1] });
+    expect(layer.getInstancedBatchCount()).toBe(1);
+    expect(ctx.scene.getObjectByName('StructureBatch_wood_tower_0')).toBe(firstBatch);
+    expect(farBatch?.visible).toBe(false);
+    expect(farBatch?.count).toBe(0);
 
     layer.dispose();
   });

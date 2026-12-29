@@ -443,4 +443,39 @@ describe('structureSpec and building math', () => {
       { structureId: 'nonexistent', reason: 'unknown_structure' },
     ]);
   });
+
+  it('blocks player placements overlapping a non-buildable 3x3 medieval_keep while allowing flush neighbors', () => {
+    const existing = [{ structureId: 'medieval_keep', x: 0.5, z: 0.5, rotationY: 0 }];
+    const playerBuildableResolver = (id: string) => {
+      const def = getCoreStructureDefinition(id);
+      return def && def.buildableByPlayer !== false ? def : undefined;
+    };
+
+    const result = applyValidatedPlacements(
+      [
+        { structureId: 'medieval_keep', x: 10.5, z: 10.5, rotationY: 0 }, // disallowed
+        { structureId: 'wood_wall', x: 0.5, z: 0.5, rotationY: 0 }, // center cell of keep
+        { structureId: 'wood_wall', x: 1.5, z: 1.5, rotationY: 0 }, // south-east corner cell
+        { structureId: 'wood_tower', x: 2.5, z: 0.5, rotationY: 0 }, // 3x3 touches x=1.5 inside keep
+        { structureId: 'wood_wall', x: 2.5, z: 0.5, rotationY: 0 }, // flush east outside [-1, 2)
+        { structureId: 'wood_wall', x: -1.5, z: 0.5, rotationY: 0 }, // flush west outside [-1, 2)
+      ],
+      existing,
+      playerBuildableResolver,
+      80,
+      [],
+      getCoreStructureDefinition
+    );
+
+    expect(result.accepted).toEqual([
+      { structureId: 'wood_wall', x: 2.5, z: 0.5, rotationY: 0 },
+      { structureId: 'wood_wall', x: -1.5, z: 0.5, rotationY: 0 },
+    ]);
+    expect(result.rejected).toEqual([
+      { structureId: 'medieval_keep', reason: 'unknown_structure' },
+      { structureId: 'wood_wall', reason: 'overlap' },
+      { structureId: 'wood_wall', reason: 'overlap' },
+      { structureId: 'wood_tower', reason: 'overlap' },
+    ]);
+  });
 });

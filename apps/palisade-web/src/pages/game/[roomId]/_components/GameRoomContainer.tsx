@@ -87,7 +87,11 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
       alignItems="center"
       justifyContent="center"
       inset={0}
-      p={4}
+      overflowY="auto"
+      pt="max(1rem, env(safe-area-inset-top, 0px))"
+      pr="max(1rem, env(safe-area-inset-right, 0px))"
+      pb="max(1rem, env(safe-area-inset-bottom, 0px))"
+      pl="max(1rem, env(safe-area-inset-left, 0px))"
       position="fixed"
       role="dialog"
       zIndex={45}
@@ -95,7 +99,9 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
       <PalisadePanel
         cornerStyle="meander"
         maxW="lg"
+        my="auto"
         p={6}
+        showLaurels={true}
         title="Choose Your Build"
         variant="stone"
         w="full"

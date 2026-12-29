@@ -20,7 +20,7 @@ import {
 import {
   BronzeKeyIcon,
   PalisadeButton,
-  PalisadeHeaderBar,
+  PalisadePageLayout,
   PalisadePanel,
   PalisadeSelect,
   PalisadeTabs,
@@ -143,15 +143,14 @@ export function GameLobbyView({
   ];
 
   return (
-    <Stack gap={{ base: 4, md: 5 }} w="full">
-      <PalisadeHeaderBar
-        title="Find Games"
-        backLabel="Back to Menu"
-        showBanners={true}
-        onBack={onBackToMenu}
-      />
-
-      {error && (
+    <PalisadePageLayout
+      backLabel="Back to Menu"
+      showThemeToggle={true}
+      subtitle="Find Games"
+      onBack={onBackToMenu}
+    >
+      <Stack gap={{ base: 4, md: 5 }} w="full">
+        {error && (
         <Box
           role="alert"
           px={4}
@@ -491,6 +490,7 @@ export function GameLobbyView({
         onSubmit={onJoinSubmit}
         onClose={() => onCloseJoinCode?.()}
       />
-    </Stack>
+      </Stack>
+    </PalisadePageLayout>
   );
 }

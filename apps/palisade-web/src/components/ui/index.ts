@@ -12,6 +12,10 @@ export {
   type PalisadeHeaderBarProps,
 } from './PalisadeHeaderBar';
 export {
+  PalisadePageLayout,
+  type PalisadePageLayoutProps,
+} from './PalisadePageLayout';
+export {
   PalisadeCrestLogo,
   ActionBuildHammerIcon,
   ActionJumpIcon,

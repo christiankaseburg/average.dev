@@ -35,9 +35,9 @@ export interface FlowFieldResult {
   readonly gridSize: number;
   readonly halfExtent: number;
   readonly cellType: Uint8Array;
-  readonly walkableDist: Float32Array;
+  readonly walkableDist: Float64Array;
   readonly walkableNextCell: Int32Array;
-  readonly breachDist: Float32Array;
+  readonly breachDist: Float64Array;
   readonly breachNextCell: Int32Array;
   readonly blockingStructureAtCell: ReadonlyMap<number, string>;
   worldToCell(worldX: number, worldZ: number): { cx: number; cz: number; idx: number };
@@ -46,16 +46,9 @@ export interface FlowFieldResult {
 }
 
 const SQRT2 = Math.SQRT2;
-const DIRS_8: readonly [number, number, number][] = [
-  [0, -1, 1],
-  [1, 0, 1],
-  [0, 1, 1],
-  [-1, 0, 1],
-  [1, -1, SQRT2],
-  [1, 1, SQRT2],
-  [-1, 1, SQRT2],
-  [-1, -1, SQRT2],
-];
+const DIR_DX = new Int8Array([0, 1, 0, -1, 1, 1, -1, -1]);
+const DIR_DZ = new Int8Array([-1, 0, 1, 0, -1, 1, 1, -1]);
+const DIR_LEN = new Float64Array([1, 1, 1, 1, SQRT2, SQRT2, SQRT2, SQRT2]);
 
 class MinHeap {
   private readonly nodes: number[] = [];
@@ -79,20 +72,19 @@ class MinHeap {
     }
   }
 
-  pop(): { node: number; priority: number } | null {
+  pop(): number {
     if (this.nodes.length === 0) {
-      return null;
+      return -1;
     }
     const topNode = this.nodes[0];
-    const topPriority = this.priorities[0];
-    const lastNode = this.nodes.pop()!;
-    const lastPriority = this.priorities.pop()!;
-    if (this.nodes.length > 0) {
+    const lastNode = this.nodes.pop();
+    const lastPriority = this.priorities.pop();
+    if (this.nodes.length > 0 && lastNode !== undefined && lastPriority !== undefined) {
       this.nodes[0] = lastNode;
       this.priorities[0] = lastPriority;
       this.siftDown(0);
     }
-    return { node: topNode, priority: topPriority };
+    return topNode;
   }
 
   private siftDown(i: number): void {
@@ -129,12 +121,13 @@ function runDijkstra(
   gridSize: number,
   goalIndices: readonly number[],
   cellType: Uint8Array,
-  traversalCost: Float32Array,
+  traversalCost: Float64Array,
   allowStructures: boolean
-): { dist: Float32Array; next: Int32Array } {
+): { dist: Float64Array; next: Int32Array } {
   const total = gridSize * gridSize;
-  const dist = new Float32Array(total);
+  const dist = new Float64Array(total);
   const next = new Int32Array(total);
+  const visited = new Uint8Array(total);
   dist.fill(Infinity);
   next.fill(-1);
 
@@ -146,25 +139,28 @@ function runDijkstra(
   }
 
   while (heap.size > 0) {
-    const popped = heap.pop();
-    if (!popped) {
-      break;
-    }
-    const { node: currIdx, priority: currDist } = popped;
-    if (currDist > dist[currIdx]) {
+    const currIdx = heap.pop();
+    if (currIdx === -1 || visited[currIdx] !== 0) {
       continue;
     }
+    visited[currIdx] = 1;
+    const currDist = dist[currIdx];
 
     const cx = currIdx % gridSize;
     const cz = (currIdx - cx) / gridSize;
 
-    for (const [dx, dz, stepLen] of DIRS_8) {
+    for (let d = 0; d < 8; d += 1) {
+      const dx = DIR_DX[d];
+      const dz = DIR_DZ[d];
       const nx = cx + dx;
       const nz = cz + dz;
       if (nx < 0 || nz < 0 || nx >= gridSize || nz >= gridSize) {
         continue;
       }
       const nIdx = nz * gridSize + nx;
+      if (visited[nIdx] !== 0) {
+        continue;
+      }
       const nType = cellType[nIdx];
       if (nType === CELL_MAP_BLOCKED) {
         continue;
@@ -184,7 +180,7 @@ function runDijkstra(
         }
       }
 
-      const nextCost = currDist + stepLen + traversalCost[nIdx];
+      const nextCost = currDist + DIR_LEN[d] + traversalCost[nIdx];
       if (nextCost < dist[nIdx]) {
         dist[nIdx] = nextCost;
         next[nIdx] = currIdx;
@@ -213,7 +209,7 @@ export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
   const total = gridSize * gridSize;
 
   const cellType = new Uint8Array(total);
-  const traversalCost = new Float32Array(total);
+  const traversalCost = new Float64Array(total);
   const blockingStructureAtCell = new Map<number, string>();
   const resolveDef = input.resolveDefinition ?? getStructureDefinition;
 

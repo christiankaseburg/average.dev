@@ -25,6 +25,7 @@ describe('userSettingsStore', () => {
       musicVolume: -12,
       graphicsQuality: 'low',
       resolutionScale: '70',
+      fpsLimit: '30',
       shadowsEnabled: false,
       defaultCameraMode: 'third-person',
       showControlHints: false,
@@ -34,6 +35,7 @@ describe('userSettingsStore', () => {
     expect(updated.musicVolume).toBe(0);
     expect(updated.graphicsQuality).toBe('low');
     expect(updated.resolutionScale).toBe('70');
+    expect(updated.fpsLimit).toBe('30');
     expect(updated.shadowsEnabled).toBe(false);
     expect(updated.defaultCameraMode).toBe('third-person');
     expect(updated.showControlHints).toBe(false);
@@ -43,10 +45,33 @@ describe('userSettingsStore', () => {
       window.localStorage.getItem(USER_SETTINGS_STORAGE_KEY) || '{}'
     );
     expect(stored.graphicsQuality).toBe('low');
+    expect(stored.fpsLimit).toBe('30');
     expect(stored.shadowsEnabled).toBe(false);
+
+    const uncapped = updateUserSettings({ fpsLimit: 'uncapped' });
+    expect(uncapped.fpsLimit).toBe('uncapped');
+
+    const sanitizedInvalid = updateUserSettings({
+      fpsLimit: '144' as unknown as '60',
+    });
+    expect(sanitizedInvalid.fpsLimit).toBe('60');
 
     resetUserSettings();
     expect(getUserSettings()).toEqual(DEFAULT_USER_SETTINGS);
+    expect(DEFAULT_USER_SETTINGS.fpsLimit).toBe('60');
     unsubscribe();
+  });
+
+  it('migrates legacy stored settings with vsync safely to default fpsLimit', async () => {
+    window.localStorage.setItem(
+      USER_SETTINGS_STORAGE_KEY,
+      JSON.stringify({ vsync: false, graphicsQuality: 'medium' })
+    );
+    const { vi } = await import('vitest');
+    vi.resetModules();
+    const freshStore = await import('./userSettingsStore');
+    expect(freshStore.getUserSettings().graphicsQuality).toBe('medium');
+    expect(freshStore.getUserSettings().fpsLimit).toBe('60');
+    expect('vsync' in freshStore.getUserSettings()).toBe(false);
   });
 });

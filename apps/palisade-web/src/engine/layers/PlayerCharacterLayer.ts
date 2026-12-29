@@ -20,7 +20,11 @@ import {
   serializeModelOverrides,
 } from '../../assets/modelOverrides';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
-import { getSavedCharacterOverrides } from '../../preferences/characterPreferencesStore';
+import {
+  getCharacterPreferences,
+  getSavedCharacterOverrides,
+  type CharacterPreferences,
+} from '../../preferences/characterPreferencesStore';
 import { ModelAnimationController } from '../animation/ModelAnimationController';
 import { CharacterEquipmentController } from '../character/CharacterEquipmentController';
 import type { EngineEvent } from '../core/EngineActions';
@@ -34,6 +38,9 @@ import type {
 
 interface PlayerCharacterEntry {
   overridesSignature: string;
+  cachedSkinTone: string | undefined;
+  cachedSubligaculumColor: string | undefined;
+  cachedLocalPrefsRef: CharacterPreferences | null;
   group: THREE.Group;
   modelInstance: InstantiatedModelAsset;
   equipmentController: CharacterEquipmentController;
@@ -55,6 +62,7 @@ interface PlayerCharacterEntry {
   activeComboStep: 1 | 2 | null;
   bufferedCombo: boolean;
   hitFlashSeconds: number;
+  wasHitFlashing: boolean;
   downedBlend: number;
 }
 
@@ -166,12 +174,14 @@ export class PlayerCharacterLayer implements SceneLayer {
   ) => InstantiatedModelAsset | null;
   private readonly subscribeAssetChanges: (listener: () => void) => () => void;
   private readonly getLocalCharacterOverrides: () => ModelInstanceOverrides;
+  private readonly hasCustomLocalOverrides: boolean;
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
   private sharedRingGeometry: THREE.RingGeometry | null = null;
   private unsubscribeAssets: (() => void) | null = null;
   private readonly entries = new Map<string, PlayerCharacterEntry>();
+  private readonly activeIds = new Set<string>();
 
   constructor(options: PlayerCharacterLayerOptions = {}) {
     this.assetKey = options.assetKey ?? DEFAULT_CHARACTER_ASSET_KEY;
@@ -180,6 +190,7 @@ export class PlayerCharacterLayer implements SceneLayer {
       ((key, overrides) => assetManager.instantiateAsset(key, overrides));
     this.subscribeAssetChanges =
       options.subscribeAssetChanges ?? ((listener) => assetManager.subscribe(listener));
+    this.hasCustomLocalOverrides = Boolean(options.getLocalCharacterOverrides);
     this.getLocalCharacterOverrides =
       options.getLocalCharacterOverrides ?? getSavedCharacterOverrides;
   }
@@ -212,6 +223,7 @@ export class PlayerCharacterLayer implements SceneLayer {
       const targetEntry = this.entries.get(event.payload.targetId);
       if (targetEntry) {
         targetEntry.hitFlashSeconds = 0.14;
+        targetEntry.wasHitFlashing = true;
         this.applyHitFlash(targetEntry, 1);
       }
       return;
@@ -261,7 +273,12 @@ export class PlayerCharacterLayer implements SceneLayer {
       }
       const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
       for (const mat of mats) {
-        if ('emissive' in mat && mat.emissive instanceof THREE.Color) {
+        // Only tint owned per-instance materials so shared AssetManager templates stay clean.
+        if (
+          mat.userData?.palisadeOwnedOverrideMaterial === true &&
+          'emissive' in mat &&
+          mat.emissive instanceof THREE.Color
+        ) {
           mat.emissive.setRGB(0.85 * intensity, 0.12 * intensity, 0.12 * intensity);
         }
       }
@@ -439,22 +456,24 @@ export class PlayerCharacterLayer implements SceneLayer {
       return;
     }
 
-    const activeIds = new Set<string>();
+    const activeIds = this.activeIds;
+    activeIds.clear();
+    const localPrefs = getCharacterPreferences();
     for (const player of state.players) {
       activeIds.add(player.sessionId);
-      const overrides = this.resolveOverrides(player);
       const existing = this.entries.get(player.sessionId);
 
       if (existing) {
-        this.syncEntry(existing, player, overrides, dtSeconds);
+        this.syncEntry(existing, player, localPrefs, dtSeconds);
         continue;
       }
 
+      const overrides = this.resolveOverrides(player);
       const instance = this.instantiateAsset(this.assetKey, overrides);
       if (instance) {
         this.entries.set(
           player.sessionId,
-          this.createModelEntry(player, overrides, instance)
+          this.createModelEntry(player, overrides, localPrefs, instance)
         );
       }
     }
@@ -469,6 +488,7 @@ export class PlayerCharacterLayer implements SceneLayer {
   private createModelEntry(
     player: RenderPlayerCharacter,
     overrides: ModelInstanceOverrides,
+    localPrefs: CharacterPreferences,
     instance: InstantiatedModelAsset
   ): PlayerCharacterEntry {
     const group = new THREE.Group();
@@ -514,6 +534,9 @@ export class PlayerCharacterLayer implements SceneLayer {
 
     const entry: PlayerCharacterEntry = {
       overridesSignature: serializeModelOverrides(overrides),
+      cachedSkinTone: player.skinTone,
+      cachedSubligaculumColor: player.subligaculumColor,
+      cachedLocalPrefsRef: player.isLocal ? localPrefs : null,
       group,
       modelInstance: instance,
       equipmentController,
@@ -535,6 +558,7 @@ export class PlayerCharacterLayer implements SceneLayer {
       activeComboStep: null,
       bufferedCombo: false,
       hitFlashSeconds: 0,
+      wasHitFlashing: false,
       downedBlend: action === 'downed' ? 1 : 0,
     };
     this.syncWeaponEquipment(entry, weaponStyle);
@@ -544,7 +568,7 @@ export class PlayerCharacterLayer implements SceneLayer {
   private syncEntry(
     entry: PlayerCharacterEntry,
     player: RenderPlayerCharacter,
-    overrides: ModelInstanceOverrides,
+    localPrefs: CharacterPreferences,
     dtSeconds: number
   ): void {
     if (entry.ringMaterial) {
@@ -590,10 +614,23 @@ export class PlayerCharacterLayer implements SceneLayer {
       entry.ringMesh.scale.set(ringScale, ringScale, 1);
     }
 
-    const nextOverridesSig = serializeModelOverrides(overrides);
-    if (nextOverridesSig !== entry.overridesSignature) {
-      applyModelOverrides(entry.modelInstance.root, overrides);
-      entry.overridesSignature = nextOverridesSig;
+    const prefsChanged =
+      player.isLocal &&
+      (this.hasCustomLocalOverrides || entry.cachedLocalPrefsRef !== localPrefs);
+    if (
+      prefsChanged ||
+      entry.cachedSkinTone !== player.skinTone ||
+      entry.cachedSubligaculumColor !== player.subligaculumColor
+    ) {
+      const overrides = this.resolveOverrides(player);
+      const nextOverridesSig = serializeModelOverrides(overrides);
+      if (nextOverridesSig !== entry.overridesSignature) {
+        applyModelOverrides(entry.modelInstance.root, overrides);
+        entry.overridesSignature = nextOverridesSig;
+      }
+      entry.cachedSkinTone = player.skinTone;
+      entry.cachedSubligaculumColor = player.subligaculumColor;
+      entry.cachedLocalPrefsRef = player.isLocal ? localPrefs : null;
     }
 
     const nextWeaponStyle: WeaponStyle = player.weaponStyle ?? 'unarmed';
@@ -606,9 +643,10 @@ export class PlayerCharacterLayer implements SceneLayer {
       player.alive === false ? 'downed' : (player.action ?? 'idle');
     if (dtSeconds > 0) {
       entry.animationController.update(dtSeconds);
-      if (entry.hitFlashSeconds > 0) {
+      if (entry.hitFlashSeconds > 0 || entry.wasHitFlashing) {
         entry.hitFlashSeconds = Math.max(0, entry.hitFlashSeconds - dtSeconds);
         this.applyHitFlash(entry, entry.hitFlashSeconds / 0.14);
+        entry.wasHitFlashing = entry.hitFlashSeconds > 0;
       }
     }
 

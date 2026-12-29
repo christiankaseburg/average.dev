@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import { PalisadeEngine } from './PalisadeEngine';
 import type { SceneLayer, WorldRenderState, WorldStateKey } from './SceneLayer';
@@ -540,5 +540,137 @@ describe('PalisadeEngine', () => {
     expect(minimap.resources.length).toBeGreaterThan(0);
 
     engine.dispose();
+  });
+
+  it('applies fpsLimit, DPR caps, shadow map type, and shadow map size via applyGraphicsSettings', () => {
+    const container = document.createElement('div');
+    const stubRenderer = createStubRenderer();
+    const setShadowOptions = vi.fn();
+    const envLayer: SceneLayer & { setShadowOptions: typeof setShadowOptions } = {
+      id: 'environment',
+      init: vi.fn(),
+      dispose: vi.fn(),
+      setShadowOptions,
+    };
+
+    const origDpr = Object.getOwnPropertyDescriptor(window, 'devicePixelRatio');
+    const origMatchMedia = window.matchMedia;
+    Object.defineProperty(window, 'devicePixelRatio', { configurable: true, value: 2 });
+    window.matchMedia = vi.fn().mockReturnValue({ matches: false }) as typeof window.matchMedia;
+
+    try {
+      const engine = new PalisadeEngine({
+        container,
+        layers: [envLayer],
+        enableControls: false,
+        rendererFactory: () => stubRenderer,
+      });
+
+      engine.applyGraphicsSettings({
+        graphicsQuality: 'high',
+        resolutionScale: '100',
+        shadowsEnabled: true,
+        fpsLimit: '60',
+      });
+      expect(engine.getMaxFps()).toBe(60);
+      expect(stubRenderer.setPixelRatio).toHaveBeenLastCalledWith(1.5);
+      expect(stubRenderer.shadowMap.type).toBe(THREE.PCFSoftShadowMap);
+      expect(setShadowOptions).toHaveBeenLastCalledWith(true, 1024);
+
+      engine.applyGraphicsSettings({
+        graphicsQuality: 'medium',
+        resolutionScale: '100',
+        shadowsEnabled: true,
+        fpsLimit: '30',
+      });
+      expect(engine.getMaxFps()).toBe(30);
+      expect(stubRenderer.setPixelRatio).toHaveBeenLastCalledWith(1.25);
+      expect(stubRenderer.shadowMap.type).toBe(THREE.PCFShadowMap);
+      expect(setShadowOptions).toHaveBeenLastCalledWith(true, 1024);
+
+      engine.applyGraphicsSettings({
+        graphicsQuality: 'low',
+        resolutionScale: '100',
+        shadowsEnabled: false,
+        fpsLimit: 'uncapped',
+      });
+      expect(engine.getMaxFps()).toBeNull();
+      expect(stubRenderer.setPixelRatio).toHaveBeenLastCalledWith(1.0);
+      expect(stubRenderer.shadowMap.type).toBe(THREE.PCFShadowMap);
+      expect(setShadowOptions).toHaveBeenLastCalledWith(false, 512);
+
+      engine.dispose();
+    } finally {
+      window.matchMedia = origMatchMedia;
+      if (origDpr) {
+        Object.defineProperty(window, 'devicePixelRatio', origDpr);
+      }
+    }
+  });
+
+  it('paces requestAnimationFrame loop to maxFps and skips rendering while document is hidden', () => {
+    const container = document.createElement('div');
+    const stubRenderer = createStubRenderer();
+    let rafCallback: FrameRequestCallback | null = null;
+    const nowMs = 0;
+    let hidden = false;
+
+    const origRaf = window.requestAnimationFrame;
+    const origCancelRaf = window.cancelAnimationFrame;
+    const origNow = performance.now.bind(performance);
+    const origHidden = Object.getOwnPropertyDescriptor(document, 'hidden');
+
+    window.requestAnimationFrame = vi.fn((cb: FrameRequestCallback) => {
+      rafCallback = cb;
+      return 1;
+    });
+    window.cancelAnimationFrame = vi.fn();
+    performance.now = () => nowMs;
+    Object.defineProperty(document, 'hidden', { configurable: true, get: () => hidden });
+
+    try {
+      const engine = new PalisadeEngine({
+        container,
+        enableControls: false,
+        rendererFactory: () => stubRenderer,
+      });
+
+      engine.start();
+      expect(stubRenderer.render).toHaveBeenCalledTimes(0);
+
+      // 120Hz ticks with default 60 FPS cap: only ~16.6ms and ~33.2ms render
+      rafCallback?.(8.3);
+      expect(stubRenderer.render).toHaveBeenCalledTimes(0);
+      rafCallback?.(16.6);
+      expect(stubRenderer.render).toHaveBeenCalledTimes(1);
+      rafCallback?.(24.9);
+      expect(stubRenderer.render).toHaveBeenCalledTimes(1);
+      rafCallback?.(33.2);
+      expect(stubRenderer.render).toHaveBeenCalledTimes(2);
+
+      // Uncapped renders every tick
+      engine.applyGraphicsSettings({
+        graphicsQuality: 'high',
+        resolutionScale: '100',
+        shadowsEnabled: true,
+        fpsLimit: 'uncapped',
+      });
+      rafCallback?.(41.5);
+      expect(stubRenderer.render).toHaveBeenCalledTimes(3);
+
+      // Hidden tab skips rendering
+      hidden = true;
+      rafCallback?.(49.8);
+      expect(stubRenderer.render).toHaveBeenCalledTimes(3);
+
+      engine.dispose();
+    } finally {
+      window.requestAnimationFrame = origRaf;
+      window.cancelAnimationFrame = origCancelRaf;
+      performance.now = origNow;
+      if (origHidden) {
+        Object.defineProperty(document, 'hidden', origHidden);
+      }
+    }
   });
 });

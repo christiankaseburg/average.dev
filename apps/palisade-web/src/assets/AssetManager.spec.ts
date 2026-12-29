@@ -184,4 +184,90 @@ describe('PalisadeAssetManager', () => {
     overridden?.dispose();
     plain?.dispose();
   });
+
+  it('consolidates sibling SkinnedMesh skeletons per clone and disposes boneTextures cleanly', async () => {
+    const fetchMock = vi.fn(async (url: string) => {
+      if (url.endsWith('manifest.json')) {
+        return new Response(JSON.stringify(MOCK_MANIFEST), { status: 200 });
+      }
+      return new Response(new Uint8Array(8), { status: 200 });
+    });
+
+    const scene = new THREE.Group();
+    const hips = new THREE.Bone();
+    hips.name = 'Hips';
+    const spine = new THREE.Bone();
+    spine.name = 'Spine';
+    hips.add(spine);
+    scene.add(hips);
+    const createSkinnedBoxGeo = (): THREE.BoxGeometry => {
+      const geo = new THREE.BoxGeometry(0.4, 0.4, 0.4);
+      const count = geo.attributes.position.count;
+      const skinIndices = new Uint16Array(count * 4);
+      const skinWeights = new Float32Array(count * 4);
+      for (let i = 0; i < count; i += 1) {
+        skinWeights[i * 4] = 1;
+      }
+      geo.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(skinIndices, 4));
+      geo.setAttribute('skinWeight', new THREE.Float32BufferAttribute(skinWeights, 4));
+      return geo;
+    };
+
+    const sharedTemplateSkeleton = new THREE.Skeleton([hips, spine]);
+    const meshA = new THREE.SkinnedMesh(
+      createSkinnedBoxGeo(),
+      new THREE.MeshStandardMaterial({ color: '#DCAA82' })
+    );
+    meshA.name = 'PartA';
+    meshA.bind(sharedTemplateSkeleton);
+    const meshB = new THREE.SkinnedMesh(
+      createSkinnedBoxGeo(),
+      new THREE.MeshStandardMaterial({ color: '#DCAA82' })
+    );
+    meshB.name = 'PartB';
+    meshB.bind(sharedTemplateSkeleton);
+    scene.add(meshA, meshB);
+
+    const manager = new PalisadeAssetManager({
+      fetchImpl: fetchMock,
+      parseGlbImpl: async () => ({ scene, animations: [] }),
+    });
+    const preloaded = await manager.preload(['character_base']);
+    expect(preloaded.status).toBe('ready');
+
+    const instA = manager.instantiateAsset('character_base');
+    const instB = manager.instantiateAsset('character_base');
+    expect(instA).not.toBeNull();
+    expect(instB).not.toBeNull();
+    if (!instA || !instB) {
+      throw new Error('Expected character_base instances to be created');
+    }
+
+    const a1 = instA.root.getObjectByName('PartA') as THREE.SkinnedMesh;
+    const a2 = instA.root.getObjectByName('PartB') as THREE.SkinnedMesh;
+    const b1 = instB.root.getObjectByName('PartA') as THREE.SkinnedMesh;
+    const b2 = instB.root.getObjectByName('PartB') as THREE.SkinnedMesh;
+
+    // Sibling SkinnedMeshes inside each instance share 1 skeleton
+    expect(a1.skeleton).toBe(a2.skeleton);
+    expect(b1.skeleton).toBe(b2.skeleton);
+    // Separate instances keep independent skeletons distinct from the cached template
+    expect(a1.skeleton).not.toBe(b1.skeleton);
+    expect(a1.skeleton).not.toBe(sharedTemplateSkeleton);
+
+    a1.skeleton.computeBoneTexture();
+    b1.skeleton.computeBoneTexture();
+    const disposeSpyA = vi.spyOn(a1.skeleton, 'dispose');
+    const disposeSpyB = vi.spyOn(b1.skeleton, 'dispose');
+
+    instA.dispose();
+    expect(disposeSpyA).toHaveBeenCalledTimes(1);
+    expect(a1.skeleton.boneTexture).toBeNull();
+    expect(disposeSpyB).not.toHaveBeenCalled();
+    expect(b1.skeleton.boneTexture).not.toBeNull();
+
+    instB.dispose();
+    expect(disposeSpyB).toHaveBeenCalledTimes(1);
+    expect(b1.skeleton.boneTexture).toBeNull();
+  });
 });

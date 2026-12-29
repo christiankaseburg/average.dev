@@ -553,7 +553,7 @@ export function disposeObject3DResources(root: THREE.Object3D): void {
     if (!(obj instanceof THREE.Mesh) && !(obj instanceof THREE.LineSegments)) {
       return;
     }
-    if (obj.geometry) {
+    if (obj.geometry && obj.geometry.userData?.palisadeSharedGeometry !== true) {
       geometries.add(obj.geometry);
     }
     const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
@@ -686,6 +686,103 @@ export function createWireframeFromObject(
 const ARM_BASE_WIDTH = 0.5;
 const ARM_INNER_OFFSET = 0.18;
 
+export interface StructurePieceSpec {
+  assetKey: string;
+  posX: number;
+  posZ: number;
+  rotY: number;
+  scaleX: number;
+}
+
+/**
+ * Pure layout solver returning the modular GLB piece transforms for a structure
+ * (either single-model or AoE wall kit with straight/arm/post pieces).
+ * Returns null if the structure has no GLB asset configuration.
+ */
+export function computeStructurePieceSpecs(
+  def: StructureDefinition,
+  wallProfile?: WallConnectionProfile
+): StructurePieceSpec[] | null {
+  if (def.wallAssetKeys) {
+    const shape = wallProfile?.shape ?? 'isolated';
+    const insets = wallProfile?.localInsets ?? { north: 0, east: 0, south: 0, west: 0 };
+
+    if (shape === 'isolated' || shape === 'straight') {
+      const west = shape === 'straight' ? insets.west : 0;
+      const east = shape === 'straight' ? insets.east : 0;
+      const span = 1.0 + west + east;
+      return [
+        {
+          assetKey: def.wallAssetKeys.straight,
+          posX: (east - west) / 2,
+          posZ: 0,
+          rotY: 0,
+          scaleX: span,
+        },
+      ];
+    }
+
+    const postKey = def.wallAssetKeys.post ?? def.wallAssetKeys.straight;
+    const armKey = def.wallAssetKeys.arm ?? def.wallAssetKeys.straight;
+    const armBaseWidth = def.wallAssetKeys.arm ? ARM_BASE_WIDTH : 1.0;
+
+    const makeArm = (
+      dir: 'north' | 'east' | 'south' | 'west',
+      inset: number
+    ): StructurePieceSpec => {
+      const start = dir === 'east' || dir === 'south' ? ARM_INNER_OFFSET : -0.5 - inset;
+      const end = dir === 'east' || dir === 'south' ? 0.5 + inset : -ARM_INNER_OFFSET;
+      const span = Math.max(0.05, end - start);
+      const center = (start + end) / 2;
+      const scaleX = span / armBaseWidth;
+      if (dir === 'east') {
+        return { assetKey: armKey, posX: center, posZ: 0, rotY: 0, scaleX };
+      }
+      if (dir === 'west') {
+        return { assetKey: armKey, posX: center, posZ: 0, rotY: Math.PI, scaleX };
+      }
+      if (dir === 'south') {
+        return { assetKey: armKey, posX: 0, posZ: center, rotY: -Math.PI / 2, scaleX };
+      }
+      return { assetKey: armKey, posX: 0, posZ: center, rotY: Math.PI / 2, scaleX };
+    };
+
+    if (shape === 'end') {
+      const span = Math.max(0.1, 0.58 + insets.east);
+      return [
+        { assetKey: postKey, posX: -0.26, posZ: 0, rotY: 0, scaleX: 1 },
+        {
+          assetKey: armKey,
+          posX: (-0.08 + 0.5 + insets.east) / 2,
+          posZ: 0,
+          rotY: 0,
+          scaleX: span / armBaseWidth,
+        },
+      ];
+    }
+
+    const pieces: StructurePieceSpec[] = [
+      { assetKey: postKey, posX: 0, posZ: 0, rotY: 0, scaleX: 1 },
+    ];
+    if (shape === 'cross') {
+      pieces.push(makeArm('north', insets.north));
+    }
+    if (shape === 'corner' || shape === 'tee' || shape === 'cross') {
+      pieces.push(makeArm('east', insets.east));
+      pieces.push(makeArm('south', insets.south));
+    }
+    if (shape === 'tee' || shape === 'cross') {
+      pieces.push(makeArm('west', insets.west));
+    }
+    return pieces;
+  }
+
+  if (!def.assetKey) {
+    return null;
+  }
+  return [{ assetKey: def.assetKey, posX: 0, posZ: 0, rotY: 0, scaleX: 1 }];
+}
+
 /**
  * Attempts to assemble a GLB model group for a structure (either single-model or modular
  * AoE wall kit with straight/arm/post pieces). Returns null if any required asset is not
@@ -696,6 +793,11 @@ export function tryCreateStructureModelGroup(
   wallProfile: WallConnectionProfile | undefined,
   instantiateAsset: (key: string) => InstantiatedModelAsset | null
 ): AssembledModelGroup | null {
+  const pieces = computeStructurePieceSpecs(def, wallProfile);
+  if (!pieces || pieces.length === 0) {
+    return null;
+  }
+
   const instances: InstantiatedModelAsset[] = [];
   const cleanup = (): void => {
     for (const inst of instances) {
@@ -703,110 +805,21 @@ export function tryCreateStructureModelGroup(
     }
   };
 
-  if (def.wallAssetKeys) {
-    const shape = wallProfile?.shape ?? 'isolated';
-    const insets = wallProfile?.localInsets ?? { north: 0, east: 0, south: 0, west: 0 };
-    const group = new THREE.Group();
-    group.name = `StructureModel_${def.id}`;
+  const group = new THREE.Group();
+  group.name = `StructureModel_${def.id}`;
 
-    const addPiece = (
-      key: string | undefined,
-      posX: number,
-      posZ: number,
-      rotY: number,
-      scaleX = 1
-    ): boolean => {
-      if (!key) {
-        return false;
-      }
-      const inst = instantiateAsset(key);
-      if (!inst) {
-        return false;
-      }
-      instances.push(inst);
-      inst.root.position.set(posX, 0, posZ);
-      inst.root.rotation.y = rotY;
-      inst.root.scale.x = scaleX;
-      group.add(inst.root);
-      return true;
-    };
-
-    if (shape === 'isolated' || shape === 'straight') {
-      const west = shape === 'straight' ? insets.west : 0;
-      const east = shape === 'straight' ? insets.east : 0;
-      const span = 1.0 + west + east;
-      if (!addPiece(def.wallAssetKeys.straight, (east - west) / 2, 0, 0, span)) {
-        cleanup();
-        return null;
-      }
-      return { group, dispose: cleanup };
-    }
-
-    const postKey = def.wallAssetKeys.post ?? def.wallAssetKeys.straight;
-    const armKey = def.wallAssetKeys.arm ?? def.wallAssetKeys.straight;
-    const armBaseWidth = def.wallAssetKeys.arm ? ARM_BASE_WIDTH : 1.0;
-
-    const addArm = (
-      dir: 'north' | 'east' | 'south' | 'west',
-      inset: number
-    ): boolean => {
-      const start = dir === 'east' || dir === 'south' ? ARM_INNER_OFFSET : -0.5 - inset;
-      const end = dir === 'east' || dir === 'south' ? 0.5 + inset : -ARM_INNER_OFFSET;
-      const span = Math.max(0.05, end - start);
-      const center = (start + end) / 2;
-      const scaleX = span / armBaseWidth;
-      if (dir === 'east') {
-        return addPiece(armKey, center, 0, 0, scaleX);
-      }
-      if (dir === 'west') {
-        return addPiece(armKey, center, 0, Math.PI, scaleX);
-      }
-      if (dir === 'south') {
-        return addPiece(armKey, 0, center, -Math.PI / 2, scaleX);
-      }
-      return addPiece(armKey, 0, center, Math.PI / 2, scaleX);
-    };
-
-    if (shape === 'end') {
-      const span = Math.max(0.1, 0.58 + insets.east);
-      const ok =
-        addPiece(postKey, -0.26, 0, 0, 1) &&
-        addPiece(armKey, (-0.08 + 0.5 + insets.east) / 2, 0, 0, span / armBaseWidth);
-      if (!ok) {
-        cleanup();
-        return null;
-      }
-      return { group, dispose: cleanup };
-    }
-
-    const needsNorth = shape === 'cross';
-    const needsEast = shape === 'corner' || shape === 'tee' || shape === 'cross';
-    const needsSouth = shape === 'corner' || shape === 'tee' || shape === 'cross';
-    const needsWest = shape === 'tee' || shape === 'cross';
-
-    const ok =
-      addPiece(postKey, 0, 0, 0, 1) &&
-      (!needsNorth || addArm('north', insets.north)) &&
-      (!needsEast || addArm('east', insets.east)) &&
-      (!needsSouth || addArm('south', insets.south)) &&
-      (!needsWest || addArm('west', insets.west));
-    if (!ok) {
+  for (const piece of pieces) {
+    const inst = instantiateAsset(piece.assetKey);
+    if (!inst) {
       cleanup();
       return null;
     }
-    return { group, dispose: cleanup };
+    instances.push(inst);
+    inst.root.position.set(piece.posX, 0, piece.posZ);
+    inst.root.rotation.y = piece.rotY;
+    inst.root.scale.x = piece.scaleX;
+    group.add(inst.root);
   }
 
-  if (!def.assetKey) {
-    return null;
-  }
-  const inst = instantiateAsset(def.assetKey);
-  if (!inst) {
-    return null;
-  }
-  instances.push(inst);
-  const group = new THREE.Group();
-  group.name = `StructureModel_${def.id}`;
-  group.add(inst.root);
   return { group, dispose: cleanup };
 }

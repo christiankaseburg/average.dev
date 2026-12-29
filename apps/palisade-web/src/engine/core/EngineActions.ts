@@ -45,7 +45,11 @@ export type EngineAction =
   | { type: 'world/playersSynced'; players: RenderPlayerCharacter[] }
   | { type: 'world/mapSynced'; mapId: string; resources?: ResourceNodeSnapshot[] }
   | { type: 'world/resourcesSynced'; resources: ResourceNodeSnapshot[] }
-  | { type: 'world/structuresSynced'; structures: StructureSnapshot[] }
+  | {
+      type: 'world/structuresSynced';
+      structures: StructureSnapshot[];
+      layoutChanged?: boolean;
+    }
   | { type: 'world/projectilesSynced'; projectiles: ProjectileSnapshot[] }
   | { type: 'world/npcsSynced'; npcs: NpcCombatSnapshot[] }
   | { type: 'world/aimPointUpdated'; point: Vec3 | null }

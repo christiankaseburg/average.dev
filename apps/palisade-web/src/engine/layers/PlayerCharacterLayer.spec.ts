@@ -519,4 +519,67 @@ describe('PlayerCharacterLayer', () => {
 
     layer.dispose();
   });
+
+  it('does not mutate shared weapon template material emissive during combat hit flash', () => {
+    const sharedWeaponMat = new THREE.MeshStandardMaterial({ color: '#888888' });
+    const ctx = createContext();
+    const layer = new PlayerCharacterLayer({
+      instantiateAsset: (key, overrides) => {
+        if (key === 'weapon_sword_iron') {
+          const root = new THREE.Group();
+          const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.1, 0.8, 0.1), sharedWeaponMat);
+          mesh.name = 'weapon_sword_iron';
+          root.add(mesh);
+          return {
+            key,
+            category: 'item',
+            root,
+            clips: [],
+            clipNames: [],
+            boundingBox: new THREE.Box3(),
+            dispose: () => undefined,
+          };
+        }
+        return createFakeInstance(key, overrides);
+      },
+      subscribeAssetChanges: () => () => undefined,
+      getLocalCharacterOverrides: () => ({}),
+    });
+    layer.init(ctx);
+    const state = {
+      players: [
+        {
+          sessionId: 'local',
+          name: 'Alice',
+          color: '#2F855A',
+          x: 0,
+          y: 0.5,
+          z: 0,
+          action: 'idle' as const,
+          weaponStyle: 'sword' as const,
+          isLocal: true,
+        },
+      ],
+    };
+    layer.onStateChange(PLAYERS_KEY, state);
+    layer.onEvent({
+      type: 'evt:combat:hit',
+      payload: {
+        attackerId: 'npc-1',
+        targetId: 'local',
+        targetKind: 'player',
+        damage: 10,
+        remainingHp: 90,
+        maxHp: 100,
+        eliminated: false,
+        hitX: 0,
+        hitY: 1,
+        hitZ: 0,
+      },
+    });
+    expect(sharedWeaponMat.emissive.r).toBe(0);
+    layer.onTick(0.2, state);
+    expect(sharedWeaponMat.emissive.r).toBe(0);
+    layer.dispose();
+  });
 });

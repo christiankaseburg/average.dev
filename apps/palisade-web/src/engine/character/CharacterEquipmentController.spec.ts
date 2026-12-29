@@ -271,4 +271,92 @@ describe('CharacterEquipmentController', () => {
     controller.dispose();
     expect(bowRoot.getObjectByName('BowDrawRig')).toBeUndefined();
   });
+
+  it('disposes owned skinned armor skeletons on unequip without disposing base skeleton', () => {
+    const { root, armature, skeleton } = createCharacterRig();
+    const controller = new CharacterEquipmentController(root);
+    const baseDisposeSpy = vi.spyOn(skeleton, 'dispose');
+
+    const rootArmor = new THREE.Group();
+    const dummyHips = new THREE.Bone();
+    dummyHips.name = 'mixamorig:Hips';
+    const dummySpine = new THREE.Bone();
+    dummySpine.name = 'mixamorig:Spine2';
+    dummyHips.add(dummySpine);
+    const armorInverse = new THREE.Matrix4().makeTranslation(0, 0.25, 0);
+    const armorSkeleton = new THREE.Skeleton([dummyHips, dummySpine], [armorInverse, armorInverse.clone()]);
+    const armorMesh = new THREE.SkinnedMesh(
+      new THREE.BoxGeometry(0.2, 0.4, 0.2),
+      new THREE.MeshStandardMaterial({ name: 'Armor_Cloth', color: '#7A634B' })
+    );
+    armorMesh.name = 'gear_legs_trousers_CustomInv';
+    armorMesh.bind(armorSkeleton);
+    rootArmor.add(dummyHips, armorMesh);
+
+    const legs: InstantiatedModelAsset = {
+      key: 'gear_legs_trousers',
+      category: 'item',
+      root: rootArmor,
+      clips: [],
+      clipNames: [],
+      boundingBox: new THREE.Box3(),
+      dispose: vi.fn(),
+    };
+
+    expect(controller.setSlot('legs', legs)).toBe(true);
+    const rebound = armature.getObjectByName('gear_legs_trousers_CustomInv') as THREE.SkinnedMesh;
+    expect(rebound.skeleton).not.toBe(skeleton);
+    rebound.skeleton.computeBoneTexture();
+    const ownedDisposeSpy = vi.spyOn(rebound.skeleton, 'dispose');
+
+    controller.setSlot('legs', null);
+    expect(ownedDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(rebound.skeleton.boneTexture).toBeNull();
+    expect(baseDisposeSpy).not.toHaveBeenCalled();
+
+    controller.dispose();
+    expect(baseDisposeSpy).not.toHaveBeenCalled();
+  });
+
+  it('reuses baseSkeleton directly when skinned armor bones and inverses match', () => {
+    const { root, armature, skeleton } = createCharacterRig();
+    const controller = new CharacterEquipmentController(root);
+    const baseDisposeSpy = vi.spyOn(skeleton, 'dispose');
+
+    const rootArmor = new THREE.Group();
+    const dummyBones = skeleton.bones.map((b) => {
+      const clone = new THREE.Bone();
+      clone.name = b.name;
+      return clone;
+    });
+    const dummyInverses = skeleton.boneInverses.map((m) => m.clone());
+    const armorSkeleton = new THREE.Skeleton(dummyBones, dummyInverses);
+    const armorMesh = new THREE.SkinnedMesh(
+      new THREE.BoxGeometry(0.2, 0.4, 0.2),
+      new THREE.MeshStandardMaterial({ name: 'Armor_Cloth', color: '#7A634B' })
+    );
+    armorMesh.name = 'gear_legs_trousers_MatchBase';
+    armorMesh.bind(armorSkeleton);
+    rootArmor.add(dummyBones[0], armorMesh);
+
+    const legs: InstantiatedModelAsset = {
+      key: 'gear_legs_trousers',
+      category: 'item',
+      root: rootArmor,
+      clips: [],
+      clipNames: [],
+      boundingBox: new THREE.Box3(),
+      dispose: vi.fn(),
+    };
+
+    expect(controller.setSlot('legs', legs)).toBe(true);
+    const rebound = armature.getObjectByName('gear_legs_trousers_MatchBase') as THREE.SkinnedMesh;
+    expect(rebound.skeleton).toBe(skeleton);
+
+    controller.setSlot('legs', null);
+    expect(baseDisposeSpy).not.toHaveBeenCalled();
+
+    controller.dispose();
+    expect(baseDisposeSpy).not.toHaveBeenCalled();
+  });
 });

@@ -115,4 +115,42 @@ describe('buildDualPassFlowField', () => {
     expect(guidance.mode).toBe('breach');
     expect(guidance.blockingStructureId).toMatch(/^s_/);
   });
+
+  it('completes rapidly on an 80m base ringed by 8 high-cost wood towers and 38 walls (no Float32 heap blowup)', () => {
+    const structures: StructureSnapshot[] = [
+      makeStruct('keep', 'medieval_keep', 0.5, 0.5),
+    ];
+    const towerOffsets: readonly [number, number][] = [
+      [-3, -3],
+      [0, -3],
+      [3, -3],
+      [-3, 0],
+      [3, 0],
+      [-3, 3],
+      [0, 3],
+      [3, 3],
+    ];
+    towerOffsets.forEach(([dx, dz], idx) => {
+      structures.push(makeStruct(`tower_${idx}`, 'wood_tower', 0.5 + dx, 0.5 + dz));
+    });
+    for (let i = -9; i <= 9; i += 1) {
+      structures.push(makeStruct(`ws_${i}`, 'wood_wall', i + 0.5, 8.5));
+      structures.push(makeStruct(`we_${i}`, 'wood_wall', 8.5, i + 0.5, Math.PI / 2));
+    }
+
+    const startMs = performance.now();
+    const field = buildDualPassFlowField({
+      mapSize: 80,
+      structures,
+      resolveDefinition: getStructureDefinition,
+    });
+    const elapsedMs = performance.now() - startMs;
+
+    expect(elapsedMs).toBeLessThan(100);
+    const outerIdx = field.worldToCell(25.5, 25.5).idx;
+    expect(Number.isFinite(field.breachDist[outerIdx])).toBe(true);
+    const guidance = field.sampleGuidance(25.5, 25.5);
+    expect(guidance.mode).toBe('breach');
+    expect(guidance.blockingStructureId).toBeTruthy();
+  });
 });

@@ -3,6 +3,7 @@ import {
   DEFAULT_SURVIVOR_WAVES,
   getStructureDefinition,
   getWaveDefinition,
+  snapWorldToGrid,
 } from '@average.dev/palisade-shared';
 import type { StructureSchema } from '../rooms/schema/PalisadeState';
 import type { GameModeContext, GameModeHandler } from './GameModeHandler';
@@ -11,10 +12,10 @@ import { WaveDirector } from './WaveDirector';
 
 /**
  * Authoritative Survivor Wave Defense mode handler.
- * Spawns the Medieval Keep centerpiece at `(0, 0)`, manages prep countdown timers
- * + leader Quick Start Wave triggers, runs `WaveDirector` + `NpcAiSystem` (dual-pass
- * maze vs gate/wall breach pathfinding, player aggro, tower archers, boss shader specials),
- * and tracks Keep HP / Victory / Defeat outcomes.
+ * Spawns the Medieval Keep centerpiece snapped to the `3×3` build grid near map center,
+ * manages prep countdown timers + leader Quick Start Wave triggers, runs `WaveDirector` +
+ * `NpcAiSystem` (dual-pass maze vs gate/wall breach pathfinding, player aggro, tower archers,
+ * boss shader specials), and tracks Keep HP / Victory / Defeat outcomes.
  */
 export class SurvivorMode implements GameModeHandler {
   readonly modeId = 'survivor' as const;
@@ -69,7 +70,7 @@ export class SurvivorMode implements GameModeHandler {
   }
 
   onStructureInteracted(_ctx: GameModeContext, _structure: StructureSchema): void {
-    this.aiSystem.markFlowDirty();
+    this.aiSystem.markFlowDirty(true);
   }
 
   onEarlyStartWave(ctx: GameModeContext, sessionId: string): void {
@@ -153,11 +154,26 @@ export class SurvivorMode implements GameModeHandler {
     ctx.state.npcs.clear();
     ctx.state.structures.clear();
 
+    const keepDef = getStructureDefinition('medieval_keep');
+    const snappedKeep = keepDef
+      ? snapWorldToGrid(
+          keepDef,
+          ctx.map.playerSpawnCenter.x,
+          ctx.map.playerSpawnCenter.z,
+          0,
+          ctx.map.playableSize
+        )
+      : {
+          x: ctx.map.playerSpawnCenter.x,
+          z: ctx.map.playerSpawnCenter.z,
+          rotationY: 0,
+        };
+
     const keep = ctx.spawnStructure({
       structureId: 'medieval_keep',
-      x: ctx.map.playerSpawnCenter.x,
-      z: ctx.map.playerSpawnCenter.z,
-      rotationY: 0,
+      x: snappedKeep.x,
+      z: snappedKeep.z,
+      rotationY: snappedKeep.rotationY,
       ownerSessionId: 'system',
     });
 

@@ -26,7 +26,7 @@
       "category": "structure",
       "sourceBlend": "apps/palisade-web/assets/development/structures/wood_wall_straight_raw.blend",
       "outputFile": "structures/wood_wall_straight.glb",
-      "targetTris": 1400,
+      "targetTris": 350,
       "targetWidth": 1.0,
       "targetHeight": 1.9,
       "groundAlign": "bottom",
@@ -40,7 +40,7 @@
       "category": "structure",
       "sourceBlend": "apps/palisade-web/assets/development/structures/wood_wall_arm_raw.blend",
       "outputFile": "structures/wood_wall_arm.glb",
-      "targetTris": 750,
+      "targetTris": 180,
       "targetWidth": 0.5,
       "targetHeight": 1.9,
       "groundAlign": "bottom",
@@ -54,7 +54,7 @@
       "category": "structure",
       "sourceBlend": "apps/palisade-web/assets/development/structures/wood_wall_post_raw.blend",
       "outputFile": "structures/wood_wall_post.glb",
-      "targetTris": 450,
+      "targetTris": 120,
       "targetWidth": 0.48,
       "targetDepth": 0.48,
       "targetHeight": 2.05,
@@ -69,7 +69,7 @@
       "category": "structure",
       "sourceBlend": "apps/palisade-web/assets/development/structures/wood_tower_prepped.blend",
       "outputFile": "structures/wood_tower.glb",
-      "targetTris": 4000,
+      "targetTris": 2500,
       "scaleMode": "uniform_by_anchor",
       "scaleAnchorNode": "ScaleAnchor_Deck",
       "targetFeatureHeight": 2.8,
@@ -348,6 +348,7 @@
       "out": "items/weapon_sword_iron.glb",
       "budgetKb": 40,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": { "depthRange": [0.7, 1.2] }
     },
     {
@@ -357,6 +358,7 @@
       "out": "items/weapon_bow_wood.glb",
       "budgetKb": 40,
       "skinned": false,
+      "mergePrimitives": true,
       "requiredNodes": [
         "Weapon_Bow_String",
         "BowStringTop",
@@ -465,6 +467,7 @@
       "out": "structures/wood_gate.glb",
       "budgetKb": 200,
       "skinned": false,
+      "mergePrimitives": true,
       "requiredNodes": ["Gate_Frame", "Gate_Door_L", "Gate_Door_R"],
       "boundsCheck": {
         "heightRange": [2.25, 2.7],
@@ -478,6 +481,7 @@
       "out": "structures/medieval_keep.glb",
       "budgetKb": 250,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "heightRange": [4.1, 4.9],
         "widthRange": [2.75, 3.2],
@@ -493,6 +497,7 @@
       "maxTextureSize": 512,
       "webpQuality": 84,
       "skinned": true,
+      "mergeSkinnedRigPrimitives": true,
       "requiredClips": ["Idle", "Attack_Bow_Shot"],
       "boundsCheck": {
         "heightRange": [1.62, 1.9]
@@ -505,6 +510,7 @@
       "out": "npcs/npc_raider_goblin.glb",
       "budgetKb": 250,
       "skinned": true,
+      "mergePrimitives": true,
       "requiredClips": ["Idle", "Run", "Attack_1", "Death"],
       "boundsCheck": {
         "heightRange": [1.35, 1.65]
@@ -517,6 +523,7 @@
       "out": "npcs/npc_siege_brute.glb",
       "budgetKb": 280,
       "skinned": true,
+      "mergePrimitives": true,
       "requiredClips": ["Idle", "Run", "Attack_1", "Death"],
       "boundsCheck": {
         "heightRange": [1.75, 2.1]
@@ -529,6 +536,7 @@
       "out": "npcs/npc_minotaur_boss.glb",
       "budgetKb": 450,
       "skinned": true,
+      "mergePrimitives": true,
       "requiredClips": ["Idle", "Run", "Attack_1", "Special_Attack", "Death"],
       "boundsCheck": {
         "heightRange": [2.5, 3.1]
@@ -541,6 +549,7 @@
       "out": "maps/greek_wilderness/tree_olive.glb",
       "budgetKb": 80,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "heightRange": [4.5, 5.1]
       }
@@ -552,6 +561,7 @@
       "out": "maps/greek_wilderness/tree_pine.glb",
       "budgetKb": 80,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "heightRange": [5.3, 5.9]
       }
@@ -563,6 +573,7 @@
       "out": "maps/greek_wilderness/tree_stump.glb",
       "budgetKb": 40,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "heightRange": [0.55, 0.75]
       }
@@ -574,6 +585,7 @@
       "out": "maps/greek_wilderness/rock_boulder.glb",
       "budgetKb": 60,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "heightRange": [1.35, 1.65]
       }
@@ -585,6 +597,7 @@
       "out": "maps/greek_wilderness/stone_rubble.glb",
       "budgetKb": 45,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "heightRange": [0.25, 0.45]
       }
@@ -596,6 +609,7 @@
       "out": "maps/greek_wilderness/olive_shrub.glb",
       "budgetKb": 45,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "heightRange": [0.55, 0.75]
       }
@@ -607,6 +621,7 @@
       "out": "maps/greek_wilderness/grass_tuft.glb",
       "budgetKb": 30,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "heightRange": [0.25, 0.45]
       }
@@ -618,6 +633,7 @@
       "out": "maps/greek_wilderness/stone_path_slab.glb",
       "budgetKb": 40,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "heightRange": [0.02, 0.09]
       }
@@ -629,6 +645,7 @@
       "out": "maps/greek_wilderness/ruin_pillar.glb",
       "budgetKb": 60,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "heightRange": [2.75, 3.05]
       }
@@ -640,6 +657,7 @@
       "out": "maps/greek_wilderness/border_cliff.glb",
       "budgetKb": 80,
       "skinned": false,
+      "mergePrimitives": true,
       "boundsCheck": {
         "widthRange": [3.9, 4.1],
         "heightRange": [2.45, 2.75]

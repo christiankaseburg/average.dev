@@ -20,8 +20,8 @@ export interface EnvironmentLayerOptions {
 const DEFAULT_BACKGROUND_COLOR = '#18191b';
 const DEFAULT_FOG_COLOR = '#18191b';
 const DEFAULT_GROUND_LIGHT_COLOR = '#2a2c30';
-const FOLLOW_SHADOW_HALF_EXTENT = 30;
-const FOLLOW_SHADOW_MAP_SIZE = 2048;
+const FOLLOW_SHADOW_HALF_EXTENT = 22;
+const FOLLOW_SHADOW_MAP_SIZE = 1024;
 const STATIC_SHADOW_HALF_EXTENT = 22;
 const STATIC_SHADOW_MAP_SIZE = 1024;
 
@@ -105,14 +105,18 @@ export class EnvironmentLayer implements SceneLayer {
   }
 
   onTick(_dtSeconds: number, state: WorldRenderState): void {
-    if (!this.useFollowShadows || !this.sunLight) {
+    if (!this.useFollowShadows || !this.shadowsEnabled || !this.sunLight) {
       return;
     }
     const local = state.players.find((p) => p.isLocal);
     if (!local) {
       return;
     }
-    const texelSize = (FOLLOW_SHADOW_HALF_EXTENT * 2) / FOLLOW_SHADOW_MAP_SIZE;
+    const activeMapSize = Math.max(
+      1,
+      this.sunLight.shadow.mapSize.x || FOLLOW_SHADOW_MAP_SIZE
+    );
+    const texelSize = (FOLLOW_SHADOW_HALF_EXTENT * 2) / activeMapSize;
     const snappedX = Math.round(local.x / texelSize) * texelSize;
     const snappedZ = Math.round(local.z / texelSize) * texelSize;
     this.sunLight.target.position.set(snappedX, 0, snappedZ);

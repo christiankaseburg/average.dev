@@ -4,6 +4,7 @@ import {
   PLAYER_COLLISION_RADIUS,
   PLAYGROUND_DEFAULT_MAP_ID,
   buildMapColliders,
+  buildSpatialBoxGrid,
   buildStructureColliders,
   computeMapPlayerSpawnPosition,
   createInitialResourceSnapshots,
@@ -17,6 +18,7 @@ import {
   type MapCollisionData,
   type MapDefinition,
   type PlayerInputPayload,
+  type SpatialBoxGrid,
   type Vec3,
   type WeaponStyle,
   type WorldBox,
@@ -67,7 +69,7 @@ function createDefaultRenderer(container: HTMLElement): THREE.WebGLRenderer {
     antialias: true,
     powerPreference: 'high-performance',
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.5));
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = THREE.PCFSoftShadowMap;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -128,6 +130,7 @@ export class PalisadeEngine {
   private buildInputActive = false;
   private uiInputSuspended = false;
   private structureColliders: readonly WorldBox[] = [];
+  private solidBoxGrid: SpatialBoxGrid | null = null;
   private activeMap: MapDefinition;
   private mapCollision: MapCollisionData;
   private smoothedFrameMs = 16.6;
@@ -140,6 +143,8 @@ export class PalisadeEngine {
   private uiSnapshot: EngineUiSnapshot;
   private rafId: number | null = null;
   private lastTimestampMs = 0;
+  private lastRenderedAtMs = 0;
+  private maxFps: number | null = 60;
   private disposed = false;
 
   constructor(options: PalisadeEngineOptions) {
@@ -320,7 +325,9 @@ export class PalisadeEngine {
 
       case 'world/structuresSynced':
         this.worldState = { ...this.worldState, structures: action.structures };
-        this.syncPredictorStructureColliders();
+        if (action.layoutChanged !== false) {
+          this.syncPredictorStructureColliders();
+        }
         this.notifyStateChange(new Set<WorldStateKey>(['structures']));
         break;
 
@@ -777,20 +784,48 @@ export class PalisadeEngine {
     this.renderer.setSize(width, height, false);
   }
 
+  getMaxFps(): number | null {
+    return this.maxFps;
+  }
+
   applyGraphicsSettings(settings: {
     graphicsQuality: 'low' | 'medium' | 'high';
     resolutionScale: '100' | '85' | '70';
     shadowsEnabled: boolean;
+    fpsLimit?: '30' | '60' | 'uncapped';
   }): void {
     if (this.disposed) {
       return;
     }
-    const qualityRatioCap =
-      settings.graphicsQuality === 'low'
-        ? 1
-        : settings.graphicsQuality === 'medium'
-          ? 1.5
-          : 2;
+    this.maxFps =
+      settings.fpsLimit === '30'
+        ? 30
+        : settings.fpsLimit === 'uncapped'
+          ? null
+          : 60;
+
+    const isCoarsePointer =
+      typeof window !== 'undefined' &&
+      typeof window.matchMedia === 'function' &&
+      window.matchMedia('(pointer: coarse)').matches;
+
+    let qualityRatioCap: number;
+    if (isCoarsePointer) {
+      qualityRatioCap =
+        settings.graphicsQuality === 'low'
+          ? 0.85
+          : settings.graphicsQuality === 'medium'
+            ? 1.0
+            : 1.25;
+    } else {
+      qualityRatioCap =
+        settings.graphicsQuality === 'low'
+          ? 1.0
+          : settings.graphicsQuality === 'medium'
+            ? 1.25
+            : 1.5;
+    }
+
     const scaleFactor = Number(settings.resolutionScale) / 100;
     const safeScale = Number.isFinite(scaleFactor) ? Math.max(0.5, Math.min(1, scaleFactor)) : 1;
     const deviceRatio = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
@@ -798,14 +833,13 @@ export class PalisadeEngine {
 
     this.renderer.setPixelRatio(pixelRatio);
     this.renderer.shadowMap.enabled = settings.shadowsEnabled;
+    this.renderer.shadowMap.type =
+      settings.graphicsQuality === 'high'
+        ? THREE.PCFSoftShadowMap
+        : THREE.PCFShadowMap;
     this.renderer.shadowMap.needsUpdate = true;
 
-    const shadowMapSize =
-      settings.graphicsQuality === 'low'
-        ? 512
-        : settings.graphicsQuality === 'medium'
-          ? 1024
-          : 2048;
+    const shadowMapSize = settings.graphicsQuality === 'low' ? 512 : 1024;
 
     const envLayer = this.layers.find((layer) => layer.id === 'environment') as
       | (SceneLayer & { setShadowOptions?: (enabled: boolean, size?: number) => void })
@@ -854,17 +888,34 @@ export class PalisadeEngine {
     if (this.disposed || this.rafId !== null) {
       return;
     }
-    this.lastTimestampMs = performance.now();
+    const now = performance.now();
+    this.lastTimestampMs = now;
+    this.lastRenderedAtMs = now;
     const tick = (timestampMs: number): void => {
       if (this.disposed) {
         return;
       }
+      this.rafId = window.requestAnimationFrame(tick);
+
+      if (typeof document !== 'undefined' && document.hidden) {
+        this.lastTimestampMs = timestampMs;
+        this.lastRenderedAtMs = timestampMs;
+        return;
+      }
+
+      if (this.maxFps !== null && this.maxFps > 0) {
+        const minIntervalMs = 1000 / this.maxFps;
+        if (timestampMs - this.lastRenderedAtMs < minIntervalMs - 1.5) {
+          return;
+        }
+      }
+
       const rawDt = (timestampMs - this.lastTimestampMs) / 1000;
       const dtSeconds = Math.min(Math.max(rawDt, 0), 0.1);
       this.lastTimestampMs = timestampMs;
+      this.lastRenderedAtMs = timestampMs;
 
       this.renderFrame(dtSeconds);
-      this.rafId = window.requestAnimationFrame(tick);
     };
     this.rafId = window.requestAnimationFrame(tick);
   }
@@ -985,13 +1036,25 @@ export class PalisadeEngine {
       this.syncLocalPredictorFromWorldState(this.worldState);
       this.syncPredictorMapColliders();
       this.localPredictor.setStructureColliders(this.structureColliders);
+      this.rebuildSolidBoxGrid();
       this.syncPredictorActorColliders();
     }
+  }
+
+  private rebuildSolidBoxGrid(): void {
+    const mapBoxes = this.mapCollision.movementBoxes;
+    const merged =
+      mapBoxes.length > 0
+        ? [...this.structureColliders, ...mapBoxes]
+        : this.structureColliders;
+    this.solidBoxGrid = merged.length > 0 ? buildSpatialBoxGrid(merged) : null;
+    this.localPredictor.setSolidBoxGrid(this.solidBoxGrid);
   }
 
   private rebuildMapCollision(): void {
     this.mapCollision = buildMapColliders(this.activeMap, this.worldState.resources);
     this.syncPredictorMapColliders();
+    this.rebuildSolidBoxGrid();
   }
 
   private syncPredictorMapColliders(): void {
@@ -1009,6 +1072,7 @@ export class PalisadeEngine {
         ? buildStructureColliders(structures, getStructureDefinition)
         : [];
     this.localPredictor.setStructureColliders(this.structureColliders);
+    this.rebuildSolidBoxGrid();
   }
 
   private syncPredictorActorColliders(): void {

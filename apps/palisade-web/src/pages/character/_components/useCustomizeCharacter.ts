@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef } from 'react';
-import { useNavigate } from 'react-router-dom';
 import {
   CHARACTER_ASSETS,
   DEFAULT_CHARACTER_ASSET_KEY,
   getItemsByEquipmentSlot,
 } from '@average.dev/palisade-shared';
+import { useTransitionNavigate } from '../../../app/router/useTransitionNavigate';
 import { useGameSession } from '../../../context/GameSessionContext';
 import {
   CharacterEquipmentPreviewPlugin,
@@ -29,7 +29,7 @@ import { useModelViewer } from '../../dev-studio/_components/model-viewer/useMod
  * live 3D preview and zero developer equipment/socket controls.
  */
 export function useCustomizeCharacter() {
-  const navigate = useNavigate();
+  const navigate = useTransitionNavigate();
   const { playerName, setPlayerName } = useGameSession();
   const preferences = useCharacterPreferences();
 

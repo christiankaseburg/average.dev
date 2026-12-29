@@ -3,7 +3,9 @@ import {
   computeWallConnectionProfile,
   computeWallLinePlacements,
   evaluateSinglePlacement,
+  getStructureDefinition,
   isAutoTilingWallDefinition,
+  snapWorldToGrid,
   type EvaluatedPlacement,
   type GridCellRange,
   type OccupiedCellMap,
@@ -77,6 +79,7 @@ export function useBuildMode({
   const dragStartRef = useRef<GroundPoint | null>(null);
   const rightClickStartRef = useRef<RightClickStart | null>(null);
   const lastEvaluatedRef = useRef<EvaluatedPlacement[]>([]);
+  const lastPreviewKeyRef = useRef('');
   const hoveredStructureIdRef = useRef<string | null>(null);
   const isShiftHeldRef = useRef(false);
   const structuresRef = useRef(structures);
@@ -97,7 +100,8 @@ export function useBuildMode({
   }, [catalog]);
 
   const resolveDefinition = useCallback(
-    (id: string): StructureDefinition | undefined => catalogMap.get(id),
+    (id: string): StructureDefinition | undefined =>
+      catalogMap.get(id) ?? getStructureDefinition(id),
     [catalogMap]
   );
 
@@ -225,6 +229,7 @@ export function useBuildMode({
     rightClickStartRef.current = null;
     isShiftHeldRef.current = false;
     lastEvaluatedRef.current = [];
+    lastPreviewKeyRef.current = '';
     setSelectedPlacedStructureId(null);
     setIsBuildMode(false);
     clearHoveredStructure();
@@ -241,9 +246,11 @@ export function useBuildMode({
         rightClickStartRef.current = null;
         isShiftHeldRef.current = false;
         lastEvaluatedRef.current = [];
+        lastPreviewKeyRef.current = '';
         setSelectedPlacedStructureId(null);
         return false;
       }
+      lastPreviewKeyRef.current = '';
       setSelectedPlacedStructureId(null);
       setSelectedStructureId((currentId) =>
         currentId && catalogMap.has(currentId) ? currentId : (catalog[0]?.id ?? null)
@@ -256,6 +263,7 @@ export function useBuildMode({
     (id: string | null) => {
       dragStartRef.current = null;
       rightClickStartRef.current = null;
+      lastPreviewKeyRef.current = '';
       if (id && !catalogMap.has(id)) {
         return;
       }
@@ -269,6 +277,7 @@ export function useBuildMode({
   );
 
   const rotate = useCallback(() => {
+    lastPreviewKeyRef.current = '';
     setRotationIndex((prev) => (prev + 1) % 4);
   }, []);
 
@@ -335,6 +344,7 @@ export function useBuildMode({
 
   // Recompute preview when structures change (e.g. after placement or remote sync).
   useEffect(() => {
+    lastPreviewKeyRef.current = '';
     if (enabled && isBuildMode && selectedStructure && cursorGroundRef.current) {
       updatePreview();
     }
@@ -454,11 +464,25 @@ export function useBuildMode({
     const container = engine.getContainerElement();
 
     const onPointerMove = (event: PointerEvent): void => {
+      const prevShift = isShiftHeldRef.current;
       isShiftHeldRef.current = event.shiftKey;
       if (selectedStructure) {
         const ground = engine.screenToGroundPoint(event.clientX, event.clientY);
         if (ground) {
           cursorGroundRef.current = ground;
+          const snapped = snapWorldToGrid(
+            selectedStructure,
+            ground.x,
+            ground.z,
+            rotationY,
+            mapSize
+          );
+          const dragStart = dragStartRef.current;
+          const previewKey = `${selectedStructure.id}|${snapped.x}|${snapped.z}|${rotationIndex}|${dragStart ? `${dragStart.x},${dragStart.z}` : ''}|${isShiftHeldRef.current ? 1 : 0}`;
+          if (prevShift === isShiftHeldRef.current && previewKey === lastPreviewKeyRef.current) {
+            return;
+          }
+          lastPreviewKeyRef.current = previewKey;
           updatePreview();
         }
         return;
@@ -481,6 +505,7 @@ export function useBuildMode({
         if (dragStartRef.current) {
           event.stopPropagation();
           dragStartRef.current = null;
+          lastPreviewKeyRef.current = '';
           updatePreview();
           return;
         }
@@ -515,6 +540,7 @@ export function useBuildMode({
       }
       cursorGroundRef.current = ground;
       dragStartRef.current = ground;
+      lastPreviewKeyRef.current = '';
       updatePreview();
     };
 
@@ -549,6 +575,7 @@ export function useBuildMode({
       if (ground) {
         cursorGroundRef.current = ground;
       }
+      lastPreviewKeyRef.current = '';
       updatePreview();
       dragStartRef.current = null;
 
@@ -587,7 +614,7 @@ export function useBuildMode({
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('pointerup', onPointerUp);
     };
-  }, [enabled, engine, exitBuildMode, isBuildMode, selectedStructure, updatePreview]);
+  }, [enabled, engine, exitBuildMode, isBuildMode, mapSize, rotationIndex, rotationY, selectedStructure, updatePreview]);
 
   return {
     isBuildMode,

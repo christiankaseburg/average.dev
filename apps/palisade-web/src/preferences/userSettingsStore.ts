@@ -3,6 +3,7 @@ import type { CameraModeId } from '../engine/camera/CameraMode';
 
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type ResolutionScaleOption = '100' | '85' | '70';
+export type FpsLimitOption = '30' | '60' | 'uncapped';
 
 export interface UserSettings {
   readonly masterVolume: number;
@@ -10,9 +11,9 @@ export interface UserSettings {
   readonly sfxVolume: number;
   readonly graphicsQuality: GraphicsQuality;
   readonly resolutionScale: ResolutionScaleOption;
+  readonly fpsLimit: FpsLimitOption;
   readonly fullscreen: boolean;
   readonly shadowsEnabled: boolean;
-  readonly vsync: boolean;
   readonly defaultCameraMode: CameraModeId;
   readonly showControlHints: boolean;
 }
@@ -25,9 +26,9 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   sfxVolume: 90,
   graphicsQuality: 'high',
   resolutionScale: '100',
+  fpsLimit: '60',
   fullscreen: false,
   shadowsEnabled: true,
-  vsync: true,
   defaultCameraMode: 'three-quarter',
   showControlHints: true,
 };
@@ -55,6 +56,13 @@ function sanitizeResolutionScale(value: unknown): ResolutionScaleOption {
   return DEFAULT_USER_SETTINGS.resolutionScale;
 }
 
+function sanitizeFpsLimit(value: unknown): FpsLimitOption {
+  if (value === '30' || value === '60' || value === 'uncapped') {
+    return value;
+  }
+  return DEFAULT_USER_SETTINGS.fpsLimit;
+}
+
 function sanitizeCameraMode(value: unknown): CameraModeId {
   if (value === 'three-quarter' || value === 'third-person' || value === 'free-orbit') {
     return value;
@@ -73,6 +81,7 @@ function sanitizeSettings(raw: unknown): UserSettings {
     sfxVolume: clampVolume(record.sfxVolume, DEFAULT_USER_SETTINGS.sfxVolume),
     graphicsQuality: sanitizeQuality(record.graphicsQuality),
     resolutionScale: sanitizeResolutionScale(record.resolutionScale),
+    fpsLimit: sanitizeFpsLimit(record.fpsLimit),
     fullscreen:
       typeof record.fullscreen === 'boolean'
         ? record.fullscreen
@@ -81,8 +90,6 @@ function sanitizeSettings(raw: unknown): UserSettings {
       typeof record.shadowsEnabled === 'boolean'
         ? record.shadowsEnabled
         : DEFAULT_USER_SETTINGS.shadowsEnabled,
-    vsync:
-      typeof record.vsync === 'boolean' ? record.vsync : DEFAULT_USER_SETTINGS.vsync,
     defaultCameraMode: sanitizeCameraMode(record.defaultCameraMode),
     showControlHints:
       typeof record.showControlHints === 'boolean'

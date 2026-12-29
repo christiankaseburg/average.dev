@@ -7,7 +7,7 @@ import { MinimapRenderer } from '../../engine/minimap/MinimapRenderer';
 import { PalisadeInfoBox } from '../ui';
 
 const DEFAULT_MINIMAP_SIZE_PX = 140;
-const POLL_INTERVAL_MS = 50;
+const POLL_INTERVAL_MS = 100;
 
 function isEditableTarget(target: EventTarget | null): boolean {
   if (!(target instanceof HTMLElement)) {

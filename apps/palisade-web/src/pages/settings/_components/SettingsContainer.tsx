@@ -1,9 +1,9 @@
-import { useNavigate } from 'react-router-dom';
+import { useTransitionNavigate } from '../../../app/router/useTransitionNavigate';
 import { SettingsView } from './SettingsView';
 import { useSettings } from './useSettings';
 
 export function SettingsContainer() {
-  const navigate = useNavigate();
+  const navigate = useTransitionNavigate();
   const settings = useSettings();
 
   return (

@@ -14,6 +14,7 @@ import {
   type CircleCollider2D,
   type PlayerAction,
   type PlayerInputPayload,
+  type SpatialBoxGrid,
   type WeaponStyle,
   type WorldBox,
 } from '@average.dev/palisade-shared';
@@ -65,6 +66,7 @@ export class LocalPlayerPredictor {
   private mapBoxes: readonly WorldBox[] = [];
   private mapCircles: readonly CircleCollider2D[] = [];
   private structureColliders: readonly WorldBox[] = [];
+  private solidBoxGrid: SpatialBoxGrid | null = null;
   private actorColliders: readonly CircleCollider2D[] = [];
 
   setMapCollision(
@@ -94,6 +96,10 @@ export class LocalPlayerPredictor {
 
   setStructureColliders(colliders: readonly WorldBox[]): void {
     this.structureColliders = colliders;
+  }
+
+  setSolidBoxGrid(grid: SpatialBoxGrid | null): void {
+    this.solidBoxGrid = grid;
   }
 
   setActorColliders(actors: readonly CircleCollider2D[]): void {
@@ -215,6 +221,7 @@ export class LocalPlayerPredictor {
       mapSize: this.mapSize,
       structureColliders: this.structureColliders,
       mapBoxes: this.mapBoxes,
+      solidBoxGrid: this.solidBoxGrid ?? undefined,
       mapCircles: this.mapCircles,
       actorColliders: this.actorColliders,
     });
@@ -280,6 +287,7 @@ export class LocalPlayerPredictor {
         mapSize: this.mapSize,
         structureColliders: this.structureColliders,
         mapBoxes: this.mapBoxes,
+        solidBoxGrid: this.solidBoxGrid ?? undefined,
         mapCircles: this.mapCircles,
         actorColliders: this.actorColliders,
       });
@@ -327,6 +335,7 @@ export class LocalPlayerPredictor {
     this.pendingInputs = [];
     this.lastRecordedInputMs = null;
     this.structureColliders = [];
+    this.solidBoxGrid = null;
     this.mapBoxes = [];
     this.mapCircles = [];
     this.actorColliders = [];

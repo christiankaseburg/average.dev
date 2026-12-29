@@ -4,6 +4,7 @@ import {
   normalizeYaw,
   type NpcArchetypeDefinition,
   type NpcCombatSnapshot,
+  type NpcRole,
   type Vec3,
 } from '@average.dev/palisade-shared';
 import { assetManager } from '../../assets/AssetManager';
@@ -25,6 +26,10 @@ export interface NpcTargetLayerOptions {
 interface NpcVisualEntry {
   id: string;
   archetypeId: string;
+  role: NpcRole;
+  isBoss: boolean;
+  alive: boolean;
+  action: NpcCombatSnapshot['action'];
   renderKind: 'model' | 'dummy';
   group: THREE.Group;
   bodyGroup: THREE.Group | null;
@@ -34,10 +39,12 @@ interface NpcVisualEntry {
   ownsFlashMaterials: boolean;
   archetype: NpcArchetypeDefinition | null;
   hitFlashSeconds: number;
+  wasFlashing: boolean;
   wobbleSeconds: number;
   downedBlend: number;
   oneShotLockSeconds: number;
   idleDebounceSeconds: number;
+  animAccumSeconds: number;
   deathPlayed: boolean;
   targetX: number;
   targetY: number;
@@ -54,6 +61,11 @@ const POSITION_LERP_RATE = 16;
 const ROTATION_LERP_RATE = 14;
 const TELEPORT_SNAP_DISTANCE = 6.0;
 const IDLE_DEBOUNCE_DURATION = 0.12;
+const DEFENDER_IDLE_ANIM_INTERVAL = 0.1;
+const DEFENDER_IDLE_CULL_DIST_SQ = 32 * 32;
+const DISTANT_HOSTILE_ANIM_INTERVAL = 0.05;
+const DISTANT_HOSTILE_DIST_SQ = 28 * 28;
+const NPC_VISIBILITY_RADIUS = 2.5;
 
 function cloneEntryMaterials(root: THREE.Object3D): THREE.MeshStandardMaterial[] {
   const cloned: THREE.MeshStandardMaterial[] = [];
@@ -97,11 +109,18 @@ export class NpcTargetLayer implements SceneLayer {
   ] as const;
 
   private scene: THREE.Scene | null = null;
+  private camera: THREE.PerspectiveCamera | null = null;
   private root: THREE.Group | null = null;
   private readonly instantiateAsset: (key: string) => InstantiatedModelAsset | null;
   private readonly subscribeAssetChanges: (listener: () => void) => () => void;
   private readonly entries = new Map<string, NpcVisualEntry>();
+  private readonly activeIds = new Set<string>();
   private readonly sharedGeos: THREE.BufferGeometry[] = [];
+  private readonly frustum = new THREE.Frustum();
+  private readonly projScreenMatrix = new THREE.Matrix4();
+  private readonly visibilitySphere = new THREE.Sphere();
+  private readonly cameraPos = new THREE.Vector3();
+  private readonly entryPos = new THREE.Vector3();
   private unsubscribeAssets: (() => void) | null = null;
   private lastNpcs: readonly NpcCombatSnapshot[] = [];
 
@@ -113,8 +132,9 @@ export class NpcTargetLayer implements SceneLayer {
       ((listener) => assetManager.subscribe(listener));
   }
 
-  init({ scene }: SceneContext): void {
+  init({ scene, camera }: SceneContext): void {
     this.scene = scene;
+    this.camera = camera;
     const root = new THREE.Group();
     root.name = 'NpcTargetLayer';
     this.root = root;
@@ -122,14 +142,14 @@ export class NpcTargetLayer implements SceneLayer {
 
     this.unsubscribeAssets = this.subscribeAssetChanges(() => {
       if (this.root && this.lastNpcs.length > 0) {
-        this.syncNpcs(this.lastNpcs, 0);
+        this.syncNpcLifecycle(this.lastNpcs);
       }
     });
   }
 
   onStateChange(_changed: ReadonlySet<WorldStateKey>, state: WorldRenderState): void {
     this.lastNpcs = state.npcs ?? [];
-    this.syncNpcs(this.lastNpcs, 0);
+    this.syncNpcLifecycle(this.lastNpcs);
   }
 
   onEvent(event: EngineEvent): void {
@@ -139,6 +159,11 @@ export class NpcTargetLayer implements SceneLayer {
         return;
       }
       entry.hitFlashSeconds = HIT_FLASH_DURATION;
+      entry.wasFlashing = true;
+      if (entry.renderKind === 'model' && entry.modelInstance && entry.flashMaterials.length === 0) {
+        entry.flashMaterials = cloneEntryMaterials(entry.modelInstance.root);
+        entry.ownsFlashMaterials = true;
+      }
       if (entry.renderKind === 'dummy') {
         entry.wobbleSeconds = 0.3;
       }
@@ -175,8 +200,12 @@ export class NpcTargetLayer implements SceneLayer {
   }
 
   onTick(dtSeconds: number, state: WorldRenderState): void {
-    this.lastNpcs = state.npcs ?? [];
-    this.syncNpcs(this.lastNpcs, dtSeconds);
+    const nextNpcs = state.npcs ?? [];
+    if (nextNpcs !== this.lastNpcs) {
+      this.lastNpcs = nextNpcs;
+      this.syncNpcLifecycle(nextNpcs);
+    }
+    this.stepEntries(dtSeconds);
   }
 
   getNpcCount(): number {
@@ -216,6 +245,7 @@ export class NpcTargetLayer implements SceneLayer {
       this.scene.remove(this.root);
     }
     this.root = null;
+    this.camera = null;
     this.scene = null;
   }
 
@@ -232,11 +262,12 @@ export class NpcTargetLayer implements SceneLayer {
     return this.sharedGeos;
   }
 
-  private syncNpcs(npcs: readonly NpcCombatSnapshot[], dtSeconds: number): void {
+  private syncNpcLifecycle(npcs: readonly NpcCombatSnapshot[]): void {
     if (!this.root) {
       return;
     }
-    const activeIds = new Set<string>();
+    const activeIds = this.activeIds;
+    activeIds.clear();
     for (const npc of npcs) {
       activeIds.add(npc.id);
       const arch = npc.archetypeId ? getNpcArchetype(npc.archetypeId) ?? null : null;
@@ -270,11 +301,47 @@ export class NpcTargetLayer implements SceneLayer {
         this.entries.set(npc.id, entry);
       }
 
+      entry.role = npc.role;
+      entry.isBoss = Boolean(npc.isBoss);
+      entry.alive = npc.alive;
+      entry.action = npc.action;
       entry.targetX = npc.x;
       entry.targetY = npc.y - 0.5;
       entry.targetZ = npc.z;
       entry.targetRotationY = npc.rotationY;
+    }
 
+    for (const [id, entry] of this.entries) {
+      if (!activeIds.has(id)) {
+        this.removeEntry(entry);
+        this.entries.delete(id);
+      }
+    }
+  }
+
+  private updateCameraFrustum(): boolean {
+    const cam = this.camera;
+    if (!cam || cam.position.lengthSq() <= 0.001) {
+      return false;
+    }
+    const pm = cam.projectionMatrix.elements;
+    if (pm[0] === 0 || pm[5] === 0) {
+      return false;
+    }
+    cam.updateMatrixWorld();
+    this.cameraPos.copy(cam.position);
+    this.projScreenMatrix.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse);
+    this.frustum.setFromProjectionMatrix(this.projScreenMatrix);
+    return true;
+  }
+
+  private stepEntries(dtSeconds: number): void {
+    if (!this.root || this.entries.size === 0) {
+      return;
+    }
+    const frustumActive = this.updateCameraFrustum();
+
+    for (const entry of this.entries.values()) {
       const deltaX = entry.targetX - entry.currentX;
       const deltaZ = entry.targetZ - entry.currentZ;
       const deltaDist = Math.hypot(deltaX, deltaZ);
@@ -302,15 +369,31 @@ export class NpcTargetLayer implements SceneLayer {
         entry.oneShotLockSeconds = Math.max(0, entry.oneShotLockSeconds - dtSeconds);
       }
 
-      const flashIntensity = entry.hitFlashSeconds / HIT_FLASH_DURATION;
-      for (const mat of entry.flashMaterials) {
-        mat.emissive.setRGB(0.8 * flashIntensity, 0.14 * flashIntensity, 0.14 * flashIntensity);
+      if (entry.hitFlashSeconds > 0 || entry.wasFlashing) {
+        const flashIntensity = entry.hitFlashSeconds / HIT_FLASH_DURATION;
+        for (const mat of entry.flashMaterials) {
+          mat.emissive.setRGB(0.8 * flashIntensity, 0.14 * flashIntensity, 0.14 * flashIntensity);
+        }
+        entry.wasFlashing = entry.hitFlashSeconds > 0;
+      }
+
+      let inFrustum = true;
+      let distSq = 0;
+      if (frustumActive) {
+        this.entryPos.set(entry.currentX, entry.currentY + 1.0, entry.currentZ);
+        this.visibilitySphere.set(this.entryPos, NPC_VISIBILITY_RADIUS);
+        inFrustum = this.frustum.intersectsSphere(this.visibilitySphere);
+        distSq = this.cameraPos.distanceToSquared(this.entryPos);
+      }
+
+      if (entry.role === 'defender') {
+        entry.group.visible = inFrustum;
       }
 
       if (entry.renderKind === 'model' && entry.animController) {
-        this.updateModelAnimation(entry, npc, dtSeconds);
+        this.updateModelAnimation(entry, dtSeconds, inFrustum, distSq);
       } else if (entry.bodyGroup) {
-        const targetDown = npc.alive ? 0 : 1;
+        const targetDown = entry.alive ? 0 : 1;
         const alpha = dtSeconds > 0 ? Math.min(1, dtSeconds * 9) : 1;
         entry.downedBlend += (targetDown - entry.downedBlend) * alpha;
         const wobble =
@@ -322,19 +405,13 @@ export class NpcTargetLayer implements SceneLayer {
         entry.bodyGroup.rotation.x = -entry.downedBlend * (Math.PI / 2 - 0.15) + wobble;
       }
     }
-
-    for (const [id, entry] of this.entries) {
-      if (!activeIds.has(id)) {
-        this.removeEntry(entry);
-        this.entries.delete(id);
-      }
-    }
   }
 
   private updateModelAnimation(
     entry: NpcVisualEntry,
-    npc: NpcCombatSnapshot,
-    dtSeconds: number
+    dtSeconds: number,
+    inFrustum: boolean,
+    distSq: number
   ): void {
     const controller = entry.animController;
     const arch = entry.archetype;
@@ -342,7 +419,7 @@ export class NpcTargetLayer implements SceneLayer {
       return;
     }
 
-    if (!npc.alive) {
+    if (!entry.alive) {
       if (!entry.deathPlayed) {
         entry.deathPlayed = true;
         const deathClip = arch?.animations.death;
@@ -356,7 +433,7 @@ export class NpcTargetLayer implements SceneLayer {
       const idleClip = arch?.animations.idle ?? 'Idle';
       const movingByDist =
         Math.hypot(entry.targetX - entry.currentX, entry.targetZ - entry.currentZ) > 0.06;
-      const wantsMove = npc.action === 'move' || movingByDist;
+      const wantsMove = entry.action === 'move' || movingByDist;
       if (wantsMove && moveClip && controller.hasClip(moveClip)) {
         entry.idleDebounceSeconds = IDLE_DEBOUNCE_DURATION;
         controller.play(moveClip, { loop: true, fadeSeconds: 0.14, forceRestart: false });
@@ -367,9 +444,42 @@ export class NpcTargetLayer implements SceneLayer {
       }
     }
 
-    if (dtSeconds > 0) {
-      controller.update(dtSeconds);
+    if (dtSeconds <= 0) {
+      return;
     }
+    if (!inFrustum) {
+      entry.animAccumSeconds = 0;
+      return;
+    }
+
+    const isDefender = entry.role === 'defender';
+    const isBusy = entry.oneShotLockSeconds > 0 || !entry.alive;
+    if (isDefender && !isBusy) {
+      if (distSq > DEFENDER_IDLE_CULL_DIST_SQ) {
+        entry.animAccumSeconds = 0;
+        return;
+      }
+      entry.animAccumSeconds += dtSeconds;
+      if (entry.animAccumSeconds < DEFENDER_IDLE_ANIM_INTERVAL) {
+        return;
+      }
+      controller.update(entry.animAccumSeconds);
+      entry.animAccumSeconds = 0;
+      return;
+    }
+
+    if (!isDefender && !entry.isBoss && !isBusy && distSq > DISTANT_HOSTILE_DIST_SQ) {
+      entry.animAccumSeconds += dtSeconds;
+      if (entry.animAccumSeconds < DISTANT_HOSTILE_ANIM_INTERVAL) {
+        return;
+      }
+      controller.update(entry.animAccumSeconds);
+      entry.animAccumSeconds = 0;
+      return;
+    }
+
+    entry.animAccumSeconds = 0;
+    controller.update(dtSeconds);
   }
 
   private tryCreateModelEntry(
@@ -384,6 +494,15 @@ export class NpcTargetLayer implements SceneLayer {
       return null;
     }
 
+    if (arch.role === 'defender') {
+      inst.root.traverse((child) => {
+        if (child instanceof THREE.Mesh) {
+          child.castShadow = false;
+          child.receiveShadow = true;
+        }
+      });
+    }
+
     const group = new THREE.Group();
     group.name = `NpcModel_${npc.id}`;
     group.add(inst.root);
@@ -391,7 +510,6 @@ export class NpcTargetLayer implements SceneLayer {
     group.rotation.y = npc.rotationY;
     this.root?.add(group);
 
-    const flashMaterials = cloneEntryMaterials(inst.root);
     const controller = new ModelAnimationController(inst.root, inst.clips);
     const idleClip = arch.animations.idle || 'Idle';
     if (controller.hasClip(idleClip)) {
@@ -401,19 +519,25 @@ export class NpcTargetLayer implements SceneLayer {
     return {
       id: npc.id,
       archetypeId: arch.id,
+      role: npc.role,
+      isBoss: Boolean(npc.isBoss),
+      alive: npc.alive,
+      action: npc.action,
       renderKind: 'model',
       group,
       bodyGroup: null,
       modelInstance: inst,
       animController: controller,
-      flashMaterials,
-      ownsFlashMaterials: true,
+      flashMaterials: [],
+      ownsFlashMaterials: false,
       archetype: arch,
       hitFlashSeconds: 0,
+      wasFlashing: false,
       wobbleSeconds: 0,
       downedBlend: npc.alive ? 0 : 1,
       oneShotLockSeconds: 0,
       idleDebounceSeconds: 0,
+      animAccumSeconds: 0,
       deathPlayed: !npc.alive,
       targetX: npc.x,
       targetY: npc.y - 0.5,
@@ -480,6 +604,10 @@ export class NpcTargetLayer implements SceneLayer {
     return {
       id: npc.id,
       archetypeId: npc.archetypeId ?? 'training_dummy',
+      role: npc.role,
+      isBoss: Boolean(npc.isBoss),
+      alive: npc.alive,
+      action: npc.action,
       renderKind: 'dummy',
       group,
       bodyGroup,
@@ -489,10 +617,12 @@ export class NpcTargetLayer implements SceneLayer {
       ownsFlashMaterials: true,
       archetype: arch,
       hitFlashSeconds: 0,
+      wasFlashing: false,
       wobbleSeconds: 0,
       downedBlend: npc.alive ? 0 : 1,
       oneShotLockSeconds: 0,
       idleDebounceSeconds: 0,
+      animAccumSeconds: 0,
       deathPlayed: false,
       targetX: npc.x,
       targetY: npc.y - 0.5,

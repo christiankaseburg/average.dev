@@ -84,6 +84,7 @@ export function PalisadeCanvas({
       graphicsQuality: settingsRef.current.graphicsQuality,
       resolutionScale: settingsRef.current.resolutionScale,
       shadowsEnabled: settingsRef.current.shadowsEnabled,
+      fpsLimit: settingsRef.current.fpsLimit,
     });
     activeController.attachEngine(engine);
     engine.start();
@@ -100,11 +101,13 @@ export function PalisadeCanvas({
       graphicsQuality: userSettings.graphicsQuality,
       resolutionScale: userSettings.resolutionScale,
       shadowsEnabled: userSettings.shadowsEnabled,
+      fpsLimit: userSettings.fpsLimit,
     });
   }, [
     userSettings.graphicsQuality,
     userSettings.resolutionScale,
     userSettings.shadowsEnabled,
+    userSettings.fpsLimit,
   ]);
 
   return (

@@ -24,6 +24,7 @@ import {
 export const VALID_WIREFRAME_COLOR = '#3b82f6';
 export const ANCHOR_WIREFRAME_COLOR = '#22c55e';
 export const INVALID_WIREFRAME_COLOR = '#ef4444';
+const MAX_RETAINED_PER_VARIANT = 2;
 
 export interface BuildPreviewLayerOptions {
   instantiateAsset?: (key: string) => InstantiatedModelAsset | null;
@@ -52,6 +53,8 @@ export class BuildPreviewLayer implements SceneLayer {
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
   private readonly variantPools = new Map<string, THREE.Group[]>();
+  private readonly sharedTemplateGeos = new Map<string, THREE.BufferGeometry[]>();
+  private readonly modelUnavailableKeys = new Set<string>();
   private readonly activeGroups: THREE.Group[] = [];
   private unsubscribeAssets: (() => void) | null = null;
   private lastState: WorldRenderState | null = null;
@@ -71,6 +74,7 @@ export class BuildPreviewLayer implements SceneLayer {
     scene.add(root);
 
     this.unsubscribeAssets = this.subscribeAssetChanges(() => {
+      this.modelUnavailableKeys.clear();
       if (!this.root || !this.lastState?.buildPreview?.active) {
         return;
       }
@@ -98,6 +102,7 @@ export class BuildPreviewLayer implements SceneLayer {
   dispose(): void {
     this.unsubscribeAssets?.();
     this.unsubscribeAssets = null;
+    this.modelUnavailableKeys.clear();
     this.clearPools();
     if (this.scene && this.root) {
       this.scene.remove(this.root);
@@ -110,11 +115,11 @@ export class BuildPreviewLayer implements SceneLayer {
   private applyPreview(state: WorldRenderState): void {
     const preview = state.buildPreview;
     if (!preview || !preview.active || !preview.structure || preview.placements.length === 0) {
-      this.hideAll();
+      this.hideAll(true);
       return;
     }
 
-    this.hideAll();
+    this.hideAll(false);
     const usedCounts = new Map<string, number>();
 
     for (const placement of preview.placements) {
@@ -122,27 +127,54 @@ export class BuildPreviewLayer implements SceneLayer {
       const baseKey = placement.wallConnection
         ? formatWallVariantKey(def.id, placement.wallConnection)
         : def.id;
-      const hasModelConfig = Boolean(def.assetKey || def.wallAssetKeys);
-      const assembled = hasModelConfig
-        ? tryCreateStructureModelGroup(def, placement.wallConnection, this.instantiateAsset)
-        : null;
-      const poolKey = `${baseKey}:${assembled ? 'model' : 'prim'}`;
-      const index = usedCounts.get(poolKey) ?? 0;
-      usedCounts.set(poolKey, index + 1);
+      const index = usedCounts.get(baseKey) ?? 0;
+      usedCounts.set(baseKey, index + 1);
 
-      const color = resolvePreviewColor(placement);
-      const group = this.ensurePoolItem(
-        poolKey,
-        index,
-        def,
-        placement.wallConnection,
-        assembled
-      );
-      assembled?.dispose();
+      const hasModelConfig = Boolean(def.assetKey || def.wallAssetKeys);
+      const modelPoolKey = `${baseKey}:model`;
+      const primPoolKey = `${baseKey}:prim`;
+      let group: THREE.Group | null = null;
+
+      if (hasModelConfig && !this.modelUnavailableKeys.has(baseKey)) {
+        const cachedModel = this.variantPools.get(modelPoolKey)?.[index];
+        if (cachedModel) {
+          group = cachedModel;
+        } else {
+          const assembled = tryCreateStructureModelGroup(
+            def,
+            placement.wallConnection,
+            this.instantiateAsset
+          );
+          if (assembled) {
+            group = this.ensurePoolItem(
+              modelPoolKey,
+              index,
+              def,
+              placement.wallConnection,
+              assembled
+            );
+            assembled.dispose();
+          } else {
+            this.modelUnavailableKeys.add(baseKey);
+          }
+        }
+      }
+
+      if (!group) {
+        group = this.ensurePoolItem(
+          primPoolKey,
+          index,
+          def,
+          placement.wallConnection,
+          null
+        );
+      }
+
       if (!group) {
         continue;
       }
 
+      const color = resolvePreviewColor(placement);
       group.visible = true;
       group.position.set(placement.x, 0, placement.z);
       group.rotation.y = placement.wallConnection
@@ -180,15 +212,62 @@ export class BuildPreviewLayer implements SceneLayer {
           `BuildPreview_${def.id}`
         )
       : createWireframeStructureGroup(def, VALID_WIREFRAME_COLOR, wallConnection);
+    this.reuseTemplateGeometries(poolKey, group);
     this.root.add(group);
     pool.push(group);
     return group;
   }
 
-  private hideAll(): void {
+  private reuseTemplateGeometries(poolKey: string, group: THREE.Group): void {
+    const meshes: THREE.Mesh[] = [];
+    group.traverse((obj) => {
+      if (obj instanceof THREE.Mesh && obj.geometry) {
+        meshes.push(obj);
+      }
+    });
+    const existing = this.sharedTemplateGeos.get(poolKey);
+    if (!existing) {
+      const seen = new Set<THREE.BufferGeometry>();
+      const templates: THREE.BufferGeometry[] = [];
+      for (const mesh of meshes) {
+        mesh.geometry.userData.palisadeSharedGeometry = true;
+        if (!seen.has(mesh.geometry)) {
+          seen.add(mesh.geometry);
+          templates.push(mesh.geometry);
+        }
+      }
+      this.sharedTemplateGeos.set(poolKey, templates);
+      return;
+    }
+    if (existing.length === 0) {
+      return;
+    }
+    const geoMap = new Map<THREE.BufferGeometry, THREE.BufferGeometry>();
+    let idx = 0;
+    for (const mesh of meshes) {
+      let replacement = geoMap.get(mesh.geometry);
+      if (!replacement) {
+        const candidate = existing[idx % existing.length];
+        idx += 1;
+        replacement = candidate;
+        geoMap.set(mesh.geometry, replacement);
+        mesh.geometry.dispose();
+      }
+      mesh.geometry = replacement;
+    }
+  }
+
+  private hideAll(trimExcess: boolean): void {
     for (const pool of this.variantPools.values()) {
       for (const group of pool) {
         group.visible = false;
+      }
+      if (trimExcess && pool.length > MAX_RETAINED_PER_VARIANT) {
+        const removed = pool.splice(MAX_RETAINED_PER_VARIANT);
+        for (const group of removed) {
+          this.root?.remove(group);
+          disposeObject3DResources(group);
+        }
       }
     }
     this.activeGroups.length = 0;
@@ -202,6 +281,12 @@ export class BuildPreviewLayer implements SceneLayer {
       }
     }
     this.variantPools.clear();
+    for (const geos of this.sharedTemplateGeos.values()) {
+      for (const geo of geos) {
+        geo.dispose();
+      }
+    }
+    this.sharedTemplateGeos.clear();
     this.activeGroups.length = 0;
   }
 }

@@ -90,3 +90,4 @@ assets/jolly_jammin_assets/staging/
 # Palisade raw development and intermediate staging 3D assets
 apps/palisade-web/assets/development/
 apps/palisade-web/assets/staging/
+apps/palisade-web/assets/backup-pre-perf-opt/

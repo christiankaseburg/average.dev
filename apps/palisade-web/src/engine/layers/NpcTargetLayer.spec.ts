@@ -195,4 +195,167 @@ describe('NpcTargetLayer', () => {
 
     layer.dispose();
   });
+
+  it('defers material cloning on model NPCs until first hit flash', () => {
+    const sharedMat = new THREE.MeshStandardMaterial({ color: '#889977' });
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const renderer = {} as THREE.WebGLRenderer;
+    const layer = new NpcTargetLayer({
+      instantiateAsset: () => {
+        const root = new THREE.Group();
+        const mesh = new THREE.Mesh(new THREE.BoxGeometry(0.6, 1.5, 0.6), sharedMat);
+        mesh.name = 'Body';
+        root.add(mesh);
+        return {
+          key: 'npc_raider_goblin',
+          category: 'npc',
+          root,
+          clips: [],
+          clipNames: [],
+          boundingBox: new THREE.Box3(),
+          dispose: () => undefined,
+        };
+      },
+      subscribeAssetChanges: () => () => undefined,
+    });
+
+    layer.init({ scene, camera, renderer });
+    layer.onStateChange(new Set(['npcs']), {
+      players: [],
+      mapId: 'greek_wilderness',
+      npcs: [
+        {
+          id: 'gob-lazy',
+          name: 'Goblin Raider',
+          kind: 'npc',
+          archetypeId: 'npc_raider_goblin',
+          role: 'attacker',
+          action: 'idle',
+          x: 0,
+          y: 0.5,
+          z: 0,
+          rotationY: 0,
+          hp: 75,
+          maxHp: 75,
+          alive: true,
+        },
+      ],
+    });
+
+    const bodyBefore = scene.getObjectByName('NpcModel_gob-lazy')?.getObjectByName('Body') as THREE.Mesh;
+    expect(bodyBefore.material).toBe(sharedMat);
+
+    layer.onEvent({
+      type: 'evt:combat:hit',
+      payload: {
+        attackerId: 'p1',
+        targetId: 'gob-lazy',
+        targetKind: 'npc',
+        damage: 12,
+        remainingHp: 63,
+        maxHp: 75,
+        eliminated: false,
+        hitX: 0,
+        hitY: 1,
+        hitZ: 0,
+      },
+    });
+    expect(bodyBefore.material).not.toBe(sharedMat);
+    expect(sharedMat.emissive.r).toBe(0);
+    layer.dispose();
+  });
+
+  it('disables castShadow on garrisoned tower archers and throttles idle animation updates', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const renderer = {} as THREE.WebGLRenderer;
+    const archerMesh = new THREE.Mesh(
+      new THREE.BoxGeometry(0.6, 1.7, 0.6),
+      new THREE.MeshStandardMaterial({ color: '#c4a47c' })
+    );
+    archerMesh.name = 'ArcherBody';
+    archerMesh.castShadow = true;
+    const updateSpy = vi.spyOn(THREE.AnimationMixer.prototype, 'update');
+
+    const layer = new NpcTargetLayer({
+      instantiateAsset: () => {
+        const root = new THREE.Group();
+        root.add(archerMesh);
+        return {
+          key: 'npc_tower_archer',
+          category: 'npc',
+          root,
+          clips: [
+            new THREE.AnimationClip('Idle', 1.0, [
+              new THREE.VectorKeyframeTrack('ArcherBody.position', [0, 1], [0, 0, 0, 0, 0.05, 0]),
+            ]),
+            new THREE.AnimationClip('Attack_Bow_Shot', 0.6, [
+              new THREE.VectorKeyframeTrack('ArcherBody.position', [0, 0.6], [0, 0, 0, 0, 0.1, 0]),
+            ]),
+          ],
+          clipNames: ['Idle', 'Attack_Bow_Shot'],
+          boundingBox: new THREE.Box3(),
+          dispose: () => undefined,
+        };
+      },
+      subscribeAssetChanges: () => () => undefined,
+    });
+
+    const archerState = {
+      players: [],
+      mapId: 'greek_wilderness',
+      npcs: [
+        {
+          id: 'archer-1',
+          name: 'Tower Archer',
+          kind: 'npc' as const,
+          archetypeId: 'npc_tower_archer',
+          role: 'defender' as const,
+          action: 'idle' as const,
+          x: 0,
+          y: 3.3,
+          z: 0,
+          rotationY: 0,
+          hp: 100,
+          maxHp: 100,
+          alive: true,
+        },
+      ],
+    };
+
+    layer.init({ scene, camera, renderer });
+    layer.onStateChange(new Set(['npcs']), archerState);
+    expect(archerMesh.castShadow).toBe(false);
+
+    // Three 16ms idle frames (< 100ms total) do not step AnimationMixer
+    updateSpy.mockClear();
+    layer.onTick(0.016, archerState);
+    layer.onTick(0.016, archerState);
+    layer.onTick(0.016, archerState);
+    expect(updateSpy).toHaveBeenCalledTimes(0);
+
+    // Crossing the 100ms idle threshold steps once with accumulated dt
+    layer.onTick(0.06, archerState);
+    expect(updateSpy).toHaveBeenCalledTimes(1);
+
+    // During an attack one-shot, archer animates every tick at full rate
+    updateSpy.mockClear();
+    layer.onEvent({
+      type: 'evt:npc:attack',
+      payload: {
+        npcId: 'archer-1',
+        archetypeId: 'npc_tower_archer',
+        targetId: 'gob-1',
+        aimYaw: 0.4,
+        clipName: 'Attack_Bow_Shot',
+      },
+    });
+    layer.onTick(0.016, archerState);
+    layer.onTick(0.016, archerState);
+    expect(updateSpy).toHaveBeenCalledTimes(2);
+
+    updateSpy.mockRestore();
+    layer.dispose();
+  });
 });

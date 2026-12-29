@@ -75,6 +75,186 @@ async function readResponseWithProgress(
   return merged.buffer;
 }
 
+const MATRIX_EPSILON = 1e-5;
+
+function matricesMatch(a: THREE.Matrix4, b: THREE.Matrix4): boolean {
+  for (let i = 0; i < 16; i += 1) {
+    if (Math.abs(a.elements[i] - b.elements[i]) > MATRIX_EPSILON) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function skeletonsMatch(a: THREE.Skeleton, b: THREE.Skeleton): boolean {
+  if (a.bones.length !== b.bones.length || a.boneInverses.length !== b.boneInverses.length) {
+    return false;
+  }
+  for (let i = 0; i < a.bones.length; i += 1) {
+    if (a.bones[i] !== b.bones[i] || !matricesMatch(a.boneInverses[i], b.boneInverses[i])) {
+      return false;
+    }
+  }
+  return true;
+}
+
+function consolidateClonedSkeletons(root: THREE.Object3D): void {
+  const canonicalSkeletons: THREE.Skeleton[] = [];
+  const redundantSkeletons = new Set<THREE.Skeleton>();
+
+  root.traverse((child) => {
+    if (!(child instanceof THREE.SkinnedMesh) || !child.skeleton) {
+      return;
+    }
+    const existing = canonicalSkeletons.find((candidate) =>
+      skeletonsMatch(candidate, child.skeleton)
+    );
+    if (!existing) {
+      canonicalSkeletons.push(child.skeleton);
+      return;
+    }
+    if (existing !== child.skeleton) {
+      redundantSkeletons.add(child.skeleton);
+      child.bind(existing, child.bindMatrix);
+    }
+  });
+
+  for (const redundant of redundantSkeletons) {
+    if (!canonicalSkeletons.includes(redundant)) {
+      redundant.dispose();
+    }
+  }
+}
+
+function disposeClonedSkeletons(root: THREE.Object3D): void {
+  const toDispose = new Set<THREE.Skeleton>();
+  root.traverse((child) => {
+    if (child instanceof THREE.SkinnedMesh && child.skeleton) {
+      toDispose.add(child.skeleton);
+    }
+  });
+  for (const skeleton of toDispose) {
+    skeleton.dispose();
+  }
+}
+
+const GLB_MAGIC = 0x46546c67;
+const GLB_CHUNK_JSON = 0x4e4f534a;
+const TEXTURE_SLOTS = [
+  'map',
+  'normalMap',
+  'roughnessMap',
+  'metalnessMap',
+  'aoMap',
+  'emissiveMap',
+] as const;
+
+function fnv1aHex(bytes: Uint8Array): string {
+  let hash = 0x811c9dc5;
+  for (let i = 0; i < bytes.length; i += 1) {
+    hash ^= bytes[i];
+    hash = Math.imul(hash, 0x01000193);
+  }
+  return `${(hash >>> 0).toString(16)}_${bytes.length}`;
+}
+
+function extractGlbImageHashes(buffer: ArrayBuffer): Map<string, string> {
+  const result = new Map<string, string>();
+  if (buffer.byteLength < 20) {
+    return result;
+  }
+  const view = new DataView(buffer);
+  if (view.getUint32(0, true) !== GLB_MAGIC) {
+    return result;
+  }
+  const jsonLength = view.getUint32(12, true);
+  if (view.getUint32(16, true) !== GLB_CHUNK_JSON || 20 + jsonLength > buffer.byteLength) {
+    return result;
+  }
+  const jsonBytes = new Uint8Array(buffer, 20, jsonLength);
+  let gltf: {
+    images?: Array<{ name?: string; bufferView?: number }>;
+    bufferViews?: Array<{ byteOffset?: number; byteLength?: number }>;
+  };
+  try {
+    gltf = JSON.parse(new TextDecoder().decode(jsonBytes)) as typeof gltf;
+  } catch {
+    return result;
+  }
+  const binHeaderOffset = 20 + jsonLength;
+  if (binHeaderOffset + 8 > buffer.byteLength) {
+    return result;
+  }
+  const binStart = binHeaderOffset + 8;
+  const images = gltf.images ?? [];
+  const bufferViews = gltf.bufferViews ?? [];
+  for (let i = 0; i < images.length; i += 1) {
+    const img = images[i];
+    if (img.bufferView === undefined) {
+      continue;
+    }
+    const bv = bufferViews[img.bufferView];
+    if (!bv || typeof bv.byteLength !== 'number') {
+      continue;
+    }
+    const start = binStart + (bv.byteOffset ?? 0);
+    if (start + bv.byteLength > buffer.byteLength) {
+      continue;
+    }
+    const keyName = img.name || `Image_${i}`;
+    result.set(keyName, fnv1aHex(new Uint8Array(buffer, start, bv.byteLength)));
+  }
+  return result;
+}
+
+function deduplicateParsedTextures(
+  scene: THREE.Object3D,
+  imageHashes: ReadonlyMap<string, string>,
+  cache: Map<string, THREE.Texture>
+): void {
+  if (imageHashes.size === 0) {
+    return;
+  }
+  const disposed = new Set<THREE.Texture>();
+  const checkedMaterials = new Set<THREE.Material>();
+
+  scene.traverse((child) => {
+    if (!(child instanceof THREE.Mesh)) {
+      return;
+    }
+    const mats = Array.isArray(child.material) ? child.material : [child.material];
+    for (const mat of mats) {
+      if (!mat || checkedMaterials.has(mat)) {
+        continue;
+      }
+      checkedMaterials.add(mat);
+      const record = mat as unknown as Record<string, THREE.Texture | null | undefined>;
+      for (const slot of TEXTURE_SLOTS) {
+        const tex = record[slot];
+        if (!tex || !tex.name) {
+          continue;
+        }
+        const hash = imageHashes.get(tex.name);
+        if (!hash) {
+          continue;
+        }
+        const cacheKey = `${hash}|${tex.colorSpace}|${tex.wrapS}|${tex.wrapT}|${tex.flipY}`;
+        const existing = cache.get(cacheKey);
+        if (existing && existing !== tex) {
+          record[slot] = existing;
+          disposed.add(tex);
+        } else if (!existing) {
+          cache.set(cacheKey, tex);
+        }
+      }
+    }
+  });
+
+  for (const tex of disposed) {
+    tex.dispose();
+  }
+}
+
 function resolveLabel(key: string): string {
   return getAssetDefinition(key)?.label ?? key;
 }
@@ -112,6 +292,7 @@ export class PalisadeAssetManager {
   private preloadPromise: Promise<AssetPreloadSnapshot> | null = null;
   private preloadSignature = '';
   private readonly assetCache = new Map<string, LoadedModelAsset>();
+  private readonly sharedTextureCache = new Map<string, THREE.Texture>();
   private readonly inFlightAssets = new Map<string, Promise<LoadedModelAsset>>();
   private readonly listeners = new Set<() => void>();
   private preloadSnapshot: AssetPreloadSnapshot = createInitialSnapshot();
@@ -241,6 +422,7 @@ export class PalisadeAssetManager {
     }
 
     const cloned = cloneSkinned(asset.scene);
+    consolidateClonedSkeletons(cloned);
     cloned.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         child.castShadow = true;
@@ -265,6 +447,7 @@ export class PalisadeAssetManager {
       boundingBox: asset.boundingBox.clone(),
       bytes: asset.bytes,
       dispose: () => {
+        disposeClonedSkeletons(cloned);
         disposeOwnedMaterials(cloned);
         root.remove(cloned);
       },
@@ -277,6 +460,7 @@ export class PalisadeAssetManager {
     this.preloadPromise = null;
     this.preloadSignature = '';
     this.assetCache.clear();
+    this.sharedTextureCache.clear();
     this.inFlightAssets.clear();
     this.updateSnapshot(createInitialSnapshot());
   }
@@ -393,6 +577,11 @@ export class PalisadeAssetManager {
 
     const resourcePath = assetUrl.slice(0, assetUrl.lastIndexOf('/') + 1);
     const parsed = await this.parseGlb(buffer, resourcePath);
+    deduplicateParsedTextures(
+      parsed.scene,
+      extractGlbImageHashes(buffer),
+      this.sharedTextureCache
+    );
     parsed.scene.updateMatrixWorld(true);
     const boundingBox = new THREE.Box3().setFromObject(parsed.scene);
     const asset: LoadedModelAsset = {

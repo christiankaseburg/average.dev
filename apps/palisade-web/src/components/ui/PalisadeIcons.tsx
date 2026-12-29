@@ -423,6 +423,8 @@ export function LaurelBranchSvg({
 export interface PalisadeCrestLogoProps {
   subtitle?: string;
   size?: 'sm' | 'md' | 'lg';
+  asHeading?: boolean;
+  transitionName?: string;
 }
 
 /**
@@ -574,7 +576,12 @@ export function MenuSettingsGearIcon({ size = 26, className }: PalisadeIconProps
  * Carved gold-and-timber Palisade emblem crowned by arched olive laurel wreaths
  * above and below, matching the reference mockup across Light and Dark skies.
  */
-export function PalisadeCrestLogo({ subtitle, size = 'lg' }: PalisadeCrestLogoProps) {
+export function PalisadeCrestLogo({
+  subtitle,
+  size = 'lg',
+  asHeading = true,
+  transitionName,
+}: PalisadeCrestLogoProps) {
   const fontSize =
     size === 'sm'
       ? 'clamp(1.2rem, 1rem + 0.8vw, 1.55rem)'
@@ -583,6 +590,39 @@ export function PalisadeCrestLogo({ subtitle, size = 'lg' }: PalisadeCrestLogoPr
         : 'clamp(2.75rem, 1.8rem + 4.2vw, 4.8rem)';
 
   const showArchLaurels = size === 'lg';
+  const titleTextStyle = {
+    fontFamily: 'var(--font-display)',
+    fontSize,
+    fontWeight: 900,
+    letterSpacing: '0.07em',
+    lineHeight: 1,
+    background: 'linear-gradient(180deg, #ffedab 0%, #f0b640 46%, #b86c10 100%)',
+    WebkitBackgroundClip: 'text',
+    WebkitTextFillColor: 'transparent',
+    WebkitTextStroke: size === 'lg' ? '2px #4c2c0a' : '1px #4c2c0a',
+    paintOrder: 'stroke fill',
+    filter:
+      size === 'lg'
+        ? 'drop-shadow(0 5px 0 #3f2207) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.52))'
+        : 'drop-shadow(0 2px 0 #3f2207) drop-shadow(0 5px 10px rgba(0, 0, 0, 0.45))',
+  } as const;
+  const subtitleStyle = {
+    margin: 0,
+    marginTop: '0.35rem',
+    padding: '0.2rem 1.1rem',
+    borderRadius: '0.45rem',
+    fontFamily: 'var(--font-display)',
+    fontSize: size === 'sm' ? '0.65rem' : '0.82rem',
+    fontWeight: 700,
+    letterSpacing: '0.18em',
+    textTransform: 'uppercase',
+    color: 'var(--palisade-heading)',
+    background: 'var(--palisade-panel-bg-strong)',
+    border: '1.5px solid var(--palisade-panel-border-strong)',
+    boxShadow: '0 6px 16px rgba(0,0,0,0.28)',
+    outline: 'none',
+    width: 'fit-content',
+  } as const;
 
   return (
     <div
@@ -592,6 +632,8 @@ export function PalisadeCrestLogo({ subtitle, size = 'lg' }: PalisadeCrestLogoPr
         alignItems: 'center',
         position: 'relative',
         userSelect: 'none',
+        width: 'fit-content',
+        ...(transitionName ? { viewTransitionName: transitionName } : {}),
       }}
     >
       {showArchLaurels && (
@@ -652,26 +694,13 @@ export function PalisadeCrestLogo({ subtitle, size = 'lg' }: PalisadeCrestLogoPr
             <LaurelBranchSvg />
           </span>
         )}
-        <span
-          style={{
-            fontFamily: 'var(--font-display)',
-            fontSize,
-            fontWeight: 900,
-            letterSpacing: '0.07em',
-            lineHeight: 1,
-            background: 'linear-gradient(180deg, #ffedab 0%, #f0b640 46%, #b86c10 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            WebkitTextStroke: size === 'lg' ? '2px #4c2c0a' : '1px #4c2c0a',
-            paintOrder: 'stroke fill',
-            filter:
-              size === 'lg'
-                ? 'drop-shadow(0 5px 0 #3f2207) drop-shadow(0 10px 18px rgba(0, 0, 0, 0.52))'
-                : 'drop-shadow(0 2px 0 #3f2207) drop-shadow(0 5px 10px rgba(0, 0, 0, 0.45))',
-          }}
-        >
-          PALISADE
-        </span>
+        {asHeading && !subtitle ? (
+          <h1 tabIndex={-1} style={{ margin: 0, outline: 'none', ...titleTextStyle }}>
+            PALISADE
+          </h1>
+        ) : (
+          <span style={titleTextStyle}>PALISADE</span>
+        )}
         {!showArchLaurels && (
           <span
             style={{
@@ -725,26 +754,14 @@ export function PalisadeCrestLogo({ subtitle, size = 'lg' }: PalisadeCrestLogoPr
         </svg>
       )}
 
-      {subtitle && (
-        <span
-          style={{
-            marginTop: '0.35rem',
-            padding: '0.2rem 1.1rem',
-            borderRadius: '0.45rem',
-            fontFamily: 'var(--font-display)',
-            fontSize: size === 'sm' ? '0.65rem' : '0.82rem',
-            fontWeight: 700,
-            letterSpacing: '0.18em',
-            textTransform: 'uppercase',
-            color: 'var(--palisade-heading)',
-            background: 'var(--palisade-panel-bg-strong)',
-            border: '1.5px solid var(--palisade-panel-border-strong)',
-            boxShadow: '0 6px 16px rgba(0,0,0,0.28)',
-          }}
-        >
-          {subtitle}
-        </span>
-      )}
+      {subtitle &&
+        (asHeading ? (
+          <h1 tabIndex={-1} style={subtitleStyle}>
+            {subtitle}
+          </h1>
+        ) : (
+          <span style={subtitleStyle}>{subtitle}</span>
+        ))}
     </div>
   );
 }

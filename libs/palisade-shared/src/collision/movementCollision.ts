@@ -1,3 +1,4 @@
+import type { SpatialBoxGrid } from './spatialGrid';
 import type { CircleCollider2D, HorizontalPoint2D, WorldBox } from './types';
 
 interface PushVector2D {
@@ -11,6 +12,7 @@ export type HorizontalBoundsClamp = (x: number, z: number) => HorizontalPoint2D;
 const SOLVER_PASSES = 3;
 const MAX_BOX_STEPS_PER_PASS = 6;
 const EPSILON_SQ = 1e-8;
+const CANDIDATE_BOXES_SCRATCH: WorldBox[] = [];
 
 /**
  * Returns true if a horizontal circle overlaps the XZ projection of a WorldBox.
@@ -132,11 +134,14 @@ export function resolvePositionAgainstColliders(
   boxes: readonly WorldBox[],
   actors: readonly CircleCollider2D[],
   clampBounds?: HorizontalBoundsClamp,
-  staticCircles: readonly CircleCollider2D[] = []
+  staticCircles: readonly CircleCollider2D[] = [],
+  boxGrid?: SpatialBoxGrid
 ): HorizontalPoint2D {
   let px = x;
   let pz = z;
-  const boxSteps = Math.min(boxes.length, MAX_BOX_STEPS_PER_PASS);
+  const boxSteps = boxGrid
+    ? MAX_BOX_STEPS_PER_PASS
+    : Math.min(boxes.length, MAX_BOX_STEPS_PER_PASS);
 
   for (let pass = 0; pass < SOLVER_PASSES; pass += 1) {
     let moved = false;
@@ -160,7 +165,10 @@ export function resolvePositionAgainstColliders(
     }
 
     for (let step = 0; step < boxSteps; step += 1) {
-      const push = findDeepestBoxPush(px, pz, radius, boxes);
+      const activeBoxes = boxGrid
+        ? boxGrid.queryPointRadius(px, pz, radius + 0.5, CANDIDATE_BOXES_SCRATCH)
+        : boxes;
+      const push = findDeepestBoxPush(px, pz, radius, activeBoxes);
       if (!push) {
         break;
       }
@@ -199,7 +207,8 @@ export function stepSweptCircleMovement(
   boxes: readonly WorldBox[],
   actors: readonly CircleCollider2D[],
   clampBounds?: HorizontalBoundsClamp,
-  staticCircles: readonly CircleCollider2D[] = []
+  staticCircles: readonly CircleCollider2D[] = [],
+  boxGrid?: SpatialBoxGrid
 ): HorizontalPoint2D {
   const totalDx = targetX - startX;
   const totalDz = targetZ - startZ;
@@ -220,7 +229,8 @@ export function stepSweptCircleMovement(
       boxes,
       actors,
       clampBounds,
-      staticCircles
+      staticCircles,
+      boxGrid
     );
     px = resolved.x;
     pz = resolved.z;

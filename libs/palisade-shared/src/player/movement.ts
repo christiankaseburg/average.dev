@@ -2,6 +2,7 @@ import {
   resolvePositionAgainstColliders,
   stepSweptCircleMovement,
   type CircleCollider2D,
+  type SpatialBoxGrid,
   type WorldBox,
 } from '../collision';
 import { UV_MAP_CONFIG, normalizeYaw } from '../world';
@@ -165,6 +166,8 @@ export interface StepPlayerMovementOptions {
   structureColliders?: readonly WorldBox[];
   /** Optional static solid map box colliders (e.g. border cliffs, ruins). */
   mapBoxes?: readonly WorldBox[];
+  /** Optional pre-indexed spatial grid covering combined structure + map boxes. */
+  solidBoxGrid?: SpatialBoxGrid;
   /** Optional static solid map circle colliders (e.g. tree trunks, boulders, pillars). */
   mapCircles?: readonly CircleCollider2D[];
   /** Optional alive player / NPC horizontal circle colliders (excluding self). */
@@ -247,10 +250,16 @@ export function stepPlayerMovement(
   const mapBoxes = options.mapBoxes ?? [];
   const mapCircles = options.mapCircles ?? [];
   const actorColliders = options.actorColliders ?? [];
-  const solidBoxes =
-    mapBoxes.length > 0 ? [...structureColliders, ...mapBoxes] : structureColliders;
+  const solidBoxGrid = options.solidBoxGrid;
+  const solidBoxes = solidBoxGrid
+    ? structureColliders
+    : mapBoxes.length > 0
+      ? [...structureColliders, ...mapBoxes]
+      : structureColliders;
   const hasColliders =
-    solidBoxes.length > 0 || actorColliders.length > 0 || mapCircles.length > 0;
+    (solidBoxGrid ? solidBoxGrid.size > 0 : solidBoxes.length > 0) ||
+    actorColliders.length > 0 ||
+    mapCircles.length > 0;
   const radius = options.collisionRadius ?? PLAYER_COLLISION_RADIUS;
   const clampBounds = (x: number, z: number) => clampPlayerToMap(x, z, mapSize);
 
@@ -267,7 +276,8 @@ export function stepPlayerMovement(
         solidBoxes,
         actorColliders,
         clampBounds,
-        mapCircles
+        mapCircles,
+        solidBoxGrid
       );
       entity.x = resolved.x;
       entity.z = resolved.z;
@@ -312,7 +322,8 @@ export function stepPlayerMovement(
     solidBoxes,
     actorColliders,
     clampBounds,
-    mapCircles
+    mapCircles,
+    solidBoxGrid
   );
   entity.x = resolved.x;
   entity.z = resolved.z;

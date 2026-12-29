@@ -81,13 +81,13 @@ function createTestableSurvivorRoom() {
 }
 
 describe('SurvivorMode & NpcAiSystem', () => {
-  it('spawns Medieval Keep at (0,0), spawns players outside Keep, sets prep timer, and protects Keep from player edits', () => {
+  it('snaps Medieval Keep to 3x3 center grid (0.5, 0.5), blocks building over it, and protects Keep from player edits', () => {
     const { room, host, sendMessage, getKeep } = createTestableSurvivorRoom();
 
     const keep = getKeep();
     expect(keep).toBeDefined();
-    expect(keep?.x).toBe(0);
-    expect(keep?.z).toBe(0);
+    expect(keep?.x).toBe(0.5);
+    expect(keep?.z).toBe(0.5);
     expect(keep?.hp).toBe(1000);
     expect(room.state.baseHp).toBe(1000);
     expect(room.state.baseMaxHp).toBe(1000);
@@ -95,10 +95,10 @@ describe('SurvivorMode & NpcAiSystem', () => {
     expect(room.state.waveNumber).toBe(1);
     expect(room.state.waveTimerSeconds).toBeGreaterThan(0);
 
-    const hostState = room.state.players.get('host-1')!;
-    const allyState = room.state.players.get('ally-1')!;
-    expect(Math.hypot(hostState.x, hostState.z)).toBeGreaterThanOrEqual(3.0);
-    expect(Math.hypot(allyState.x, allyState.z)).toBeGreaterThanOrEqual(3.0);
+    const hostState = room.state.players.get('host-1');
+    const allyState = room.state.players.get('ally-1');
+    expect(Math.hypot(hostState?.x ?? 0, hostState?.z ?? 0)).toBeGreaterThanOrEqual(3.0);
+    expect(Math.hypot(allyState?.x ?? 0, allyState?.z ?? 0)).toBeGreaterThanOrEqual(3.0);
 
     // Players cannot place medieval_keep
     sendMessage(CLIENT_COMMANDS.BUILD_PLACE, host, {
@@ -114,8 +114,28 @@ describe('SurvivorMode & NpcAiSystem', () => {
       expect.objectContaining({ reason: 'disallowed_structure' })
     );
 
+    // Players cannot build over any cell of the Keep's 3x3 footprint [-1, 2) x [-1, 2)
+    host.send.mockClear();
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, host, {
+      placements: [{ structureId: 'wood_wall', x: -0.5, z: 1.5, rotationY: 0 }],
+    });
+    expect(room.state.structures.size).toBe(1);
+    expect(host.send).toHaveBeenCalledWith(
+      SERVER_EVENTS.BUILD_REJECTED,
+      expect.objectContaining({ reason: 'overlap' })
+    );
+
+    // Placing a wall flush outside the 3x3 footprint succeeds
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, host, {
+      placements: [{ structureId: 'wood_wall', x: 2.5, z: 0.5, rotationY: 0 }],
+    });
+    expect(room.state.structures.size).toBe(2);
+
     // Players cannot delete medieval_keep
-    sendMessage(CLIENT_COMMANDS.BUILD_REMOVE, host, { structureId: keep!.id });
+    if (!keep) {
+      throw new Error('Expected keep to exist');
+    }
+    sendMessage(CLIENT_COMMANDS.BUILD_REMOVE, host, { structureId: keep.id });
     expect(getKeep()).toBeDefined();
   });
 

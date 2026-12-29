@@ -63,6 +63,105 @@ export type StructureFootprintRef = Pick<
 export type StructureDefinitionResolver = (id: string) => StructureDefinition | undefined;
 
 const QUARTER_TURN = Math.PI / 2;
+const OCCUPANCY_KEY_BIAS = 32768;
+
+function packOccupancyKey(cx: number, cz: number): number {
+  return ((cx + OCCUPANCY_KEY_BIAS) << 16) | ((cz + OCCUPANCY_KEY_BIAS) & 0xffff);
+}
+
+interface IndexedStructureRange {
+  readonly range: GridCellRange;
+  readonly def: StructureDefinition;
+}
+
+class CellOccupancyIndex {
+  private readonly cells = new Map<number, IndexedStructureRange[]>();
+
+  insert(def: StructureDefinition, x: number, z: number, rotationY: number): void {
+    const range = computeOccupiedCellRange(def, x, z, rotationY);
+    const entry: IndexedStructureRange = { range, def };
+    for (let cz = range.minZ; cz < range.maxZ; cz += 1) {
+      for (let cx = range.minX; cx < range.maxX; cx += 1) {
+        const key = packOccupancyKey(cx, cz);
+        let bucket = this.cells.get(key);
+        if (!bucket) {
+          bucket = [];
+          this.cells.set(key, bucket);
+        }
+        bucket.push(entry);
+      }
+    }
+  }
+
+  private checkBucketOverlap(
+    bucket: readonly IndexedStructureRange[],
+    candidateRange: GridCellRange,
+    candidateIsWall: boolean,
+    candidateId: string
+  ): OverlapKind {
+    let matchedWallAnchor = false;
+    for (let i = 0; i < bucket.length; i += 1) {
+      const item = bucket[i];
+      const existingRange = item.range;
+      const sameCellRange =
+        candidateRange.minX === existingRange.minX &&
+        candidateRange.maxX === existingRange.maxX &&
+        candidateRange.minZ === existingRange.minZ &&
+        candidateRange.maxZ === existingRange.maxZ;
+      const isWallAnchor = candidateIsWall && isWallDefinition(item.def);
+      const isSameStructureAnchor = candidateId === item.def.id;
+      if (sameCellRange && (isWallAnchor || isSameStructureAnchor)) {
+        matchedWallAnchor = true;
+        continue;
+      }
+      return 'blocked';
+    }
+    return matchedWallAnchor ? 'existing_anchor' : 'none';
+  }
+
+  classifyOverlap(
+    def: StructureDefinition,
+    x: number,
+    z: number,
+    rotationY: number
+  ): OverlapKind {
+    const candidateRange = computeOccupiedCellRange(def, x, z, rotationY);
+    const candidateIsWall = isWallDefinition(def);
+    let matchedWallAnchor = false;
+
+    for (let cz = candidateRange.minZ; cz < candidateRange.maxZ; cz += 1) {
+      for (let cx = candidateRange.minX; cx < candidateRange.maxX; cx += 1) {
+        const bucket = this.cells.get(packOccupancyKey(cx, cz));
+        if (!bucket) {
+          continue;
+        }
+        const kind = this.checkBucketOverlap(bucket, candidateRange, candidateIsWall, def.id);
+        if (kind === 'blocked') {
+          return 'blocked';
+        }
+        if (kind === 'existing_anchor') {
+          matchedWallAnchor = true;
+        }
+      }
+    }
+
+    return matchedWallAnchor ? 'existing_anchor' : 'none';
+  }
+}
+
+function buildCellOccupancyIndex(
+  existing: readonly StructureFootprintRef[],
+  resolveDefinition: StructureDefinitionResolver
+): CellOccupancyIndex {
+  const index = new CellOccupancyIndex();
+  for (const item of existing) {
+    const def = resolveDefinition(item.structureId);
+    if (def) {
+      index.insert(def, item.x, item.z, item.rotationY);
+    }
+  }
+  return index;
+}
 
 /**
  * Snaps an angle in radians to the nearest 90° increment normalized to [-PI, PI].
@@ -432,7 +531,7 @@ export function computeWallLinePlacements(
     }
   }
 
-  const occupied: StructureFootprintRef[] = [...existing];
+  const occupancyIndex = buildCellOccupancyIndex(existing, resolveDefinition);
   const results: EvaluatedPlacement[] = [];
 
   for (const step of rawSteps) {
@@ -447,14 +546,7 @@ export function computeWallLinePlacements(
     const overlapKind =
       !inBounds || blockedByMap
         ? 'blocked'
-        : classifyPlacementOverlap(
-            def,
-            step.x,
-            step.z,
-            step.rotationY,
-            occupied,
-            resolveDefinition
-          );
+        : occupancyIndex.classifyOverlap(def, step.x, step.z, step.rotationY);
     const status: PlacementEvaluationStatus =
       overlapKind === 'none' ? 'valid' : overlapKind;
     const isValid = status === 'valid';
@@ -469,12 +561,7 @@ export function computeWallLinePlacements(
     });
 
     if (isValid) {
-      occupied.push({
-        structureId: def.id,
-        x: step.x,
-        z: step.z,
-        rotationY: step.rotationY,
-      });
+      occupancyIndex.insert(def, step.x, step.z, step.rotationY);
     }
   }
 
@@ -490,9 +577,10 @@ export function applyValidatedPlacements(
   existing: readonly StructureFootprintRef[],
   resolveDefinition: StructureDefinitionResolver = getStructureDefinition,
   mapSize: number = UV_MAP_CONFIG.size,
-  blockedRanges: readonly GridCellRange[] = []
+  blockedRanges: readonly GridCellRange[] = [],
+  resolveExistingDefinition: StructureDefinitionResolver = resolveDefinition
 ): ApplyValidatedPlacementsResult {
-  const occupied: StructureFootprintRef[] = [...existing];
+  const occupancyIndex = buildCellOccupancyIndex(existing, resolveExistingDefinition);
   const accepted: ValidatedPlacement[] = [];
   const rejected: RejectedPlacement[] = [];
 
@@ -520,16 +608,7 @@ export function applyValidatedPlacements(
       continue;
     }
 
-    if (
-      hasStructureOverlap(
-        def,
-        snapped.x,
-        snapped.z,
-        snapped.rotationY,
-        occupied,
-        resolveDefinition
-      )
-    ) {
+    if (occupancyIndex.classifyOverlap(def, snapped.x, snapped.z, snapped.rotationY) !== 'none') {
       rejected.push({ structureId: def.id, reason: 'overlap' });
       continue;
     }
@@ -541,7 +620,7 @@ export function applyValidatedPlacements(
       rotationY: snapped.rotationY,
     };
     accepted.push(validated);
-    occupied.push(validated);
+    occupancyIndex.insert(def, validated.x, validated.z, validated.rotationY);
   }
 
   return { accepted, rejected };

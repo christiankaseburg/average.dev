@@ -1,5 +1,5 @@
 import type { StructureSnapshot } from '../building';
-import type { WorldBox } from '../collision';
+import { findEarliestBoxHitInGrid, type SpatialBoxGrid, type WorldBox } from '../collision';
 import type { Vec3 } from '../world';
 import {
   buildStructureAabbs,
@@ -338,10 +338,13 @@ function lerpPoint(a: Vec3, b: Vec3, t: number): Vec3 {
   };
 }
 
+const PROJECTILE_GRID_SCRATCH: WorldBox[] = [];
+
 function stepSingleProjectile(
   proj: ActiveProjectileState,
   dtSeconds: number,
-  boxes: readonly WorldAabb[],
+  boxes: readonly WorldBox[],
+  solidBoxGrid: SpatialBoxGrid | undefined,
   targets: readonly CombatantTarget[],
   targetImpacts: ProjectileTargetImpact[],
   envImpacts: ProjectileEnvironmentImpact[]
@@ -354,7 +357,9 @@ function stepSingleProjectile(
     z: start.z + proj.vz * dtSeconds,
   };
 
-  let envT: number | null = findEarliestStructureHit(start, end, boxes);
+  let envT: number | null = solidBoxGrid
+    ? findEarliestBoxHitInGrid(start, end, solidBoxGrid, PROJECTILE_GRID_SCRATCH)
+    : findEarliestStructureHit(start, end, boxes as readonly WorldAabb[]);
   let envSurface: 'structure' | 'ground' = 'structure';
   if (end.y <= 0.02 && start.y > 0.02) {
     const groundT = (start.y - 0.02) / (start.y - end.y);
@@ -427,14 +432,23 @@ export function stepProjectileSimulation(
   structures: readonly StructureSnapshot[],
   targets: readonly CombatantTarget[],
   dtSeconds: number,
-  environmentBoxes: readonly WorldBox[] = []
+  environmentBoxes: readonly WorldBox[] = [],
+  cachedSolidBoxes?: readonly WorldBox[],
+  solidBoxGrid?: SpatialBoxGrid
 ): ProjectileStepResult {
   const clampedDt = Math.max(0, Math.min(0.1, dtSeconds));
-  const structureBoxes = structures.length > 0 ? buildStructureAabbs(structures) : [];
-  const boxes =
-    environmentBoxes.length > 0
-      ? [...structureBoxes, ...environmentBoxes]
-      : structureBoxes;
+  let boxes: readonly WorldBox[];
+  if (solidBoxGrid) {
+    boxes = cachedSolidBoxes ?? [];
+  } else if (cachedSolidBoxes) {
+    boxes = cachedSolidBoxes;
+  } else {
+    const structureBoxes = structures.length > 0 ? buildStructureAabbs(structures) : [];
+    boxes =
+      environmentBoxes.length > 0
+        ? [...structureBoxes, ...environmentBoxes]
+        : structureBoxes;
+  }
   const active: ActiveProjectileState[] = [];
   const removedIds: string[] = [];
   const targetImpacts: ProjectileTargetImpact[] = [];
@@ -445,6 +459,7 @@ export function stepProjectileSimulation(
       proj,
       clampedDt,
       boxes,
+      solidBoxGrid,
       targets,
       targetImpacts,
       environmentImpacts

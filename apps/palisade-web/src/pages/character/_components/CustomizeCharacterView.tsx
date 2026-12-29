@@ -18,8 +18,8 @@ import type {
 import { CharacterAppearanceControls } from '../../../components/character/CharacterAppearanceControls';
 import {
   PalisadeButton,
-  PalisadeHeaderBar,
   PalisadeInfoBox,
+  PalisadePageLayout,
   PalisadePanel,
   StoneCornerMedallionSvg,
 } from '../../../components/ui';
@@ -77,13 +77,13 @@ export function CustomizeCharacterView({
   const displayNamePreview = playerName.trim() || 'Settler';
 
   return (
-    <Stack gap={{ base: 4, md: 5 }} maxW="1160px" mx="auto" py={{ base: 1, md: 3 }} w="full">
-      <PalisadeHeaderBar
-        showBanners={true}
-        title="Customize Character"
-        onBack={onBack}
-      />
-
+    <PalisadePageLayout
+      backLabel="Back to Menu"
+      contentMaxW="1160px"
+      showThemeToggle={true}
+      subtitle="Customize Character"
+      onBack={onBack}
+    >
       <Grid
         alignItems="stretch"
         gap={5}
@@ -314,6 +314,6 @@ export function CustomizeCharacterView({
           </Box>
         </PalisadePanel>
       </Grid>
-    </Stack>
+    </PalisadePageLayout>
   );
 }

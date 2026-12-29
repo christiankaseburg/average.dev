@@ -225,4 +225,54 @@ describe('BuildPreviewLayer', () => {
 
     layer.dispose();
   });
+
+  it('does not re-instantiate GLB assets on repeated preview updates for pooled slots', () => {
+    let instantiateCalls = 0;
+    const mockAsset = (key: string) => {
+      instantiateCalls += 1;
+      const root = new THREE.Group();
+      const geo = new THREE.BoxGeometry(2.93, 5.5, 3.61);
+      const mat = new THREE.MeshStandardMaterial({ color: '#6b472a' });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = 2.75;
+      root.add(mesh);
+      return {
+        key,
+        category: 'structure' as const,
+        root,
+        clips: [],
+        clipNames: [],
+        boundingBox: new THREE.Box3().setFromObject(root),
+        dispose: () => {
+          root.remove(mesh);
+          geo.dispose();
+          mat.dispose();
+        },
+      };
+    };
+
+    const ctx = createContext();
+    const layer = new BuildPreviewLayer({
+      instantiateAsset: mockAsset,
+      subscribeAssetChanges: () => () => undefined,
+    });
+    layer.init(ctx);
+
+    for (let i = 0; i < 10; i += 1) {
+      layer.onStateChange(PREVIEW_KEY, {
+        players: [],
+        buildPreview: {
+          active: true,
+          structure: woodTower,
+          placements: [
+            { x: i * 0.5, z: 0, rotationY: 0, isValid: true, status: 'valid', structure: woodTower },
+          ],
+        },
+      });
+    }
+
+    expect(instantiateCalls).toBe(1);
+    expect(layer.getVisiblePreviewCount()).toBe(1);
+    layer.dispose();
+  });
 });

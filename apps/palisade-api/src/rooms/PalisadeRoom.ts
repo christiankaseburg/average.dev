@@ -16,6 +16,7 @@ import {
   applyValidatedPlacements,
   assignPlayerColor,
   buildMapColliders,
+  buildSpatialBoxGrid,
   buildStructureColliders,
   canInteractWithStructure,
   clampMuzzleOriginToStructures,
@@ -76,6 +77,7 @@ import {
   type ResourceNodeSnapshot,
   type ServerEventName,
   type ServerEventPayloads,
+  type SpatialBoxGrid,
   type StructureFootprintRef,
   type StructureSnapshot,
   type Vec3,
@@ -228,7 +230,13 @@ export class PalisadeRoom extends Room<{
   private activeProjectiles: ActiveProjectileState[] = [];
   private readonly pingTrackers = new Map<string, PingTracker>();
   private cachedStructureColliders: WorldBox[] = [];
+  private cachedSolidBoxes: WorldBox[] = [];
+  private cachedSolidBoxGrid: SpatialBoxGrid = buildSpatialBoxGrid([]);
+  private cachedProjectileBoxes: WorldBox[] = [];
+  private cachedProjectileBoxGrid: SpatialBoxGrid = buildSpatialBoxGrid([]);
   private structureCollidersDirty = true;
+  private cachedStructureSnapshots: StructureSnapshot[] = [];
+  private structureSnapshotsDirty = true;
   private activeMap: MapDefinition = getDefaultGameMapDefinition();
   private mapCollision: MapCollisionData = buildMapColliders(this.activeMap);
   private modeHandler: GameModeHandler = createGameModeHandler(this.activeMap.defaultGameMode);
@@ -242,7 +250,13 @@ export class PalisadeRoom extends Room<{
     this.nextChatSeq = 0;
     this.nextProjectileSeq = 0;
     this.cachedStructureColliders = [];
+    this.cachedSolidBoxes = [];
+    this.cachedSolidBoxGrid = buildSpatialBoxGrid([]);
+    this.cachedProjectileBoxes = [];
+    this.cachedProjectileBoxGrid = buildSpatialBoxGrid([]);
     this.structureCollidersDirty = true;
+    this.cachedStructureSnapshots = [];
+    this.structureSnapshotsDirty = true;
     this.clearTransientMaps();
 
     this.activeMap = getMapDefinition(options.mapId) ?? getDefaultGameMapDefinition();
@@ -1119,7 +1133,8 @@ export class PalisadeRoom extends Room<{
         return def && def.buildableByPlayer !== false ? def : undefined;
       },
       this.activeMap.playableSize,
-      this.mapCollision.buildBlockerRanges
+      this.mapCollision.buildBlockerRanges,
+      getCoreStructureDefinition
     );
 
     if (accepted.length === 0 && rejected.length > 0) {
@@ -1168,6 +1183,7 @@ export class PalisadeRoom extends Room<{
     }
     if (cappedAccepted.length > 0) {
       this.structureCollidersDirty = true;
+      this.structureSnapshotsDirty = true;
     }
   }
 
@@ -1202,6 +1218,7 @@ export class PalisadeRoom extends Room<{
     this.lastInteractionAtMs.set(key, now);
     structure.interactionState = nextState;
     this.structureCollidersDirty = true;
+    this.structureSnapshotsDirty = true;
     this.broadcastEvent(SERVER_EVENTS.OBJECT_INTERACTED, {
       objectId: structure.id,
       kind: check.interaction.kind,
@@ -1255,18 +1272,49 @@ export class PalisadeRoom extends Room<{
 
     this.state.structures.delete(sanitized.structureId);
     this.structureCollidersDirty = true;
+    this.structureSnapshotsDirty = true;
     this.modeHandler.onStructureRemoved?.(this.createModeContext(), structure);
   }
 
-  private getStructureColliders(): readonly WorldBox[] {
-    if (this.structureCollidersDirty) {
-      this.cachedStructureColliders = buildStructureColliders(
-        this.collectStructureSnapshots(),
-        getCoreStructureDefinition
-      );
-      this.structureCollidersDirty = false;
+  private ensureStructureCollidersFresh(): void {
+    if (!this.structureCollidersDirty) {
+      return;
     }
+    this.cachedStructureColliders = buildStructureColliders(
+      this.collectStructureSnapshots(),
+      getCoreStructureDefinition
+    );
+    this.cachedSolidBoxes =
+      this.mapCollision.movementBoxes.length > 0
+        ? [...this.cachedStructureColliders, ...this.mapCollision.movementBoxes]
+        : this.cachedStructureColliders;
+    this.cachedSolidBoxGrid = buildSpatialBoxGrid(this.cachedSolidBoxes);
+    this.cachedProjectileBoxes =
+      this.mapCollision.projectileBoxes.length > 0
+        ? [...this.cachedStructureColliders, ...this.mapCollision.projectileBoxes]
+        : this.cachedStructureColliders;
+    this.cachedProjectileBoxGrid = buildSpatialBoxGrid(this.cachedProjectileBoxes);
+    this.structureCollidersDirty = false;
+  }
+
+  private getStructureColliders(): readonly WorldBox[] {
+    this.ensureStructureCollidersFresh();
     return this.cachedStructureColliders;
+  }
+
+  private getSolidBoxGrid(): SpatialBoxGrid {
+    this.ensureStructureCollidersFresh();
+    return this.cachedSolidBoxGrid;
+  }
+
+  private getProjectileBoxes(): readonly WorldBox[] {
+    this.ensureStructureCollidersFresh();
+    return this.cachedProjectileBoxes;
+  }
+
+  private getProjectileBoxGrid(): SpatialBoxGrid {
+    this.ensureStructureCollidersFresh();
+    return this.cachedProjectileBoxGrid;
   }
 
   private collectOtherAlivePlayerColliders(excludeSessionId: string): CircleCollider2D[] {
@@ -1322,10 +1370,15 @@ export class PalisadeRoom extends Room<{
   }
 
   private collectStructureSnapshots(): StructureSnapshot[] {
+    if (!this.structureSnapshotsDirty) {
+      return this.cachedStructureSnapshots;
+    }
     const out: StructureSnapshot[] = [];
     this.state.structures.forEach((s) => {
       out.push(this.toStructureSnapshot(s));
     });
+    this.cachedStructureSnapshots = out;
+    this.structureSnapshotsDirty = false;
     return out;
   }
 
@@ -1542,14 +1595,10 @@ export class PalisadeRoom extends Room<{
         releaseYaw,
         stepSpec.delivery.spawnSocket
       );
-      const envBoxes =
-        this.mapCollision.projectileBoxes.length > 0
-          ? [...this.getStructureColliders(), ...this.mapCollision.projectileBoxes]
-          : this.getStructureColliders();
       const origin = clampMuzzleOriginToStructures(
         { x: attacker.x, y: rawOrigin.y, z: attacker.z },
         rawOrigin,
-        envBoxes
+        this.getProjectileBoxes()
       );
       const direction = computeAimDirectionFromYawPitch(releaseYaw, releasePitch);
       const state = createProjectileState({
@@ -1625,7 +1674,9 @@ export class PalisadeRoom extends Room<{
         structures,
         targets,
         dtSeconds,
-        this.mapCollision.projectileBoxes
+        this.mapCollision.projectileBoxes,
+        this.getProjectileBoxes(),
+        this.getProjectileBoxGrid()
       );
       nextActive.push(...stdResult.active);
       removedIds.push(...stdResult.removedIds);
@@ -1639,7 +1690,9 @@ export class PalisadeRoom extends Room<{
         structures,
         defTargets,
         dtSeconds,
-        this.mapCollision.projectileBoxes
+        this.mapCollision.projectileBoxes,
+        this.getProjectileBoxes(),
+        this.getProjectileBoxGrid()
       );
       nextActive.push(...defResult.active);
       removedIds.push(...defResult.removedIds);
@@ -1714,6 +1767,7 @@ export class PalisadeRoom extends Room<{
       action: player.action,
     };
 
+    const solidBoxGrid = this.getSolidBoxGrid();
     if (!queue || queue.length === 0) {
       const latest = this.latestPlayerInputs.get(sessionId) ?? EMPTY_PLAYER_INPUT;
       const moveSpeedMultiplier = stepCombatSlowdown(combatState, dtSeconds);
@@ -1722,6 +1776,7 @@ export class PalisadeRoom extends Room<{
         mapSize: this.activeMap.playableSize,
         structureColliders,
         mapBoxes: this.mapCollision.movementBoxes,
+        solidBoxGrid,
         mapCircles: this.mapCollision.movementCircles,
         actorColliders,
       });
@@ -1747,6 +1802,7 @@ export class PalisadeRoom extends Room<{
         mapSize: this.activeMap.playableSize,
         structureColliders,
         mapBoxes: this.mapCollision.movementBoxes,
+        solidBoxGrid,
         mapCircles: this.mapCollision.movementCircles,
         actorColliders,
       });
@@ -1801,6 +1857,7 @@ export class PalisadeRoom extends Room<{
         schema.interactionState = def.interaction?.defaultState ?? '';
         this.state.structures.set(schema.id, schema);
         this.structureCollidersDirty = true;
+        this.structureSnapshotsDirty = true;
         return schema;
       },
       damageStructure: (structureId: string, damage: number, attackerId: string) => {
@@ -1811,6 +1868,7 @@ export class PalisadeRoom extends Room<{
         const dmg = Math.max(1, Math.round(damage));
         const nextHp = Math.max(0, struct.hp - dmg);
         struct.hp = nextHp;
+        this.structureSnapshotsDirty = true;
         const def = getCoreStructureDefinition(struct.structureId);
         this.broadcastEvent(SERVER_EVENTS.STRUCTURE_HIT, {
           structureId: struct.id,
@@ -1825,6 +1883,7 @@ export class PalisadeRoom extends Room<{
         if (nextHp <= 0) {
           this.state.structures.delete(structureId);
           this.structureCollidersDirty = true;
+          this.structureSnapshotsDirty = true;
           this.broadcastEvent(SERVER_EVENTS.STRUCTURE_DESTROYED, {
             structureId: struct.id,
             structureTypeId: struct.structureId,
@@ -1901,6 +1960,7 @@ export class PalisadeRoom extends Room<{
         });
       },
       getStructureColliders: () => this.getStructureColliders(),
+      getSolidBoxGrid: () => this.getSolidBoxGrid(),
       getMapCollision: () => this.mapCollision,
       collectStructureSnapshots: () => this.collectStructureSnapshots(),
     };
@@ -1943,6 +2003,7 @@ export class PalisadeRoom extends Room<{
 
   private rebuildMapCollision(): void {
     this.mapCollision = buildMapColliders(this.activeMap, this.collectResourceSnapshots());
+    this.structureCollidersDirty = true;
   }
 
   private refreshMetadata(): Promise<void> | void {

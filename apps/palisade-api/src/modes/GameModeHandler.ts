@@ -4,6 +4,7 @@ import type {
   MapDefinition,
   ServerEventName,
   ServerEventPayloads,
+  SpatialBoxGrid,
   StructureSnapshot,
   Vec3,
   WorldBox,
@@ -60,6 +61,7 @@ export interface GameModeContext {
     hitPos: Vec3
   ): void;
   getStructureColliders(): readonly WorldBox[];
+  getSolidBoxGrid?(): SpatialBoxGrid;
   getMapCollision(): MapCollisionData;
   collectStructureSnapshots(): StructureSnapshot[];
 }

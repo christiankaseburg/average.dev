@@ -1,8 +1,11 @@
 import type { Vec3 } from '../world';
+import type { SpatialBoxGrid } from './spatialGrid';
 import type { CapsuleCollider3D, WorldBox } from './types';
 
+const SEGMENT_GRID_SCRATCH: WorldBox[] = [];
+
 /**
- * Slab-method swept segment-vs-AABB intersection.
+ * Slab-method swept segment-vs-AABB intersection (allocation-free).
  * Returns normalized hit fraction `t in [0, 1]` or `null` if no intersection.
  */
 export function intersectSegmentBox(start: Vec3, end: Vec3, box: WorldBox): number | null {
@@ -13,29 +16,61 @@ export function intersectSegmentBox(start: Vec3, end: Vec3, box: WorldBox): numb
   let tMin = 0;
   let tMax = 1;
 
-  const axes: readonly [number, number, number, number][] = [
-    [start.x, dx, box.minX, box.maxX],
-    [start.y, dy, box.minY, box.maxY],
-    [start.z, dz, box.minZ, box.maxZ],
-  ];
-
-  for (const [origin, delta, minBound, maxBound] of axes) {
-    if (Math.abs(delta) < 1e-8) {
-      if (origin < minBound || origin > maxBound) {
-        return null;
-      }
-      continue;
+  if (Math.abs(dx) < 1e-8) {
+    if (start.x < box.minX || start.x > box.maxX) {
+      return null;
     }
-    const inv = 1 / delta;
-    let t1 = (minBound - origin) * inv;
-    let t2 = (maxBound - origin) * inv;
+  } else {
+    const invX = 1 / dx;
+    let t1 = (box.minX - start.x) * invX;
+    let t2 = (box.maxX - start.x) * invX;
     if (t1 > t2) {
       const tmp = t1;
       t1 = t2;
       t2 = tmp;
     }
-    tMin = Math.max(tMin, t1);
-    tMax = Math.min(tMax, t2);
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) {
+      return null;
+    }
+  }
+
+  if (Math.abs(dy) < 1e-8) {
+    if (start.y < box.minY || start.y > box.maxY) {
+      return null;
+    }
+  } else {
+    const invY = 1 / dy;
+    let t1 = (box.minY - start.y) * invY;
+    let t2 = (box.maxY - start.y) * invY;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
+    if (tMin > tMax) {
+      return null;
+    }
+  }
+
+  if (Math.abs(dz) < 1e-8) {
+    if (start.z < box.minZ || start.z > box.maxZ) {
+      return null;
+    }
+  } else {
+    const invZ = 1 / dz;
+    let t1 = (box.minZ - start.z) * invZ;
+    let t2 = (box.maxZ - start.z) * invZ;
+    if (t1 > t2) {
+      const tmp = t1;
+      t1 = t2;
+      t2 = tmp;
+    }
+    if (t1 > tMin) tMin = t1;
+    if (t2 < tMax) tMax = t2;
     if (tMin > tMax) {
       return null;
     }
@@ -109,6 +144,19 @@ export function findEarliestBoxHit(
     }
   }
   return bestT;
+}
+
+export function findEarliestBoxHitInGrid(
+  start: Vec3,
+  end: Vec3,
+  grid: SpatialBoxGrid,
+  scratch: WorldBox[] = SEGMENT_GRID_SCRATCH
+): number | null {
+  if (grid.size === 0) {
+    return null;
+  }
+  grid.querySegment(start.x, start.z, end.x, end.z, scratch);
+  return findEarliestBoxHit(start, end, scratch);
 }
 
 /**

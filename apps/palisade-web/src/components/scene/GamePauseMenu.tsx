@@ -132,6 +132,7 @@ export function GamePauseMenu({
         >
           <SettingsView
             activeTab={settings.activeTab}
+            embedded={true}
             settings={settings.draft}
             statusMessage={settings.statusMessage}
             themePreference={settings.draftTheme}

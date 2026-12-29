@@ -34,7 +34,11 @@ describe('SettingsView', () => {
       </ChakraProvider>
     );
 
-    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'Settings' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Back to Menu' })).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Switch to (light|dark) theme/i })
+    ).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Audio' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Graphics' })).toBeInTheDocument();
     expect(screen.getByRole('tab', { name: 'Controls' })).toBeInTheDocument();
@@ -50,6 +54,11 @@ describe('SettingsView', () => {
     fireEvent.click(screen.getByRole('switch', { name: 'Shadows' }));
     expect(onSettingChange).toHaveBeenCalledWith('shadowsEnabled', false);
 
+    expect(screen.queryByRole('switch', { name: 'V-Sync' })).not.toBeInTheDocument();
+    const fpsSelect = screen.getByRole('combobox', { name: 'Frame Rate Cap' });
+    fireEvent.change(fpsSelect, { target: { value: '30' } });
+    expect(onSettingChange).toHaveBeenCalledWith('fpsLimit', '30');
+
     fireEvent.click(screen.getByRole('button', { name: 'Light' }));
     expect(onThemePreferenceChange).toHaveBeenCalledWith('light');
 
@@ -62,7 +71,8 @@ describe('SettingsView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Reset Defaults' }));
     expect(onResetDefaults).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(screen.queryByRole('button', { name: 'Back' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Back to Menu' }));
     expect(onBack).toHaveBeenCalledTimes(1);
   });
 
@@ -97,5 +107,38 @@ describe('SettingsView', () => {
       target: { value: '45' },
     });
     expect(onSettingChange).toHaveBeenCalledWith('masterVolume', 45);
+  });
+
+  it('omits Back to Menu and theme toggle when embedded inside the in-game pause menu', () => {
+    const onBack = vi.fn();
+
+    render(
+      <ChakraProvider value={system}>
+        <ThemeProvider>
+          <SettingsView
+            activeTab="graphics"
+            embedded={true}
+            settings={DEFAULT_USER_SETTINGS}
+            themePreference="dark"
+            onApply={vi.fn()}
+            onBack={onBack}
+            onResetDefaults={vi.fn()}
+            onSettingChange={vi.fn()}
+            onTabChange={vi.fn()}
+            onThemePreferenceChange={vi.fn()}
+          />
+        </ThemeProvider>
+      </ChakraProvider>
+    );
+
+    expect(screen.getByRole('heading', { name: 'Settings' })).toBeInTheDocument();
+    expect(screen.queryByText('PALISADE')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Back to Menu' })).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('button', { name: /Switch to (light|dark) theme/i })
+    ).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledTimes(1);
   });
 });

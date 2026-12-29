@@ -192,7 +192,7 @@
       "key": "weapon_sword_iron",
       "category": "item",
       "file": "items/weapon_sword_iron.glb",
-      "bytes": 11468,
+      "bytes": 10132,
       "animations": [],
       "bounds": {
         "width": 0.204,
@@ -214,7 +214,7 @@
       "key": "weapon_bow_wood",
       "category": "item",
       "file": "items/weapon_bow_wood.glb",
-      "bytes": 10976,
+      "bytes": 10472,
       "animations": [],
       "bounds": {
         "width": 0.207,
@@ -324,21 +324,21 @@
       "key": "wood_wall_straight",
       "category": "structure",
       "file": "structures/wood_wall_straight.glb",
-      "bytes": 134416,
+      "bytes": 85848,
       "animations": [],
       "bounds": {
         "width": 1,
         "height": 1.9,
-        "depth": 0.304,
+        "depth": 0.294,
         "min": [
           -0.5,
           0,
-          -0.152
+          -0.147
         ],
         "max": [
           0.5,
           1.9,
-          0.152
+          0.147
         ]
       }
     },
@@ -346,21 +346,21 @@
       "key": "wood_wall_arm",
       "category": "structure",
       "file": "structures/wood_wall_arm.glb",
-      "bytes": 100952,
+      "bytes": 74760,
       "animations": [],
       "bounds": {
         "width": 0.5,
         "height": 1.9,
-        "depth": 0.302,
+        "depth": 0.306,
         "min": [
           -0.25,
           0,
-          -0.151
+          -0.153
         ],
         "max": [
           0.25,
           1.9,
-          0.151
+          0.153
         ]
       }
     },
@@ -368,7 +368,7 @@
       "key": "wood_wall_post",
       "category": "structure",
       "file": "structures/wood_wall_post.glb",
-      "bytes": 84720,
+      "bytes": 70592,
       "animations": [],
       "bounds": {
         "width": 0.48,
@@ -390,19 +390,19 @@
       "key": "wood_tower",
       "category": "structure",
       "file": "structures/wood_tower.glb",
-      "bytes": 335140,
+      "bytes": 259924,
       "animations": [],
       "bounds": {
-        "width": 2.934,
+        "width": 2.944,
         "height": 5.498,
-        "depth": 3.612,
+        "depth": 3.611,
         "min": [
-          -1.468,
+          -1.466,
           0,
-          -1.417
+          -1.416
         ],
         "max": [
-          1.466,
+          1.478,
           5.498,
           2.195
         ]
@@ -412,7 +412,7 @@
       "key": "wood_gate",
       "category": "structure",
       "file": "structures/wood_gate.glb",
-      "bytes": 25652,
+      "bytes": 26356,
       "animations": [],
       "bounds": {
         "width": 2.03,
@@ -434,7 +434,7 @@
       "key": "medieval_keep",
       "category": "structure",
       "file": "structures/medieval_keep.glb",
-      "bytes": 37392,
+      "bytes": 40416,
       "animations": [],
       "bounds": {
         "width": 2.98,
@@ -456,7 +456,7 @@
       "key": "npc_tower_archer",
       "category": "npc",
       "file": "npcs/npc_tower_archer.glb",
-      "bytes": 239636,
+      "bytes": 339640,
       "animations": [
         "Idle",
         "Attack_Bow_Shot"
@@ -481,7 +481,7 @@
       "key": "npc_raider_goblin",
       "category": "npc",
       "file": "npcs/npc_raider_goblin.glb",
-      "bytes": 114868,
+      "bytes": 112720,
       "animations": [
         "Idle",
         "Run",
@@ -508,7 +508,7 @@
       "key": "npc_siege_brute",
       "category": "npc",
       "file": "npcs/npc_siege_brute.glb",
-      "bytes": 113864,
+      "bytes": 112972,
       "animations": [
         "Idle",
         "Run",
@@ -535,7 +535,7 @@
       "key": "npc_minotaur_boss",
       "category": "npc",
       "file": "npcs/npc_minotaur_boss.glb",
-      "bytes": 137684,
+      "bytes": 135984,
       "animations": [
         "Idle",
         "Run",
@@ -563,7 +563,7 @@
       "key": "tree_olive",
       "category": "map",
       "file": "maps/greek_wilderness/tree_olive.glb",
-      "bytes": 12448,
+      "bytes": 11916,
       "animations": [],
       "bounds": {
         "width": 3.62,
@@ -585,7 +585,7 @@
       "key": "tree_pine",
       "category": "map",
       "file": "maps/greek_wilderness/tree_pine.glb",
-      "bytes": 10200,
+      "bytes": 9096,
       "animations": [],
       "bounds": {
         "width": 2.644,
@@ -607,7 +607,7 @@
       "key": "tree_stump",
       "category": "map",
       "file": "maps/greek_wilderness/tree_stump.glb",
-      "bytes": 4972,
+      "bytes": 4744,
       "animations": [],
       "bounds": {
         "width": 1.089,
@@ -629,7 +629,7 @@
       "key": "rock_boulder",
       "category": "map",
       "file": "maps/greek_wilderness/rock_boulder.glb",
-      "bytes": 6496,
+      "bytes": 5120,
       "animations": [],
       "bounds": {
         "width": 2.24,
@@ -651,7 +651,7 @@
       "key": "stone_rubble",
       "category": "map",
       "file": "maps/greek_wilderness/stone_rubble.glb",
-      "bytes": 8520,
+      "bytes": 7052,
       "animations": [],
       "bounds": {
         "width": 1.386,
@@ -673,7 +673,7 @@
       "key": "olive_shrub",
       "category": "map",
       "file": "maps/greek_wilderness/olive_shrub.glb",
-      "bytes": 7552,
+      "bytes": 6068,
       "animations": [],
       "bounds": {
         "width": 1.283,
@@ -695,7 +695,7 @@
       "key": "grass_tuft",
       "category": "map",
       "file": "maps/greek_wilderness/grass_tuft.glb",
-      "bytes": 3668,
+      "bytes": 2332,
       "animations": [],
       "bounds": {
         "width": 0.495,
@@ -717,7 +717,7 @@
       "key": "stone_path_slab",
       "category": "map",
       "file": "maps/greek_wilderness/stone_path_slab.glb",
-      "bytes": 6708,
+      "bytes": 6460,
       "animations": [],
       "bounds": {
         "width": 1.245,
@@ -739,7 +739,7 @@
       "key": "ruin_pillar",
       "category": "map",
       "file": "maps/greek_wilderness/ruin_pillar.glb",
-      "bytes": 7264,
+      "bytes": 8584,
       "animations": [],
       "bounds": {
         "width": 1.252,
@@ -761,7 +761,7 @@
       "key": "border_cliff",
       "category": "map",
       "file": "maps/greek_wilderness/border_cliff.glb",
-      "bytes": 12172,
+      "bytes": 12060,
       "animations": [],
       "bounds": {
         "width": 4,

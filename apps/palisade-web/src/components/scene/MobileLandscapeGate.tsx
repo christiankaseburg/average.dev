@@ -1,6 +1,14 @@
-import { Flex, Stack, Text } from '@chakra-ui/react';
+import { Box, Flex, Stack, Text } from '@chakra-ui/react';
 import { useEffect, useState } from 'react';
 import { PalisadeBackdrop, PalisadeButton, PalisadePanel } from '../ui';
+
+type FullscreenDocElement = HTMLElement & {
+  webkitRequestFullscreen?: () => Promise<void> | void;
+};
+
+type LockableScreenOrientation = ScreenOrientation & {
+  lock?: (orientation: 'landscape') => Promise<void>;
+};
 
 function isMobilePortraitViewport(): boolean {
   if (typeof window === 'undefined') {
@@ -14,57 +22,109 @@ function isMobilePortraitViewport(): boolean {
   return isPortrait && (coarsePointer || isSmallScreen);
 }
 
+function supportsOrientationLock(): boolean {
+  if (typeof window === 'undefined' || typeof document === 'undefined') {
+    return false;
+  }
+  const docEl = document.documentElement as FullscreenDocElement;
+  const hasFullscreen =
+    typeof docEl.requestFullscreen === 'function' ||
+    typeof docEl.webkitRequestFullscreen === 'function';
+  const orientationApi = window.screen?.orientation as LockableScreenOrientation | undefined;
+  return hasFullscreen && typeof orientationApi?.lock === 'function';
+}
+
 export interface MobileLandscapeGateProps {
   active?: boolean;
 }
 
 /**
- * Enforces landscape orientation during active mobile gameplay so players
- * receive full horizontal screen real estate for controls and 3D viewports.
+ * Prompts mobile players in portrait mode to rotate to landscape for full 3D visibility
+ * and combat controls. Feature-detects Fullscreen + Screen Orientation Lock support and
+ * provides clear fallback instructions plus a "Continue in Portrait" escape hatch so
+ * browsers like iOS Safari never appear broken or soft-locked.
  */
 export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps) {
   const [needsRotate, setNeedsRotate] = useState<boolean>(() =>
     active ? isMobilePortraitViewport() : false
   );
+  const [canLockLandscape, setCanLockLandscape] = useState<boolean>(() =>
+    supportsOrientationLock()
+  );
+  const [isLocking, setIsLocking] = useState<boolean>(false);
+  const [statusMessage, setStatusMessage] = useState<string | null>(null);
+  const [dismissedInPortrait, setDismissedInPortrait] = useState<boolean>(false);
 
   useEffect(() => {
     if (!active || typeof window === 'undefined') {
       setNeedsRotate(false);
+      setDismissedInPortrait(false);
+      setStatusMessage(null);
       return;
     }
 
     const evaluate = (): void => {
-      setNeedsRotate(isMobilePortraitViewport());
+      const portrait = isMobilePortraitViewport();
+      setNeedsRotate(portrait);
+      setCanLockLandscape(supportsOrientationLock());
+      if (!portrait) {
+        setDismissedInPortrait(false);
+        setStatusMessage(null);
+      }
     };
 
     evaluate();
     window.addEventListener('resize', evaluate);
     window.addEventListener('orientationchange', evaluate);
+    const orientationApi = window.screen?.orientation;
+    orientationApi?.addEventListener?.('change', evaluate);
+    window.visualViewport?.addEventListener?.('resize', evaluate);
     return () => {
       window.removeEventListener('resize', evaluate);
       window.removeEventListener('orientationchange', evaluate);
+      orientationApi?.removeEventListener?.('change', evaluate);
+      window.visualViewport?.removeEventListener?.('resize', evaluate);
     };
   }, [active]);
 
   const handleLockLandscape = async (): Promise<void> => {
+    setIsLocking(true);
+    setStatusMessage(null);
+    let locked = false;
+
     try {
-      await document.documentElement.requestFullscreen?.();
+      const docEl = document.documentElement as FullscreenDocElement;
+      if (typeof docEl.requestFullscreen === 'function') {
+        await docEl.requestFullscreen();
+      } else if (typeof docEl.webkitRequestFullscreen === 'function') {
+        await docEl.webkitRequestFullscreen();
+      }
     } catch {
-      // Fullscreen may be unavailable or denied on iOS Safari.
+      // Fullscreen may be denied or unsupported; still attempt orientation lock below.
     }
+
     try {
       const orientationApi = window.screen?.orientation as
-        | (ScreenOrientation & {
-            lock?: (orientation: 'landscape') => Promise<void>;
-          })
+        | LockableScreenOrientation
         | undefined;
-      await orientationApi?.lock?.('landscape');
+      if (typeof orientationApi?.lock === 'function') {
+        await orientationApi.lock('landscape');
+        locked = true;
+      }
     } catch {
-      // Orientation lock is unsupported in some browsers; user can rotate physically.
+      locked = false;
+    } finally {
+      setIsLocking(false);
+    }
+
+    if (!locked || isMobilePortraitViewport()) {
+      setStatusMessage(
+        'Automatic rotation was blocked by this browser. Turn your phone sideways (check that Portrait Lock is off) or continue in portrait.'
+      );
     }
   };
 
-  if (!active || !needsRotate) {
+  if (!active || !needsRotate || dismissedInPortrait) {
     return null;
   }
 
@@ -78,10 +138,19 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
       zIndex={100}
       align="center"
       justify="center"
-      p={4}
+      overflowY="auto"
     >
       <PalisadeBackdrop showSideFlames={true} scrimOpacity={0.35}>
-        <Flex minH="100dvh" w="full" align="center" justify="center" p={5}>
+        <Flex
+          minH="100dvh"
+          w="full"
+          align="center"
+          justify="center"
+          pt="max(1rem, env(safe-area-inset-top, 0px))"
+          pr="max(1rem, env(safe-area-inset-right, 0px))"
+          pb="max(1rem, env(safe-area-inset-bottom, 0px))"
+          pl="max(1rem, env(safe-area-inset-left, 0px))"
+        >
           <PalisadePanel
             variant="stone"
             title="Rotate Device"
@@ -90,6 +159,7 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
             w="full"
             p={5}
             textAlign="center"
+            my="auto"
           >
             <Stack align="center" gap={4}>
               {/* Animated phone rotation SVG */}
@@ -136,25 +206,76 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
               </Flex>
 
               <Text fontSize="sm" color="var(--palisade-text)" lineHeight="1.5">
-                Please turn your phone sideways to play Palisade in landscape mode for full
+                Turn your phone sideways to play Palisade in landscape mode for full
                 visibility and combat controls.
               </Text>
 
+              {canLockLandscape ? (
+                <PalisadeButton
+                  type="button"
+                  variant="gold"
+                  size="sm"
+                  w="full"
+                  h="auto"
+                  minH="44px"
+                  py={2.5}
+                  px={4}
+                  fontSize="xs"
+                  letterSpacing="0.06em"
+                  whiteSpace="normal"
+                  disabled={isLocking}
+                  onClick={() => void handleLockLandscape()}
+                >
+                  {isLocking ? 'Switching to Landscape…' : 'Enter Landscape Fullscreen'}
+                </PalisadeButton>
+              ) : (
+                <Box
+                  w="full"
+                  px={3.5}
+                  py={2.5}
+                  borderRadius="lg"
+                  bg="var(--palisade-panel-recessed)"
+                  borderWidth="1px"
+                  borderColor="var(--palisade-panel-border)"
+                >
+                  <Text
+                    fontSize="xs"
+                    color="var(--palisade-text-muted)"
+                    lineHeight="1.45"
+                  >
+                    Automatic screen rotation isn&apos;t supported in this browser. Rotate
+                    your phone sideways with Portrait Orientation Lock turned off.
+                  </Text>
+                </Box>
+              )}
+
+              {statusMessage && (
+                <Box
+                  role="status"
+                  aria-live="polite"
+                  w="full"
+                  px={3.5}
+                  py={2.5}
+                  borderRadius="lg"
+                  bg="var(--palisade-panel-recessed)"
+                  borderWidth="1px"
+                  borderColor="var(--palisade-gold-bottom)"
+                >
+                  <Text fontSize="xs" color="var(--palisade-text)" lineHeight="1.45">
+                    {statusMessage}
+                  </Text>
+                </Box>
+              )}
+
               <PalisadeButton
                 type="button"
-                variant="gold"
+                variant="stone"
                 size="sm"
                 w="full"
-                h="auto"
                 minH="44px"
-                py={2.5}
-                px={4}
-                fontSize="xs"
-                letterSpacing="0.06em"
-                whiteSpace="normal"
-                onClick={() => void handleLockLandscape()}
+                onClick={() => setDismissedInPortrait(true)}
               >
-                Enter Landscape Fullscreen
+                Continue in Portrait
               </PalisadeButton>
             </Stack>
           </PalisadePanel>

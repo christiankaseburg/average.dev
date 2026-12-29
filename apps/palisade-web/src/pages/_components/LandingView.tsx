@@ -6,7 +6,7 @@ import {
   MenuCompassIcon,
   MenuSettingsGearIcon,
   MenuSwordIcon,
-  PalisadeCrestLogo,
+  PalisadePageLayout,
 } from '../../components/ui';
 import { useThemePreference } from '../../context/ThemeContext';
 
@@ -84,23 +84,18 @@ export function LandingView({
   ];
 
   return (
-    <Flex
-      direction="column"
-      align="center"
-      justify="center"
-      w="full"
-      minH="calc(100dvh - 2.5rem)"
-      pt={{ base: '2rem', md: '1.5rem' }}
-      pb={{ base: '1.5rem', md: '2rem' }}
-      gap={{ base: 6, md: 8 }}
-    >
-      {/* Centered Archway Crest */}
-      <Box as="h1" m={0} textAlign="center">
-        <PalisadeCrestLogo size="lg" />
-      </Box>
-
-      {/* Centered Sculpted Stone-Capped Menu Pedestal */}
-      <Stack align="center" gap={3} w="full" maxW="356px">
+    <PalisadePageLayout crestSize="lg" showThemeToggle={true}>
+      <Flex
+        direction="column"
+        align="center"
+        justify="center"
+        flex="1"
+        w="full"
+        pt={{ base: 2, md: 4 }}
+        pb={{ base: 4, md: 6 }}
+      >
+        {/* Centered Sculpted Stone-Capped Menu Pedestal */}
+        <Stack align="center" gap={3} w="full" maxW="356px">
         <Box position="relative" w="full">
           {/* Top projecting stone cornice cap */}
           <Box
@@ -272,6 +267,7 @@ export function LandingView({
           </Box>
         )}
       </Stack>
-    </Flex>
+      </Flex>
+    </PalisadePageLayout>
   );
 }
