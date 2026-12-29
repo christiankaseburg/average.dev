@@ -3,6 +3,7 @@ import path from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
   ITEM_ASSETS,
+  MAP_ASSETS,
   PALISADE_SCALE_ANCHORS,
   STRUCTURE_REGISTRY,
 } from '@average.dev/palisade-shared';
@@ -65,6 +66,21 @@ describe('public asset manifest bounds parity', () => {
       expect(manifest.assets[item.key]).toBeDefined();
       expect(manifest.assets[item.key].category).toBe('item');
     }
+  });
+
+  it('includes all 10 greek_wilderness map assets in the manifest with positive bounds', () => {
+    const manifest = loadManifest();
+    expect(MAP_ASSETS.length).toBe(10);
+    for (const mapAsset of MAP_ASSETS) {
+      const entry = manifest.assets[mapAsset.key];
+      expect(entry).toBeDefined();
+      expect(entry.category).toBe('map');
+      expect(entry.bounds).toBeDefined();
+      expect(entry.bounds!.height).toBeGreaterThan(0);
+    }
+    expect(Math.abs(manifest.assets.border_cliff.bounds!.width - 4.0)).toBeLessThanOrEqual(
+      0.1
+    );
   });
 
   it('matches wood_tower exported bounds with its 3x3 STRUCTURE_REGISTRY definition', () => {

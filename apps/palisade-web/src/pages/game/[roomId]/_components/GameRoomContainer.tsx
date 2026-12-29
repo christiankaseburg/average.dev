@@ -101,6 +101,10 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         status={room.state.status}
         roomId={room.roomId}
         gameName={room.state.gameName}
+        mapName={room.activeMap.name}
+        mapSize={room.activeMap.playableSize}
+        gameMode={room.state.gameMode}
+        debugPingMs={room.localPlayer?.pingMs ?? null}
         shareUrl={room.shareUrl}
         players={room.state.players}
         placedCount={room.state.structures.length}

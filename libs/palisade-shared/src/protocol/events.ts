@@ -24,6 +24,8 @@ export type BuildRejectionReason =
   | 'disallowed_structure'
   | 'out_of_bounds'
   | 'overlap'
+  | 'blocked_by_map'
+  | 'structure_limit'
   | 'not_found'
   | 'not_owner';
 

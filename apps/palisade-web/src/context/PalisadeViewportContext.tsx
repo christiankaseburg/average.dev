@@ -136,6 +136,30 @@ export function usePalisadeViewportController(
             players: action.players,
           };
           break;
+        case 'world/mapSynced':
+          bufferedStateRef.current = {
+            ...bufferedStateRef.current,
+            mapId: action.mapId,
+            ...(action.resources !== undefined ? { resources: action.resources } : {}),
+          };
+          break;
+        case 'world/resourcesSynced':
+          bufferedStateRef.current = {
+            ...bufferedStateRef.current,
+            resources: action.resources,
+          };
+          break;
+        case 'debug/optionsUpdated':
+          bufferedStateRef.current = {
+            ...bufferedStateRef.current,
+            ...(action.showBuildGrid !== undefined
+              ? { showBuildGrid: action.showBuildGrid }
+              : {}),
+            ...(action.showCollisionDebug !== undefined
+              ? { showCollisionDebug: action.showCollisionDebug }
+              : {}),
+          };
+          break;
         case 'world/structuresSynced':
           bufferedStateRef.current = {
             ...bufferedStateRef.current,

@@ -1,4 +1,5 @@
 import type { StructureSnapshot } from '../building';
+import type { WorldBox } from '../collision';
 import type { Vec3 } from '../world';
 import {
   buildStructureAabbs,
@@ -425,10 +426,15 @@ export function stepProjectileSimulation(
   projectiles: readonly ActiveProjectileState[],
   structures: readonly StructureSnapshot[],
   targets: readonly CombatantTarget[],
-  dtSeconds: number
+  dtSeconds: number,
+  environmentBoxes: readonly WorldBox[] = []
 ): ProjectileStepResult {
   const clampedDt = Math.max(0, Math.min(0.1, dtSeconds));
-  const boxes = structures.length > 0 ? buildStructureAabbs(structures) : [];
+  const structureBoxes = structures.length > 0 ? buildStructureAabbs(structures) : [];
+  const boxes =
+    environmentBoxes.length > 0
+      ? [...structureBoxes, ...environmentBoxes]
+      : structureBoxes;
   const active: ActiveProjectileState[] = [];
   const removedIds: string[] = [];
   const targetImpacts: ProjectileTargetImpact[] = [];

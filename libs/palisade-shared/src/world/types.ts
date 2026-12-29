@@ -1,3 +1,5 @@
+import type { GameModeId } from '../maps/types';
+
 export interface Vec3 {
   x: number;
   y: number;
@@ -7,6 +9,8 @@ export interface Vec3 {
 export interface CreateGameOptions {
   gameName?: string;
   playerName?: string;
+  mapId?: string;
+  gameMode?: GameModeId;
 }
 
 export interface JoinGameOptions {
@@ -21,6 +25,8 @@ export interface GameMetadata {
   playerCount: number;
   maxPlayers: number;
   phase: RoomPhase;
+  mapId: string;
+  gameMode: GameModeId;
   createdAt: number;
 }
 
@@ -31,6 +37,8 @@ export interface GameSummary {
   playerCount: number;
   maxPlayers: number;
   phase: RoomPhase;
+  mapId: string;
+  gameMode: GameModeId;
   createdAt: number;
 }
 

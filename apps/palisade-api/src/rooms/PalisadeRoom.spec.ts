@@ -2,13 +2,18 @@ import type { Client } from 'colyseus';
 import {
   CLIENT_COMMANDS,
   COMBAT_WEAPON_PROFILES,
+  DEFAULT_GAME_MAP_ID,
+  DEFAULT_GAME_MODE,
+  MAP_GAME_LIMITS,
   PLAYER_COLLISION_RADIUS,
   PLAYER_MOVEMENT_CONFIG,
   SERVER_EVENTS,
+  getMapDefinition,
   getMapMovementHalfBound,
 } from '@average.dev/palisade-shared';
 import { describe, expect, it, vi } from 'vitest';
 import { PalisadeRoom } from './PalisadeRoom';
+import { StructureSchema } from './schema/PalisadeState';
 
 type MessageHandler = (client: Client, message: unknown) => void;
 
@@ -213,7 +218,7 @@ describe('PalisadeRoom', () => {
 
   it('isolates multiple players, clamps to map bounds, and ignores unknown clients', async () => {
     const { room, sendMessage, tick, readyAndStart } = createTestableRoom();
-    room.onCreate({});
+    room.onCreate({ mapId: 'uv_playground' });
 
     const alice = createMockClient('sess-1');
     const bob = createMockClient('sess-2');
@@ -893,5 +898,114 @@ describe('PalisadeRoom', () => {
     });
     tick(50);
     expect(aliceState.z).toBeCloseTo(-3.33 + PLAYER_COLLISION_RADIUS, 3);
+  });
+
+  it('defaults new rooms to greek_wilderness survivor mode and populates resources and metadata', () => {
+    const { room, setMetadataSpy } = createTestableRoom();
+    room.onCreate({ gameName: 'Wilderness Run' });
+
+    expect(room.state.mapId).toBe(DEFAULT_GAME_MAP_ID);
+    expect(room.state.gameMode).toBe(DEFAULT_GAME_MODE);
+    expect(room.state.mapSize).toBe(80);
+    expect(room.state.resources.size).toBe(24);
+    expect(setMetadataSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mapId: 'greek_wilderness',
+        gameMode: 'survivor',
+      })
+    );
+  });
+
+  it('clamps to 80x80 bounds and blocks walking through map boulders on greek_wilderness', () => {
+    const { room, sendMessage, tick, readyAndStart } = createTestableRoom();
+    room.onCreate({ mapId: 'greek_wilderness' });
+
+    const alice = createMockClient('sess-1');
+    room.onJoin(alice, { playerName: 'Alice' });
+    readyAndStart(alice, [{ client: alice }]);
+
+    const aliceState = room.state.players.get('sess-1')!;
+    const wilderness = getMapDefinition('greek_wilderness')!;
+    const boulder = wilderness.resources.find((r) => r.resourceType === 'stone')!;
+
+    aliceState.x = boulder.x - 2.2;
+    aliceState.z = boulder.z;
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
+      right: true,
+      cameraYaw: 0,
+      seq: 1,
+    });
+    for (let i = 0; i < 20; i += 1) {
+      tick(50);
+    }
+    expect(Math.hypot(aliceState.x - boulder.x, aliceState.z - boulder.z)).toBeGreaterThan(
+      0.9
+    );
+
+    aliceState.x = 36;
+    aliceState.z = 0;
+    for (let i = 0; i < 40; i += 1) {
+      tick(50);
+    }
+    expect(aliceState.x).toBeCloseTo(getMapMovementHalfBound(80), 1);
+  });
+
+  it('rejects building on map resources or noBuildZones and enforces maxStructuresPerRoom', () => {
+    const { room, sendMessage } = createTestableRoom();
+    room.onCreate({ mapId: 'greek_wilderness' });
+
+    const alice = createMockClient('sess-1');
+    room.onJoin(alice, { playerName: 'Alice' });
+
+    const wilderness = getMapDefinition('greek_wilderness')!;
+    const tree = wilderness.resources.find((r) => r.resourceType === 'wood')!;
+    const nbz = wilderness.noBuildZones[0];
+
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
+      placements: [{ structureId: 'wood_wall', x: tree.x, z: tree.z, rotationY: 0 }],
+    });
+    expect(alice.send).toHaveBeenCalledWith(
+      SERVER_EVENTS.BUILD_REJECTED,
+      expect.objectContaining({ reason: 'blocked_by_map' })
+    );
+
+    alice.send.mockClear();
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
+      placements: [
+        {
+          structureId: 'wood_wall',
+          x: (nbz.minX + nbz.maxX) / 2,
+          z: (nbz.minZ + nbz.maxZ) / 2,
+          rotationY: 0,
+        },
+      ],
+    });
+    expect(alice.send).toHaveBeenCalledWith(
+      SERVER_EVENTS.BUILD_REJECTED,
+      expect.objectContaining({ reason: 'blocked_by_map' })
+    );
+
+    // Fill state.structures to maxStructuresPerRoom and verify next build is rejected
+    const sample = room.state.structures;
+    for (let i = 0; i < MAP_GAME_LIMITS.maxStructuresPerRoom; i += 1) {
+      const s = new StructureSchema();
+      s.id = `filled_${i}`;
+      s.structureId = 'wall';
+      s.x = -30 + (i % 10);
+      s.y = 0;
+      s.z = -30 + Math.floor(i / 10);
+      s.rotationY = 0;
+      s.ownerSessionId = 'sess-1';
+      s.createdAt = 0;
+      sample.set(s.id, s);
+    }
+    alice.send.mockClear();
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
+      placements: [{ structureId: 'wood_wall', x: 1.5, z: 1.5, rotationY: 0 }],
+    });
+    expect(alice.send).toHaveBeenCalledWith(
+      SERVER_EVENTS.BUILD_REJECTED,
+      expect.objectContaining({ reason: 'structure_limit' })
+    );
   });
 });

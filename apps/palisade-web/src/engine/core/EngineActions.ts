@@ -3,6 +3,7 @@ import type {
   CombatHitEventPayload,
   NpcCombatSnapshot,
   ProjectileSnapshot,
+  ResourceNodeSnapshot,
   StructureSnapshot,
   Vec3,
   WeaponStyle,
@@ -33,6 +34,8 @@ export type EngineEvent =
  */
 export type EngineAction =
   | { type: 'world/playersSynced'; players: RenderPlayerCharacter[] }
+  | { type: 'world/mapSynced'; mapId: string; resources?: ResourceNodeSnapshot[] }
+  | { type: 'world/resourcesSynced'; resources: ResourceNodeSnapshot[] }
   | { type: 'world/structuresSynced'; structures: StructureSnapshot[] }
   | { type: 'world/projectilesSynced'; projectiles: ProjectileSnapshot[] }
   | { type: 'world/npcsSynced'; npcs: NpcCombatSnapshot[] }
@@ -41,10 +44,36 @@ export type EngineAction =
   | { type: 'build/structureSelected'; structureId: string | null }
   | { type: 'build/structureHovered'; structureId: string | null }
   | { type: 'build/inputModeChanged'; active: boolean }
+  | { type: 'debug/optionsUpdated'; showBuildGrid?: boolean; showCollisionDebug?: boolean }
   | { type: 'camera/modeSet'; mode: CameraModeId }
   | { type: 'camera/reset' }
   | { type: 'simulation/modeSet'; mode: LocalSimulationMode }
   | { type: 'event/emitted'; event: EngineEvent };
+
+/**
+ * Snapshot of renderer and simulation metrics polled on-demand by the F3 Performance Debug Window.
+ */
+export interface EngineDebugStats {
+  fps: number;
+  frameTimeMs: number;
+  maxFrameTimeMs: number;
+  drawCalls: number;
+  triangles: number;
+  lines: number;
+  points: number;
+  geometries: number;
+  textures: number;
+  programs: number;
+  mapId: string;
+  mapSize: number;
+  playerCount: number;
+  structureCount: number;
+  npcCount: number;
+  projectileCount: number;
+  resourceCount: number;
+  mapPropCount: number;
+  instancedBatchCount: number;
+}
 
 /**
  * Low-frequency UI state exposed by PalisadeEngine for React useSyncExternalStore consumers.

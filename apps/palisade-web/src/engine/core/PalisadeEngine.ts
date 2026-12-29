@@ -2,11 +2,18 @@ import * as THREE from 'three';
 import {
   NPC_COLLISION_RADIUS,
   PLAYER_COLLISION_RADIUS,
+  PLAYGROUND_DEFAULT_MAP_ID,
+  buildMapColliders,
   buildStructureColliders,
+  computeMapPlayerSpawnPosition,
+  getMapDefinition,
+  getPlaygroundDefaultMapDefinition,
   getStructureDefinition,
   normalizeYaw,
   type CharacterSocketName,
   type CircleCollider2D,
+  type MapCollisionData,
+  type MapDefinition,
   type PlayerInputPayload,
   type Vec3,
   type WeaponStyle,
@@ -22,6 +29,7 @@ import type { MovementKeyState } from '../input/KeyboardMovementInput';
 import { LocalPlayerPredictor } from '../prediction/LocalPlayerPredictor';
 import type {
   EngineAction,
+  EngineDebugStats,
   EngineEvent,
   EngineUiSnapshot,
   LocalSimulationMode,
@@ -116,6 +124,11 @@ export class PalisadeEngine {
   private lastAimPoint: Vec3 | null = null;
   private buildInputActive = false;
   private structureColliders: readonly WorldBox[] = [];
+  private activeMap: MapDefinition;
+  private mapCollision: MapCollisionData;
+  private smoothedFrameMs = 16.6;
+  private maxFrameMs = 16.6;
+  private lastMaxResetMs = 0;
 
   private localSimulationMode: LocalSimulationMode;
   private movementInputProvider: (() => MovementKeyState | null) | null;
@@ -127,7 +140,14 @@ export class PalisadeEngine {
 
   constructor(options: PalisadeEngineOptions) {
     this.container = options.container;
-    this.worldState = { ...options.initialState, players: options.initialState?.players ?? [] };
+    this.worldState = {
+      ...options.initialState,
+      mapId: options.initialState?.mapId ?? PLAYGROUND_DEFAULT_MAP_ID,
+      players: options.initialState?.players ?? [],
+    };
+    this.activeMap =
+      getMapDefinition(this.worldState.mapId) ?? getPlaygroundDefaultMapDefinition();
+    this.mapCollision = buildMapColliders(this.activeMap, this.worldState.resources);
     this.localSimulationMode = options.localSimulationMode ?? 'none';
     this.movementInputProvider = options.movementInputProvider ?? null;
     this.externalPointerLockChange = options.onPointerLockChange;
@@ -136,7 +156,7 @@ export class PalisadeEngine {
     const height = Math.max(1, this.container.clientHeight);
 
     this.scene = new THREE.Scene();
-    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 200);
+    this.camera = new THREE.PerspectiveCamera(48, width / height, 0.1, 360);
     this.camera.position.copy(DEFAULT_CAMERA_POSITION);
     this.camera.lookAt(DEFAULT_CAMERA_TARGET);
 
@@ -145,6 +165,7 @@ export class PalisadeEngine {
     this.renderer.setSize(width, height, false);
 
     this.syncLocalPredictorFromWorldState(this.worldState);
+    this.syncPredictorMapColliders();
     this.syncPredictorStructureColliders();
     this.syncPredictorActorColliders();
 
@@ -235,6 +256,61 @@ export class PalisadeEngine {
         this.syncLocalPredictorFromWorldState(this.worldState);
         this.syncPredictorActorColliders();
         this.notifyStateChange(new Set<WorldStateKey>(['players']));
+        break;
+      }
+
+      case 'world/mapSynced': {
+        const nextMap =
+          getMapDefinition(action.mapId) ?? getPlaygroundDefaultMapDefinition();
+        const mapChanged = nextMap.id !== this.activeMap.id;
+        this.activeMap = nextMap;
+        this.worldState = {
+          ...this.worldState,
+          mapId: nextMap.id,
+          ...(action.resources !== undefined ? { resources: action.resources } : {}),
+        };
+        this.rebuildMapCollision();
+        if (mapChanged && this.localSimulationMode === 'local') {
+          const spawn = computeMapPlayerSpawnPosition(nextMap, 0);
+          this.localPredictor.reposition(spawn.x, spawn.y, spawn.z);
+          this.cameraRig.reset(this.getLocalCameraTarget());
+        }
+        const changed = new Set<WorldStateKey>(['mapId']);
+        if (action.resources !== undefined) {
+          changed.add('resources');
+        }
+        this.notifyStateChange(changed);
+        break;
+      }
+
+      case 'world/resourcesSynced':
+        this.worldState = { ...this.worldState, resources: action.resources };
+        this.rebuildMapCollision();
+        this.notifyStateChange(new Set<WorldStateKey>(['resources']));
+        break;
+
+      case 'debug/optionsUpdated': {
+        const changed = new Set<WorldStateKey>();
+        if (
+          action.showBuildGrid !== undefined &&
+          this.worldState.showBuildGrid !== action.showBuildGrid
+        ) {
+          this.worldState = { ...this.worldState, showBuildGrid: action.showBuildGrid };
+          changed.add('showBuildGrid');
+        }
+        if (
+          action.showCollisionDebug !== undefined &&
+          this.worldState.showCollisionDebug !== action.showCollisionDebug
+        ) {
+          this.worldState = {
+            ...this.worldState,
+            showCollisionDebug: action.showCollisionDebug,
+          };
+          changed.add('showCollisionDebug');
+        }
+        if (changed.size > 0) {
+          this.notifyStateChange(changed);
+        }
         break;
       }
 
@@ -500,7 +576,7 @@ export class PalisadeEngine {
 
   getPlayerSocketWorldPosition(
     sessionId: string,
-    socketName: CharacterSocketName
+    socketName: CharacterSocketName | string
   ): Vec3 | null {
     const layer = this.layers.find((entry) => entry.id === 'players') as
       | (SceneLayer & {
@@ -517,6 +593,55 @@ export class PalisadeEngine {
 
   getStructureColliders(): readonly WorldBox[] {
     return this.structureColliders;
+  }
+
+  getMapCollision(): MapCollisionData {
+    return this.mapCollision;
+  }
+
+  getActiveMapId(): string {
+    return this.activeMap.id;
+  }
+
+  getDebugStats(): EngineDebugStats {
+    const info = this.renderer.info;
+    const mapLayer = this.layers.find((layer) => layer.id === 'world-map') as
+      | (SceneLayer & {
+          getMapRenderStats?: () => {
+            mapPropCount: number;
+            resourceCount: number;
+            instancedBatchCount: number;
+          };
+        })
+      | undefined;
+    const mapStats = mapLayer?.getMapRenderStats?.() ?? {
+      mapPropCount: 0,
+      resourceCount: 0,
+      instancedBatchCount: 0,
+    };
+
+    const avgMs = Math.max(0.1, this.smoothedFrameMs);
+    return {
+      fps: Math.round(1000 / avgMs),
+      frameTimeMs: Math.round(avgMs * 10) / 10,
+      maxFrameTimeMs: Math.round(this.maxFrameMs * 10) / 10,
+      drawCalls: info?.render?.calls ?? 0,
+      triangles: info?.render?.triangles ?? 0,
+      lines: info?.render?.lines ?? 0,
+      points: info?.render?.points ?? 0,
+      geometries: info?.memory?.geometries ?? 0,
+      textures: info?.memory?.textures ?? 0,
+      programs: info?.programs?.length ?? 0,
+      mapId: this.activeMap.id,
+      mapSize: this.activeMap.playableSize,
+      playerCount: this.worldState.players.length,
+      structureCount: this.worldState.structures?.length ?? 0,
+      npcCount: this.worldState.npcs?.length ?? 0,
+      projectileCount: this.worldState.projectiles?.length ?? 0,
+      resourceCount: mapStats.resourceCount,
+      mapPropCount: mapStats.mapPropCount,
+      instancedBatchCount: mapStats.instancedBatchCount,
+    };
   }
 
   /**
@@ -613,6 +738,18 @@ export class PalisadeEngine {
       layer.onTick?.(dtSeconds, renderState);
     }
     this.renderer.render(this.scene, this.camera);
+
+    const frameMs = dtSeconds * 1000;
+    if (frameMs > 0) {
+      this.smoothedFrameMs = this.smoothedFrameMs * 0.9 + frameMs * 0.1;
+      const now = typeof performance !== 'undefined' ? performance.now() : Date.now();
+      if (now - this.lastMaxResetMs > 2000) {
+        this.maxFrameMs = frameMs;
+        this.lastMaxResetMs = now;
+      } else if (frameMs > this.maxFrameMs) {
+        this.maxFrameMs = frameMs;
+      }
+    }
   }
 
   start(): void {
@@ -708,7 +845,10 @@ export class PalisadeEngine {
   }
 
   private getPopulatedStateKeys(): Set<WorldStateKey> {
-    const keys = new Set<WorldStateKey>(['players']);
+    const keys = new Set<WorldStateKey>(['players', 'mapId']);
+    if (this.worldState.resources !== undefined) {
+      keys.add('resources');
+    }
     if (this.worldState.structures !== undefined) {
       keys.add('structures');
     }
@@ -720,6 +860,12 @@ export class PalisadeEngine {
     }
     if (this.worldState.hoveredStructureId !== undefined) {
       keys.add('hoveredStructureId');
+    }
+    if (this.worldState.showBuildGrid !== undefined) {
+      keys.add('showBuildGrid');
+    }
+    if (this.worldState.showCollisionDebug !== undefined) {
+      keys.add('showCollisionDebug');
     }
     return keys;
   }
@@ -739,9 +885,23 @@ export class PalisadeEngine {
       this.localPredictor.reset();
     } else {
       this.syncLocalPredictorFromWorldState(this.worldState);
+      this.syncPredictorMapColliders();
       this.localPredictor.setStructureColliders(this.structureColliders);
       this.syncPredictorActorColliders();
     }
+  }
+
+  private rebuildMapCollision(): void {
+    this.mapCollision = buildMapColliders(this.activeMap, this.worldState.resources);
+    this.syncPredictorMapColliders();
+  }
+
+  private syncPredictorMapColliders(): void {
+    this.localPredictor.setMapCollision(
+      this.mapCollision.mapSize,
+      this.mapCollision.movementBoxes,
+      this.mapCollision.movementCircles
+    );
   }
 
   private syncPredictorStructureColliders(): void {

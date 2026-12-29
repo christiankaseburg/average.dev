@@ -5,6 +5,8 @@ import { Server, matchMaker } from 'colyseus';
 import cors from 'cors';
 import express, { type Express } from 'express';
 import {
+  DEFAULT_GAME_MAP_ID,
+  DEFAULT_GAME_MODE,
   DEFAULT_GAME_NAME,
   MAX_PLAYERS,
   PALISADE_ROOM_NAME,
@@ -81,6 +83,8 @@ export function createPalisadeServer(config: AppConfig): PalisadeServerInstance 
               playerCount: room.clients,
               maxPlayers: meta.maxPlayers ?? MAX_PLAYERS,
               phase: meta.phase ?? 'lobby',
+              mapId: meta.mapId ?? DEFAULT_GAME_MAP_ID,
+              gameMode: meta.gameMode ?? DEFAULT_GAME_MODE,
               createdAt: meta.createdAt ?? 0,
             };
           });

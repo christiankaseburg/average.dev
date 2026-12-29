@@ -1,0 +1,2456 @@
+{
+  "version": 1,
+  "id": "greek_wilderness",
+  "name": "Greek Wilderness",
+  "description": "Low-poly Mediterranean clearing ringed by ancient ruins, timber groves, stone outcrops, and perimeter cliffs.",
+  "theme": "greek_wilderness",
+  "assetPackId": "greek_wilderness",
+  "supportedModes": [
+    "survivor",
+    "sandbox"
+  ],
+  "defaultGameMode": "survivor",
+  "playableSize": 80,
+  "maxPlayers": 8,
+  "recommendedMaxNpcs": 32,
+  "environment": {
+    "backgroundColor": "#89afc2",
+    "fogColor": "#a2bec9",
+    "fogNear": 55,
+    "fogFar": 145,
+    "skyLightColor": "#fff7e8",
+    "groundLightColor": "#4b5c3b",
+    "sunColor": "#fff2d6",
+    "sunIntensity": 1.65,
+    "sunPosition": [
+      26,
+      40,
+      22
+    ],
+    "rimColor": "#89b8d4",
+    "rimIntensity": 0.45
+  },
+  "ground": {
+    "kind": "painted_terrain",
+    "outerMargin": 28,
+    "terrainCellSize": 2,
+    "noiseSeed": 4219,
+    "palette": {
+      "G": {
+        "label": "Meadow Grass",
+        "colorHex": "#6f8746",
+        "detailColorHex": "#5d7339"
+      },
+      "D": {
+        "label": "Wild Dirt",
+        "colorHex": "#9b7e59",
+        "detailColorHex": "#826747"
+      },
+      "P": {
+        "label": "Packed Trail",
+        "colorHex": "#b3966d",
+        "detailColorHex": "#9a7d56"
+      },
+      "S": {
+        "label": "Sunbaked Limestone",
+        "colorHex": "#c9bea6",
+        "detailColorHex": "#b2a58c"
+      }
+    },
+    "rows": [
+      "GGGGGGGGGGGGGGGGGGGPPPGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGGDPPGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGGGPPGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGGGPPGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGGDPPGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGDGGGGGGGGGGPPPGGGGGGGGGGDGGGGGGG",
+      "GGGGGGGDDDGGGGGGGGGPPPGGGGGGGGGDDDGGGGGG",
+      "GGGGGGGGDGGGDGGGGGGPPDGGGGGDGGGGDGGGGGGG",
+      "GGGGGGGGGGGDDDGGGGGPPDGGGGDDDGGGGGGGGGGG",
+      "GGGGGGGGGGGGDGGGGGDPPGGGGGGDGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGDPPGGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGDGGPPPGGGDGGGGGGGGGGGGGGG",
+      "GGGGGGDGGDGGGGDDDGPPDGGDDDGGGGGDGGDGGGGG",
+      "GGGGGDDDDDDGGGGDGGPPGGGGDGGGGGDDDDDDGGGG",
+      "GGGGGGDGGDGGGDGGGGDDDGGGGGGDGGGDGGDGGGGG",
+      "GGGGGGGGGGGGDDDGDDDDDDDGGGDDDGGGGGGGGGGG",
+      "GGGGGGGGGGGGGDGDDDDSSDDDDGGDGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGDDDDSSSSDDDGGGGGGGGGGGGGGG",
+      "GGDGDPPPPPPPGGDDDSSSSSSDDDDGPPPPPPPDDGGG",
+      "PPPPPPPPPPPPPPDDSSSSSSSSDPPPPPPPPPPPPPPP",
+      "PPPPPPPDDDDPPPDDSSSSSSSSDDDPPDDDDPPPPPPP",
+      "PDDDGGGGGGGGGDDDDSSSSSSDDDDGGGGGGGGGDGDP",
+      "GGGGGGGGGGGGGGGDDSSSSSSDDDGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGDGDDDDSSDDDDGGDGGGGGGGGGGGG",
+      "GGGGGGGGGGGGDDDDDDDDDDDDDGDDDGGGGGGGGGGG",
+      "GGGGGGDGGGGGGDGGGDDDDDGGGGGDGGGGGGDGGGGG",
+      "GGGGGDDDGDGGGGGGGGGDPPGGGGGGGGGDGDDDGGGG",
+      "GGGGGGDGDDDGGGGDGGGDPPGGDGGGGGDDDGDGGGGG",
+      "GGGGGGGGGDGGGGDDDGGPPPGDDDGGGGGDGGGGGGGG",
+      "GGGGGGGGGGGGGGGDGGGPPDGGDGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGGPPDGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGDGGGGGDPPDGGGGGDGGGGGGGGGGGG",
+      "GGGGGGGGDGGDDDGGGGGPPGGGGGDDDGGGDGGGGGGG",
+      "GGGGGGGDDDGGDGGGGGPPPGGGGGGDGGGDDDGGGGGG",
+      "GGGGGGGGDGGGGGGGGGPPPGGGGGGGGGGGDGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGPPGGGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGPPDGGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGPPDGGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGPPDGGGGGGGGGGGGGGGGGGG",
+      "GGGGGGGGGGGGGGGGGGPPPGGGGGGGGGGGGGGGGGGG"
+    ]
+  },
+  "playerSpawnCenter": {
+    "x": 0,
+    "z": 0,
+    "safeRadius": 10
+  },
+  "npcSpawnZones": [
+    {
+      "id": "spawn_north",
+      "x": 0,
+      "z": -35,
+      "radius": 4
+    },
+    {
+      "id": "spawn_east",
+      "x": 35,
+      "z": 0,
+      "radius": 4
+    },
+    {
+      "id": "spawn_south",
+      "x": 0,
+      "z": 35,
+      "radius": 4
+    },
+    {
+      "id": "spawn_west",
+      "x": -35,
+      "z": 0,
+      "radius": 4
+    }
+  ],
+  "noBuildZones": [
+    {
+      "id": "nbz_north",
+      "minX": -4,
+      "maxX": 4,
+      "minZ": -40,
+      "maxZ": -31
+    },
+    {
+      "id": "nbz_east",
+      "minX": 31,
+      "maxX": 40,
+      "minZ": -4,
+      "maxZ": 4
+    },
+    {
+      "id": "nbz_south",
+      "minX": -4,
+      "maxX": 4,
+      "minZ": 31,
+      "maxZ": 40
+    },
+    {
+      "id": "nbz_west",
+      "minX": -40,
+      "maxX": -31,
+      "minZ": -4,
+      "maxZ": 4
+    }
+  ],
+  "props": [
+    {
+      "id": "ruin_pillar_1",
+      "objectId": "ruin_pillar",
+      "x": 10.5,
+      "z": 10.5,
+      "rotationY": 0.15,
+      "scale": 1
+    },
+    {
+      "id": "ruin_pillar_2",
+      "objectId": "ruin_pillar",
+      "x": -10.5,
+      "z": 10.5,
+      "rotationY": 1.721,
+      "scale": 1
+    },
+    {
+      "id": "ruin_pillar_3",
+      "objectId": "ruin_pillar",
+      "x": -10.5,
+      "z": -10.5,
+      "rotationY": 3.292,
+      "scale": 1
+    },
+    {
+      "id": "ruin_pillar_4",
+      "objectId": "ruin_pillar",
+      "x": 10.5,
+      "z": -10.5,
+      "rotationY": 4.862,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_5",
+      "objectId": "border_cliff",
+      "x": -38,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_6",
+      "objectId": "border_cliff",
+      "x": -38,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_7",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": -38,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_8",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": -38,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_9",
+      "objectId": "border_cliff",
+      "x": -34,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_10",
+      "objectId": "border_cliff",
+      "x": -34,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_11",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": -34,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_12",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": -34,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_13",
+      "objectId": "border_cliff",
+      "x": -30,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_14",
+      "objectId": "border_cliff",
+      "x": -30,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_15",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": -30,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_16",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": -30,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_17",
+      "objectId": "border_cliff",
+      "x": -26,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_18",
+      "objectId": "border_cliff",
+      "x": -26,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_19",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": -26,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_20",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": -26,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_21",
+      "objectId": "border_cliff",
+      "x": -22,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_22",
+      "objectId": "border_cliff",
+      "x": -22,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_23",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": -22,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_24",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": -22,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_25",
+      "objectId": "border_cliff",
+      "x": -18,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_26",
+      "objectId": "border_cliff",
+      "x": -18,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_27",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": -18,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_28",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": -18,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_29",
+      "objectId": "border_cliff",
+      "x": -14,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_30",
+      "objectId": "border_cliff",
+      "x": -14,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_31",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": -14,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_32",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": -14,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_33",
+      "objectId": "border_cliff",
+      "x": -10,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_34",
+      "objectId": "border_cliff",
+      "x": -10,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_35",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": -10,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_36",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": -10,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_37",
+      "objectId": "border_cliff",
+      "x": -6,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_38",
+      "objectId": "border_cliff",
+      "x": -6,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_39",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": -6,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_40",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": -6,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_41",
+      "objectId": "border_cliff",
+      "x": -2,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_42",
+      "objectId": "border_cliff",
+      "x": -2,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_43",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": -2,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_44",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": -2,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_45",
+      "objectId": "border_cliff",
+      "x": 2,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_46",
+      "objectId": "border_cliff",
+      "x": 2,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_47",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": 2,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_48",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": 2,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_49",
+      "objectId": "border_cliff",
+      "x": 6,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_50",
+      "objectId": "border_cliff",
+      "x": 6,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_51",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": 6,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_52",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": 6,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_53",
+      "objectId": "border_cliff",
+      "x": 10,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_54",
+      "objectId": "border_cliff",
+      "x": 10,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_55",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": 10,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_56",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": 10,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_57",
+      "objectId": "border_cliff",
+      "x": 14,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_58",
+      "objectId": "border_cliff",
+      "x": 14,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_59",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": 14,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_60",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": 14,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_61",
+      "objectId": "border_cliff",
+      "x": 18,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_62",
+      "objectId": "border_cliff",
+      "x": 18,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_63",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": 18,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_64",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": 18,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_65",
+      "objectId": "border_cliff",
+      "x": 22,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_66",
+      "objectId": "border_cliff",
+      "x": 22,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_67",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": 22,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_68",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": 22,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_69",
+      "objectId": "border_cliff",
+      "x": 26,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_70",
+      "objectId": "border_cliff",
+      "x": 26,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_71",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": 26,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_72",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": 26,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_73",
+      "objectId": "border_cliff",
+      "x": 30,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_74",
+      "objectId": "border_cliff",
+      "x": 30,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_75",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": 30,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_76",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": 30,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_77",
+      "objectId": "border_cliff",
+      "x": 34,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_78",
+      "objectId": "border_cliff",
+      "x": 34,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_79",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": 34,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_80",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": 34,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_81",
+      "objectId": "border_cliff",
+      "x": 38,
+      "z": -40.8,
+      "rotationY": 0,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_82",
+      "objectId": "border_cliff",
+      "x": 38,
+      "z": 40.8,
+      "rotationY": 3.142,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_83",
+      "objectId": "border_cliff",
+      "x": -40.8,
+      "z": 38,
+      "rotationY": 1.571,
+      "scale": 1
+    },
+    {
+      "id": "border_cliff_84",
+      "objectId": "border_cliff",
+      "x": 40.8,
+      "z": 38,
+      "rotationY": -1.571,
+      "scale": 1
+    },
+    {
+      "id": "tree_pine_85",
+      "objectId": "tree_pine",
+      "x": -48.64,
+      "z": -52.94,
+      "rotationY": 4.789,
+      "scale": 1.01
+    },
+    {
+      "id": "tree_olive_86",
+      "objectId": "tree_olive",
+      "x": -40.35,
+      "z": -47.14,
+      "rotationY": 5.082,
+      "scale": 1.1
+    },
+    {
+      "id": "tree_pine_87",
+      "objectId": "tree_pine",
+      "x": -32.52,
+      "z": -45.62,
+      "rotationY": 4.787,
+      "scale": 1.16
+    },
+    {
+      "id": "tree_olive_88",
+      "objectId": "tree_olive",
+      "x": -22.16,
+      "z": -50.99,
+      "rotationY": 1.476,
+      "scale": 1.1
+    },
+    {
+      "id": "tree_pine_89",
+      "objectId": "tree_pine",
+      "x": -13.04,
+      "z": -51.5,
+      "rotationY": 4.568,
+      "scale": 1.16
+    },
+    {
+      "id": "tree_olive_90",
+      "objectId": "tree_olive",
+      "x": -3.22,
+      "z": -52.05,
+      "rotationY": 4.762,
+      "scale": 1.17
+    },
+    {
+      "id": "tree_pine_91",
+      "objectId": "tree_pine",
+      "x": 4.86,
+      "z": -50.25,
+      "rotationY": 2.55,
+      "scale": 0.99
+    },
+    {
+      "id": "tree_olive_92",
+      "objectId": "tree_olive",
+      "x": 15.38,
+      "z": -49.32,
+      "rotationY": 2.945,
+      "scale": 1.02
+    },
+    {
+      "id": "tree_pine_93",
+      "objectId": "tree_pine",
+      "x": 22.6,
+      "z": -55.72,
+      "rotationY": 2.583,
+      "scale": 1.25
+    },
+    {
+      "id": "tree_olive_94",
+      "objectId": "tree_olive",
+      "x": 34.08,
+      "z": -52.76,
+      "rotationY": 5.893,
+      "scale": 1.17
+    },
+    {
+      "id": "tree_pine_95",
+      "objectId": "tree_pine",
+      "x": 40.63,
+      "z": -56.47,
+      "rotationY": 6.219,
+      "scale": 1.26
+    },
+    {
+      "id": "tree_olive_96",
+      "objectId": "tree_olive",
+      "x": 50.21,
+      "z": -48.92,
+      "rotationY": 2.054,
+      "scale": 1.06
+    },
+    {
+      "id": "tree_olive_97",
+      "objectId": "tree_olive",
+      "x": -49.45,
+      "z": 48,
+      "rotationY": 1.013,
+      "scale": 0.99
+    },
+    {
+      "id": "tree_pine_98",
+      "objectId": "tree_pine",
+      "x": -40.95,
+      "z": 48.88,
+      "rotationY": 1.764,
+      "scale": 1.16
+    },
+    {
+      "id": "tree_olive_99",
+      "objectId": "tree_olive",
+      "x": -30.2,
+      "z": 48.97,
+      "rotationY": 0.554,
+      "scale": 1.12
+    },
+    {
+      "id": "tree_pine_100",
+      "objectId": "tree_pine",
+      "x": -22.49,
+      "z": 47.61,
+      "rotationY": 0.718,
+      "scale": 1.2
+    },
+    {
+      "id": "tree_olive_101",
+      "objectId": "tree_olive",
+      "x": -13.57,
+      "z": 56.21,
+      "rotationY": 3.313,
+      "scale": 1.23
+    },
+    {
+      "id": "tree_pine_102",
+      "objectId": "tree_pine",
+      "x": -4.9,
+      "z": 53.53,
+      "rotationY": 4.547,
+      "scale": 1.21
+    },
+    {
+      "id": "tree_olive_103",
+      "objectId": "tree_olive",
+      "x": 5.74,
+      "z": 55.19,
+      "rotationY": 5.11,
+      "scale": 1.12
+    },
+    {
+      "id": "tree_pine_104",
+      "objectId": "tree_pine",
+      "x": 14.14,
+      "z": 49.36,
+      "rotationY": 3.206,
+      "scale": 1.18
+    },
+    {
+      "id": "tree_olive_105",
+      "objectId": "tree_olive",
+      "x": 23.18,
+      "z": 54.99,
+      "rotationY": 3.888,
+      "scale": 1.24
+    },
+    {
+      "id": "tree_pine_106",
+      "objectId": "tree_pine",
+      "x": 34.14,
+      "z": 46.06,
+      "rotationY": 4.708,
+      "scale": 1.02
+    },
+    {
+      "id": "tree_olive_107",
+      "objectId": "tree_olive",
+      "x": 41,
+      "z": 54.7,
+      "rotationY": 2.791,
+      "scale": 1.08
+    },
+    {
+      "id": "tree_pine_108",
+      "objectId": "tree_pine",
+      "x": 51.89,
+      "z": 47.09,
+      "rotationY": 1.17,
+      "scale": 1.2
+    },
+    {
+      "id": "tree_pine_109",
+      "objectId": "tree_pine",
+      "x": -47.5,
+      "z": -48.57,
+      "rotationY": 3.335,
+      "scale": 1.19
+    },
+    {
+      "id": "tree_olive_110",
+      "objectId": "tree_olive",
+      "x": -53.58,
+      "z": -41.15,
+      "rotationY": 4.572,
+      "scale": 1.05
+    },
+    {
+      "id": "tree_pine_111",
+      "objectId": "tree_pine",
+      "x": -53.83,
+      "z": -30.68,
+      "rotationY": 2.263,
+      "scale": 1.24
+    },
+    {
+      "id": "tree_olive_112",
+      "objectId": "tree_olive",
+      "x": -52.33,
+      "z": -22.28,
+      "rotationY": 5.724,
+      "scale": 1.11
+    },
+    {
+      "id": "tree_pine_113",
+      "objectId": "tree_pine",
+      "x": -55.53,
+      "z": -14.51,
+      "rotationY": 1.927,
+      "scale": 1.05
+    },
+    {
+      "id": "tree_olive_114",
+      "objectId": "tree_olive",
+      "x": -49.35,
+      "z": -5.11,
+      "rotationY": 1.58,
+      "scale": 0.96
+    },
+    {
+      "id": "tree_pine_115",
+      "objectId": "tree_pine",
+      "x": -52.48,
+      "z": 5.54,
+      "rotationY": 1.323,
+      "scale": 1.08
+    },
+    {
+      "id": "tree_olive_116",
+      "objectId": "tree_olive",
+      "x": -51.93,
+      "z": 15.38,
+      "rotationY": 4.147,
+      "scale": 1.26
+    },
+    {
+      "id": "tree_pine_117",
+      "objectId": "tree_pine",
+      "x": -55.71,
+      "z": 22.27,
+      "rotationY": 1.138,
+      "scale": 1.26
+    },
+    {
+      "id": "tree_olive_118",
+      "objectId": "tree_olive",
+      "x": -54.36,
+      "z": 33.92,
+      "rotationY": 1.838,
+      "scale": 1.21
+    },
+    {
+      "id": "tree_pine_119",
+      "objectId": "tree_pine",
+      "x": -56.63,
+      "z": 40.78,
+      "rotationY": 3.041,
+      "scale": 1.13
+    },
+    {
+      "id": "tree_olive_120",
+      "objectId": "tree_olive",
+      "x": -51.86,
+      "z": 50.27,
+      "rotationY": 5.884,
+      "scale": 0.97
+    },
+    {
+      "id": "tree_olive_121",
+      "objectId": "tree_olive",
+      "x": 47.46,
+      "z": -49.56,
+      "rotationY": 6.274,
+      "scale": 1.21
+    },
+    {
+      "id": "tree_pine_122",
+      "objectId": "tree_pine",
+      "x": 51.55,
+      "z": -41.65,
+      "rotationY": 1.014,
+      "scale": 1.21
+    },
+    {
+      "id": "tree_olive_123",
+      "objectId": "tree_olive",
+      "x": 52.47,
+      "z": -30.67,
+      "rotationY": 2.092,
+      "scale": 1.27
+    },
+    {
+      "id": "tree_pine_124",
+      "objectId": "tree_pine",
+      "x": 47.87,
+      "z": -21.53,
+      "rotationY": 4.951,
+      "scale": 1.22
+    },
+    {
+      "id": "tree_olive_125",
+      "objectId": "tree_olive",
+      "x": 46.29,
+      "z": -13.27,
+      "rotationY": 2.759,
+      "scale": 1.26
+    },
+    {
+      "id": "tree_pine_126",
+      "objectId": "tree_pine",
+      "x": 55.43,
+      "z": -4.11,
+      "rotationY": 2.233,
+      "scale": 1.05
+    },
+    {
+      "id": "tree_olive_127",
+      "objectId": "tree_olive",
+      "x": 51.22,
+      "z": 4.68,
+      "rotationY": 2.249,
+      "scale": 0.97
+    },
+    {
+      "id": "tree_pine_128",
+      "objectId": "tree_pine",
+      "x": 47.97,
+      "z": 13.55,
+      "rotationY": 6.192,
+      "scale": 1.25
+    },
+    {
+      "id": "tree_olive_129",
+      "objectId": "tree_olive",
+      "x": 54.39,
+      "z": 23.96,
+      "rotationY": 0.871,
+      "scale": 1.16
+    },
+    {
+      "id": "tree_pine_130",
+      "objectId": "tree_pine",
+      "x": 47.73,
+      "z": 34.22,
+      "rotationY": 4.383,
+      "scale": 1.06
+    },
+    {
+      "id": "tree_olive_131",
+      "objectId": "tree_olive",
+      "x": 47.65,
+      "z": 43.38,
+      "rotationY": 5.041,
+      "scale": 1.26
+    },
+    {
+      "id": "tree_pine_132",
+      "objectId": "tree_pine",
+      "x": 45.63,
+      "z": 52.45,
+      "rotationY": 1.594,
+      "scale": 1.08
+    },
+    {
+      "id": "stone_path_slab_133",
+      "objectId": "stone_path_slab",
+      "x": 0.7,
+      "z": -8.5,
+      "rotationY": 1.384,
+      "scale": 1.04
+    },
+    {
+      "id": "stone_path_slab_134",
+      "objectId": "stone_path_slab",
+      "x": 8.5,
+      "z": 0.16,
+      "rotationY": 2.021,
+      "scale": 1.05
+    },
+    {
+      "id": "stone_path_slab_135",
+      "objectId": "stone_path_slab",
+      "x": 0.2,
+      "z": 8.5,
+      "rotationY": 4.114,
+      "scale": 0.98
+    },
+    {
+      "id": "stone_path_slab_136",
+      "objectId": "stone_path_slab",
+      "x": -8.5,
+      "z": -0.27,
+      "rotationY": 3.061,
+      "scale": 0.92
+    },
+    {
+      "id": "stone_path_slab_137",
+      "objectId": "stone_path_slab",
+      "x": 0.42,
+      "z": -13.5,
+      "rotationY": 3.263,
+      "scale": 1.04
+    },
+    {
+      "id": "stone_path_slab_138",
+      "objectId": "stone_path_slab",
+      "x": 13.5,
+      "z": 0.16,
+      "rotationY": 6.132,
+      "scale": 0.95
+    },
+    {
+      "id": "stone_path_slab_139",
+      "objectId": "stone_path_slab",
+      "x": -0.5,
+      "z": 13.5,
+      "rotationY": 1.597,
+      "scale": 1.11
+    },
+    {
+      "id": "stone_path_slab_140",
+      "objectId": "stone_path_slab",
+      "x": -13.5,
+      "z": 0.63,
+      "rotationY": 5.344,
+      "scale": 1.03
+    },
+    {
+      "id": "stone_path_slab_141",
+      "objectId": "stone_path_slab",
+      "x": 0.58,
+      "z": -18.5,
+      "rotationY": 4.931,
+      "scale": 1.09
+    },
+    {
+      "id": "stone_path_slab_142",
+      "objectId": "stone_path_slab",
+      "x": 18.5,
+      "z": 0.47,
+      "rotationY": 5.29,
+      "scale": 1.03
+    },
+    {
+      "id": "stone_path_slab_143",
+      "objectId": "stone_path_slab",
+      "x": 0.05,
+      "z": 18.5,
+      "rotationY": 4.905,
+      "scale": 0.96
+    },
+    {
+      "id": "stone_path_slab_144",
+      "objectId": "stone_path_slab",
+      "x": -18.5,
+      "z": -0.45,
+      "rotationY": 5.062,
+      "scale": 1
+    },
+    {
+      "id": "stone_path_slab_145",
+      "objectId": "stone_path_slab",
+      "x": -0.39,
+      "z": -24,
+      "rotationY": 4.365,
+      "scale": 1.01
+    },
+    {
+      "id": "stone_path_slab_146",
+      "objectId": "stone_path_slab",
+      "x": 24,
+      "z": -0.05,
+      "rotationY": 6.244,
+      "scale": 1
+    },
+    {
+      "id": "stone_path_slab_147",
+      "objectId": "stone_path_slab",
+      "x": -0.16,
+      "z": 24,
+      "rotationY": 3.82,
+      "scale": 1.1
+    },
+    {
+      "id": "stone_path_slab_148",
+      "objectId": "stone_path_slab",
+      "x": -24,
+      "z": 0.55,
+      "rotationY": 4.413,
+      "scale": 0.92
+    },
+    {
+      "id": "stone_path_slab_149",
+      "objectId": "stone_path_slab",
+      "x": 0.36,
+      "z": -29,
+      "rotationY": 3.072,
+      "scale": 1.12
+    },
+    {
+      "id": "stone_path_slab_150",
+      "objectId": "stone_path_slab",
+      "x": 29,
+      "z": 0.68,
+      "rotationY": 0.39,
+      "scale": 1.06
+    },
+    {
+      "id": "stone_path_slab_151",
+      "objectId": "stone_path_slab",
+      "x": 0.29,
+      "z": 29,
+      "rotationY": 0.994,
+      "scale": 0.95
+    },
+    {
+      "id": "stone_path_slab_152",
+      "objectId": "stone_path_slab",
+      "x": -29,
+      "z": -0.46,
+      "rotationY": 0.893,
+      "scale": 0.98
+    },
+    {
+      "id": "stone_path_slab_153",
+      "objectId": "stone_path_slab",
+      "x": 6.17,
+      "z": 0.62,
+      "rotationY": 0.6,
+      "scale": 0.98
+    },
+    {
+      "id": "stone_path_slab_154",
+      "objectId": "stone_path_slab",
+      "x": 6.43,
+      "z": 3.45,
+      "rotationY": 0.993,
+      "scale": 0.94
+    },
+    {
+      "id": "stone_path_slab_155",
+      "objectId": "stone_path_slab",
+      "x": 3.92,
+      "z": 4.8,
+      "rotationY": 1.385,
+      "scale": 0.86
+    },
+    {
+      "id": "stone_path_slab_156",
+      "objectId": "stone_path_slab",
+      "x": 2.11,
+      "z": 6.99,
+      "rotationY": 1.778,
+      "scale": 0.88
+    },
+    {
+      "id": "stone_path_slab_157",
+      "objectId": "stone_path_slab",
+      "x": -0.62,
+      "z": 6.17,
+      "rotationY": 2.171,
+      "scale": 1.02
+    },
+    {
+      "id": "stone_path_slab_158",
+      "objectId": "stone_path_slab",
+      "x": -3.45,
+      "z": 6.43,
+      "rotationY": 2.563,
+      "scale": 0.99
+    },
+    {
+      "id": "stone_path_slab_159",
+      "objectId": "stone_path_slab",
+      "x": -4.8,
+      "z": 3.92,
+      "rotationY": 2.956,
+      "scale": 0.93
+    },
+    {
+      "id": "stone_path_slab_160",
+      "objectId": "stone_path_slab",
+      "x": -6.99,
+      "z": 2.11,
+      "rotationY": 3.349,
+      "scale": 0.85
+    },
+    {
+      "id": "stone_path_slab_161",
+      "objectId": "stone_path_slab",
+      "x": -6.17,
+      "z": -0.62,
+      "rotationY": 3.742,
+      "scale": 1.04
+    },
+    {
+      "id": "stone_path_slab_162",
+      "objectId": "stone_path_slab",
+      "x": -6.43,
+      "z": -3.45,
+      "rotationY": 4.134,
+      "scale": 0.95
+    },
+    {
+      "id": "stone_path_slab_163",
+      "objectId": "stone_path_slab",
+      "x": -3.92,
+      "z": -4.8,
+      "rotationY": 4.527,
+      "scale": 1.03
+    },
+    {
+      "id": "stone_path_slab_164",
+      "objectId": "stone_path_slab",
+      "x": -2.11,
+      "z": -6.99,
+      "rotationY": 4.92,
+      "scale": 0.86
+    },
+    {
+      "id": "stone_path_slab_165",
+      "objectId": "stone_path_slab",
+      "x": 0.62,
+      "z": -6.17,
+      "rotationY": 5.312,
+      "scale": 0.96
+    },
+    {
+      "id": "stone_path_slab_166",
+      "objectId": "stone_path_slab",
+      "x": 3.45,
+      "z": -6.43,
+      "rotationY": 5.705,
+      "scale": 0.92
+    },
+    {
+      "id": "stone_path_slab_167",
+      "objectId": "stone_path_slab",
+      "x": 4.8,
+      "z": -3.92,
+      "rotationY": 6.098,
+      "scale": 0.85
+    },
+    {
+      "id": "stone_path_slab_168",
+      "objectId": "stone_path_slab",
+      "x": 6.99,
+      "z": -2.11,
+      "rotationY": 6.49,
+      "scale": 1.02
+    },
+    {
+      "id": "olive_shrub_169",
+      "objectId": "olive_shrub",
+      "x": 26.58,
+      "z": 29.58,
+      "rotationY": 5.102,
+      "scale": 1.04
+    },
+    {
+      "id": "olive_shrub_170",
+      "objectId": "olive_shrub",
+      "x": -26.69,
+      "z": 9.66,
+      "rotationY": 4.06,
+      "scale": 0.99
+    },
+    {
+      "id": "olive_shrub_171",
+      "objectId": "olive_shrub",
+      "x": -18.82,
+      "z": -33.86,
+      "rotationY": 4.44,
+      "scale": 0.99
+    },
+    {
+      "id": "olive_shrub_172",
+      "objectId": "olive_shrub",
+      "x": 34.76,
+      "z": -34.22,
+      "rotationY": 1.967,
+      "scale": 1.08
+    },
+    {
+      "id": "olive_shrub_173",
+      "objectId": "olive_shrub",
+      "x": 34.56,
+      "z": 11.94,
+      "rotationY": 3.1,
+      "scale": 1.18
+    },
+    {
+      "id": "olive_shrub_174",
+      "objectId": "olive_shrub",
+      "x": -28.74,
+      "z": 33.48,
+      "rotationY": 0.763,
+      "scale": 0.89
+    },
+    {
+      "id": "olive_shrub_175",
+      "objectId": "olive_shrub",
+      "x": -14.47,
+      "z": -15.19,
+      "rotationY": 1.682,
+      "scale": 0.95
+    },
+    {
+      "id": "olive_shrub_176",
+      "objectId": "olive_shrub",
+      "x": 20.28,
+      "z": -7.09,
+      "rotationY": 2.971,
+      "scale": 0.98
+    },
+    {
+      "id": "olive_shrub_177",
+      "objectId": "olive_shrub",
+      "x": 6.95,
+      "z": 13.22,
+      "rotationY": 4.447,
+      "scale": 0.97
+    },
+    {
+      "id": "olive_shrub_178",
+      "objectId": "olive_shrub",
+      "x": -14.8,
+      "z": 21,
+      "rotationY": 0.186,
+      "scale": 1.09
+    },
+    {
+      "id": "olive_shrub_179",
+      "objectId": "olive_shrub",
+      "x": -14.47,
+      "z": -13.32,
+      "rotationY": 2.196,
+      "scale": 0.98
+    },
+    {
+      "id": "olive_shrub_180",
+      "objectId": "olive_shrub",
+      "x": 17.88,
+      "z": -16.3,
+      "rotationY": 5.619,
+      "scale": 1.08
+    },
+    {
+      "id": "olive_shrub_181",
+      "objectId": "olive_shrub",
+      "x": 10.05,
+      "z": 24.09,
+      "rotationY": 5.467,
+      "scale": 1.09
+    },
+    {
+      "id": "olive_shrub_182",
+      "objectId": "olive_shrub",
+      "x": -30.16,
+      "z": 7.37,
+      "rotationY": 5.544,
+      "scale": 1.09
+    },
+    {
+      "id": "olive_shrub_183",
+      "objectId": "olive_shrub",
+      "x": -12.05,
+      "z": -14.15,
+      "rotationY": 3.355,
+      "scale": 1.12
+    },
+    {
+      "id": "olive_shrub_184",
+      "objectId": "olive_shrub",
+      "x": 22.54,
+      "z": -17.41,
+      "rotationY": 0.635,
+      "scale": 0.94
+    },
+    {
+      "id": "olive_shrub_185",
+      "objectId": "olive_shrub",
+      "x": 28.61,
+      "z": 34.71,
+      "rotationY": 1.587,
+      "scale": 0.99
+    },
+    {
+      "id": "olive_shrub_186",
+      "objectId": "olive_shrub",
+      "x": -14.59,
+      "z": 13.67,
+      "rotationY": 0.157,
+      "scale": 0.82
+    },
+    {
+      "id": "olive_shrub_187",
+      "objectId": "olive_shrub",
+      "x": -16.07,
+      "z": -11.54,
+      "rotationY": 1.324,
+      "scale": 1.04
+    },
+    {
+      "id": "olive_shrub_188",
+      "objectId": "olive_shrub",
+      "x": 12.61,
+      "z": -14.12,
+      "rotationY": 4.223,
+      "scale": 0.98
+    },
+    {
+      "id": "olive_shrub_189",
+      "objectId": "olive_shrub",
+      "x": 26.16,
+      "z": 7.95,
+      "rotationY": 0.578,
+      "scale": 0.82
+    },
+    {
+      "id": "olive_shrub_190",
+      "objectId": "olive_shrub",
+      "x": -29.08,
+      "z": 32.78,
+      "rotationY": 4.124,
+      "scale": 0.9
+    },
+    {
+      "id": "olive_shrub_191",
+      "objectId": "olive_shrub",
+      "x": -28.44,
+      "z": -16.55,
+      "rotationY": 4.432,
+      "scale": 0.82
+    },
+    {
+      "id": "olive_shrub_192",
+      "objectId": "olive_shrub",
+      "x": 35.84,
+      "z": -10.9,
+      "rotationY": 0.125,
+      "scale": 0.94
+    },
+    {
+      "id": "olive_shrub_193",
+      "objectId": "olive_shrub",
+      "x": 19.37,
+      "z": 6.03,
+      "rotationY": 1.514,
+      "scale": 1.11
+    },
+    {
+      "id": "olive_shrub_194",
+      "objectId": "olive_shrub",
+      "x": -24.79,
+      "z": 24.91,
+      "rotationY": 3.833,
+      "scale": 1.03
+    },
+    {
+      "id": "olive_shrub_195",
+      "objectId": "olive_shrub",
+      "x": 35.68,
+      "z": 20.25,
+      "rotationY": 6.113,
+      "scale": 0.84
+    },
+    {
+      "id": "olive_shrub_196",
+      "objectId": "olive_shrub",
+      "x": -26.85,
+      "z": 23.11,
+      "rotationY": 4.692,
+      "scale": 1
+    },
+    {
+      "id": "grass_tuft_197",
+      "objectId": "grass_tuft",
+      "x": 12.82,
+      "z": 24.18,
+      "rotationY": 3.662,
+      "scale": 0.92
+    },
+    {
+      "id": "grass_tuft_198",
+      "objectId": "grass_tuft",
+      "x": -14.73,
+      "z": 10.97,
+      "rotationY": 1.681,
+      "scale": 0.92
+    },
+    {
+      "id": "grass_tuft_199",
+      "objectId": "grass_tuft",
+      "x": -11.33,
+      "z": -12.17,
+      "rotationY": 0.517,
+      "scale": 1.14
+    },
+    {
+      "id": "grass_tuft_200",
+      "objectId": "grass_tuft",
+      "x": 18.35,
+      "z": 8.32,
+      "rotationY": 3.584,
+      "scale": 1.17
+    },
+    {
+      "id": "grass_tuft_201",
+      "objectId": "grass_tuft",
+      "x": -15.51,
+      "z": 32.27,
+      "rotationY": 4.792,
+      "scale": 0.87
+    },
+    {
+      "id": "grass_tuft_202",
+      "objectId": "grass_tuft",
+      "x": -16.16,
+      "z": -31.97,
+      "rotationY": 2.991,
+      "scale": 1.18
+    },
+    {
+      "id": "grass_tuft_203",
+      "objectId": "grass_tuft",
+      "x": 23.5,
+      "z": -20.26,
+      "rotationY": 6.062,
+      "scale": 1.02
+    },
+    {
+      "id": "grass_tuft_204",
+      "objectId": "grass_tuft",
+      "x": 32.56,
+      "z": 21.24,
+      "rotationY": 5.43,
+      "scale": 0.98
+    },
+    {
+      "id": "grass_tuft_205",
+      "objectId": "grass_tuft",
+      "x": -21.92,
+      "z": 15.8,
+      "rotationY": 1.281,
+      "scale": 0.93
+    },
+    {
+      "id": "grass_tuft_206",
+      "objectId": "grass_tuft",
+      "x": -19.89,
+      "z": -7.75,
+      "rotationY": 2.234,
+      "scale": 1.23
+    },
+    {
+      "id": "grass_tuft_207",
+      "objectId": "grass_tuft",
+      "x": 29.52,
+      "z": -16.97,
+      "rotationY": 4.408,
+      "scale": 0.82
+    },
+    {
+      "id": "grass_tuft_208",
+      "objectId": "grass_tuft",
+      "x": 24.15,
+      "z": 17.86,
+      "rotationY": 3.959,
+      "scale": 0.82
+    },
+    {
+      "id": "grass_tuft_209",
+      "objectId": "grass_tuft",
+      "x": -15.41,
+      "z": 30.32,
+      "rotationY": 5.388,
+      "scale": 1.22
+    },
+    {
+      "id": "grass_tuft_210",
+      "objectId": "grass_tuft",
+      "x": -9.83,
+      "z": -21.56,
+      "rotationY": 4.286,
+      "scale": 1.15
+    },
+    {
+      "id": "grass_tuft_211",
+      "objectId": "grass_tuft",
+      "x": 26.74,
+      "z": -8.27,
+      "rotationY": 1.043,
+      "scale": 1.1
+    },
+    {
+      "id": "grass_tuft_212",
+      "objectId": "grass_tuft",
+      "x": 20.72,
+      "z": 32.72,
+      "rotationY": 2.38,
+      "scale": 1.17
+    },
+    {
+      "id": "grass_tuft_213",
+      "objectId": "grass_tuft",
+      "x": -31.52,
+      "z": -32.04,
+      "rotationY": 4.564,
+      "scale": 0.94
+    },
+    {
+      "id": "grass_tuft_214",
+      "objectId": "grass_tuft",
+      "x": 29.36,
+      "z": -17.82,
+      "rotationY": 4.079,
+      "scale": 1.17
+    },
+    {
+      "id": "grass_tuft_215",
+      "objectId": "grass_tuft",
+      "x": 18.24,
+      "z": 18.81,
+      "rotationY": 2.306,
+      "scale": 1.16
+    },
+    {
+      "id": "grass_tuft_216",
+      "objectId": "grass_tuft",
+      "x": -35.8,
+      "z": 6.74,
+      "rotationY": 5.35,
+      "scale": 0.97
+    },
+    {
+      "id": "grass_tuft_217",
+      "objectId": "grass_tuft",
+      "x": -35.3,
+      "z": -6.61,
+      "rotationY": 2.08,
+      "scale": 1.07
+    },
+    {
+      "id": "grass_tuft_218",
+      "objectId": "grass_tuft",
+      "x": 25.24,
+      "z": -35.06,
+      "rotationY": 3.758,
+      "scale": 1.21
+    },
+    {
+      "id": "grass_tuft_219",
+      "objectId": "grass_tuft",
+      "x": 14.75,
+      "z": 18.86,
+      "rotationY": 3.653,
+      "scale": 0.83
+    },
+    {
+      "id": "grass_tuft_220",
+      "objectId": "grass_tuft",
+      "x": -10.44,
+      "z": 24.75,
+      "rotationY": 2.659,
+      "scale": 1.13
+    },
+    {
+      "id": "grass_tuft_221",
+      "objectId": "grass_tuft",
+      "x": -9.38,
+      "z": -11.77,
+      "rotationY": 5.229,
+      "scale": 1.18
+    },
+    {
+      "id": "grass_tuft_222",
+      "objectId": "grass_tuft",
+      "x": 19.52,
+      "z": -21.22,
+      "rotationY": 3.849,
+      "scale": 1.08
+    },
+    {
+      "id": "grass_tuft_223",
+      "objectId": "grass_tuft",
+      "x": 26.25,
+      "z": 34.26,
+      "rotationY": 0.84,
+      "scale": 1.07
+    },
+    {
+      "id": "grass_tuft_224",
+      "objectId": "grass_tuft",
+      "x": -28.93,
+      "z": 18.46,
+      "rotationY": 3.824,
+      "scale": 1.07
+    },
+    {
+      "id": "grass_tuft_225",
+      "objectId": "grass_tuft",
+      "x": -32.39,
+      "z": -11.63,
+      "rotationY": 3.008,
+      "scale": 1.06
+    },
+    {
+      "id": "grass_tuft_226",
+      "objectId": "grass_tuft",
+      "x": 20.49,
+      "z": -21.95,
+      "rotationY": 4.374,
+      "scale": 1.12
+    },
+    {
+      "id": "grass_tuft_227",
+      "objectId": "grass_tuft",
+      "x": 33.58,
+      "z": 27.68,
+      "rotationY": 1.644,
+      "scale": 1.05
+    },
+    {
+      "id": "grass_tuft_228",
+      "objectId": "grass_tuft",
+      "x": -35.97,
+      "z": 28.62,
+      "rotationY": 1.78,
+      "scale": 1.16
+    },
+    {
+      "id": "grass_tuft_229",
+      "objectId": "grass_tuft",
+      "x": -12.92,
+      "z": -19.33,
+      "rotationY": 3.235,
+      "scale": 1.14
+    },
+    {
+      "id": "grass_tuft_230",
+      "objectId": "grass_tuft",
+      "x": 14.07,
+      "z": -15.82,
+      "rotationY": 3.85,
+      "scale": 1.01
+    },
+    {
+      "id": "grass_tuft_231",
+      "objectId": "grass_tuft",
+      "x": 13.37,
+      "z": 31.71,
+      "rotationY": 5.311,
+      "scale": 1.18
+    },
+    {
+      "id": "grass_tuft_232",
+      "objectId": "grass_tuft",
+      "x": -35.99,
+      "z": 35.77,
+      "rotationY": 1.736,
+      "scale": 1.15
+    },
+    {
+      "id": "grass_tuft_233",
+      "objectId": "grass_tuft",
+      "x": -35.99,
+      "z": -30.95,
+      "rotationY": 3.086,
+      "scale": 0.84
+    },
+    {
+      "id": "grass_tuft_234",
+      "objectId": "grass_tuft",
+      "x": 20.55,
+      "z": -29.27,
+      "rotationY": 1.104,
+      "scale": 1.01
+    },
+    {
+      "id": "grass_tuft_235",
+      "objectId": "grass_tuft",
+      "x": -27.59,
+      "z": 31.8,
+      "rotationY": 2.34,
+      "scale": 0.91
+    },
+    {
+      "id": "grass_tuft_236",
+      "objectId": "grass_tuft",
+      "x": -18.5,
+      "z": -10.4,
+      "rotationY": 1.22,
+      "scale": 0.89
+    },
+    {
+      "id": "grass_tuft_237",
+      "objectId": "grass_tuft",
+      "x": 29.59,
+      "z": -31.08,
+      "rotationY": 0.26,
+      "scale": 1.1
+    },
+    {
+      "id": "grass_tuft_238",
+      "objectId": "grass_tuft",
+      "x": -34.85,
+      "z": 16.95,
+      "rotationY": 2.515,
+      "scale": 1.2
+    },
+    {
+      "id": "grass_tuft_239",
+      "objectId": "grass_tuft",
+      "x": -13.11,
+      "z": -15.09,
+      "rotationY": 3.6,
+      "scale": 1.02
+    },
+    {
+      "id": "grass_tuft_240",
+      "objectId": "grass_tuft",
+      "x": 9.75,
+      "z": -30.01,
+      "rotationY": 3.09,
+      "scale": 0.88
+    },
+    {
+      "id": "grass_tuft_241",
+      "objectId": "grass_tuft",
+      "x": 6.26,
+      "z": 32.66,
+      "rotationY": 3.267,
+      "scale": 0.93
+    },
+    {
+      "id": "grass_tuft_242",
+      "objectId": "grass_tuft",
+      "x": -35.4,
+      "z": 36.45,
+      "rotationY": 4.624,
+      "scale": 1.03
+    },
+    {
+      "id": "grass_tuft_243",
+      "objectId": "grass_tuft",
+      "x": -19.07,
+      "z": -12.59,
+      "rotationY": 5.649,
+      "scale": 1.03
+    },
+    {
+      "id": "grass_tuft_244",
+      "objectId": "grass_tuft",
+      "x": 11.55,
+      "z": -5.75,
+      "rotationY": 5.549,
+      "scale": 0.92
+    },
+    {
+      "id": "grass_tuft_245",
+      "objectId": "grass_tuft",
+      "x": 9.99,
+      "z": 12.48,
+      "rotationY": 3.141,
+      "scale": 0.92
+    },
+    {
+      "id": "grass_tuft_246",
+      "objectId": "grass_tuft",
+      "x": -22.57,
+      "z": 36.49,
+      "rotationY": 4.03,
+      "scale": 1.08
+    },
+    {
+      "id": "grass_tuft_247",
+      "objectId": "grass_tuft",
+      "x": -18.19,
+      "z": -30.83,
+      "rotationY": 2.514,
+      "scale": 1.2
+    },
+    {
+      "id": "grass_tuft_248",
+      "objectId": "grass_tuft",
+      "x": 18.5,
+      "z": -7.74,
+      "rotationY": 0.897,
+      "scale": 1.03
+    },
+    {
+      "id": "grass_tuft_249",
+      "objectId": "grass_tuft",
+      "x": 28.37,
+      "z": 5.49,
+      "rotationY": 4.648,
+      "scale": 1.01
+    },
+    {
+      "id": "grass_tuft_250",
+      "objectId": "grass_tuft",
+      "x": -5.06,
+      "z": 20.58,
+      "rotationY": 2.293,
+      "scale": 1.21
+    },
+    {
+      "id": "grass_tuft_251",
+      "objectId": "grass_tuft",
+      "x": -5.72,
+      "z": -32.07,
+      "rotationY": 4.475,
+      "scale": 1.04
+    },
+    {
+      "id": "grass_tuft_252",
+      "objectId": "grass_tuft",
+      "x": 25.36,
+      "z": -31.51,
+      "rotationY": 4.419,
+      "scale": 0.84
+    },
+    {
+      "id": "grass_tuft_253",
+      "objectId": "grass_tuft",
+      "x": 24.61,
+      "z": 20.05,
+      "rotationY": 2.592,
+      "scale": 0.86
+    },
+    {
+      "id": "grass_tuft_254",
+      "objectId": "grass_tuft",
+      "x": -20.1,
+      "z": 27.4,
+      "rotationY": 2.659,
+      "scale": 1.14
+    },
+    {
+      "id": "grass_tuft_255",
+      "objectId": "grass_tuft",
+      "x": -24.27,
+      "z": -21.89,
+      "rotationY": 1.001,
+      "scale": 1.02
+    },
+    {
+      "id": "grass_tuft_256",
+      "objectId": "grass_tuft",
+      "x": 26.91,
+      "z": -16.77,
+      "rotationY": 6.008,
+      "scale": 1.18
+    }
+  ],
+  "resources": [
+    {
+      "id": "res_1",
+      "resourceType": "wood",
+      "objectId": "tree_pine",
+      "x": 14,
+      "z": 9,
+      "rotationY": 0,
+      "scale": 1.06,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_2",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": 9,
+      "z": 16,
+      "rotationY": 0.87,
+      "scale": 1.04,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_3",
+      "resourceType": "wood",
+      "objectId": "tree_pine",
+      "x": 22,
+      "z": 14,
+      "rotationY": 1.74,
+      "scale": 1.1,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_4",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": 15,
+      "z": 24,
+      "rotationY": 2.61,
+      "scale": 1.07,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_5",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": 28,
+      "z": 13,
+      "rotationY": 3.48,
+      "scale": 0.91,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_6",
+      "resourceType": "wood",
+      "objectId": "tree_olive",
+      "x": 24,
+      "z": 27,
+      "rotationY": 4.35,
+      "scale": 1.06,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_7",
+      "resourceType": "wood",
+      "objectId": "tree_olive",
+      "x": -14,
+      "z": 9,
+      "rotationY": 1.57,
+      "scale": 1.07,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_8",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": -9,
+      "z": 16,
+      "rotationY": 2.44,
+      "scale": 1,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_9",
+      "resourceType": "wood",
+      "objectId": "tree_pine",
+      "x": -22,
+      "z": 14,
+      "rotationY": 3.31,
+      "scale": 1.08,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_10",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": -15,
+      "z": 24,
+      "rotationY": 4.18,
+      "scale": 1.17,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_11",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": -28,
+      "z": 13,
+      "rotationY": 5.05,
+      "scale": 0.91,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_12",
+      "resourceType": "wood",
+      "objectId": "tree_pine",
+      "x": -24,
+      "z": 27,
+      "rotationY": 5.92,
+      "scale": 1.02,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_13",
+      "resourceType": "wood",
+      "objectId": "tree_olive",
+      "x": -14,
+      "z": -9,
+      "rotationY": 3.14,
+      "scale": 1.05,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_14",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": -9,
+      "z": -16,
+      "rotationY": 4.01,
+      "scale": 1.04,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_15",
+      "resourceType": "wood",
+      "objectId": "tree_olive",
+      "x": -22,
+      "z": -14,
+      "rotationY": 4.88,
+      "scale": 1.04,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_16",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": -15,
+      "z": -24,
+      "rotationY": 5.75,
+      "scale": 1.17,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_17",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": -28,
+      "z": -13,
+      "rotationY": 0.337,
+      "scale": 0.99,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_18",
+      "resourceType": "wood",
+      "objectId": "tree_olive",
+      "x": -24,
+      "z": -27,
+      "rotationY": 1.207,
+      "scale": 1.08,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_19",
+      "resourceType": "wood",
+      "objectId": "tree_pine",
+      "x": 14,
+      "z": -9,
+      "rotationY": 4.71,
+      "scale": 0.95,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_20",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": 9,
+      "z": -16,
+      "rotationY": 5.58,
+      "scale": 0.97,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_21",
+      "resourceType": "wood",
+      "objectId": "tree_pine",
+      "x": 22,
+      "z": -14,
+      "rotationY": 0.167,
+      "scale": 1.05,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_22",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": 15,
+      "z": -24,
+      "rotationY": 1.037,
+      "scale": 1.1,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_23",
+      "resourceType": "stone",
+      "objectId": "rock_boulder",
+      "x": 28,
+      "z": -13,
+      "rotationY": 1.907,
+      "scale": 0.91,
+      "maxAmount": 6
+    },
+    {
+      "id": "res_24",
+      "resourceType": "wood",
+      "objectId": "tree_olive",
+      "x": 24,
+      "z": -27,
+      "rotationY": 2.777,
+      "scale": 1.08,
+      "maxAmount": 6
+    }
+  ]
+}

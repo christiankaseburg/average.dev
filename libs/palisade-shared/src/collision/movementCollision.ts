@@ -95,10 +95,35 @@ function findDeepestBoxPush(
   return deepest;
 }
 
+function resolveCircleOverlap(
+  px: number,
+  pz: number,
+  radius: number,
+  circle: CircleCollider2D
+): { x: number; z: number; moved: boolean } {
+  const dx = px - circle.x;
+  const dz = pz - circle.z;
+  const minDist = radius + circle.radius;
+  const distSq = dx * dx + dz * dz;
+  if (distSq >= minDist * minDist) {
+    return { x: px, z: pz, moved: false };
+  }
+  if (distSq < EPSILON_SQ) {
+    return { x: px + minDist, z: pz, moved: true };
+  }
+  const dist = Math.sqrt(distSq);
+  const overlap = minDist - dist;
+  return {
+    x: px + (dx / dist) * overlap,
+    z: pz + (dz / dist) * overlap,
+    moved: true,
+  };
+}
+
 /**
- * Resolves horizontal overlap between a circle and solid actors + WorldBoxes.
- * Boxes resolve deepest-penetration-first AFTER actors so face normals always win
- * over collinear tile-seam corners and actors cannot shove each other into walls.
+ * Resolves horizontal overlap between a circle and solid actors + WorldBoxes + static circles.
+ * Boxes and static circles resolve AFTER dynamic actors so face normals always win
+ * over collinear tile-seam corners and actors cannot shove each other into walls or trees.
  */
 export function resolvePositionAgainstColliders(
   x: number,
@@ -106,7 +131,8 @@ export function resolvePositionAgainstColliders(
   radius: number,
   boxes: readonly WorldBox[],
   actors: readonly CircleCollider2D[],
-  clampBounds?: HorizontalBoundsClamp
+  clampBounds?: HorizontalBoundsClamp,
+  staticCircles: readonly CircleCollider2D[] = []
 ): HorizontalPoint2D {
   let px = x;
   let pz = z;
@@ -116,22 +142,21 @@ export function resolvePositionAgainstColliders(
     let moved = false;
 
     for (const actor of actors) {
-      const dx = px - actor.x;
-      const dz = pz - actor.z;
-      const minDist = radius + actor.radius;
-      const distSq = dx * dx + dz * dz;
-      if (distSq >= minDist * minDist) {
-        continue;
+      const next = resolveCircleOverlap(px, pz, radius, actor);
+      if (next.moved) {
+        px = next.x;
+        pz = next.z;
+        moved = true;
       }
-      moved = true;
-      if (distSq < EPSILON_SQ) {
-        px += minDist;
-        continue;
+    }
+
+    for (const staticCircle of staticCircles) {
+      const next = resolveCircleOverlap(px, pz, radius, staticCircle);
+      if (next.moved) {
+        px = next.x;
+        pz = next.z;
+        moved = true;
       }
-      const dist = Math.sqrt(distSq);
-      const overlap = minDist - dist;
-      px += (dx / dist) * overlap;
-      pz += (dz / dist) * overlap;
     }
 
     for (let step = 0; step < boxSteps; step += 1) {
@@ -173,7 +198,8 @@ export function stepSweptCircleMovement(
   radius: number,
   boxes: readonly WorldBox[],
   actors: readonly CircleCollider2D[],
-  clampBounds?: HorizontalBoundsClamp
+  clampBounds?: HorizontalBoundsClamp,
+  staticCircles: readonly CircleCollider2D[] = []
 ): HorizontalPoint2D {
   const totalDx = targetX - startX;
   const totalDz = targetZ - startZ;
@@ -193,7 +219,8 @@ export function stepSweptCircleMovement(
       radius,
       boxes,
       actors,
-      clampBounds
+      clampBounds,
+      staticCircles
     );
     px = resolved.x;
     pz = resolved.z;

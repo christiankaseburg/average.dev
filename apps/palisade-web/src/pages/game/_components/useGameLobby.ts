@@ -1,8 +1,15 @@
 import { useCallback, useEffect, useReducer, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
+  DEFAULT_GAME_MAP_ID,
+  DEFAULT_GAME_MODE,
   DEFAULT_GAME_NAME,
+  MAP_CATALOG,
   MATCH_PRELOAD_ASSET_KEYS,
+  getDefaultGameMapDefinition,
+  getMapDefinition,
+  getRequiredMapAssetKeys,
+  type GameModeId,
   type GameSummary,
 } from '@average.dev/palisade-shared';
 import { assetManager } from '../../../assets/AssetManager';
@@ -22,6 +29,8 @@ export const SERVER_UNREACHABLE_ERROR =
 interface GameLobbyState {
   playerName: string;
   gameName: string;
+  selectedMapId: string;
+  selectedGameMode: GameModeId;
   joinInput: string;
   games: GameSummary[];
   serverStatus: ServerStatus;
@@ -33,6 +42,8 @@ interface GameLobbyState {
 type GameLobbyAction =
   | { type: 'SET_PLAYER_NAME'; payload: string }
   | { type: 'SET_GAME_NAME'; payload: string }
+  | { type: 'SET_MAP_ID'; payload: string }
+  | { type: 'SET_GAME_MODE'; payload: GameModeId }
   | { type: 'SET_JOIN_INPUT'; payload: string }
   | { type: 'SET_SERVER_STATUS'; payload: ServerStatus }
   | { type: 'GAMES_LOAD_STARTED' }
@@ -49,6 +60,15 @@ function lobbyReducer(state: GameLobbyState, action: GameLobbyAction): GameLobby
       return { ...state, playerName: action.payload };
     case 'SET_GAME_NAME':
       return { ...state, gameName: action.payload };
+    case 'SET_MAP_ID': {
+      const nextMap = getMapDefinition(action.payload) ?? getDefaultGameMapDefinition();
+      const nextMode = nextMap.supportedModes.includes(state.selectedGameMode)
+        ? state.selectedGameMode
+        : nextMap.defaultGameMode;
+      return { ...state, selectedMapId: nextMap.id, selectedGameMode: nextMode };
+    }
+    case 'SET_GAME_MODE':
+      return { ...state, selectedGameMode: action.payload };
     case 'SET_JOIN_INPUT':
       return { ...state, joinInput: action.payload, error: '' };
     case 'SET_SERVER_STATUS':
@@ -100,6 +120,8 @@ export function useGameLobby() {
   const [state, dispatch] = useReducer(lobbyReducer, {
     playerName: storedPlayerName,
     gameName: DEFAULT_GAME_NAME,
+    selectedMapId: DEFAULT_GAME_MAP_ID,
+    selectedGameMode: DEFAULT_GAME_MODE,
     joinInput: '',
     games: [],
     serverStatus: 'checking',
@@ -112,9 +134,13 @@ export function useGameLobby() {
     void leaveActiveRoom();
   }, [leaveActiveRoom]);
 
-  // Warm up core 3D models in the background while the player browses or creates a room.
+  // Warm up core 3D models and default map assets in the background.
   useEffect(() => {
-    void assetManager.preload(MATCH_PRELOAD_ASSET_KEYS);
+    const defaultMap = getDefaultGameMapDefinition();
+    void assetManager.preload([
+      ...MATCH_PRELOAD_ASSET_KEYS,
+      ...getRequiredMapAssetKeys(defaultMap),
+    ]);
   }, []);
 
   const refreshGames = useCallback(async (signal?: AbortSignal): Promise<void> => {
@@ -159,6 +185,14 @@ export function useGameLobby() {
     dispatch({ type: 'SET_GAME_NAME', payload: value });
   }, []);
 
+  const handleMapChange = useCallback((mapId: string) => {
+    dispatch({ type: 'SET_MAP_ID', payload: mapId });
+  }, []);
+
+  const handleGameModeChange = useCallback((mode: GameModeId) => {
+    dispatch({ type: 'SET_GAME_MODE', payload: mode });
+  }, []);
+
   const handleJoinInputChange = useCallback((value: string) => {
     dispatch({ type: 'SET_JOIN_INPUT', payload: value });
   }, []);
@@ -171,6 +205,8 @@ export function useGameLobby() {
       const room = await createPalisadeGame({
         gameName: state.gameName.trim() || DEFAULT_GAME_NAME,
         playerName: trimmedName || undefined,
+        mapId: state.selectedMapId,
+        gameMode: state.selectedGameMode,
       });
       setActiveRoom(room);
       navigate(`/game/${encodeURIComponent(room.roomId)}`);
@@ -179,7 +215,15 @@ export function useGameLobby() {
         error instanceof Error ? error.message : 'Failed to create a game room.';
       dispatch({ type: 'CREATE_FAILED', payload: message });
     }
-  }, [navigate, setActiveRoom, setPlayerName, state.gameName, state.playerName]);
+  }, [
+    navigate,
+    setActiveRoom,
+    setPlayerName,
+    state.gameName,
+    state.playerName,
+    state.selectedGameMode,
+    state.selectedMapId,
+  ]);
 
   const handleJoinById = useCallback(
     (roomId: string): void => {
@@ -204,8 +248,11 @@ export function useGameLobby() {
 
   return {
     state,
+    availableMaps: MAP_CATALOG,
     handlePlayerNameChange,
     handleGameNameChange,
+    handleMapChange,
+    handleGameModeChange,
     handleJoinInputChange,
     handleCreateGame,
     handleJoinById,

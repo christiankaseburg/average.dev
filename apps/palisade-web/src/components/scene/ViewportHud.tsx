@@ -1,13 +1,16 @@
 import { Box, Button, Flex, HStack, Stack, Text } from '@chakra-ui/react';
-import { RotateCcw } from 'lucide-react';
+import { Activity, RotateCcw } from 'lucide-react';
 import type { ReactNode } from 'react';
 import type { StructureDefinition } from '@average.dev/palisade-shared';
+import { useOptionalPalisadeViewport } from '../../context/PalisadeViewportContext';
 import type {
   CameraModeCapabilities,
   CameraModeId,
 } from '../../engine/camera/CameraMode';
 import { BuildPalette } from '../builder/BuildPalette';
 import { CameraModeToggle } from './CameraModeToggle';
+import { PerformanceDebugOverlay } from './PerformanceDebugOverlay';
+import { usePerformanceDebug } from './usePerformanceDebug';
 
 export interface ViewportHudProps {
   cameraMode: CameraModeId;
@@ -23,6 +26,7 @@ export interface ViewportHudProps {
   healthBarSlot?: ReactNode;
   weaponBarSlot?: ReactNode;
   bottomExtraSlot?: ReactNode;
+  debugPingMs?: number | null;
   isPointerLocked: boolean;
   isBuildMode: boolean;
   canDeleteSelectedStructure?: boolean;
@@ -53,6 +57,7 @@ export function ViewportHud({
   healthBarSlot,
   weaponBarSlot,
   bottomExtraSlot,
+  debugPingMs = null,
   isPointerLocked,
   isBuildMode,
   canDeleteSelectedStructure,
@@ -64,6 +69,8 @@ export function ViewportHud({
   onDeleteSelectedStructure,
   onClearStructures,
 }: ViewportHudProps) {
+  const viewportCtx = useOptionalPalisadeViewport();
+  const perfDebug = usePerformanceDebug(viewportCtx?.engine ?? null);
   const controlsHint = cameraCapabilities.getControlsHint({
     isPointerLocked,
     prefix: controlsHintPrefix,
@@ -120,6 +127,18 @@ export function ViewportHud({
           <Button
             size="sm"
             variant="outline"
+            borderColor={perfDebug.isOpen ? 'banner.400' : 'whiteAlpha.300'}
+            bg={perfDebug.isOpen ? 'rgba(214, 158, 46, 0.2)' : 'transparent'}
+            color={perfDebug.isOpen ? 'banner.400' : 'stone.50'}
+            aria-label="Toggle performance debug"
+            aria-pressed={perfDebug.isOpen}
+            onClick={perfDebug.toggleOpen}
+          >
+            <Activity size={15} aria-hidden="true" />
+          </Button>
+          <Button
+            size="sm"
+            variant="outline"
             borderColor="whiteAlpha.300"
             color="stone.50"
             aria-label="Reset camera"
@@ -129,6 +148,17 @@ export function ViewportHud({
           </Button>
         </HStack>
       </Flex>
+
+      <PerformanceDebugOverlay
+        isOpen={perfDebug.isOpen}
+        stats={perfDebug.stats}
+        pingMs={debugPingMs}
+        showBuildGrid={perfDebug.showBuildGrid}
+        showCollisionDebug={perfDebug.showCollisionDebug}
+        onToggleBuildGrid={perfDebug.toggleBuildGrid}
+        onToggleCollisionDebug={perfDebug.toggleCollisionDebug}
+        onClose={perfDebug.close}
+      />
 
       {/* Bottom controls hint, build palette, and optional footer slot */}
       <Stack

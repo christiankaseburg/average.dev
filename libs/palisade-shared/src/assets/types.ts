@@ -1,6 +1,6 @@
 import type { ScaleArchetypeId } from './scaleStandards';
 
-export type AssetCategory = 'character' | 'npc' | 'item' | 'structure';
+export type AssetCategory = 'character' | 'npc' | 'item' | 'structure' | 'map';
 
 export type CharacterClipName =
   | 'Idle'
@@ -139,6 +139,7 @@ export interface ModelInstanceOverrides {
 export interface AssetDefinition {
   key: string;
   category: AssetCategory;
+  packId?: string;
   label: string;
   description: string;
   targetHeightMeters: number;

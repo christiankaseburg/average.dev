@@ -1,4 +1,4 @@
-import { Box, Flex, SimpleGrid, Stack, Text } from '@chakra-ui/react';
+import { Box, Flex, SimpleGrid, Stack, Text, chakra } from '@chakra-ui/react';
 import { Sparkles, Sword } from 'lucide-react';
 import {
   CHARACTER_BUILD_PROFILES,
@@ -26,9 +26,8 @@ export function BuildChoiceCards({
         const accent = isMage ? '#38bdf8' : '#d69e2e';
 
         return (
-          <Box
+          <chakra.button
             key={buildType}
-            as="button"
             type="button"
             role="radio"
             aria-checked={isSelected}
@@ -83,7 +82,7 @@ export function BuildChoiceCards({
                 {profile.description}
               </Text>
             </Stack>
-          </Box>
+          </chakra.button>
         );
       })}
     </SimpleGrid>

@@ -5,6 +5,7 @@ import type {
   PlacementEvaluationStatus,
   PlayerAction,
   ProjectileSnapshot,
+  ResourceNodeSnapshot,
   StructureDefinition,
   StructureSnapshot,
   Vec3,
@@ -53,6 +54,8 @@ export interface BuildPreviewState {
 
 export interface WorldRenderState {
   players: RenderPlayerCharacter[];
+  mapId?: string;
+  resources?: ResourceNodeSnapshot[];
   structures?: StructureSnapshot[];
   projectiles?: ProjectileSnapshot[];
   npcs?: NpcCombatSnapshot[];
@@ -60,6 +63,8 @@ export interface WorldRenderState {
   buildPreview?: BuildPreviewState | null;
   selectedStructureId?: string | null;
   hoveredStructureId?: string | null;
+  showBuildGrid?: boolean;
+  showCollisionDebug?: boolean;
 }
 
 export type WorldStateKey = keyof WorldRenderState;

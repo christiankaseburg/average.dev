@@ -1,6 +1,6 @@
 import { type ReactNode, useCallback, useEffect } from 'react';
 import { Button, HStack } from '@chakra-ui/react';
-import { Heart, RotateCcw, Sparkles, Sword } from 'lucide-react';
+import { Heart, Map as MapIcon, RotateCcw, Sparkles, Sword } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { StudioToolId, WeaponStyle } from '@average.dev/palisade-shared';
 import { CombatWeaponBar } from '../../../components/combat/CombatWeaponBar';
@@ -8,7 +8,6 @@ import { EliminatedOverlay } from '../../../components/combat/EliminatedOverlay'
 import { PlayerHealthHud } from '../../../components/combat/PlayerHealthHud';
 import { PalisadeCanvas } from '../../../components/scene/PalisadeCanvas';
 import { PalisadeViewportProvider } from '../../../context/PalisadeViewportContext';
-import type { EnvironmentLayerOptions } from '../../../engine/layers/EnvironmentLayer';
 import { CharacterViewerTool } from './CharacterViewerTool';
 import { DevStudioView } from './DevStudioView';
 import { StructureViewerTool } from './StructureViewerTool';
@@ -30,12 +29,6 @@ function renderStudioToolContent(activeTool: StudioToolId): ReactNode {
       return undefined;
   }
 }
-
-const PLAYGROUND_ENVIRONMENT: EnvironmentLayerOptions = {
-  backgroundColor: '#18191b',
-  fogColor: '#18191b',
-  groundLightColor: '#2a2c30',
-};
 
 export interface DevStudioContainerProps {
   initialTool?: StudioToolId;
@@ -75,6 +68,36 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
       flexWrap="wrap"
       justify="flex-end"
     >
+      {/* Map switcher (keeps UV Playground as default while loading wilderness/future maps) */}
+      <HStack
+        role="group"
+        aria-label="Playground map selector"
+        gap={0.5}
+        p={0.5}
+        borderRadius="lg"
+        bg="rgba(18, 20, 24, 0.88)"
+        borderWidth="1px"
+        borderColor="whiteAlpha.200"
+      >
+        <MapIcon size={12} color="#d6c8b0" style={{ marginLeft: 4, marginRight: 2 }} aria-hidden="true" />
+        {studio.availableMaps.map((map) => {
+          const isActive = map.id === studio.activeMapId;
+          return (
+            <Button
+              key={map.id}
+              size="xs"
+              bg={isActive ? 'meadow.600' : 'transparent'}
+              color={isActive ? 'white' : 'stone.200'}
+              disabled={studio.isLoadingMap}
+              aria-pressed={isActive}
+              onClick={() => studio.selectMap(map.id)}
+            >
+              {map.id === 'uv_playground' ? 'UV' : map.name} ({map.playableSize}m)
+            </Button>
+          );
+        })}
+      </HStack>
+
       {/* Easy Regular <-> Mage build switch */}
       <HStack
         role="group"
@@ -191,7 +214,6 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
         viewport={
           <PalisadeCanvas
             ariaLabel="Developer Studio Playground viewport"
-            environmentOptions={PLAYGROUND_ENVIRONMENT}
             movementInputProvider={studio.getMovementInput}
           />
         }

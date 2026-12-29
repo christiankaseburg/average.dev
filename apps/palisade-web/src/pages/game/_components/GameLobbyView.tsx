@@ -4,6 +4,7 @@ import {
   Button,
   Flex,
   Heading,
+  HStack,
   Input,
   SimpleGrid,
   Stack,
@@ -12,12 +13,23 @@ import {
 } from '@chakra-ui/react';
 import type { FormEvent } from 'react';
 import { RefreshCw } from 'lucide-react';
-import type { GameSummary } from '@average.dev/palisade-shared';
+import {
+  DEFAULT_GAME_MAP_ID,
+  DEFAULT_GAME_MODE,
+  MAP_CATALOG,
+  getMapDefinition,
+  type GameModeId,
+  type GameSummary,
+  type MapDefinition,
+} from '@average.dev/palisade-shared';
 import type { ServerStatus } from './useGameLobby';
 
 export interface GameLobbyViewProps {
   playerName: string;
   gameName: string;
+  selectedMapId?: string;
+  selectedGameMode?: GameModeId;
+  availableMaps?: readonly MapDefinition[];
   joinInput: string;
   games: GameSummary[];
   serverStatus: ServerStatus;
@@ -26,6 +38,8 @@ export interface GameLobbyViewProps {
   error: string;
   onPlayerNameChange: (value: string) => void;
   onGameNameChange: (value: string) => void;
+  onMapChange?: (mapId: string) => void;
+  onGameModeChange?: (mode: GameModeId) => void;
   onJoinInputChange: (value: string) => void;
   onCreateGame: () => void;
   onJoinSubmit: (event: FormEvent) => void;
@@ -36,6 +50,9 @@ export interface GameLobbyViewProps {
 export function GameLobbyView({
   playerName,
   gameName,
+  selectedMapId = DEFAULT_GAME_MAP_ID,
+  selectedGameMode = DEFAULT_GAME_MODE,
+  availableMaps = MAP_CATALOG,
   joinInput,
   games,
   serverStatus,
@@ -44,12 +61,18 @@ export function GameLobbyView({
   error,
   onPlayerNameChange,
   onGameNameChange,
+  onMapChange,
+  onGameModeChange,
   onJoinInputChange,
   onCreateGame,
   onJoinSubmit,
   onJoinRoom,
   onRefreshGames,
 }: GameLobbyViewProps) {
+  const activeMap =
+    availableMaps.find((m) => m.id === selectedMapId) ??
+    getMapDefinition(selectedMapId) ??
+    availableMaps[0];
   const statusColor =
     serverStatus === 'online'
       ? 'meadow.500'
@@ -109,7 +132,7 @@ export function GameLobbyView({
               Create Game
             </Heading>
             <Text fontSize="sm" color="stone.200">
-              Starts a new Colyseus room using the shared UV editor map.
+              Starts a new Colyseus room on the selected map and game mode.
             </Text>
           </Stack>
 
@@ -157,6 +180,60 @@ export function GameLobbyView({
                 onChange={(e) => onGameNameChange(e.target.value)}
               />
             </Box>
+
+            <Box>
+              <Text fontSize="xs" color="stone.200" mb={1}>
+                Map
+              </Text>
+              <HStack gap={2} flexWrap="wrap">
+                {availableMaps.map((map) => {
+                  const isSelected = map.id === selectedMapId;
+                  return (
+                    <Button
+                      key={map.id}
+                      type="button"
+                      size="xs"
+                      borderWidth="1px"
+                      borderColor={isSelected ? 'banner.400' : 'whiteAlpha.250'}
+                      bg={isSelected ? 'rgba(214, 158, 46, 0.22)' : 'stone.900'}
+                      color={isSelected ? 'banner.400' : 'stone.100'}
+                      aria-pressed={isSelected}
+                      onClick={() => onMapChange?.(map.id)}
+                    >
+                      {map.name} ({map.playableSize}m)
+                    </Button>
+                  );
+                })}
+              </HStack>
+            </Box>
+
+            {activeMap && activeMap.supportedModes.length > 0 && (
+              <Box>
+                <Text fontSize="xs" color="stone.200" mb={1}>
+                  Mode
+                </Text>
+                <HStack gap={2} flexWrap="wrap">
+                  {activeMap.supportedModes.map((mode) => {
+                    const isSelected = mode === selectedGameMode;
+                    return (
+                      <Button
+                        key={mode}
+                        type="button"
+                        size="xs"
+                        borderWidth="1px"
+                        borderColor={isSelected ? 'meadow.400' : 'whiteAlpha.250'}
+                        bg={isSelected ? 'rgba(34, 197, 94, 0.2)' : 'stone.900'}
+                        color={isSelected ? '#86efac' : 'stone.100'}
+                        aria-pressed={isSelected}
+                        onClick={() => onGameModeChange?.(mode)}
+                      >
+                        {mode === 'survivor' ? 'Survivor' : 'Sandbox'}
+                      </Button>
+                    );
+                  })}
+                </HStack>
+              </Box>
+            )}
           </Stack>
 
           <Button
@@ -293,8 +370,9 @@ export function GameLobbyView({
                     </Badge>
                   </Flex>
                   <Text fontSize="xs" color="stone.200">
-                    ID: {game.roomId} · Leader: {game.hostName || 'Unknown'} · {game.playerCount}/
-                    {game.maxPlayers} players
+                    {getMapDefinition(game.mapId)?.name ?? game.mapId ?? 'Greek Wilderness'} ·{' '}
+                    {game.gameMode === 'sandbox' ? 'Sandbox' : 'Survivor'} · Leader:{' '}
+                    {game.hostName || 'Unknown'} · {game.playerCount}/{game.maxPlayers} players
                   </Text>
                 </Box>
                 <Button

@@ -67,15 +67,19 @@ export function sanitizePlayerInput(raw: unknown): PlayerInputPayload {
 /**
  * Maximum absolute X/Z coordinate a player box center can occupy without overhanging the map edge.
  */
-export function getMapMovementHalfBound(): number {
-  return Math.max(0, UV_MAP_CONFIG.size / 2 - PLAYER_MOVEMENT_CONFIG.halfExtent);
+export function getMapMovementHalfBound(mapSize: number = UV_MAP_CONFIG.size): number {
+  return Math.max(0, mapSize / 2 - PLAYER_MOVEMENT_CONFIG.halfExtent);
 }
 
 /**
- * Clamps player X/Z coordinates to stay inside the UV editor map boundaries.
+ * Clamps player X/Z coordinates to stay inside the active map boundaries.
  */
-export function clampPlayerToMap(x: number, z: number): { x: number; z: number } {
-  const halfBound = getMapMovementHalfBound();
+export function clampPlayerToMap(
+  x: number,
+  z: number,
+  mapSize: number = UV_MAP_CONFIG.size
+): { x: number; z: number } {
+  const halfBound = getMapMovementHalfBound(mapSize);
   return {
     x: Math.max(-halfBound, Math.min(halfBound, x)),
     z: Math.max(-halfBound, Math.min(halfBound, z)),
@@ -117,8 +121,14 @@ export function computeCameraRelativeDirection(input: PlayerInputPayload): {
 export interface StepPlayerMovementOptions {
   /** Multiplier applied to base moveSpeed (clamped to 0..1.5, default 1). */
   moveSpeedMultiplier?: number;
+  /** Playable square map dimension in meters (defaults to UV_MAP_CONFIG.size = 32). */
+  mapSize?: number;
   /** Optional world solid structure boxes (cached via buildStructureColliders). */
   structureColliders?: readonly WorldBox[];
+  /** Optional static solid map box colliders (e.g. border cliffs, ruins). */
+  mapBoxes?: readonly WorldBox[];
+  /** Optional static solid map circle colliders (e.g. tree trunks, boulders, pillars). */
+  mapCircles?: readonly CircleCollider2D[];
   /** Optional alive player / NPC horizontal circle colliders (excluding self). */
   actorColliders?: readonly CircleCollider2D[];
   /** Horizontal solid collision radius (defaults to PLAYER_COLLISION_RADIUS = 0.38). */
@@ -129,7 +139,7 @@ const MIN_MOVING_SPEED_EPSILON = 0.05;
 
 /**
  * Advances a player entity's horizontal position, velocity, facing yaw, and action
- * for a single simulation step, resolving solid structure/actor collisions when provided.
+ * for a single simulation step, resolving solid structure/map/actor collisions when provided.
  */
 export function stepPlayerMovement(
   entity: MovablePlayerState,
@@ -147,10 +157,17 @@ export function stepPlayerMovement(
     entity.rotationY = normalizeYaw(input.aimRotationY as number);
   }
 
+  const mapSize = options.mapSize ?? UV_MAP_CONFIG.size;
   const structureColliders = options.structureColliders ?? [];
+  const mapBoxes = options.mapBoxes ?? [];
+  const mapCircles = options.mapCircles ?? [];
   const actorColliders = options.actorColliders ?? [];
-  const hasColliders = structureColliders.length > 0 || actorColliders.length > 0;
+  const solidBoxes =
+    mapBoxes.length > 0 ? [...structureColliders, ...mapBoxes] : structureColliders;
+  const hasColliders =
+    solidBoxes.length > 0 || actorColliders.length > 0 || mapCircles.length > 0;
   const radius = options.collisionRadius ?? PLAYER_COLLISION_RADIUS;
+  const clampBounds = (x: number, z: number) => clampPlayerToMap(x, z, mapSize);
 
   const { dx, dz, isMoving } = computeCameraRelativeDirection(input);
   if (!isMoving) {
@@ -162,9 +179,10 @@ export function stepPlayerMovement(
         entity.x,
         entity.z,
         radius,
-        structureColliders,
+        solidBoxes,
         actorColliders,
-        clampPlayerToMap
+        clampBounds,
+        mapCircles
       );
       entity.x = resolved.x;
       entity.z = resolved.z;
@@ -192,7 +210,7 @@ export function stepPlayerMovement(
     entity.vx = intendedVx;
     entity.vz = intendedVz;
     entity.action = 'move';
-    const clamped = clampPlayerToMap(targetX, targetZ);
+    const clamped = clampBounds(targetX, targetZ);
     entity.x = clamped.x;
     entity.z = clamped.z;
     return;
@@ -206,9 +224,10 @@ export function stepPlayerMovement(
     targetX,
     targetZ,
     radius,
-    structureColliders,
+    solidBoxes,
     actorColliders,
-    clampPlayerToMap
+    clampBounds,
+    mapCircles
   );
   entity.x = resolved.x;
   entity.z = resolved.z;

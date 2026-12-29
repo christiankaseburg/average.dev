@@ -80,6 +80,139 @@
       "flatShading": false,
       "autoSmoothDeg": 42,
       "keepRig": false
+    },
+    {
+      "id": "tree_olive",
+      "category": "map",
+      "packId": "greek_wilderness",
+      "sourceBlend": "apps/palisade-web/assets/development/maps/greek_wilderness/tree_olive.blend",
+      "outputFile": "maps/greek_wilderness/tree_olive.glb",
+      "targetTris": 650,
+      "targetHeight": 4.8,
+      "scaleMode": "uniform_by_height",
+      "groundAlign": "bottom",
+      "flatShading": true,
+      "keepRig": false
+    },
+    {
+      "id": "tree_pine",
+      "category": "map",
+      "packId": "greek_wilderness",
+      "sourceBlend": "apps/palisade-web/assets/development/maps/greek_wilderness/tree_pine.blend",
+      "outputFile": "maps/greek_wilderness/tree_pine.glb",
+      "targetTris": 600,
+      "targetHeight": 5.6,
+      "scaleMode": "uniform_by_height",
+      "groundAlign": "bottom",
+      "flatShading": true,
+      "keepRig": false
+    },
+    {
+      "id": "tree_stump",
+      "category": "map",
+      "packId": "greek_wilderness",
+      "sourceBlend": "apps/palisade-web/assets/development/maps/greek_wilderness/tree_stump.blend",
+      "outputFile": "maps/greek_wilderness/tree_stump.glb",
+      "targetTris": 260,
+      "targetHeight": 0.65,
+      "scaleMode": "uniform_by_height",
+      "groundAlign": "bottom",
+      "flatShading": true,
+      "keepRig": false
+    },
+    {
+      "id": "rock_boulder",
+      "category": "map",
+      "packId": "greek_wilderness",
+      "sourceBlend": "apps/palisade-web/assets/development/maps/greek_wilderness/rock_boulder.blend",
+      "outputFile": "maps/greek_wilderness/rock_boulder.glb",
+      "targetTris": 360,
+      "targetHeight": 1.5,
+      "scaleMode": "uniform_by_height",
+      "groundAlign": "bottom",
+      "flatShading": true,
+      "keepRig": false
+    },
+    {
+      "id": "stone_rubble",
+      "category": "map",
+      "packId": "greek_wilderness",
+      "sourceBlend": "apps/palisade-web/assets/development/maps/greek_wilderness/stone_rubble.blend",
+      "outputFile": "maps/greek_wilderness/stone_rubble.glb",
+      "targetTris": 260,
+      "targetHeight": 0.35,
+      "scaleMode": "uniform_by_height",
+      "groundAlign": "bottom",
+      "flatShading": true,
+      "keepRig": false
+    },
+    {
+      "id": "olive_shrub",
+      "category": "map",
+      "packId": "greek_wilderness",
+      "sourceBlend": "apps/palisade-web/assets/development/maps/greek_wilderness/olive_shrub.blend",
+      "outputFile": "maps/greek_wilderness/olive_shrub.glb",
+      "targetTris": 280,
+      "targetHeight": 0.65,
+      "scaleMode": "uniform_by_height",
+      "groundAlign": "bottom",
+      "flatShading": true,
+      "keepRig": false
+    },
+    {
+      "id": "grass_tuft",
+      "category": "map",
+      "packId": "greek_wilderness",
+      "sourceBlend": "apps/palisade-web/assets/development/maps/greek_wilderness/grass_tuft.blend",
+      "outputFile": "maps/greek_wilderness/grass_tuft.glb",
+      "targetTris": 140,
+      "targetHeight": 0.35,
+      "scaleMode": "uniform_by_height",
+      "groundAlign": "bottom",
+      "flatShading": true,
+      "keepRig": false
+    },
+    {
+      "id": "stone_path_slab",
+      "category": "map",
+      "packId": "greek_wilderness",
+      "sourceBlend": "apps/palisade-web/assets/development/maps/greek_wilderness/stone_path_slab.blend",
+      "outputFile": "maps/greek_wilderness/stone_path_slab.glb",
+      "targetTris": 200,
+      "targetHeight": 0.05,
+      "scaleMode": "uniform_by_height",
+      "groundAlign": "bottom",
+      "flatShading": true,
+      "keepRig": false
+    },
+    {
+      "id": "ruin_pillar",
+      "category": "map",
+      "packId": "greek_wilderness",
+      "sourceBlend": "apps/palisade-web/assets/development/maps/greek_wilderness/ruin_pillar.blend",
+      "outputFile": "maps/greek_wilderness/ruin_pillar.glb",
+      "targetTris": 450,
+      "targetHeight": 2.9,
+      "scaleMode": "uniform_by_height",
+      "groundAlign": "bottom",
+      "flatShading": true,
+      "keepRig": false
+    },
+    {
+      "id": "border_cliff",
+      "category": "map",
+      "packId": "greek_wilderness",
+      "sourceBlend": "apps/palisade-web/assets/development/maps/greek_wilderness/border_cliff.blend",
+      "outputFile": "maps/greek_wilderness/border_cliff.glb",
+      "targetTris": 520,
+      "scaleMode": "fit_box",
+      "targetWidth": 4.0,
+      "targetDepth": 1.6,
+      "targetHeight": 2.6,
+      "allowNonUniform": true,
+      "groundAlign": "bottom",
+      "flatShading": true,
+      "keepRig": false
     }
   ],
   "models": [
@@ -307,6 +440,117 @@
       "boundsCheck": {
         "heightRange": [5.1, 5.9],
         "maxWidth": 3.05
+      }
+    },
+    {
+      "key": "tree_olive",
+      "category": "map",
+      "file": "maps/greek_wilderness/tree_olive.glb",
+      "out": "maps/greek_wilderness/tree_olive.glb",
+      "budgetKb": 80,
+      "skinned": false,
+      "boundsCheck": {
+        "heightRange": [4.5, 5.1]
+      }
+    },
+    {
+      "key": "tree_pine",
+      "category": "map",
+      "file": "maps/greek_wilderness/tree_pine.glb",
+      "out": "maps/greek_wilderness/tree_pine.glb",
+      "budgetKb": 80,
+      "skinned": false,
+      "boundsCheck": {
+        "heightRange": [5.3, 5.9]
+      }
+    },
+    {
+      "key": "tree_stump",
+      "category": "map",
+      "file": "maps/greek_wilderness/tree_stump.glb",
+      "out": "maps/greek_wilderness/tree_stump.glb",
+      "budgetKb": 40,
+      "skinned": false,
+      "boundsCheck": {
+        "heightRange": [0.55, 0.75]
+      }
+    },
+    {
+      "key": "rock_boulder",
+      "category": "map",
+      "file": "maps/greek_wilderness/rock_boulder.glb",
+      "out": "maps/greek_wilderness/rock_boulder.glb",
+      "budgetKb": 60,
+      "skinned": false,
+      "boundsCheck": {
+        "heightRange": [1.35, 1.65]
+      }
+    },
+    {
+      "key": "stone_rubble",
+      "category": "map",
+      "file": "maps/greek_wilderness/stone_rubble.glb",
+      "out": "maps/greek_wilderness/stone_rubble.glb",
+      "budgetKb": 45,
+      "skinned": false,
+      "boundsCheck": {
+        "heightRange": [0.25, 0.45]
+      }
+    },
+    {
+      "key": "olive_shrub",
+      "category": "map",
+      "file": "maps/greek_wilderness/olive_shrub.glb",
+      "out": "maps/greek_wilderness/olive_shrub.glb",
+      "budgetKb": 45,
+      "skinned": false,
+      "boundsCheck": {
+        "heightRange": [0.55, 0.75]
+      }
+    },
+    {
+      "key": "grass_tuft",
+      "category": "map",
+      "file": "maps/greek_wilderness/grass_tuft.glb",
+      "out": "maps/greek_wilderness/grass_tuft.glb",
+      "budgetKb": 30,
+      "skinned": false,
+      "boundsCheck": {
+        "heightRange": [0.25, 0.45]
+      }
+    },
+    {
+      "key": "stone_path_slab",
+      "category": "map",
+      "file": "maps/greek_wilderness/stone_path_slab.glb",
+      "out": "maps/greek_wilderness/stone_path_slab.glb",
+      "budgetKb": 40,
+      "skinned": false,
+      "boundsCheck": {
+        "heightRange": [0.02, 0.09]
+      }
+    },
+    {
+      "key": "ruin_pillar",
+      "category": "map",
+      "file": "maps/greek_wilderness/ruin_pillar.glb",
+      "out": "maps/greek_wilderness/ruin_pillar.glb",
+      "budgetKb": 60,
+      "skinned": false,
+      "boundsCheck": {
+        "heightRange": [2.75, 3.05]
+      }
+    },
+    {
+      "key": "border_cliff",
+      "category": "map",
+      "file": "maps/greek_wilderness/border_cliff.glb",
+      "out": "maps/greek_wilderness/border_cliff.glb",
+      "budgetKb": 80,
+      "skinned": false,
+      "boundsCheck": {
+        "widthRange": [3.9, 4.1],
+        "heightRange": [2.45, 2.75]
       }
     }
   ]

@@ -493,4 +493,46 @@ describe('PalisadeEngine', () => {
     expect(engine.getLocalPlayerPosition()?.z).toBeGreaterThan(3.5);
     engine.dispose();
   });
+
+  it('handles world/mapSynced, updates active map collision, and returns renderer debug stats', () => {
+    const container = document.createElement('div');
+    const stubRenderer = {
+      domElement: document.createElement('canvas'),
+      shadowMap: { enabled: false, type: 0 },
+      info: {
+        render: { calls: 17, triangles: 4321, lines: 8, points: 0 },
+        memory: { geometries: 12, textures: 5 },
+        programs: [{}, {}],
+      },
+      setSize: vi.fn(),
+      setPixelRatio: vi.fn(),
+      render: vi.fn(),
+      dispose: vi.fn(),
+    } as unknown as THREE.WebGLRenderer;
+
+    const engine = new PalisadeEngine({
+      container,
+      enableControls: false,
+      localSimulationMode: 'local',
+      rendererFactory: () => stubRenderer,
+    });
+
+    expect(engine.getActiveMapId()).toBe('uv_playground');
+    engine.dispatch({ type: 'world/mapSynced', mapId: 'greek_wilderness' });
+    expect(engine.getActiveMapId()).toBe('greek_wilderness');
+    expect(engine.getMapCollision().mapSize).toBe(80);
+    expect(engine.getMapCollision().movementCircles.length).toBeGreaterThan(20);
+
+    engine.renderFrame(0.016);
+    const stats = engine.getDebugStats();
+    expect(stats.mapId).toBe('greek_wilderness');
+    expect(stats.mapSize).toBe(80);
+    expect(stats.drawCalls).toBe(17);
+    expect(stats.triangles).toBe(4321);
+    expect(stats.geometries).toBe(12);
+    expect(stats.textures).toBe(5);
+    expect(stats.programs).toBe(2);
+
+    engine.dispose();
+  });
 });

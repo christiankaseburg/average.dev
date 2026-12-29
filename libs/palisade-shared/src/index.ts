@@ -1,4 +1,5 @@
 export * from './world';
+export * from './maps';
 export * from './assets';
 export * from './collision';
 export * from './player';

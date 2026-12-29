@@ -2,14 +2,21 @@ import type { Room } from '@colyseus/sdk';
 import {
   CLIENT_COMMANDS,
   CORE_STRUCTURES,
+  DEFAULT_GAME_MAP_ID,
+  DEFAULT_GAME_MODE,
   MATCH_PRELOAD_ASSET_KEYS,
   MAX_CHAT_HISTORY,
   PLAYER_MAX_HP,
   SERVER_EVENTS,
   SIM_RATE_HZ,
+  buildMapColliders,
+  getDefaultGameMapDefinition,
   getDefaultProjectileIdForStyle,
+  getMapDefinition,
+  getRequiredMapAssetKeys,
   isCharacterBuildType,
   isConnectionQuality,
+  isGameModeId,
   isWeaponStyle,
   normalizeYaw,
   sanitizeChatSendPayload,
@@ -20,6 +27,7 @@ import {
   type ChatMessageEventPayload,
   type CombatHitEventPayload,
   type ConnectionQuality,
+  type GameModeId,
   type LobbyKickedEventPayload,
   type PlayerAction,
   type PlayerAttackEventPayload,
@@ -27,12 +35,13 @@ import {
   type PlayerInputPayload,
   type PlayerPingEventPayload,
   type ProjectileSnapshot,
+  type ResourceNodeSnapshot,
   type RoomPhase,
   type StructurePlacementInput,
   type StructureSnapshot,
   type WeaponStyle,
 } from '@average.dev/palisade-shared';
-import { useCallback, useEffect, useReducer, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { useAssetPreloader } from '../../../../assets/useAssetPreloader';
 import { useBuildMode } from '../../../../components/builder/useBuildMode';
@@ -98,9 +107,23 @@ interface RawStructureState {
   createdAt?: number;
 }
 
+interface RawResourceState {
+  id?: string;
+  resourceType?: string;
+  objectId?: string;
+  x?: number;
+  z?: number;
+  rotationY?: number;
+  scale?: number;
+  remaining?: number;
+  maxAmount?: number;
+}
+
 interface RawPalisadeState {
   gameName?: string;
   hostSessionId?: string;
+  mapId?: string;
+  gameMode?: string;
   phase?: string;
   roundNumber?: number;
   players?: Iterable<RawPlayerBoxState> & {
@@ -109,9 +132,51 @@ interface RawPalisadeState {
   structures?: Iterable<RawStructureState> & {
     forEach?: (cb: (structure: RawStructureState, key: string) => void) => void;
   };
+  resources?: Iterable<RawResourceState> & {
+    forEach?: (cb: (res: RawResourceState, key: string) => void) => void;
+  };
   projectiles?: Iterable<RawProjectileState> & {
     forEach?: (cb: (proj: RawProjectileState, key: string) => void) => void;
   };
+}
+
+function extractResources(room: Room): ResourceNodeSnapshot[] {
+  const rawState = room.state as RawPalisadeState | undefined;
+  if (!rawState?.resources) {
+    return [];
+  }
+  const out: ResourceNodeSnapshot[] = [];
+  const collect = (item: RawResourceState, key: string): void => {
+    const id = item.id || key;
+    if (!id || !item.objectId) {
+      return;
+    }
+    out.push({
+      id,
+      resourceType: item.resourceType === 'stone' ? 'stone' : 'wood',
+      objectId: item.objectId,
+      x: typeof item.x === 'number' ? item.x : 0,
+      z: typeof item.z === 'number' ? item.z : 0,
+      rotationY: typeof item.rotationY === 'number' ? item.rotationY : 0,
+      scale: typeof item.scale === 'number' ? item.scale : 1,
+      remaining: typeof item.remaining === 'number' ? item.remaining : 0,
+      maxAmount: typeof item.maxAmount === 'number' ? item.maxAmount : 0,
+    });
+  };
+  if (typeof rawState.resources.forEach === 'function') {
+    rawState.resources.forEach(collect);
+  } else {
+    let idx = 0;
+    for (const item of rawState.resources) {
+      collect(item, item.id || String(idx));
+      idx += 1;
+    }
+  }
+  return out;
+}
+
+function buildResourcesSignature(mapId: string, resources: ResourceNodeSnapshot[]): string {
+  return `${mapId}::${resources.map((r) => `${r.id}:${r.remaining}`).join('|')}`;
 }
 
 function extractProjectiles(room: Room): ProjectileSnapshot[] {
@@ -391,11 +456,14 @@ interface GameRoomState {
   status: ConnectionStatus;
   phase: RoomPhase;
   hostSessionId: string;
+  mapId: string;
+  gameMode: GameModeId;
   roundNumber: number;
   gameName: string;
   players: RenderPlayerCharacter[];
   lobbyPlayers: PlayerBoxSnapshot[];
   structures: StructureSnapshot[];
+  resources: ResourceNodeSnapshot[];
   chatMessages: ChatMessageEventPayload[];
   chatFilter: ChatFilter;
   isChatOpen: boolean;
@@ -413,12 +481,15 @@ type GameRoomAction =
         gameName: string;
         phase: RoomPhase;
         hostSessionId: string;
+        mapId: string;
+        gameMode: GameModeId;
         roundNumber: number;
         players: RenderPlayerCharacter[];
         lobbyPlayers: PlayerBoxSnapshot[];
       };
     }
   | { type: 'STRUCTURES_SYNCED'; payload: StructureSnapshot[] }
+  | { type: 'RESOURCES_SYNCED'; payload: ResourceNodeSnapshot[] }
   | { type: 'CHAT_MESSAGE_ADDED'; payload: ChatMessageEventPayload }
   | { type: 'CHAT_TOGGLED' }
   | { type: 'CHAT_FILTER_CHANGED'; payload: ChatFilter }
@@ -434,6 +505,9 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
         status: 'connecting',
         phase: 'lobby',
         hostSessionId: '',
+        mapId: DEFAULT_GAME_MAP_ID,
+        gameMode: DEFAULT_GAME_MODE,
+        resources: [],
         chatMessages: [],
         unreadChatCount: 0,
         error: '',
@@ -446,6 +520,8 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
         gameName: action.payload.gameName,
         phase: action.payload.phase,
         hostSessionId: action.payload.hostSessionId,
+        mapId: action.payload.mapId,
+        gameMode: action.payload.gameMode,
         roundNumber: action.payload.roundNumber,
         players: action.payload.players,
         lobbyPlayers: action.payload.lobbyPlayers,
@@ -453,6 +529,8 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
       };
     case 'STRUCTURES_SYNCED':
       return { ...state, structures: action.payload };
+    case 'RESOURCES_SYNCED':
+      return { ...state, resources: action.payload };
     case 'CHAT_MESSAGE_ADDED':
       return {
         ...state,
@@ -488,7 +566,6 @@ export function useGameRoom(roomId: string) {
     setActiveRoom,
     leaveActiveRoom,
   } = useGameSession();
-  const preload = useAssetPreloader(MATCH_PRELOAD_ASSET_KEYS, true);
   const viewport = usePalisadeViewportController({ localSimulationMode: 'networked' });
   const {
     dispatch: dispatchViewport,
@@ -503,6 +580,7 @@ export function useGameRoom(roomId: string) {
   const movementInputRef = useRef<KeyboardMovementInput | null>(null);
   const rosterSignatureRef = useRef('');
   const structuresSignatureRef = useRef('');
+  const resourcesSignatureRef = useRef('');
   const inputSeqRef = useRef(0);
   const lastSentYawRef = useRef(0);
   const lastSentHasAimRef = useRef(false);
@@ -518,11 +596,14 @@ export function useGameRoom(roomId: string) {
     status: 'connecting',
     phase: 'lobby',
     hostSessionId: '',
+    mapId: DEFAULT_GAME_MAP_ID,
+    gameMode: DEFAULT_GAME_MODE,
     roundNumber: 1,
     gameName: 'Palisade Game',
     players: [],
     lobbyPlayers: [],
     structures: [],
+    resources: [],
     chatMessages: [],
     chatFilter: 'all',
     isChatOpen: true,
@@ -532,6 +613,20 @@ export function useGameRoom(roomId: string) {
     copied: false,
   });
   isChatOpenRef.current = state.isChatOpen;
+
+  const activeMap = useMemo(
+    () => getMapDefinition(state.mapId) ?? getDefaultGameMapDefinition(),
+    [state.mapId]
+  );
+  const preloadKeys = useMemo(
+    () => [...MATCH_PRELOAD_ASSET_KEYS, ...getRequiredMapAssetKeys(activeMap)],
+    [activeMap]
+  );
+  const preload = useAssetPreloader(preloadKeys, true);
+  const mapCollision = useMemo(
+    () => buildMapColliders(activeMap, state.resources.length > 0 ? state.resources : undefined),
+    [activeMap, state.resources]
+  );
 
   const showBuildNotice = useCallback((message: string): void => {
     dispatch({ type: 'SET_NOTICE', payload: message });
@@ -585,20 +680,37 @@ export function useGameRoom(roomId: string) {
     intentionalLeaveRef.current = false;
     rosterSignatureRef.current = '';
     structuresSignatureRef.current = '';
+    resourcesSignatureRef.current = '';
 
     const syncSnapshot = (room: Room, forceRosterSync: boolean): void => {
       const rawState = room.state as RawPalisadeState | undefined;
       const gameName = rawState?.gameName || 'Palisade Game';
       const phase: RoomPhase = rawState?.phase === 'playing' ? 'playing' : 'lobby';
       const hostSessionId = rawState?.hostSessionId || '';
+      const mapId = rawState?.mapId || DEFAULT_GAME_MAP_ID;
+      const gameMode: GameModeId = isGameModeId(rawState?.gameMode)
+        ? rawState.gameMode
+        : DEFAULT_GAME_MODE;
       const roundNumber = typeof rawState?.roundNumber === 'number' ? rawState.roundNumber : 1;
       const { renderPlayers, lobbyPlayers } = extractPlayers(room);
       const structures = extractStructures(room);
+      const resources = extractResources(room);
       const projectiles = extractProjectiles(room);
 
       // Push continuous transforms & projectiles directly to the 3D engine (zero React churn).
       dispatchViewport({ type: 'world/playersSynced', players: renderPlayers });
       dispatchViewport({ type: 'world/projectilesSynced', projectiles });
+
+      const nextResourcesSig = buildResourcesSignature(mapId, resources);
+      if (forceRosterSync || nextResourcesSig !== resourcesSignatureRef.current) {
+        resourcesSignatureRef.current = nextResourcesSig;
+        dispatchViewport({
+          type: 'world/mapSynced',
+          mapId,
+          resources: resources.length > 0 ? resources : undefined,
+        });
+        dispatch({ type: 'RESOURCES_SYNCED', payload: resources });
+      }
 
       const nextStructuresSignature = buildStructuresSignature(structures);
       if (forceRosterSync || nextStructuresSignature !== structuresSignatureRef.current) {
@@ -623,6 +735,8 @@ export function useGameRoom(roomId: string) {
             gameName,
             phase,
             hostSessionId,
+            mapId,
+            gameMode,
             roundNumber,
             players: renderPlayers,
             lobbyPlayers,
@@ -957,6 +1071,8 @@ export function useGameRoom(roomId: string) {
     structures: state.structures,
     engine: viewport.engine,
     localSessionId: activeRoomRef?.sessionId ?? null,
+    mapSize: activeMap.playableSize,
+    blockedRanges: mapCollision.buildBlockerRanges,
     enabled: isConnected && isAssetsReady && isPlaying && isLocalAlive && !needsBuildChoice,
     onPlaceStructures: handlePlaceStructures,
     onRemoveStructure: handleRemoveStructure,
@@ -1088,6 +1204,7 @@ export function useGameRoom(roomId: string) {
 
   return {
     state,
+    activeMap,
     roomId,
     shareUrl,
     localPlayer,

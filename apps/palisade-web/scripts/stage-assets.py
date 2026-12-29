@@ -47,6 +47,12 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
         help="Stage only the matching asset id",
     )
     parser.add_argument(
+        "--pack",
+        type=str,
+        default=None,
+        help="Stage only assets matching the given packId",
+    )
+    parser.add_argument(
         "--from-staging",
         action="store_true",
         help="Re-export .glb from edited staged .blend files without re-decimating",
@@ -87,6 +93,10 @@ def run_orchestrator(args: argparse.Namespace) -> None:
         entries = [entry for entry in entries if entry["id"] == args.asset]
         if not entries:
             raise SystemExit(f"Unknown stagingEntries asset id: {args.asset!r}")
+    if args.pack:
+        entries = [entry for entry in entries if entry.get("packId") == args.pack]
+        if not entries:
+            raise SystemExit(f"No stagingEntries found for packId: {args.pack!r}")
 
     blender_bin = find_blender_binary()
     script_path = Path(__file__).resolve()

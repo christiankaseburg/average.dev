@@ -38,6 +38,10 @@ export interface GameRoomViewProps {
   status: 'connecting' | 'connected' | 'error';
   roomId: string;
   gameName: string;
+  mapName?: string;
+  mapSize?: number;
+  gameMode?: 'survivor' | 'sandbox';
+  debugPingMs?: number | null;
   shareUrl: string;
   players: RenderPlayerCharacter[];
   placedCount?: number;
@@ -82,6 +86,10 @@ export function GameRoomView({
   status,
   roomId,
   gameName,
+  mapName,
+  mapSize,
+  gameMode,
+  debugPingMs = null,
   shareUrl,
   players,
   placedCount = 0,
@@ -260,6 +268,8 @@ export function GameRoomView({
       </HStack>
       <Text fontSize="xs" color="stone.200">
         Room: <code>{roomId}</code>
+        {mapName ? ` · ${mapName}${mapSize ? ` (${mapSize}m)` : ''}` : ''}
+        {gameMode ? ` · ${gameMode === 'survivor' ? 'Survivor' : 'Sandbox'}` : ''}
       </Text>
       <Text fontSize="xs" color="stone.300" title={shareUrl} truncate>
         {shareUrl}
@@ -365,6 +375,7 @@ export function GameRoomView({
         healthBarSlot={healthBarSlot}
         weaponBarSlot={weaponBarSlot}
         bottomExtraSlot={rosterPill}
+        debugPingMs={debugPingMs}
         isPointerLocked={isPointerLocked}
         isBuildMode={isBuildMode}
         canDeleteSelectedStructure={canDeleteSelectedStructure}

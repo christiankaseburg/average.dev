@@ -43,7 +43,9 @@ JSX call-site ordering is enforced via `react/jsx-sort-props` (`callbacksLast: t
 
 - [Core Three.js Engine](./core.md) — `PalisadeEngine`, `EngineAction` dispatch, subscription-based `SceneLayer`, decoupled camera views, and `PalisadeViewportContext`.
 - [Environment Layer](./environment-layer.md) — Sky backdrop, distance fog, lighting rig, and extension points.
-- [UV Editor Map Layer](./uv-editor-map-layer.md) — Procedural Blender-style UV grid texture shared by Game and Developer Studio Playground.
+- [Map System Architecture](./map-system.md) — Data-driven `MapDefinition` JSON v1 schema, hybrid grass/dirt terrain, `InstancedMesh` props, biome asset packs, and Colyseus integration.
+- [Performance Budgets & Game Limits](./performance-and-limits.md) — Canonical `MAP_GAME_LIMITS`, `F3` Performance Debug Window, and shadow tracking strategy.
+- [UV Editor Map Layer](./uv-editor-map-layer.md) — Procedural Blender-style UV grid reference map (now rendered via `MapLayer`).
 - [Player Box Layer](./player-box-layer.md) — Dynamic entity syncing, diffing, disposal, and rigged character rendering.
 - [Asset Pipeline & Creation Standards](./asset-pipeline.md) — Three-tier `development → staging → production` workflow, Blender/Meshy standards, and adding new models.
 - [Model Sizing & Proportion Guide](./model-sizing-guide.md) — Canonical `1.70m` Hero + `1.90m` Wood Fence scale anchors, `ScaleAnchor_*` / `OriginAnchor` workflow, archetype table, and authoring rules.

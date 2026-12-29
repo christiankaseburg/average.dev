@@ -1,9 +1,14 @@
 import { MapSchema, Schema, type } from '@colyseus/schema';
 import {
+  DEFAULT_GAME_MAP_ID,
+  DEFAULT_GAME_MODE,
+  MAP_GAME_LIMITS,
   PLAYER_MAX_HP,
   type CharacterBuildType,
   type ConnectionQuality,
+  type GameModeId,
   type PlayerAction,
+  type ResourceType,
   type RoomPhase,
   type WeaponStyle,
 } from '@average.dev/palisade-shared';
@@ -71,14 +76,35 @@ export class NpcSchema extends Schema {
   @type('boolean') alive = true;
 }
 
+export class ResourceNodeSchema extends Schema {
+  @type('string') id = '';
+  @type('string') resourceType: ResourceType = 'wood';
+  @type('string') objectId = '';
+  @type('float32') x = 0;
+  @type('float32') z = 0;
+  @type('float32') rotationY = 0;
+  @type('float32') scale = 1;
+  @type('uint16') remaining = 0;
+  @type('uint16') maxAmount = 0;
+}
+
+/**
+ * Authoritative room state synced via Colyseus deltas.
+ * Phase 2 Survivor wave fields (`wavePhase`, `waveTimerSeconds`, `enemiesRemaining`)
+ * and `StructureSchema` HP fields (`hp`, `maxHp`) attach here without changing map wiring.
+ */
 export class PalisadeState extends Schema {
   @type('string') gameName = '';
   @type('string') hostSessionId = '';
+  @type('string') mapId = DEFAULT_GAME_MAP_ID;
+  @type('string') gameMode: GameModeId = DEFAULT_GAME_MODE;
+  @type('uint16') mapSize: number = MAP_GAME_LIMITS.defaultSurvivorMapSize;
   @type('string') phase: RoomPhase = 'lobby';
   @type('uint16') roundNumber = 1;
   @type('float64') createdAt = 0;
   @type({ map: PlayerSchema }) players = new MapSchema<PlayerSchema>();
   @type({ map: StructureSchema }) structures = new MapSchema<StructureSchema>();
+  @type({ map: ResourceNodeSchema }) resources = new MapSchema<ResourceNodeSchema>();
   @type({ map: ProjectileSchema }) projectiles = new MapSchema<ProjectileSchema>();
   @type({ map: NpcSchema }) npcs = new MapSchema<NpcSchema>();
 }

@@ -1,35 +1,58 @@
 import * as THREE from 'three';
-import type { SceneContext, SceneLayer } from '../core/SceneLayer';
+import {
+  getMapDefinition,
+  type MapEnvironmentSpec,
+} from '@average.dev/palisade-shared';
+import type {
+  SceneContext,
+  SceneLayer,
+  WorldRenderState,
+  WorldStateKey,
+} from '../core/SceneLayer';
 
 export interface EnvironmentLayerOptions {
   backgroundColor?: string;
   fogColor?: string;
   groundLightColor?: string;
+  lockOptions?: boolean;
 }
 
 const DEFAULT_BACKGROUND_COLOR = '#18191b';
 const DEFAULT_FOG_COLOR = '#18191b';
 const DEFAULT_GROUND_LIGHT_COLOR = '#2a2c30';
+const FOLLOW_SHADOW_HALF_EXTENT = 30;
+const FOLLOW_SHADOW_MAP_SIZE = 2048;
+const STATIC_SHADOW_HALF_EXTENT = 22;
+const STATIC_SHADOW_MAP_SIZE = 1024;
 
 /**
  * Sets up sky backdrop, distance fog, and a balanced three-point lighting rig
- * suited to low-poly medieval geometry and the UV editor reference map.
+ * that adapts dynamically to the active MapDefinition and keeps crisp shadows
+ * across large 80×80–128×128 maps via texel-snapped player-centered shadow tracking.
  */
 export class EnvironmentLayer implements SceneLayer {
   readonly id = 'environment';
-  readonly subscribedStates = [] as const;
+  readonly subscribedStates = ['mapId'] as const;
 
   private readonly backgroundColor: string;
   private readonly fogColor: string;
   private readonly groundLightColor: string;
+  private readonly lockOptions: boolean;
 
   private scene: THREE.Scene | null = null;
+  private hemiLight: THREE.HemisphereLight | null = null;
+  private sunLight: THREE.DirectionalLight | null = null;
+  private rimLight: THREE.DirectionalLight | null = null;
   private lights: THREE.Light[] = [];
+  private activeMapId = '';
+  private useFollowShadows = false;
+  private sunOffset = new THREE.Vector3(18, 28, 16);
 
   constructor(options: EnvironmentLayerOptions = {}) {
     this.backgroundColor = options.backgroundColor ?? DEFAULT_BACKGROUND_COLOR;
     this.fogColor = options.fogColor ?? DEFAULT_FOG_COLOR;
     this.groundLightColor = options.groundLightColor ?? DEFAULT_GROUND_LIGHT_COLOR;
+    this.lockOptions = Boolean(options.lockOptions);
   }
 
   init({ scene }: SceneContext): void {
@@ -41,24 +64,70 @@ export class EnvironmentLayer implements SceneLayer {
     hemiLight.position.set(0, 28, 0);
 
     const sunLight = new THREE.DirectionalLight('#fff5de', 1.45);
-    sunLight.position.set(18, 28, 16);
+    sunLight.position.copy(this.sunOffset);
     sunLight.castShadow = true;
-    sunLight.shadow.mapSize.set(1024, 1024);
+    sunLight.shadow.mapSize.set(STATIC_SHADOW_MAP_SIZE, STATIC_SHADOW_MAP_SIZE);
     sunLight.shadow.camera.near = 4;
     sunLight.shadow.camera.far = 75;
-    sunLight.shadow.camera.left = -22;
-    sunLight.shadow.camera.right = 22;
-    sunLight.shadow.camera.top = 22;
-    sunLight.shadow.camera.bottom = -22;
+    sunLight.shadow.camera.left = -STATIC_SHADOW_HALF_EXTENT;
+    sunLight.shadow.camera.right = STATIC_SHADOW_HALF_EXTENT;
+    sunLight.shadow.camera.top = STATIC_SHADOW_HALF_EXTENT;
+    sunLight.shadow.camera.bottom = -STATIC_SHADOW_HALF_EXTENT;
     sunLight.shadow.bias = -0.0005;
 
     const rimLight = new THREE.DirectionalLight('#7ea8be', 0.45);
     rimLight.position.set(-16, 12, -18);
 
+    this.hemiLight = hemiLight;
+    this.sunLight = sunLight;
+    this.rimLight = rimLight;
     this.lights = [hemiLight, sunLight, rimLight];
     for (const light of this.lights) {
       scene.add(light);
     }
+  }
+
+  onStateChange(changed: ReadonlySet<WorldStateKey>, state: WorldRenderState): void {
+    if (!this.scene || this.lockOptions || !changed.has('mapId') || !state.mapId) {
+      return;
+    }
+    if (state.mapId === this.activeMapId) {
+      return;
+    }
+    const map = getMapDefinition(state.mapId);
+    if (!map) {
+      return;
+    }
+    this.activeMapId = map.id;
+    this.applyEnvironmentSpec(map.environment, map.playableSize);
+  }
+
+  onTick(_dtSeconds: number, state: WorldRenderState): void {
+    if (!this.useFollowShadows || !this.sunLight) {
+      return;
+    }
+    const local = state.players.find((p) => p.isLocal);
+    if (!local) {
+      return;
+    }
+    const texelSize = (FOLLOW_SHADOW_HALF_EXTENT * 2) / FOLLOW_SHADOW_MAP_SIZE;
+    const snappedX = Math.round(local.x / texelSize) * texelSize;
+    const snappedZ = Math.round(local.z / texelSize) * texelSize;
+    this.sunLight.target.position.set(snappedX, 0, snappedZ);
+    this.sunLight.target.updateMatrixWorld();
+    this.sunLight.position.set(
+      snappedX + this.sunOffset.x,
+      this.sunOffset.y,
+      snappedZ + this.sunOffset.z
+    );
+  }
+
+  getActiveMapId(): string {
+    return this.activeMapId;
+  }
+
+  isFollowShadowActive(): boolean {
+    return this.useFollowShadows;
   }
 
   dispose(): void {
@@ -70,6 +139,45 @@ export class EnvironmentLayer implements SceneLayer {
       this.scene.fog = null;
     }
     this.lights = [];
+    this.hemiLight = null;
+    this.sunLight = null;
+    this.rimLight = null;
     this.scene = null;
+  }
+
+  private applyEnvironmentSpec(spec: MapEnvironmentSpec, playableSize: number): void {
+    if (!this.scene || !this.hemiLight || !this.sunLight || !this.rimLight) {
+      return;
+    }
+    this.scene.background = new THREE.Color(spec.backgroundColor);
+    this.scene.fog = new THREE.Fog(spec.fogColor, spec.fogNear, spec.fogFar);
+
+    this.hemiLight.color.set(spec.skyLightColor);
+    this.hemiLight.groundColor.set(spec.groundLightColor);
+
+    this.sunOffset.set(spec.sunPosition[0], spec.sunPosition[1], spec.sunPosition[2]);
+    this.sunLight.color.set(spec.sunColor);
+    this.sunLight.intensity = spec.sunIntensity;
+    this.sunLight.position.copy(this.sunOffset);
+    this.sunLight.target.position.set(0, 0, 0);
+    this.sunLight.target.updateMatrixWorld();
+
+    this.useFollowShadows = playableSize > 32;
+    const half = this.useFollowShadows ? FOLLOW_SHADOW_HALF_EXTENT : STATIC_SHADOW_HALF_EXTENT;
+    const mapSize = this.useFollowShadows ? FOLLOW_SHADOW_MAP_SIZE : STATIC_SHADOW_MAP_SIZE;
+    if (this.sunLight.shadow.mapSize.x !== mapSize) {
+      this.sunLight.shadow.mapSize.set(mapSize, mapSize);
+      this.sunLight.shadow.map?.dispose();
+      this.sunLight.shadow.map = null;
+    }
+    this.sunLight.shadow.camera.left = -half;
+    this.sunLight.shadow.camera.right = half;
+    this.sunLight.shadow.camera.top = half;
+    this.sunLight.shadow.camera.bottom = -half;
+    this.sunLight.shadow.camera.far = Math.max(95, playableSize * 1.4);
+    this.sunLight.shadow.camera.updateProjectionMatrix();
+
+    this.rimLight.color.set(spec.rimColor);
+    this.rimLight.intensity = spec.rimIntensity;
   }
 }

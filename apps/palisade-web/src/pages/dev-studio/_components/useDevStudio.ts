@@ -1,18 +1,25 @@
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
 import {
+  MAP_CATALOG,
   MATCH_PRELOAD_ASSET_KEYS,
+  PLAYGROUND_DEFAULT_MAP_ID,
   PLAYGROUND_STRUCTURES,
   PLAYER_MAX_HP,
   applyValidatedPlacements,
   assignPlayerColor,
+  buildMapColliders,
   clampMuzzleOriginToStructures,
   computeAimDirectionFromYawPitch,
-  computePlayerSpawnPosition,
+  computeMapPlayerSpawnPosition,
   createCombatSlowdownState,
+  createInitialResourceSnapshots,
   createProjectileState,
   getCombatAttackStep,
   getDefaultProjectileIdForStyle,
+  getMapDefinition,
+  getPlaygroundDefaultMapDefinition,
   getProjectileDefinition,
+  getRequiredMapAssetKeys,
   getStructureDefinition,
   resolveMeleeAttack,
   sanitizeProjectileIdForStyle,
@@ -22,6 +29,8 @@ import {
   toProjectileSnapshot,
   type ActiveProjectileState,
   type CharacterBuildType,
+  type GridCellRange,
+  type MapDefinition,
   type NpcCombatSnapshot,
   type StructurePlacementInput,
   type StructureSnapshot,
@@ -109,7 +118,12 @@ interface DevStudioState {
 
 type DevStudioAction =
   | { type: 'TOOL_SELECTED'; payload: StudioToolId }
-  | { type: 'STRUCTURES_PLACED'; payload: StructurePlacementInput[] }
+  | {
+      type: 'STRUCTURES_PLACED';
+      payload: StructurePlacementInput[];
+      mapSize: number;
+      blockedRanges: readonly GridCellRange[];
+    }
   | { type: 'STRUCTURE_REMOVED'; payload: string }
   | { type: 'STRUCTURES_CLEARED' }
   | { type: 'NAV_OPENED' }
@@ -118,12 +132,16 @@ type DevStudioAction =
 
 function applyLocalPlacements(
   state: DevStudioState,
-  placements: StructurePlacementInput[]
+  placements: StructurePlacementInput[],
+  mapSize: number,
+  blockedRanges: readonly GridCellRange[]
 ): DevStudioState {
   const { accepted } = applyValidatedPlacements(
     placements,
     state.structures,
-    getStructureDefinition
+    getStructureDefinition,
+    mapSize,
+    blockedRanges
   );
   if (accepted.length === 0) {
     return state;
@@ -157,7 +175,12 @@ function devStudioReducer(state: DevStudioState, action: DevStudioAction): DevSt
     case 'TOOL_SELECTED':
       return { ...state, activeTool: action.payload, isNavOpen: false };
     case 'STRUCTURES_PLACED':
-      return applyLocalPlacements(state, action.payload);
+      return applyLocalPlacements(
+        state,
+        action.payload,
+        action.mapSize,
+        action.blockedRanges
+      );
     case 'STRUCTURE_REMOVED':
       return {
         ...state,
@@ -187,6 +210,8 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   });
 
   const movementInputRef = useRef<KeyboardMovementInput | null>(null);
+  const [activeMapId, setActiveMapId] = useState<string>(PLAYGROUND_DEFAULT_MAP_ID);
+  const [isLoadingMap, setIsLoadingMap] = useState(false);
   const [buildType, setBuildTypeState] = useState<CharacterBuildType>('regular');
   const [weaponStyle, setWeaponStyleState] = useState<WeaponStyle>('unarmed');
   const [selectedProjectileId, setSelectedProjectileId] = useState<string>(
@@ -194,6 +219,12 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   );
   const [localHp, setLocalHp] = useState<number>(PLAYER_MAX_HP);
   const [dummies, setDummies] = useState<NpcCombatSnapshot[]>(() => createInitialDummies());
+
+  const activeMap = useMemo<MapDefinition>(
+    () => getMapDefinition(activeMapId) ?? getPlaygroundDefaultMapDefinition(),
+    [activeMapId]
+  );
+  const mapCollision = useMemo(() => buildMapColliders(activeMap), [activeMap]);
 
   const structuresRef = useRef<StructureSnapshot[]>(state.structures);
   const dummiesRef = useRef<NpcCombatSnapshot[]>(dummies);
@@ -250,7 +281,7 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   );
 
   const previewPlayers = useMemo<RenderPlayerCharacter[]>(() => {
-    const spawn = computePlayerSpawnPosition(0);
+    const spawn = computeMapPlayerSpawnPosition(activeMap, 0);
     return [
       {
         sessionId: 'playground-0',
@@ -269,7 +300,41 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
         isLocal: true,
       },
     ];
-  }, [buildType, localHp, weaponStyle]);
+  }, [activeMap, buildType, localHp, weaponStyle]);
+
+  useEffect(() => {
+    dispatchViewport({
+      type: 'world/mapSynced',
+      mapId: activeMap.id,
+      resources: createInitialResourceSnapshots(activeMap),
+    });
+  }, [activeMap, dispatchViewport]);
+
+  const selectMap = useCallback(
+    async (nextMapId: string): Promise<void> => {
+      const nextMap = getMapDefinition(nextMapId);
+      if (!nextMap || nextMap.id === activeMapId) {
+        return;
+      }
+      const requiredKeys = getRequiredMapAssetKeys(nextMap);
+      if (requiredKeys.length > 0) {
+        setIsLoadingMap(true);
+        try {
+          await assetManager.preload(requiredKeys);
+        } finally {
+          setIsLoadingMap(false);
+        }
+      }
+      dispatch({ type: 'STRUCTURES_CLEARED' });
+      activeProjectilesRef.current = [];
+      dispatchViewport({ type: 'world/projectilesSynced', projectiles: [] });
+      setActiveMapId(nextMap.id);
+      const freshDummies = createInitialDummies();
+      dummiesRef.current = freshDummies;
+      setDummies(freshDummies);
+    },
+    [activeMapId, dispatchViewport]
+  );
 
   useEffect(() => {
     dispatchViewport({ type: 'world/playersSynced', players: previewPlayers });
@@ -366,6 +431,7 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
         engine?.updateLocalAttackAim?.(releaseYaw);
 
         const step = getCombatAttackStep(strike.weaponStyle, strike.comboStep);
+        const envBoxes = engine?.getMapCollision?.().projectileBoxes ?? [];
         if (step.delivery.kind === 'melee') {
           const hits = resolveMeleeAttack(
             {
@@ -377,7 +443,8 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
             },
             step.delivery,
             targets,
-            structuresRef.current
+            structuresRef.current,
+            envBoxes
           );
           for (const hit of hits) {
             applyDummyDamage(
@@ -408,10 +475,14 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
           y: localPos.y + 0.72,
           z: localPos.z + fwdZ * 0.45,
         };
+        const muzzleBoxes = [
+          ...(engine?.getStructureColliders?.() ?? []),
+          ...envBoxes,
+        ];
         const origin = clampMuzzleOriginToStructures(
           { x: localPos.x, y: rawOrigin.y, z: localPos.z },
           rawOrigin,
-          engine?.getStructureColliders?.() ?? []
+          muzzleBoxes
         );
         const direction = computeAimDirectionFromYawPitch(releaseYaw, releasePitch);
         projectileSeqRef.current += 1;
@@ -432,7 +503,8 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
           activeProjectilesRef.current,
           structuresRef.current,
           targets,
-          dtSeconds
+          dtSeconds,
+          engine?.getMapCollision?.().projectileBoxes ?? []
         );
         activeProjectilesRef.current = res.active;
         for (const impact of res.targetImpacts) {
@@ -543,9 +615,17 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     [dispatchViewport]
   );
 
-  const handlePlaceStructures = useCallback((placements: StructurePlacementInput[]) => {
-    dispatch({ type: 'STRUCTURES_PLACED', payload: placements });
-  }, []);
+  const handlePlaceStructures = useCallback(
+    (placements: StructurePlacementInput[]) => {
+      dispatch({
+        type: 'STRUCTURES_PLACED',
+        payload: placements,
+        mapSize: activeMap.playableSize,
+        blockedRanges: mapCollision.buildBlockerRanges,
+      });
+    },
+    [activeMap.playableSize, mapCollision.buildBlockerRanges]
+  );
 
   const removeStructure = useCallback((structureId: string) => {
     dispatch({ type: 'STRUCTURE_REMOVED', payload: structureId });
@@ -560,6 +640,8 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     structures: state.structures,
     engine: viewport.engine,
     localSessionId: 'playground-0',
+    mapSize: activeMap.playableSize,
+    blockedRanges: mapCollision.buildBlockerRanges,
     enabled: state.activeTool === 'playground' && localHp > 0,
     onPlaceStructures: handlePlaceStructures,
     onRemoveStructure: removeStructure,
@@ -581,6 +663,10 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   return {
     tools: STUDIO_TOOLS,
     activeTool: state.activeTool,
+    availableMaps: MAP_CATALOG,
+    activeMapId: activeMap.id,
+    isLoadingMap,
+    selectMap: (id: string) => void selectMap(id),
     placedCount: state.structures.length,
     buildCatalog: PLAYGROUND_STRUCTURES,
     buildMode,

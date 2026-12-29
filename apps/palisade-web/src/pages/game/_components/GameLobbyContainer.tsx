@@ -8,6 +8,9 @@ export function GameLobbyContainer() {
     <GameLobbyView
       playerName={lobby.state.playerName}
       gameName={lobby.state.gameName}
+      selectedMapId={lobby.state.selectedMapId}
+      selectedGameMode={lobby.state.selectedGameMode}
+      availableMaps={lobby.availableMaps}
       joinInput={lobby.state.joinInput}
       games={lobby.state.games}
       serverStatus={lobby.state.serverStatus}
@@ -16,6 +19,8 @@ export function GameLobbyContainer() {
       error={lobby.state.error}
       onPlayerNameChange={lobby.handlePlayerNameChange}
       onGameNameChange={lobby.handleGameNameChange}
+      onMapChange={lobby.handleMapChange}
+      onGameModeChange={lobby.handleGameModeChange}
       onJoinInputChange={lobby.handleJoinInputChange}
       onCreateGame={() => void lobby.handleCreateGame()}
       onJoinSubmit={lobby.handleJoinSubmit}

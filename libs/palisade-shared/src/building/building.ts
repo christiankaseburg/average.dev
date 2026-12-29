@@ -39,7 +39,11 @@ export interface ValidatedPlacement extends SnappedPlacement {
   structureId: string;
 }
 
-export type RejectedPlacementReason = 'unknown_structure' | 'out_of_bounds' | 'overlap';
+export type RejectedPlacementReason =
+  | 'unknown_structure'
+  | 'out_of_bounds'
+  | 'overlap'
+  | 'blocked_by_map';
 
 export interface RejectedPlacement {
   structureId: string;
@@ -266,6 +270,18 @@ function classifyPlacementOverlap(
   return matchedWallAnchor ? 'existing_anchor' : 'none';
 }
 
+function overlapsBlockedCellRanges(
+  candidateRange: GridCellRange,
+  blockedRanges: readonly GridCellRange[]
+): boolean {
+  for (const range of blockedRanges) {
+    if (doCellRangesOverlap(candidateRange, range)) {
+      return true;
+    }
+  }
+  return false;
+}
+
 /**
  * Snaps and validates a single structure placement candidate.
  */
@@ -276,20 +292,29 @@ export function evaluateSinglePlacement(
   rotationY: number,
   existing: readonly StructureFootprintRef[],
   mapSize: number = UV_MAP_CONFIG.size,
-  resolveDefinition: StructureDefinitionResolver = getStructureDefinition
+  resolveDefinition: StructureDefinitionResolver = getStructureDefinition,
+  blockedRanges: readonly GridCellRange[] = []
 ): EvaluatedPlacement {
   const snapped = snapWorldToGrid(def, worldX, worldZ, rotationY, mapSize);
   const inBounds = isPlacementWithinMap(def, snapped.x, snapped.z, snapped.rotationY, mapSize);
-  const overlapKind = inBounds
-    ? classifyPlacementOverlap(
-        def,
-        snapped.x,
-        snapped.z,
-        snapped.rotationY,
-        existing,
-        resolveDefinition
-      )
-    : 'blocked';
+  const blockedByMap =
+    inBounds &&
+    blockedRanges.length > 0 &&
+    overlapsBlockedCellRanges(
+      computeOccupiedCellRange(def, snapped.x, snapped.z, snapped.rotationY),
+      blockedRanges
+    );
+  const overlapKind =
+    !inBounds || blockedByMap
+      ? 'blocked'
+      : classifyPlacementOverlap(
+          def,
+          snapped.x,
+          snapped.z,
+          snapped.rotationY,
+          existing,
+          resolveDefinition
+        );
   const status: PlacementEvaluationStatus =
     overlapKind === 'none' ? 'valid' : overlapKind;
 
@@ -365,7 +390,8 @@ export function computeWallLinePlacements(
   existing: readonly StructureFootprintRef[],
   mapSize: number = UV_MAP_CONFIG.size,
   resolveDefinition: StructureDefinitionResolver = getStructureDefinition,
-  dragMode: WallDragMode = 'line'
+  dragMode: WallDragMode = 'line',
+  blockedRanges: readonly GridCellRange[] = []
 ): EvaluatedPlacement[] {
   const start = snapWorldToGrid(def, startWorld.x, startWorld.z, defaultRotationY, mapSize);
   const end = snapWorldToGrid(def, endWorld.x, endWorld.z, defaultRotationY, mapSize);
@@ -381,7 +407,8 @@ export function computeWallLinePlacements(
         defaultRotationY,
         existing,
         mapSize,
-        resolveDefinition
+        resolveDefinition,
+        blockedRanges
       ),
     ];
   }
@@ -410,16 +437,24 @@ export function computeWallLinePlacements(
 
   for (const step of rawSteps) {
     const inBounds = isPlacementWithinMap(def, step.x, step.z, step.rotationY, mapSize);
-    const overlapKind = inBounds
-      ? classifyPlacementOverlap(
-          def,
-          step.x,
-          step.z,
-          step.rotationY,
-          occupied,
-          resolveDefinition
-        )
-      : 'blocked';
+    const blockedByMap =
+      inBounds &&
+      blockedRanges.length > 0 &&
+      overlapsBlockedCellRanges(
+        computeOccupiedCellRange(def, step.x, step.z, step.rotationY),
+        blockedRanges
+      );
+    const overlapKind =
+      !inBounds || blockedByMap
+        ? 'blocked'
+        : classifyPlacementOverlap(
+            def,
+            step.x,
+            step.z,
+            step.rotationY,
+            occupied,
+            resolveDefinition
+          );
     const status: PlacementEvaluationStatus =
       overlapKind === 'none' ? 'valid' : overlapKind;
     const isValid = status === 'valid';
@@ -447,14 +482,15 @@ export function computeWallLinePlacements(
 }
 
 /**
- * Validates and snaps a batch of candidate placements against existing structures and
- * earlier accepted items in the same batch.
+ * Validates and snaps a batch of candidate placements against existing structures,
+ * blocked map ranges, and earlier accepted items in the same batch.
  */
 export function applyValidatedPlacements(
   placements: readonly StructurePlacementInput[],
   existing: readonly StructureFootprintRef[],
   resolveDefinition: StructureDefinitionResolver = getStructureDefinition,
-  mapSize: number = UV_MAP_CONFIG.size
+  mapSize: number = UV_MAP_CONFIG.size,
+  blockedRanges: readonly GridCellRange[] = []
 ): ApplyValidatedPlacementsResult {
   const occupied: StructureFootprintRef[] = [...existing];
   const accepted: ValidatedPlacement[] = [];
@@ -470,6 +506,17 @@ export function applyValidatedPlacements(
     const snapped = snapWorldToGrid(def, item.x, item.z, item.rotationY, mapSize);
     if (!isPlacementWithinMap(def, snapped.x, snapped.z, snapped.rotationY, mapSize)) {
       rejected.push({ structureId: def.id, reason: 'out_of_bounds' });
+      continue;
+    }
+
+    if (
+      blockedRanges.length > 0 &&
+      overlapsBlockedCellRanges(
+        computeOccupiedCellRange(def, snapped.x, snapped.z, snapped.rotationY),
+        blockedRanges
+      )
+    ) {
+      rejected.push({ structureId: def.id, reason: 'blocked_by_map' });
       continue;
     }
 

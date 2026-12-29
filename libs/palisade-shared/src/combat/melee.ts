@@ -1,4 +1,5 @@
 import type { StructureSnapshot } from '../building';
+import type { WorldBox } from '../collision';
 import type { Vec3 } from '../world';
 import { buildStructureAabbs, findEarliestStructureHit } from './geometry';
 import type { CombatantTarget, MeleeHitSpec, MeleeTargetHit } from './types';
@@ -13,17 +14,22 @@ export interface MeleeAttackerState {
 
 /**
  * Evaluates a deterministic forward-cone melee attack against alive targets
- * while preventing hits through placed solid structures.
+ * while preventing hits through placed solid structures or solid map obstacles.
  */
 export function resolveMeleeAttack(
   attacker: MeleeAttackerState,
   spec: MeleeHitSpec,
   targets: readonly CombatantTarget[],
-  structures: readonly StructureSnapshot[]
+  structures: readonly StructureSnapshot[],
+  environmentBoxes: readonly WorldBox[] = []
 ): MeleeTargetHit[] {
   const fwdX = Math.sin(attacker.aimYaw);
   const fwdZ = Math.cos(attacker.aimYaw);
-  const boxes = structures.length > 0 ? buildStructureAabbs(structures) : [];
+  const structureBoxes = structures.length > 0 ? buildStructureAabbs(structures) : [];
+  const boxes =
+    environmentBoxes.length > 0
+      ? [...structureBoxes, ...environmentBoxes]
+      : structureBoxes;
   const origin: Vec3 = { x: attacker.x, y: attacker.y + 0.65, z: attacker.z };
   const knockback = spec.knockbackSpeed ?? 2.0;
   const hits: MeleeTargetHit[] = [];

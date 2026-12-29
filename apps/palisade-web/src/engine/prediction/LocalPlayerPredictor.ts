@@ -1,5 +1,6 @@
 import {
   SIM_RATE_HZ,
+  UV_MAP_CONFIG,
   createCombatSlowdownState,
   getBufferedComboStartDelaySeconds,
   getCombatAttackStep,
@@ -58,8 +59,35 @@ export class LocalPlayerPredictor {
   private attackAimYaw: number | null = null;
   private attackAimTimerSeconds = 0;
   private localAlive = true;
+  private mapSize: number = UV_MAP_CONFIG.size;
+  private mapBoxes: readonly WorldBox[] = [];
+  private mapCircles: readonly CircleCollider2D[] = [];
   private structureColliders: readonly WorldBox[] = [];
   private actorColliders: readonly CircleCollider2D[] = [];
+
+  setMapCollision(
+    mapSize: number,
+    mapBoxes: readonly WorldBox[],
+    mapCircles: readonly CircleCollider2D[]
+  ): void {
+    this.mapSize = mapSize;
+    this.mapBoxes = mapBoxes;
+    this.mapCircles = mapCircles;
+  }
+
+  reposition(x: number, y: number, z: number): void {
+    if (!this.state) {
+      return;
+    }
+    this.state.x = x;
+    this.state.y = y;
+    this.state.z = z;
+    this.state.vx = 0;
+    this.state.vz = 0;
+    this.state.action = 'idle';
+    this.pendingInputs = [];
+    this.lastRecordedInputMs = null;
+  }
 
   setStructureColliders(colliders: readonly WorldBox[]): void {
     this.structureColliders = colliders;
@@ -178,7 +206,10 @@ export class LocalPlayerPredictor {
     const moveSpeedMultiplier = stepCombatSlowdown(this.combatState, dtSeconds);
     stepPlayerMovement(this.state, input, dtSeconds, {
       moveSpeedMultiplier,
+      mapSize: this.mapSize,
       structureColliders: this.structureColliders,
+      mapBoxes: this.mapBoxes,
+      mapCircles: this.mapCircles,
       actorColliders: this.actorColliders,
     });
     if (this.attackAimTimerSeconds > 0 && this.attackAimYaw !== null) {
@@ -240,7 +271,10 @@ export class LocalPlayerPredictor {
     for (const pending of this.pendingInputs) {
       stepPlayerMovement(replayed, pending.input, pending.dtSeconds, {
         moveSpeedMultiplier: pending.moveSpeedMultiplier,
+        mapSize: this.mapSize,
         structureColliders: this.structureColliders,
+        mapBoxes: this.mapBoxes,
+        mapCircles: this.mapCircles,
         actorColliders: this.actorColliders,
       });
     }
@@ -279,7 +313,10 @@ export class LocalPlayerPredictor {
     this.pendingInputs = [];
     this.lastRecordedInputMs = null;
     this.structureColliders = [];
+    this.mapBoxes = [];
+    this.mapCircles = [];
     this.actorColliders = [];
+    this.mapSize = UV_MAP_CONFIG.size;
     resetCombatSlowdownState(this.combatState);
   }
 

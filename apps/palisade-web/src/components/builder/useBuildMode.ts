@@ -5,6 +5,7 @@ import {
   evaluateSinglePlacement,
   isAutoTilingWallDefinition,
   type EvaluatedPlacement,
+  type GridCellRange,
   type OccupiedCellMap,
   type StructureDefinition,
   type StructureFootprintRef,
@@ -19,6 +20,8 @@ export interface UseBuildModeOptions {
   structures: readonly StructureSnapshot[];
   engine: PalisadeEngine | null;
   localSessionId?: string | null;
+  mapSize?: number;
+  blockedRanges?: readonly GridCellRange[];
   enabled?: boolean;
   onPlaceStructures: (placements: StructurePlacementInput[]) => void;
   onRemoveStructure?: (structureId: string) => void;
@@ -56,6 +59,8 @@ export function useBuildMode({
   structures,
   engine,
   localSessionId = null,
+  mapSize,
+  blockedRanges,
   enabled = true,
   onPlaceStructures,
   onRemoveStructure,
@@ -148,9 +153,10 @@ export function useBuildMode({
             cursor,
             rotationY,
             structuresRef.current,
-            undefined,
+            mapSize,
             resolveDefinition,
-            dragMode
+            dragMode,
+            blockedRanges
           )
         : [
             evaluateSinglePlacement(
@@ -159,8 +165,9 @@ export function useBuildMode({
               cursor.z,
               rotationY,
               structuresRef.current,
-              undefined,
-              resolveDefinition
+              mapSize,
+              resolveDefinition,
+              blockedRanges
             ),
           ];
 
@@ -203,7 +210,15 @@ export function useBuildMode({
         }),
       },
     });
-  }, [engine, isBuildMode, resolveDefinition, rotationY, selectedStructure]);
+  }, [
+    blockedRanges,
+    engine,
+    isBuildMode,
+    mapSize,
+    resolveDefinition,
+    rotationY,
+    selectedStructure,
+  ]);
 
   const exitBuildMode = useCallback(() => {
     dragStartRef.current = null;

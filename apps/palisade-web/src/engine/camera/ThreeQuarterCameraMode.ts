@@ -26,7 +26,7 @@ const MIN_PITCH = 0.44;
 const MAX_PITCH = 1.31;
 const DEFAULT_DISTANCE = 18;
 const MIN_DISTANCE = 7;
-const MAX_DISTANCE = 34;
+const MAX_DISTANCE = 42;
 const FOCUS_Y_OFFSET = 0.35;
 
 const ARROW_YAW_SPEED = 1.9;

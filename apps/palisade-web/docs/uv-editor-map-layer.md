@@ -30,6 +30,6 @@ The procedural texture draws a clean, neutral Blender-style UV checker grid with
 
 All created GPU resources (`CanvasTexture`, geometries, materials, and `GridHelper` internals) are tracked in a `disposables` array and disposed when the layer is removed or the engine shuts down.
 
-## Future Replacement Path
+## Integration via `MapLayer`
 
-When real medieval terrain maps are ready, a new `TerrainMapLayer` implementing `SceneLayer` can replace `UvEditorMapLayer` in Game mode while Developer Studio → Playground continues using `UvEditorMapLayer` for asset inspection.
+The unified `MapLayer` (`apps/palisade-web/src/engine/layers/MapLayer.ts`) now renders both `uv_playground` (using this UV grid) and outdoor painted-terrain maps like `greek_wilderness`. Developer Studio → Playground keeps `uv_playground` as its default map while offering a live map selector, and multiplayer games default to `greek_wilderness`. See [Map System Architecture](./map-system.md).

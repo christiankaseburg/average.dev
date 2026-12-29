@@ -4,8 +4,8 @@ import {
   DEFAULT_GAME_NAME,
   DEFAULT_PLAYER_NAME,
   EMPTY_PLAYER_INPUT,
+  MAP_GAME_LIMITS,
   MAX_GAME_NAME_LENGTH,
-  MAX_PLAYERS,
   PLAYER_COLLISION_RADIUS,
   PLAYER_HIT_HEIGHT,
   PLAYER_HIT_RADIUS,
@@ -14,19 +14,24 @@ import {
   SIM_RATE_HZ,
   applyValidatedPlacements,
   assignPlayerColor,
+  buildMapColliders,
   buildStructureColliders,
   clampMuzzleOriginToStructures,
   classifyConnectionQuality,
   computeAimDirectionFromYawPitch,
-  computePlayerSpawnPosition,
+  computeMapPlayerSpawnPosition,
   createCombatSlowdownState,
+  createInitialResourceSnapshots,
   createProjectileState,
   getBufferedComboStartDelaySeconds,
   getCombatAttackStep,
   getCoreStructureDefinition,
+  getDefaultGameMapDefinition,
   getDefaultProjectileIdForStyle,
+  getMapDefinition,
   getProjectileDefinition,
   isCharacterBuildType,
+  isGameModeId,
   isValidStructureId,
   isWeaponStyle,
   normalizeYaw,
@@ -54,6 +59,8 @@ import {
   type JoinGameOptions,
   type LobbyReadyPayload,
   type LobbyTargetPayload,
+  type MapCollisionData,
+  type MapDefinition,
   type PlayerAttackPayload,
   type PlayerInputPayload,
   type PlayerPongPayload,
@@ -61,6 +68,7 @@ import {
   type PlayerWeaponPayload,
   type ProjectileSpawnSocket,
   type RejectedPlacement,
+  type ResourceNodeSnapshot,
   type ServerEventName,
   type ServerEventPayloads,
   type StructureFootprintRef,
@@ -69,10 +77,12 @@ import {
   type WeaponStyle,
   type WorldBox,
 } from '@average.dev/palisade-shared';
+import { createGameModeHandler, type GameModeContext, type GameModeHandler } from '../modes';
 import {
   PalisadeState,
   PlayerSchema,
   ProjectileSchema,
+  ResourceNodeSchema,
   StructureSchema,
 } from './schema/PalisadeState';
 
@@ -119,6 +129,12 @@ function describePlacementRejection(rejected: RejectedPlacement): {
     return {
       reason: 'out_of_bounds',
       message: 'Structure placement is outside map bounds.',
+    };
+  }
+  if (rejected.reason === 'blocked_by_map') {
+    return {
+      reason: 'blocked_by_map',
+      message: 'Cannot build over trees, rocks, or restricted map zones.',
     };
   }
   return {
@@ -174,7 +190,7 @@ export class PalisadeRoom extends Room<{
   state: PalisadeState;
   metadata: GameMetadata;
 }> {
-  maxClients = MAX_PLAYERS;
+  maxClients: number = MAP_GAME_LIMITS.defaultMaxPlayers;
   autoDispose = true;
 
   private nextJoinOrder = 0;
@@ -195,6 +211,9 @@ export class PalisadeRoom extends Room<{
   private readonly pingTrackers = new Map<string, PingTracker>();
   private cachedStructureColliders: WorldBox[] = [];
   private structureCollidersDirty = true;
+  private activeMap: MapDefinition = getDefaultGameMapDefinition();
+  private mapCollision: MapCollisionData = buildMapColliders(this.activeMap);
+  private modeHandler: GameModeHandler = createGameModeHandler(this.activeMap.defaultGameMode);
 
   onCreate(options: Partial<CreateGameOptions> = {}): void {
     this.createdAt = Date.now();
@@ -207,16 +226,31 @@ export class PalisadeRoom extends Room<{
     this.structureCollidersDirty = true;
     this.clearTransientMaps();
 
+    this.activeMap = getMapDefinition(options.mapId) ?? getDefaultGameMapDefinition();
+    const resolvedMode =
+      isGameModeId(options.gameMode) &&
+      this.activeMap.supportedModes.includes(options.gameMode)
+        ? options.gameMode
+        : this.activeMap.defaultGameMode;
+    this.maxClients = Math.min(MAP_GAME_LIMITS.hardMaxPlayers, this.activeMap.maxPlayers);
+
     const state = new PalisadeState();
     state.gameName = sanitizeDisplayName(
       options.gameName,
       DEFAULT_GAME_NAME,
       MAX_GAME_NAME_LENGTH
     );
+    state.mapId = this.activeMap.id;
+    state.gameMode = resolvedMode;
+    state.mapSize = this.activeMap.playableSize;
     state.phase = 'lobby';
     state.roundNumber = 1;
     state.createdAt = this.createdAt;
     this.setState(state);
+
+    this.modeHandler = createGameModeHandler(resolvedMode);
+    this.modeHandler.onRoomCreate(this.createModeContext());
+    this.rebuildMapCollision();
 
     this.registerCommandHandlers();
 
@@ -233,7 +267,7 @@ export class PalisadeRoom extends Room<{
     this.nextJoinOrder += 1;
 
     const isLobby = this.state.phase === 'lobby';
-    const spawn = computePlayerSpawnPosition(joinOrder);
+    const spawn = computeMapPlayerSpawnPosition(this.activeMap, joinOrder);
     const player = new PlayerSchema();
     player.sessionId = client.sessionId;
     player.name = sanitizeDisplayName(options.playerName, `${DEFAULT_PLAYER_NAME} ${joinOrder + 1}`);
@@ -311,6 +345,7 @@ export class PalisadeRoom extends Room<{
     this.clearTransientMaps();
     this.state.players.clear();
     this.state.structures.clear();
+    this.state.resources.clear();
     this.state.projectiles.clear();
     this.state.npcs.clear();
   }
@@ -483,7 +518,7 @@ export class PalisadeRoom extends Room<{
     }
 
     // Mid-match late joiner spawning after choosing build
-    const spawn = computePlayerSpawnPosition(player.joinOrder);
+    const spawn = computeMapPlayerSpawnPosition(this.activeMap, player.joinOrder);
     player.ready = true;
     player.hp = PLAYER_MAX_HP;
     player.maxHp = PLAYER_MAX_HP;
@@ -522,6 +557,8 @@ export class PalisadeRoom extends Room<{
     }
 
     this.state.phase = 'playing';
+    this.modeHandler.onMatchStart(this.createModeContext());
+    this.rebuildMapCollision();
     this.resetCombatArena();
     void this.refreshMetadata();
     this.broadcastChatEntry({
@@ -603,6 +640,8 @@ export class PalisadeRoom extends Room<{
       return;
     }
     this.state.roundNumber += 1;
+    this.modeHandler.onMatchReset(this.createModeContext());
+    this.rebuildMapCollision();
     this.resetCombatArena();
     this.broadcastChatEntry({
       kind: 'system',
@@ -621,7 +660,7 @@ export class PalisadeRoom extends Room<{
         player.alive = false;
         return;
       }
-      const spawn = computePlayerSpawnPosition(player.joinOrder);
+      const spawn = computeMapPlayerSpawnPosition(this.activeMap, player.joinOrder);
       player.x = spawn.x;
       player.y = spawn.y;
       player.z = spawn.z;
@@ -651,7 +690,7 @@ export class PalisadeRoom extends Room<{
       return;
     }
 
-    const spawn = computePlayerSpawnPosition(player.joinOrder);
+    const spawn = computeMapPlayerSpawnPosition(this.activeMap, player.joinOrder);
     player.x = spawn.x;
     player.y = spawn.y;
     player.z = spawn.z;
@@ -877,7 +916,9 @@ export class PalisadeRoom extends Room<{
     const { accepted, rejected } = applyValidatedPlacements(
       placements,
       existing,
-      getCoreStructureDefinition
+      getCoreStructureDefinition,
+      this.activeMap.playableSize,
+      this.mapCollision.buildBlockerRanges
     );
 
     if (accepted.length === 0 && rejected.length > 0) {
@@ -891,8 +932,21 @@ export class PalisadeRoom extends Room<{
       return;
     }
 
+    const remainingCapacity = Math.max(
+      0,
+      MAP_GAME_LIMITS.maxStructuresPerRoom - this.state.structures.size
+    );
+    if (remainingCapacity === 0 && accepted.length > 0) {
+      this.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: 'structure_limit',
+        message: `Room structure limit (${MAP_GAME_LIMITS.maxStructuresPerRoom}) reached.`,
+      });
+      return;
+    }
+    const cappedAccepted = accepted.slice(0, remainingCapacity);
+
     const now = Date.now();
-    for (const item of accepted) {
+    for (const item of cappedAccepted) {
       this.nextStructureSeq += 1;
       const schema = new StructureSchema();
       schema.id = `struct_${this.nextStructureSeq}`;
@@ -905,7 +959,7 @@ export class PalisadeRoom extends Room<{
       schema.createdAt = now;
       this.state.structures.set(schema.id, schema);
     }
-    if (accepted.length > 0) {
+    if (cappedAccepted.length > 0) {
       this.structureCollidersDirty = true;
     }
   }
@@ -1108,7 +1162,8 @@ export class PalisadeRoom extends Room<{
           },
           stepSpec.delivery,
           targets,
-          structures
+          structures,
+          this.mapCollision.projectileBoxes
         );
         for (const hit of hits) {
           this.applyDamageToTarget({
@@ -1137,10 +1192,14 @@ export class PalisadeRoom extends Room<{
         releaseYaw,
         stepSpec.delivery.spawnSocket
       );
+      const envBoxes =
+        this.mapCollision.projectileBoxes.length > 0
+          ? [...this.getStructureColliders(), ...this.mapCollision.projectileBoxes]
+          : this.getStructureColliders();
       const origin = clampMuzzleOriginToStructures(
         { x: attacker.x, y: rawOrigin.y, z: attacker.z },
         rawOrigin,
-        this.getStructureColliders()
+        envBoxes
       );
       const direction = computeAimDirectionFromYawPitch(releaseYaw, releasePitch);
       const state = createProjectileState({
@@ -1173,6 +1232,7 @@ export class PalisadeRoom extends Room<{
     }
 
     const structureColliders = this.getStructureColliders();
+    this.modeHandler.step(this.createModeContext(), dtSeconds, nowMs);
     this.state.players.forEach((player, sessionId) => {
       this.simulatePlayer(player, sessionId, dtSeconds, nowMs, structureColliders);
     });
@@ -1193,7 +1253,8 @@ export class PalisadeRoom extends Room<{
       this.activeProjectiles,
       structures,
       targets,
-      dtSeconds
+      dtSeconds,
+      this.mapCollision.projectileBoxes
     );
     this.activeProjectiles = stepResult.active;
 
@@ -1255,7 +1316,10 @@ export class PalisadeRoom extends Room<{
       const moveSpeedMultiplier = stepCombatSlowdown(combatState, dtSeconds);
       stepPlayerMovement(player, latest, dtSeconds, {
         moveSpeedMultiplier,
+        mapSize: this.activeMap.playableSize,
         structureColliders,
+        mapBoxes: this.mapCollision.movementBoxes,
+        mapCircles: this.mapCollision.movementCircles,
         actorColliders,
       });
       if (lockYaw !== undefined) {
@@ -1272,7 +1336,10 @@ export class PalisadeRoom extends Room<{
       const moveSpeedMultiplier = stepCombatSlowdown(combatState, subDt);
       stepPlayerMovement(player, input, subDt, {
         moveSpeedMultiplier,
+        mapSize: this.activeMap.playableSize,
         structureColliders,
+        mapBoxes: this.mapCollision.movementBoxes,
+        mapCircles: this.mapCollision.movementCircles,
         actorColliders,
       });
       if (lockYaw !== undefined) {
@@ -1286,6 +1353,55 @@ export class PalisadeRoom extends Room<{
     queue.length = 0;
   }
 
+  private createModeContext(): GameModeContext {
+    return {
+      state: this.state,
+      map: this.activeMap,
+      syncMapResources: () => this.syncMapResources(),
+      broadcastSystemMessage: (text: string) =>
+        this.broadcastChatEntry({ kind: 'system', text }),
+    };
+  }
+
+  private syncMapResources(): void {
+    this.state.resources.clear();
+    for (const node of createInitialResourceSnapshots(this.activeMap)) {
+      const schema = new ResourceNodeSchema();
+      schema.id = node.id;
+      schema.resourceType = node.resourceType;
+      schema.objectId = node.objectId;
+      schema.x = node.x;
+      schema.z = node.z;
+      schema.rotationY = node.rotationY;
+      schema.scale = node.scale;
+      schema.remaining = node.remaining;
+      schema.maxAmount = node.maxAmount;
+      this.state.resources.set(schema.id, schema);
+    }
+  }
+
+  private collectResourceSnapshots(): ResourceNodeSnapshot[] {
+    const out: ResourceNodeSnapshot[] = [];
+    this.state.resources.forEach((r) => {
+      out.push({
+        id: r.id,
+        resourceType: r.resourceType,
+        objectId: r.objectId,
+        x: r.x,
+        z: r.z,
+        rotationY: r.rotationY,
+        scale: r.scale,
+        remaining: r.remaining,
+        maxAmount: r.maxAmount,
+      });
+    });
+    return out;
+  }
+
+  private rebuildMapCollision(): void {
+    this.mapCollision = buildMapColliders(this.activeMap, this.collectResourceSnapshots());
+  }
+
   private refreshMetadata(): Promise<void> | void {
     const host = this.state.players.get(this.state.hostSessionId);
     const metadata: GameMetadata = {
@@ -1294,6 +1410,8 @@ export class PalisadeRoom extends Room<{
       playerCount: this.state.players.size,
       maxPlayers: this.maxClients,
       phase: this.state.phase,
+      mapId: this.state.mapId,
+      gameMode: this.state.gameMode,
       createdAt: this.createdAt,
     };
 

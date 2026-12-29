@@ -4,16 +4,17 @@ import { usePalisadeViewport } from '../../context/PalisadeViewportContext';
 import { PalisadeEngine } from '../../engine/core/PalisadeEngine';
 import type { MovementKeyState } from '../../engine/input/KeyboardMovementInput';
 import { BuildPreviewLayer } from '../../engine/layers/BuildPreviewLayer';
+import { CollisionDebugLayer } from '../../engine/layers/CollisionDebugLayer';
 import {
   EnvironmentLayer,
   type EnvironmentLayerOptions,
 } from '../../engine/layers/EnvironmentLayer';
+import { MapLayer } from '../../engine/layers/MapLayer';
 import { NpcTargetLayer } from '../../engine/layers/NpcTargetLayer';
 import { OverheadHealthBarLayer } from '../../engine/layers/OverheadHealthBarLayer';
 import { PlayerCharacterLayer } from '../../engine/layers/PlayerCharacterLayer';
 import { ProjectileLayer } from '../../engine/layers/ProjectileLayer';
 import { StructureLayer } from '../../engine/layers/StructureLayer';
-import { UvEditorMapLayer } from '../../engine/layers/UvEditorMapLayer';
 
 export interface PalisadeCanvasProps {
   ariaLabel?: string;
@@ -51,7 +52,7 @@ export function PalisadeCanvas({
       container,
       layers: [
         new EnvironmentLayer(environmentOptionsRef.current),
-        new UvEditorMapLayer(),
+        new MapLayer(),
         playerLayer,
         new NpcTargetLayer(),
         new StructureLayer(),
@@ -61,6 +62,7 @@ export function PalisadeCanvas({
             playerLayer.getVisualPosition(sessionId),
         }),
         new BuildPreviewLayer(),
+        new CollisionDebugLayer(),
       ],
       initialState: activeController.getInitialEngineState(),
       cameraMode: activeController.getInitialCameraMode(),
