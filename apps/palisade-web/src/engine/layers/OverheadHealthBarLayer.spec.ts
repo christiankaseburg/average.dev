@@ -170,4 +170,97 @@ describe('OverheadHealthBarLayer', () => {
     expect(scene.getObjectByName('HealthBarLabel_struct_wall-2')).toBeUndefined();
     layer.dispose();
   });
+
+  it('uses RenderPoseRegistry, caches static nameplates across HP changes, pools damage sprites, and skips idle GPU uploads', () => {
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+    const renderer = {} as THREE.WebGLRenderer;
+    const poses = {
+      registerPlayerPoseProvider: () => undefined,
+      registerNpcPoseProvider: () => undefined,
+      getPlayerVisualPosition: () => ({ x: 4, y: 0.5, z: 1 }),
+      getPlayerSocketWorldPosition: () => null,
+      getNpcVisualPosition: () => null,
+    };
+
+    const layer = new OverheadHealthBarLayer();
+    layer.init({ scene, camera, renderer, poses });
+
+    const bgBatch = scene.getObjectByName('HealthBarBatch_Bg') as THREE.InstancedMesh;
+    // Empty idle frames do not increment instanceMatrix version (no GPU upload)
+    const initialVersion = bgBatch.instanceMatrix.version;
+    layer.onTick(0.016, { players: [] });
+    expect(bgBatch.instanceMatrix.version).toBe(initialVersion);
+
+    // Remote player with changing HP keeps identical static nameplate sprite
+    layer.onStateChange(new Set(['players']), {
+      players: [
+        {
+          sessionId: 'peer',
+          name: 'Peer',
+          color: '#3b82f6',
+          x: 0,
+          y: 0.5,
+          z: 0,
+          hp: 100,
+          maxHp: 100,
+          alive: true,
+        },
+      ],
+    });
+    const labelSprite = scene.getObjectByName('HealthBarLabel_peer') as THREE.Sprite;
+    const initialMap = labelSprite.material.map;
+    layer.onStateChange(new Set(['players']), {
+      players: [
+        {
+          sessionId: 'peer',
+          name: 'Peer',
+          color: '#3b82f6',
+          x: 0,
+          y: 0.5,
+          z: 0,
+          hp: 52,
+          maxHp: 100,
+          alive: true,
+        },
+      ],
+    });
+    expect(labelSprite.material.map).toBe(initialMap);
+
+    layer.onEvent({
+      type: 'evt:combat:hit',
+      payload: {
+        attackerId: 'a',
+        targetId: 'peer',
+        targetKind: 'player',
+        damage: 15,
+        remainingHp: 85,
+        maxHp: 100,
+        eliminated: false,
+        hitX: 4,
+        hitY: 1,
+        hitZ: 1,
+      },
+    });
+    layer.onTick(1.0, { players: [] });
+    layer.onEvent({
+      type: 'evt:combat:hit',
+      payload: {
+        attackerId: 'a',
+        targetId: 'peer',
+        targetKind: 'player',
+        damage: 20,
+        remainingHp: 65,
+        maxHp: 100,
+        eliminated: false,
+        hitX: 4,
+        hitY: 1,
+        hitZ: 1,
+      },
+    });
+    // Reuses pooled sprite instead of growing unboundedly
+    expect(layer.getFloatingPoolSize()).toBeLessThanOrEqual(1);
+
+    layer.dispose();
+  });
 });

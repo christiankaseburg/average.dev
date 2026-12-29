@@ -1,9 +1,10 @@
+import { memo } from 'react';
 import { Box, Flex, Text } from '@chakra-ui/react';
 import {
   CHARACTER_BUILD_PROFILES,
   type CharacterBuildType,
 } from '@average.dev/palisade-shared';
-import { CrossedSpearsIcon, HudHeartMedallionIcon, SwordGladiusIcon } from '../ui';
+import { HudHeartMedallionIcon, SwordGladiusIcon, WeaponMageStaffIcon } from '../ui';
 
 export interface PlayerHealthHudProps {
   hp: number;
@@ -27,7 +28,7 @@ function resolveBarColor(ratio: number): string {
  * Top-left sculpted octagonal crest + tapered timber/bronze HP bar matching
  * both Desktop and Mobile Landscape gameplay HUD mockups.
  */
-export function PlayerHealthHud({
+export const PlayerHealthHud = memo(function PlayerHealthHud({
   hp,
   maxHp = 100,
   buildType = 'regular',
@@ -151,7 +152,7 @@ export function PlayerHealthHud({
             flexShrink={0}
           >
             {buildType === 'mage' ? (
-              <CrossedSpearsIcon size={11} />
+              <WeaponMageStaffIcon size={12} />
             ) : (
               <SwordGladiusIcon size={11} />
             )}
@@ -169,4 +170,4 @@ export function PlayerHealthHud({
       </Flex>
     </Flex>
   );
-}
+});

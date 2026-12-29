@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   buildSpatialBoxGrid,
+  buildSpatialCircleGrid,
+  clampMuzzleOriginToStructures,
   findEarliestBoxHit,
   findEarliestBoxHitInGrid,
   stepSweptCircleMovement,
+  type CircleCollider2D,
   type WorldBox,
 } from './index';
 
@@ -71,5 +74,76 @@ describe('SpatialBoxGrid', () => {
     const gridMove = stepSweptCircleMovement(3.2, 0.0, 4.8, 0.5, 0.38, boxes, [], undefined, [], grid);
     expect(gridMove.x).toBeCloseTo(bruteMove.x, 6);
     expect(gridMove.z).toBeCloseTo(bruteMove.z, 6);
+  });
+
+  it('visits corner-adjacent buckets when DDA crosses a grid corner exactly', () => {
+    // Diagonal ray from (0,0) -> (8,8) crosses the corner (4,4) with tMaxX === tMaxZ === 0.5.
+    // A thin box placed strictly inside cell (1,0) protruding to touch (4,4) corner must be visited.
+    const cornerBox: WorldBox = {
+      minX: 4.0,
+      maxX: 4.2,
+      minY: 0,
+      maxY: 2,
+      minZ: 3.9,
+      maxZ: 4.0,
+    };
+    const grid = buildSpatialBoxGrid([cornerBox], 4);
+    const hitT = findEarliestBoxHitInGrid(
+      { x: 0, y: 1, z: 0 },
+      { x: 8, y: 1, z: 8 },
+      grid
+    );
+    expect(hitT).not.toBeNull();
+    expect(hitT ?? -1).toBeCloseTo(0.5, 5);
+
+    // clampMuzzleOriginToStructures with boxGrid matches linear version
+    const clampedLinear = clampMuzzleOriginToStructures(
+      { x: 3, y: 1, z: 3 },
+      { x: 5, y: 1, z: 5 },
+      [cornerBox]
+    );
+    const clampedGrid = clampMuzzleOriginToStructures(
+      { x: 3, y: 1, z: 3 },
+      { x: 5, y: 1, z: 5 },
+      [],
+      grid
+    );
+    expect(clampedGrid.x).toBeCloseTo(clampedLinear.x, 5);
+    expect(clampedGrid.z).toBeCloseTo(clampedLinear.z, 5);
+  });
+
+  it('indexes static circles in SpatialCircleGrid and honors numeric bounds & excludeActorId', () => {
+    const circles: CircleCollider2D[] = [
+      { id: 'tree-1', x: 2.0, z: 2.0, radius: 0.7 },
+      { id: 'tree-2', x: -6.0, z: 1.5, radius: 1.1 },
+      { id: 'tree-3', x: 18.0, z: -14.0, radius: 0.9 },
+    ];
+    const circleGrid = buildSpatialCircleGrid(circles, 4);
+    expect(circleGrid.size).toBe(3);
+
+    const out: CircleCollider2D[] = [];
+    circleGrid.queryPointRadius(1.8, 2.1, 0.5, out);
+    expect(out.map((c) => c.id)).toEqual(['tree-1']);
+
+    // Actor list contains self overlapping at (0,0); excludeActorId skips self
+    const actors: CircleCollider2D[] = [
+      { id: 'self', x: 0, z: 0, radius: 0.38 },
+      { id: 'other', x: 5, z: 5, radius: 0.38 },
+    ];
+    const moved = stepSweptCircleMovement(
+      0,
+      0,
+      20,
+      0,
+      0.38,
+      [],
+      actors,
+      10,
+      circles,
+      undefined,
+      { excludeActorId: 'self', staticCircleGrid: circleGrid }
+    );
+    expect(moved.x).toBeCloseTo(10, 5);
+    expect(moved.z).toBeCloseTo(0, 5);
   });
 });

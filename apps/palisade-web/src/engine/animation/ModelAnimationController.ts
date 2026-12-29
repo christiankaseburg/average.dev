@@ -48,6 +48,7 @@ interface SplitClips {
 
 const DEFAULT_FADE_SECONDS = 0.14;
 const DEFAULT_SEQUENCE_TRIGGER_PROGRESS = 0.75;
+const SPLIT_CLIPS_CACHE = new WeakMap<THREE.AnimationClip, SplitClips>();
 const UPPER_BODY_BONE_RE =
   /(?:^|[.:/])(?:mixamorig:?)?(?:Spine\d*|Neck|Head|LeftShoulder|LeftArm|LeftForeArm|LeftHand\w*|RightShoulder|RightArm|RightForeArm|RightHand\w*)\./i;
 
@@ -66,7 +67,6 @@ export class ModelAnimationController {
   private readonly mixer: THREE.AnimationMixer;
   private readonly clipsByExactName = new Map<string, THREE.AnimationClip>();
   private readonly clipsByLowerName = new Map<string, THREE.AnimationClip>();
-  private readonly splitClipsCache = new Map<string, SplitClips>();
   private readonly actions = new Map<string, THREE.AnimationAction>();
   private readonly clipSummaries: AnimationClipSummary[];
   private readonly finishListeners = new Set<(clipName: string) => void>();
@@ -458,7 +458,6 @@ export class ModelAnimationController {
     this.mixer.stopAllAction();
     this.mixer.uncacheRoot(this.target);
     this.actions.clear();
-    this.splitClipsCache.clear();
     this.finishListeners.clear();
     this.clipChangeListeners.clear();
     this.activeAction = null;
@@ -556,7 +555,7 @@ export class ModelAnimationController {
   }
 
   private getSplitClips(clip: THREE.AnimationClip): SplitClips {
-    const cached = this.splitClipsCache.get(clip.name);
+    const cached = SPLIT_CLIPS_CACHE.get(clip);
     if (cached) {
       return cached;
     }
@@ -573,7 +572,7 @@ export class ModelAnimationController {
       upper: new THREE.AnimationClip(`${clip.name}__upper`, clip.duration, upperTracks),
       lower: new THREE.AnimationClip(`${clip.name}__lower`, clip.duration, lowerTracks),
     };
-    this.splitClipsCache.set(clip.name, split);
+    SPLIT_CLIPS_CACHE.set(clip, split);
     return split;
   }
 

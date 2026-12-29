@@ -1,15 +1,12 @@
-import { Box, Flex, Heading, Image, Stack, Text } from '@chakra-ui/react';
+import { Box, Heading, Image, Stack, Text } from '@chakra-ui/react';
 import { LogOut, RotateCcw } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { useThemePreference } from '../../context/ThemeContext';
-import {
-  LaurelBranchSvg,
-  PalisadeButton,
-  StoneCornerMedallionSvg,
-} from '../ui';
+import { OrnateModalFrame, Button } from '../ui';
 
 export interface EliminatedOverlayProps {
   visible: boolean;
+  allowRespawn?: boolean;
   onRespawn: () => void;
   onResetRound?: () => void;
   onLeaveGame?: () => void;
@@ -17,12 +14,11 @@ export interface EliminatedOverlayProps {
 }
 
 /**
- * Survivor Mode Death / Downed prompt styled in the carved timber, Greek-key
- * meander corner, and bronze medallion frame featuring the Nano Banana fallen
- * Spartan warrior emblem artwork.
+ * Survivor Mode Death / Downed prompt built on the shared `OrnateModalFrame`.
  */
 export function EliminatedOverlay({
   visible,
+  allowRespawn = true,
   onRespawn,
   onResetRound,
   onLeaveGame,
@@ -43,182 +39,104 @@ export function EliminatedOverlay({
   }
 
   return (
-    <Flex
-      role="dialog"
-      aria-modal="true"
-      aria-labelledby="palisade-downed-heading"
-      position="fixed"
-      inset={0}
+    <OrnateModalFrame
+      ariaLabelledBy="palisade-downed-heading"
+      backdropBg="rgba(16, 8, 8, 0.72)"
+      frameBg={
+        isDark
+          ? 'linear-gradient(180deg, #32211e 0%, #1c1211 100%)'
+          : 'linear-gradient(180deg, #5c3a32 0%, #38221d 100%)'
+      }
+      frameBorderColor="#8a4438"
+      frameShadow="0 24px 60px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(242, 168, 145, 0.2)"
+      laurelColor="#d96a58"
+      maxW="380px"
+      plaqueBg="linear-gradient(180deg, #c9463b 0%, #871f17 100%)"
+      plaqueBorderColor="#e5b05c"
+      plaqueColor="#fff3de"
+      plaqueTitle="Fallen in Battle"
       zIndex={55}
-      align="center"
-      justify="center"
-      bg="rgba(16, 8, 8, 0.72)"
-      backdropFilter="blur(5px)"
-      p={4}
-      overscrollBehavior="contain"
-      onPointerDown={(event) => event.stopPropagation()}
-      onPointerUp={(event) => event.stopPropagation()}
-      onWheel={(event) => event.stopPropagation()}
     >
-      <Box position="relative" w="full" maxW="380px">
-        {/* Top laurel crown */}
-        <Flex justify="center" mb="-8px" position="relative" zIndex={3} pointerEvents="none">
-          <Box
-            display="inline-flex"
-            gap={1}
-            color="#d96a58"
-            filter="drop-shadow(0 2px 4px rgba(0,0,0,0.6))"
-          >
-            <Box transform="rotate(-12deg)">
-              <LaurelBranchSvg />
-            </Box>
-            <Box transform="rotate(12deg)">
-              <LaurelBranchSvg flip />
-            </Box>
-          </Box>
-        </Flex>
-
+      <Stack align="center" gap={4} textAlign="center">
         <Box
-          position="relative"
-          borderRadius="xl"
-          bg={
-            isDark
-              ? 'linear-gradient(180deg, #32211e 0%, #1c1211 100%)'
-              : 'linear-gradient(180deg, #5c3a32 0%, #38221d 100%)'
-          }
-          borderWidth="5px"
-          borderColor="#8a4438"
-          boxShadow="0 24px 60px rgba(0, 0, 0, 0.75), inset 0 0 0 2px rgba(242, 168, 145, 0.2)"
-          pt={8}
-          pb={5}
-          px={5}
+          bg="#151210"
+          borderColor="#c9933c"
+          borderRadius="full"
+          borderWidth="4px"
+          boxShadow="0 8px 24px rgba(0, 0, 0, 0.65), 0 0 22px rgba(214, 79, 60, 0.35)"
+          h="108px"
+          overflow="hidden"
+          w="108px"
         >
-          {/* Greek-key meander bronze corners */}
-          <Box aria-hidden="true" position="absolute" top="-10px" left="-10px" zIndex={4} pointerEvents="none">
-            <StoneCornerMedallionSvg corner="tl" variant="meander" isDark={isDark} />
-          </Box>
-          <Box aria-hidden="true" position="absolute" top="-10px" right="-10px" zIndex={4} pointerEvents="none">
-            <StoneCornerMedallionSvg corner="tr" variant="meander" isDark={isDark} />
-          </Box>
-          <Box aria-hidden="true" position="absolute" bottom="-10px" left="-10px" zIndex={4} pointerEvents="none">
-            <StoneCornerMedallionSvg corner="bl" variant="meander" isDark={isDark} />
-          </Box>
-          <Box aria-hidden="true" position="absolute" bottom="-10px" right="-10px" zIndex={4} pointerEvents="none">
-            <StoneCornerMedallionSvg corner="br" variant="meander" isDark={isDark} />
-          </Box>
-
-          {/* Top crimson/gold plaque */}
-          <Flex
-            justify="center"
-            position="absolute"
-            top="-20px"
-            left={0}
-            right={0}
-            zIndex={5}
-            pointerEvents="none"
-          >
-            <Box
-              px={5}
-              py={1}
-              borderRadius="lg"
-              bg="linear-gradient(180deg, #c9463b 0%, #871f17 100%)"
-              borderWidth="2.5px"
-              borderColor="#e5b05c"
-              boxShadow="0 6px 16px rgba(0, 0, 0, 0.5)"
-            >
-              <Text
-                fontFamily="heading"
-                fontSize="xs"
-                fontWeight="900"
-                letterSpacing="0.16em"
-                color="#fff3de"
-                textTransform="uppercase"
-                whiteSpace="nowrap"
-              >
-                Fallen in Battle
-              </Text>
-            </Box>
-          </Flex>
-
-          <Stack gap={4} align="center" textAlign="center">
-            {/* Circular bronze-ringed Nano Banana fallen warrior emblem */}
-            <Box
-              w="108px"
-              h="108px"
-              borderRadius="full"
-              overflow="hidden"
-              borderWidth="4px"
-              borderColor="#c9933c"
-              boxShadow="0 8px 24px rgba(0, 0, 0, 0.65), 0 0 22px rgba(214, 79, 60, 0.35)"
-              bg="#151210"
-            >
-              <Image
-                src="/assets/ui/death-fallen-emblem.webp"
-                alt="Fallen Spartan helmet and shattered shield"
-                w="full"
-                h="full"
-                objectFit="cover"
-              />
-            </Box>
-
-            <Stack gap={1}>
-              <Heading
-                as="h2"
-                id="palisade-downed-heading"
-                size="lg"
-                fontFamily="heading"
-                color="#fff2dc"
-                letterSpacing="0.06em"
-                textTransform="uppercase"
-              >
-                You Were Downed
-              </Heading>
-              <Text color="#e5d5be" fontSize="xs" lineHeight="1.5">
-                Your health reached 0 HP. Rise again to hold the palisade walls!
-              </Text>
-            </Stack>
-
-            <Stack gap={2.5} w="full">
-              <PalisadeButton
-                ref={respawnRef}
-                type="button"
-                variant="gold"
-                size="lg"
-                w="full"
-                onClick={onRespawn}
-              >
-                <RotateCcw size={16} aria-hidden="true" />
-                Respawn (100 HP)
-              </PalisadeButton>
-
-              {canResetRound && onResetRound && (
-                <PalisadeButton
-                  type="button"
-                  variant="stone"
-                  size="sm"
-                  w="full"
-                  onClick={onResetRound}
-                >
-                  Reset Round for Everyone
-                </PalisadeButton>
-              )}
-
-              {onLeaveGame && (
-                <PalisadeButton
-                  type="button"
-                  variant="crimson"
-                  size="sm"
-                  w="full"
-                  onClick={onLeaveGame}
-                >
-                  <LogOut size={14} aria-hidden="true" />
-                  Leave Game
-                </PalisadeButton>
-              )}
-            </Stack>
-          </Stack>
+          <Image
+            alt="Fallen Spartan helmet and shattered shield"
+            h="full"
+            objectFit="cover"
+            src="/assets/ui/death-fallen-emblem.webp"
+            w="full"
+          />
         </Box>
-      </Box>
-    </Flex>
+
+        <Stack gap={1}>
+          <Heading
+            as="h2"
+            color="#fff2dc"
+            fontFamily="heading"
+            id="palisade-downed-heading"
+            letterSpacing="0.06em"
+            size="lg"
+            textTransform="uppercase"
+          >
+            You Were Downed
+          </Heading>
+          <Text color="#e5d5be" fontSize="xs" lineHeight="1.5">
+            {allowRespawn
+              ? 'Your health reached 0 HP. Rise again to stay in the fight!'
+              : 'Your health reached 0 HP. Respawning is disabled in this mode.'}
+          </Text>
+        </Stack>
+
+        <Stack gap={2.5} w="full">
+          {allowRespawn && (
+            <Button
+              ref={respawnRef}
+              size="lg"
+              type="button"
+              variant="gold"
+              w="full"
+              onClick={onRespawn}
+            >
+              <RotateCcw aria-hidden="true" size={16} />
+              Respawn (100 HP)
+            </Button>
+          )}
+
+          {canResetRound && onResetRound && (
+            <Button
+              size="sm"
+              type="button"
+              variant="stone"
+              w="full"
+              onClick={onResetRound}
+            >
+              Reset Round for Everyone
+            </Button>
+          )}
+
+          {onLeaveGame && (
+            <Button
+              size="sm"
+              type="button"
+              variant="crimson"
+              w="full"
+              onClick={onLeaveGame}
+            >
+              <LogOut aria-hidden="true" size={14} />
+              Leave Game
+            </Button>
+          )}
+        </Stack>
+      </Stack>
+    </OrnateModalFrame>
   );
 }

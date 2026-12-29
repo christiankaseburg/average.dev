@@ -1,19 +1,24 @@
 import * as THREE from 'three';
+import { getProjectileDefinition } from '@average.dev/palisade-shared';
 import type { EngineEvent } from '../core/EngineActions';
 import type { SceneContext, SceneLayer } from '../core/SceneLayer';
 import {
   createShaderVfxInstance,
   type ShaderVfxInstance,
   type ShaderVfxSpawnParams,
-} from '../shaders/bossShaders';
+} from '../shaders/ShaderVfxRegistry';
 
 /**
- * Renders transient custom GLSL shader special effects (such as Boss seismic slam
- * ground telegraphs and molten shockwaves) in response to `evt:npc:special_attack`.
+ * Renders transient custom GLSL shader special effects (Boss seismic slams,
+ * Fire Arrow bursts, Arcane Orb bursts) in response to combat/projectile events.
  */
 export class ShaderVfxLayer implements SceneLayer {
   readonly id = 'shader-vfx';
-  readonly subscribedEvents = ['evt:npc:special_attack'] as const;
+  readonly subscribedEvents = [
+    'evt:npc:special_attack',
+    'evt:projectile:impact',
+    'evt:combat:hit',
+  ] as const;
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
@@ -28,20 +33,63 @@ export class ShaderVfxLayer implements SceneLayer {
   }
 
   onEvent(event: EngineEvent): void {
-    if (event.type !== 'evt:npc:special_attack') {
+    if (event.type === 'evt:npc:special_attack') {
+      const p = event.payload;
+      this.spawnEffect({
+        effectId: p.effectId,
+        x: p.x,
+        y: p.y,
+        z: p.z,
+        radiusMeters: p.radiusMeters,
+        windupSeconds: p.windupSeconds,
+        durationSeconds: p.durationSeconds,
+        colorPrimary: p.colorPrimary,
+        colorSecondary: p.colorSecondary,
+      });
       return;
     }
-    const p = event.payload;
+
+    if (event.type === 'evt:projectile:impact') {
+      this.spawnProjectileImpactEffect(
+        event.payload.definitionId,
+        event.payload.hitX,
+        event.payload.hitY,
+        event.payload.hitZ
+      );
+      return;
+    }
+
+    if (event.type === 'evt:combat:hit' && event.payload.projectileDefinitionId) {
+      this.spawnProjectileImpactEffect(
+        event.payload.projectileDefinitionId,
+        event.payload.hitX,
+        event.payload.hitY,
+        event.payload.hitZ
+      );
+    }
+  }
+
+  private spawnProjectileImpactEffect(
+    definitionId: string,
+    x: number,
+    y: number,
+    z: number
+  ): void {
+    const def = getProjectileDefinition(definitionId);
+    const effectId = def?.visual.impactShaderEffectId;
+    if (!effectId) {
+      return;
+    }
     this.spawnEffect({
-      effectId: p.effectId,
-      x: p.x,
-      y: p.y,
-      z: p.z,
-      radiusMeters: p.radiusMeters,
-      windupSeconds: p.windupSeconds,
-      durationSeconds: p.durationSeconds,
-      colorPrimary: p.colorPrimary,
-      colorSecondary: p.colorSecondary,
+      effectId,
+      x,
+      y: Math.max(0.05, y),
+      z,
+      radiusMeters: Math.max(0.85, def.physics.splashRadiusMeters || 0.9),
+      windupSeconds: 0.02,
+      durationSeconds: 0.42,
+      colorPrimary: def.visual.primaryColor,
+      colorSecondary: def.visual.emissiveColor,
     });
   }
 

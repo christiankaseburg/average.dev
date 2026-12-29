@@ -10,6 +10,7 @@ import {
 import { assetManager } from '../../assets/AssetManager';
 import type { LoadedModelAsset } from '../../assets/AssetTypes';
 import type {
+  LayerRenderStats,
   SceneContext,
   SceneLayer,
   WorldRenderState,
@@ -17,11 +18,8 @@ import type {
 } from '../core/SceneLayer';
 import { createPaintedTerrainTexture } from '../textures/terrainTextureGenerator';
 import { createUvGridTexture } from '../textures/uvGridTexture';
-import {
-  createMapObjectFallbackParts,
-  extractAssetInstancedParts,
-  type InstancedMeshPart,
-} from './mapProceduralFallbacks';
+import { extractAssetInstancedParts, type InstancedMeshPart } from '../utils/threeUtils';
+import { createMapObjectFallbackParts } from './mapProceduralFallbacks';
 
 export interface MapLayerOptions {
   getLoadedAsset?: (key: string) => LoadedModelAsset | null;
@@ -44,8 +42,9 @@ interface InstanceTransform {
 
 /**
  * Unified world map layer supporting both the neutral Blender UV Editor grid
- * (`uv_playground`) and hybrid painted-terrain maps (`greek_wilderness`+)
- * rendered with 1 ground draw call + InstancedMesh prop/resource batches.
+ * (`uv_playground`) and hybrid painted-terrain maps (`greek_wilderness`+).
+ * Ground mesh/texture and prop/resource instanced batches are tracked separately
+ * so asset loads or resource depletion never regenerate the 512×512 terrain texture.
  */
 export class MapLayer implements SceneLayer {
   readonly id = 'world-map';
@@ -61,6 +60,8 @@ export class MapLayer implements SceneLayer {
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
+  private groundGroup: THREE.Group | null = null;
+  private objectsGroup: THREE.Group | null = null;
   private buildGridOverlay: THREE.GridHelper | null = null;
   private unsubscribeAssets: (() => void) | null = null;
   private currentMapId = '';
@@ -68,7 +69,8 @@ export class MapLayer implements SceneLayer {
   private currentResourcesSig = '';
   private lastMap: MapDefinition | null = null;
   private lastResources: readonly ResourceNodeSnapshot[] | undefined;
-  private ownedDisposables: Array<{ dispose: () => void }> = [];
+  private groundDisposables: Array<{ dispose: () => void }> = [];
+  private objectDisposables: Array<{ dispose: () => void }> = [];
   private stats: MapRenderStats = {
     mapPropCount: 0,
     resourceCount: 0,
@@ -86,22 +88,30 @@ export class MapLayer implements SceneLayer {
     this.scene = scene;
     const root = new THREE.Group();
     root.name = 'MapLayer';
+    const groundGroup = new THREE.Group();
+    groundGroup.name = 'MapGroundGroup';
+    const objectsGroup = new THREE.Group();
+    objectsGroup.name = 'MapObjectsGroup';
+    root.add(groundGroup, objectsGroup);
     this.root = root;
+    this.groundGroup = groundGroup;
+    this.objectsGroup = objectsGroup;
     scene.add(root);
 
     this.unsubscribeAssets = this.subscribeAssetChanges(() => {
-      if (!this.lastMap || !this.root) {
+      if (!this.lastMap || !this.objectsGroup || this.lastMap.ground.kind === 'uv_grid') {
         return;
       }
       const nextSig = this.computeLoadedAssetsSignature(this.lastMap);
       if (nextSig !== this.currentAssetsSig) {
-        this.rebuildMap(this.lastMap, this.lastResources);
+        this.currentAssetsSig = nextSig;
+        this.rebuildInstancedObjects(this.lastMap, this.lastResources);
       }
     });
   }
 
   onStateChange(changed: ReadonlySet<WorldStateKey>, state: WorldRenderState): void {
-    if (!this.root) {
+    if (!this.root || !this.groundGroup || !this.objectsGroup) {
       return;
     }
 
@@ -116,11 +126,24 @@ export class MapLayer implements SceneLayer {
     const nextResources = state.resources;
     const nextResourcesSig = this.computeResourcesSignature(nextResources);
 
-    if (
-      nextMap.id !== this.currentMapId ||
-      (resourcesChanged && nextResourcesSig !== this.currentResourcesSig)
-    ) {
-      this.rebuildMap(nextMap, nextResources);
+    if (nextMap.id !== this.currentMapId) {
+      this.currentMapId = nextMap.id;
+      this.lastMap = nextMap;
+      this.lastResources = nextResources;
+      this.currentAssetsSig = this.computeLoadedAssetsSignature(nextMap);
+      this.currentResourcesSig = nextResourcesSig;
+      this.rebuildGround(nextMap);
+      if (nextMap.ground.kind === 'uv_grid') {
+        this.clearObjects();
+      } else {
+        this.rebuildInstancedObjects(nextMap, nextResources);
+      }
+    } else if (resourcesChanged && nextResourcesSig !== this.currentResourcesSig) {
+      this.lastResources = nextResources;
+      this.currentResourcesSig = nextResourcesSig;
+      if (nextMap.ground.kind !== 'uv_grid') {
+        this.rebuildInstancedObjects(nextMap, nextResources);
+      }
     }
 
     if (this.buildGridOverlay && nextMap.ground.kind === 'painted_terrain') {
@@ -133,6 +156,10 @@ export class MapLayer implements SceneLayer {
     return { ...this.stats };
   }
 
+  getRenderStats(): LayerRenderStats {
+    return this.getMapRenderStats();
+  }
+
   getActiveMapId(): string {
     return this.currentMapId;
   }
@@ -140,10 +167,13 @@ export class MapLayer implements SceneLayer {
   dispose(): void {
     this.unsubscribeAssets?.();
     this.unsubscribeAssets = null;
-    this.clearContents();
+    this.clearGround();
+    this.clearObjects();
     if (this.scene && this.root) {
       this.scene.remove(this.root);
     }
+    this.groundGroup = null;
+    this.objectsGroup = null;
     this.root = null;
     this.scene = null;
     this.lastMap = null;
@@ -181,46 +211,46 @@ export class MapLayer implements SceneLayer {
     return resources.map((r) => `${r.id}:${r.remaining > 0 ? 1 : 0}`).join('|');
   }
 
-  private clearContents(): void {
-    if (this.root) {
-      while (this.root.children.length > 0) {
-        this.root.remove(this.root.children[0]);
+  private clearGround(): void {
+    if (this.groundGroup) {
+      while (this.groundGroup.children.length > 0) {
+        this.groundGroup.remove(this.groundGroup.children[0]);
       }
     }
-    for (const item of this.ownedDisposables) {
+    for (const item of this.groundDisposables) {
       item.dispose();
     }
-    this.ownedDisposables = [];
+    this.groundDisposables = [];
     this.buildGridOverlay = null;
+  }
+
+  private clearObjects(): void {
+    if (this.objectsGroup) {
+      while (this.objectsGroup.children.length > 0) {
+        this.objectsGroup.remove(this.objectsGroup.children[0]);
+      }
+    }
+    for (const item of this.objectDisposables) {
+      item.dispose();
+    }
+    this.objectDisposables = [];
     this.stats = { mapPropCount: 0, resourceCount: 0, instancedBatchCount: 0 };
   }
 
-  private rebuildMap(
-    map: MapDefinition,
-    resources: readonly ResourceNodeSnapshot[] | undefined
-  ): void {
-    if (!this.root) {
+  private rebuildGround(map: MapDefinition): void {
+    this.clearGround();
+    if (!this.groundGroup) {
       return;
     }
-
-    this.clearContents();
-    this.currentMapId = map.id;
-    this.lastMap = map;
-    this.lastResources = resources;
-    this.currentAssetsSig = this.computeLoadedAssetsSignature(map);
-    this.currentResourcesSig = this.computeResourcesSignature(resources);
-
     if (map.ground.kind === 'uv_grid') {
       this.buildUvGround(map);
       return;
     }
-
     this.buildPaintedTerrainGround(map);
-    this.buildInstancedObjects(map, resources);
   }
 
   private buildUvGround(map: MapDefinition): void {
-    if (!this.root) {
+    if (!this.groundGroup) {
       return;
     }
     const size = map.playableSize;
@@ -235,7 +265,7 @@ export class MapLayer implements SceneLayer {
     plane.rotation.x = -Math.PI / 2;
     plane.receiveShadow = true;
     plane.name = 'UvEditorGround';
-    this.root.add(plane);
+    this.groundGroup.add(plane);
 
     const gridHelper = new THREE.GridHelper(size, size, '#525459', '#3a3c40');
     gridHelper.position.y = 0.01;
@@ -245,18 +275,18 @@ export class MapLayer implements SceneLayer {
         m.transparent = true;
         m.opacity = 0.18;
       }
-      this.ownedDisposables.push(...gridMat);
+      this.groundDisposables.push(...gridMat);
     } else {
       gridMat.transparent = true;
       gridMat.opacity = 0.18;
-      this.ownedDisposables.push(gridMat);
+      this.groundDisposables.push(gridMat);
     }
-    this.root.add(gridHelper);
-    this.ownedDisposables.push(texture, planeGeo, planeMat, gridHelper.geometry);
+    this.groundGroup.add(gridHelper);
+    this.groundDisposables.push(texture, planeGeo, planeMat, gridHelper.geometry);
   }
 
   private buildPaintedTerrainGround(map: MapDefinition): void {
-    if (!this.root) {
+    if (!this.groundGroup) {
       return;
     }
     const totalSize = map.playableSize + map.ground.outerMargin * 2;
@@ -271,9 +301,8 @@ export class MapLayer implements SceneLayer {
     plane.rotation.x = -Math.PI / 2;
     plane.receiveShadow = true;
     plane.name = `TerrainGround_${map.id}`;
-    this.root.add(plane);
+    this.groundGroup.add(plane);
 
-    // Subtle 1m build grid shown only while Build Mode or Debug Grid toggle is active
     const gridHelper = new THREE.GridHelper(
       map.playableSize,
       map.playableSize,
@@ -289,22 +318,23 @@ export class MapLayer implements SceneLayer {
         m.transparent = true;
         m.opacity = 0.14;
       }
-      this.ownedDisposables.push(...gridMat);
+      this.groundDisposables.push(...gridMat);
     } else {
       gridMat.transparent = true;
       gridMat.opacity = 0.14;
-      this.ownedDisposables.push(gridMat);
+      this.groundDisposables.push(gridMat);
     }
     this.buildGridOverlay = gridHelper;
-    this.root.add(gridHelper);
-    this.ownedDisposables.push(texture, planeGeo, planeMat, gridHelper.geometry);
+    this.groundGroup.add(gridHelper);
+    this.groundDisposables.push(texture, planeGeo, planeMat, gridHelper.geometry);
   }
 
-  private buildInstancedObjects(
+  private rebuildInstancedObjects(
     map: MapDefinition,
     liveResources: readonly ResourceNodeSnapshot[] | undefined
   ): void {
-    if (!this.root) {
+    this.clearObjects();
+    if (!this.objectsGroup) {
       return;
     }
     const grouped = new Map<string, InstanceTransform[]>();
@@ -356,11 +386,11 @@ export class MapLayer implements SceneLayer {
       if (loaded) {
         const extracted = extractAssetInstancedParts(loaded.scene);
         parts = extracted.parts;
-        this.ownedDisposables.push(...extracted.ownedGeometries);
+        this.objectDisposables.push(...extracted.ownedGeometries);
       } else {
         parts = createMapObjectFallbackParts(objectId);
         for (const p of parts) {
-          this.ownedDisposables.push(p.geometry, p.material);
+          this.objectDisposables.push(p.geometry, p.material);
         }
       }
 
@@ -382,7 +412,8 @@ export class MapLayer implements SceneLayer {
         }
         mesh.instanceMatrix.needsUpdate = true;
         mesh.computeBoundingSphere?.();
-        this.root.add(mesh);
+        this.objectsGroup.add(mesh);
+        this.objectDisposables.push(mesh);
         batchCount += 1;
       }
     }

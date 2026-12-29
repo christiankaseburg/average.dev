@@ -1,6 +1,6 @@
 import { Container } from '@chakra-ui/react';
 import { Outlet, useLocation } from 'react-router-dom';
-import { PalisadeBackdrop } from '../../../../components/ui';
+import { Backdrop } from '../../../../components/ui';
 
 /**
  * Shared persistent backdrop and fixed-geometry shell for Home, Find Games,
@@ -12,7 +12,7 @@ export function MenuTemplate() {
   const isHome = location.pathname === '/';
 
   return (
-    <PalisadeBackdrop showSideFlames={true} scrimOpacity={isHome ? 0.14 : 0.24}>
+    <Backdrop showSideFlames={true} scrimOpacity={isHome ? 0.14 : 0.24}>
       <Container
         as="main"
         maxW="7xl"
@@ -28,6 +28,6 @@ export function MenuTemplate() {
       >
         <Outlet />
       </Container>
-    </PalisadeBackdrop>
+    </Backdrop>
   );
 }

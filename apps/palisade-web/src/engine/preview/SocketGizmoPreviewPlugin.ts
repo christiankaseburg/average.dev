@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import type { CharacterSocketDefinition } from '@average.dev/palisade-shared';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
-import { findRigNode } from '../character/CharacterEquipmentController';
+import { findRigNode } from '../utils/threeUtils';
 import type { ModelPreviewContext, ModelPreviewPlugin } from './ModelPreviewEngine';
 
 export interface SocketInspectionEntry {

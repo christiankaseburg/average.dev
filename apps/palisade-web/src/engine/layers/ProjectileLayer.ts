@@ -3,6 +3,7 @@ import {
   getProjectileDefinition,
   type ProjectileDefinition,
   type ProjectileSnapshot,
+  type ProjectileTrailPreset,
 } from '@average.dev/palisade-shared';
 import type { EngineEvent } from '../core/EngineActions';
 import type {
@@ -17,6 +18,7 @@ type MeshPreset = 'bolt' | 'orb' | 'shard';
 interface ProjectileVisualEntry {
   id: string;
   meshPreset: MeshPreset;
+  trailPreset: ProjectileTrailPreset;
   scale: number;
   hasHalo: boolean;
   coreColor: THREE.Color;
@@ -30,6 +32,7 @@ interface ProjectileVisualEntry {
   spinAngle: number;
   spinSpeedRadPerSec: number;
   gravity: number;
+  sparkTimer: number;
 }
 
 interface BurstEffectEntry {
@@ -42,24 +45,89 @@ interface BurstEffectEntry {
   maxScale: number;
 }
 
+interface SparkEntry {
+  x: number;
+  y: number;
+  z: number;
+  vy: number;
+  color: THREE.Color;
+  ageSeconds: number;
+  durationSeconds: number;
+}
+
+interface CachedPalette {
+  core: THREE.Color;
+  halo: THREE.Color;
+}
+
 const MAX_PROJECTILES = 256;
 const MAX_BURSTS = 128;
+const MAX_SPARKS = 256;
+const SPARK_SPAWN_INTERVAL = 0.032;
 const FORWARD_Z = new THREE.Vector3(0, 0, 1);
+
+function mergeSimpleGeometries(geometries: THREE.BufferGeometry[]): THREE.BufferGeometry {
+  const nonIndexed = geometries.map((g) => (g.index ? g.toNonIndexed() : g));
+  let totalVerts = 0;
+  for (const g of nonIndexed) {
+    totalVerts += g.attributes.position.count;
+  }
+  const positions = new Float32Array(totalVerts * 3);
+  const normals = new Float32Array(totalVerts * 3);
+  let offset = 0;
+  for (const g of nonIndexed) {
+    if (!g.attributes.normal) {
+      g.computeVertexNormals();
+    }
+    positions.set(g.attributes.position.array as Float32Array, offset);
+    normals.set(g.attributes.normal.array as Float32Array, offset);
+    offset += g.attributes.position.count * 3;
+    g.dispose();
+  }
+  const merged = new THREE.BufferGeometry();
+  merged.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+  merged.setAttribute('normal', new THREE.BufferAttribute(normals, 3));
+  return merged;
+}
+
+/**
+ * Builds a single merged low-poly arrow silhouette (shaft + cone tip + crossed fletching)
+ * oriented along +Z for single-draw-call instanced rendering.
+ */
+function createArrowGeometry(): THREE.BufferGeometry {
+  const shaft = new THREE.CylinderGeometry(0.014, 0.018, 0.62, 5);
+  shaft.rotateX(Math.PI / 2);
+
+  const tip = new THREE.ConeGeometry(0.042, 0.14, 5);
+  tip.rotateX(Math.PI / 2);
+  tip.translate(0, 0, 0.36);
+
+  const fletchA = new THREE.BoxGeometry(0.095, 0.008, 0.13);
+  fletchA.translate(0, 0, -0.25);
+
+  const fletchB = new THREE.BoxGeometry(0.008, 0.095, 0.13);
+  fletchB.translate(0, 0, -0.25);
+
+  return mergeSimpleGeometries([shaft, tip, fletchA, fletchB]);
+}
 
 /**
  * Domain-agnostic instanced 3D projectile renderer driven strictly by ProjectileDefinition.visual.
- * Renders up to 256 bolts/orbs/shards/halos and 128 impact bursts in 5 constant draw calls total.
+ * Renders bolts/arrows, orbs, shards, halos, streaks, trailing sparks, and impact bursts
+ * in 7 constant draw calls total.
  */
 export class ProjectileLayer implements SceneLayer {
   readonly id = 'projectiles';
   readonly subscribedStates = ['projectiles'] as const;
-  readonly subscribedEvents = ['evt:combat:hit'] as const;
+  readonly subscribedEvents = ['evt:combat:hit', 'evt:projectile:impact'] as const;
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
   private readonly entries = new Map<string, ProjectileVisualEntry>();
   private readonly activeIds = new Set<string>();
   private readonly bursts: BurstEffectEntry[] = [];
+  private readonly sparks: SparkEntry[] = [];
+  private readonly paletteCache = new Map<string, CachedPalette>();
   private lastProjectilesRef: readonly ProjectileSnapshot[] | undefined;
 
   private sharedBoltGeo: THREE.BufferGeometry | null = null;
@@ -67,26 +135,35 @@ export class ProjectileLayer implements SceneLayer {
   private sharedHaloGeo: THREE.BufferGeometry | null = null;
   private sharedShardGeo: THREE.BufferGeometry | null = null;
   private sharedBurstGeo: THREE.BufferGeometry | null = null;
+  private sharedTrailGeo: THREE.BufferGeometry | null = null;
+  private sharedSparkGeo: THREE.BufferGeometry | null = null;
 
   private boltMat: THREE.MeshStandardMaterial | null = null;
   private orbMat: THREE.MeshBasicMaterial | null = null;
   private shardMat: THREE.MeshBasicMaterial | null = null;
   private haloMat: THREE.MeshBasicMaterial | null = null;
   private burstMat: THREE.MeshBasicMaterial | null = null;
+  private trailMat: THREE.MeshBasicMaterial | null = null;
+  private sparkMat: THREE.MeshBasicMaterial | null = null;
 
   private boltBatch: THREE.InstancedMesh | null = null;
   private orbBatch: THREE.InstancedMesh | null = null;
   private shardBatch: THREE.InstancedMesh | null = null;
   private haloBatch: THREE.InstancedMesh | null = null;
   private burstBatch: THREE.InstancedMesh | null = null;
+  private trailBatch: THREE.InstancedMesh | null = null;
+  private sparkBatch: THREE.InstancedMesh | null = null;
 
   private readonly tempDir = new THREE.Vector3();
   private readonly tempPos = new THREE.Vector3();
+  private readonly tempTrailPos = new THREE.Vector3();
   private readonly tempScale = new THREE.Vector3();
   private readonly tempQuat = new THREE.Quaternion();
   private readonly tempSpinQuat = new THREE.Quaternion();
   private readonly tempMatrix = new THREE.Matrix4();
   private readonly tempColor = new THREE.Color();
+  private readonly defaultHitColor = new THREE.Color('#fde047');
+  private readonly defaultEnvColor = new THREE.Color('#cbd5e1');
 
   init({ scene }: SceneContext): void {
     this.scene = scene;
@@ -94,13 +171,14 @@ export class ProjectileLayer implements SceneLayer {
     root.name = 'ProjectileLayer';
     this.root = root;
 
-    this.sharedBoltGeo = new THREE.CylinderGeometry(0.025, 0.035, 0.65, 6);
-    this.sharedBoltGeo.rotateX(Math.PI / 2);
+    this.sharedBoltGeo = createArrowGeometry();
     this.sharedOrbGeo = new THREE.IcosahedronGeometry(0.18, 1);
     this.sharedHaloGeo = new THREE.SphereGeometry(0.28, 10, 8);
     this.sharedShardGeo = new THREE.OctahedronGeometry(0.16, 0);
     this.sharedShardGeo.scale(0.65, 0.65, 1.9);
     this.sharedBurstGeo = new THREE.SphereGeometry(0.22, 10, 8);
+    this.sharedTrailGeo = new THREE.BoxGeometry(0.05, 0.05, 0.9);
+    this.sharedSparkGeo = new THREE.OctahedronGeometry(0.06, 0);
 
     this.boltMat = new THREE.MeshStandardMaterial({
       color: '#ffffff',
@@ -124,14 +202,38 @@ export class ProjectileLayer implements SceneLayer {
       depthWrite: false,
       blending: THREE.AdditiveBlending,
     });
+    this.trailMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.42,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
+    this.sparkMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.9,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+    });
 
     this.boltBatch = this.createBatch('ProjectileBatch_Bolt', this.sharedBoltGeo, this.boltMat, MAX_PROJECTILES);
     this.orbBatch = this.createBatch('ProjectileBatch_Orb', this.sharedOrbGeo, this.orbMat, MAX_PROJECTILES);
     this.shardBatch = this.createBatch('ProjectileBatch_Shard', this.sharedShardGeo, this.shardMat, MAX_PROJECTILES);
     this.haloBatch = this.createBatch('ProjectileBatch_Halo', this.sharedHaloGeo, this.haloMat, MAX_PROJECTILES);
     this.burstBatch = this.createBatch('ProjectileBatch_Burst', this.sharedBurstGeo, this.burstMat, MAX_BURSTS);
+    this.trailBatch = this.createBatch('ProjectileBatch_Trail', this.sharedTrailGeo, this.trailMat, MAX_PROJECTILES);
+    this.sparkBatch = this.createBatch('ProjectileBatch_Spark', this.sharedSparkGeo, this.sparkMat, MAX_SPARKS);
 
-    root.add(this.boltBatch, this.orbBatch, this.shardBatch, this.haloBatch, this.burstBatch);
+    root.add(
+      this.boltBatch,
+      this.orbBatch,
+      this.shardBatch,
+      this.haloBatch,
+      this.burstBatch,
+      this.trailBatch,
+      this.sparkBatch
+    );
     scene.add(root);
   }
 
@@ -142,13 +244,27 @@ export class ProjectileLayer implements SceneLayer {
   }
 
   onEvent(event: EngineEvent): void {
+    if (event.type === 'evt:projectile:impact') {
+      const def = getProjectileDefinition(event.payload.definitionId);
+      const color = def
+        ? this.getCachedPalette(def).halo
+        : this.defaultEnvColor;
+      this.spawnBurst(
+        event.payload.hitX,
+        event.payload.hitY,
+        event.payload.hitZ,
+        color,
+        def?.visual.impactPreset === 'burst_ring' ? 2.6 : 1.4
+      );
+      return;
+    }
     if (event.type !== 'evt:combat:hit') {
       return;
     }
     const def = event.payload.projectileDefinitionId
       ? getProjectileDefinition(event.payload.projectileDefinitionId)
       : undefined;
-    const color = def?.visual.emissiveColor ?? '#fde047';
+    const color = def ? this.getCachedPalette(def).halo : this.defaultHitColor;
     this.spawnBurst(
       event.payload.hitX,
       event.payload.hitY,
@@ -173,6 +289,13 @@ export class ProjectileLayer implements SceneLayer {
         if (entry.spinSpeedRadPerSec > 0) {
           entry.spinAngle += entry.spinSpeedRadPerSec * dtSeconds;
         }
+        if (entry.trailPreset === 'ember_sparks') {
+          entry.sparkTimer += dtSeconds;
+          if (entry.sparkTimer >= SPARK_SPAWN_INTERVAL) {
+            entry.sparkTimer = 0;
+            this.spawnSpark(entry.x, entry.y, entry.z, entry.haloColor);
+          }
+        }
       }
     }
     this.writeProjectileBatches();
@@ -185,6 +308,16 @@ export class ProjectileLayer implements SceneLayer {
       }
     }
     this.writeBurstBatch();
+
+    for (let i = this.sparks.length - 1; i >= 0; i -= 1) {
+      const spark = this.sparks[i];
+      spark.ageSeconds += dtSeconds;
+      spark.y += spark.vy * dtSeconds;
+      if (spark.ageSeconds >= spark.durationSeconds) {
+        this.sparks.splice(i, 1);
+      }
+    }
+    this.writeSparkBatch();
   }
 
   getActiveCount(): number {
@@ -195,6 +328,8 @@ export class ProjectileLayer implements SceneLayer {
     this.entries.clear();
     this.activeIds.clear();
     this.bursts.length = 0;
+    this.sparks.length = 0;
+    this.paletteCache.clear();
     this.lastProjectilesRef = undefined;
 
     this.boltBatch?.dispose();
@@ -202,39 +337,63 @@ export class ProjectileLayer implements SceneLayer {
     this.shardBatch?.dispose();
     this.haloBatch?.dispose();
     this.burstBatch?.dispose();
+    this.trailBatch?.dispose();
+    this.sparkBatch?.dispose();
     this.boltBatch = null;
     this.orbBatch = null;
     this.shardBatch = null;
     this.haloBatch = null;
     this.burstBatch = null;
+    this.trailBatch = null;
+    this.sparkBatch = null;
 
     this.boltMat?.dispose();
     this.orbMat?.dispose();
     this.shardMat?.dispose();
     this.haloMat?.dispose();
     this.burstMat?.dispose();
+    this.trailMat?.dispose();
+    this.sparkMat?.dispose();
     this.boltMat = null;
     this.orbMat = null;
     this.shardMat = null;
     this.haloMat = null;
     this.burstMat = null;
+    this.trailMat = null;
+    this.sparkMat = null;
 
     this.sharedBoltGeo?.dispose();
     this.sharedOrbGeo?.dispose();
     this.sharedHaloGeo?.dispose();
     this.sharedShardGeo?.dispose();
     this.sharedBurstGeo?.dispose();
+    this.sharedTrailGeo?.dispose();
+    this.sharedSparkGeo?.dispose();
     this.sharedBoltGeo = null;
     this.sharedOrbGeo = null;
     this.sharedHaloGeo = null;
     this.sharedShardGeo = null;
     this.sharedBurstGeo = null;
+    this.sharedTrailGeo = null;
+    this.sharedSparkGeo = null;
 
     if (this.scene && this.root) {
       this.scene.remove(this.root);
     }
     this.root = null;
     this.scene = null;
+  }
+
+  private getCachedPalette(def: ProjectileDefinition): CachedPalette {
+    let palette = this.paletteCache.get(def.id);
+    if (!palette) {
+      palette = {
+        core: new THREE.Color(def.visual.primaryColor),
+        halo: new THREE.Color(def.visual.emissiveColor),
+      };
+      this.paletteCache.set(def.id, palette);
+    }
+    return palette;
   }
 
   private createBatch(
@@ -254,14 +413,8 @@ export class ProjectileLayer implements SceneLayer {
     this.activeIds.clear();
     for (const snap of snapshots) {
       this.activeIds.add(snap.id);
-      const existing = this.entries.get(snap.id);
-      if (existing) {
-        existing.x = snap.x;
-        existing.y = snap.y;
-        existing.z = snap.z;
-        existing.vx = snap.vx;
-        existing.vy = snap.vy;
-        existing.vz = snap.vz;
+      if (this.entries.has(snap.id)) {
+        // Launch-only sync: keep extrapolating existing projectiles client-side.
         continue;
       }
       const def = getProjectileDefinition(snap.definitionId);
@@ -287,13 +440,15 @@ export class ProjectileLayer implements SceneLayer {
         : def.visual.meshPreset === 'shard'
           ? 'shard'
           : 'bolt';
+    const palette = this.getCachedPalette(def);
     return {
       id: snap.id,
       meshPreset,
+      trailPreset: def.visual.trailPreset,
       scale: def.visual.scale,
-      hasHalo: meshPreset !== 'bolt',
-      coreColor: new THREE.Color(def.visual.primaryColor),
-      haloColor: new THREE.Color(def.visual.emissiveColor),
+      hasHalo: def.visual.hasHalo ?? meshPreset !== 'bolt',
+      coreColor: palette.core,
+      haloColor: palette.halo,
       x: snap.x,
       y: snap.y,
       z: snap.z,
@@ -303,11 +458,18 @@ export class ProjectileLayer implements SceneLayer {
       spinAngle: 0,
       spinSpeedRadPerSec: def.visual.spinSpeedRadPerSec,
       gravity: def.physics.gravityMetersPerSec2,
+      sparkTimer: 0,
     };
   }
 
   private writeProjectileBatches(): void {
-    if (!this.boltBatch || !this.orbBatch || !this.shardBatch || !this.haloBatch) {
+    if (
+      !this.boltBatch ||
+      !this.orbBatch ||
+      !this.shardBatch ||
+      !this.haloBatch ||
+      !this.trailBatch
+    ) {
       return;
     }
 
@@ -315,6 +477,7 @@ export class ProjectileLayer implements SceneLayer {
     let orbCount = 0;
     let shardCount = 0;
     let haloCount = 0;
+    let trailCount = 0;
 
     for (const entry of this.entries.values()) {
       this.tempPos.set(entry.x, entry.y, entry.z);
@@ -323,6 +486,7 @@ export class ProjectileLayer implements SceneLayer {
         this.tempDir.set(entry.vx / speed, entry.vy / speed, entry.vz / speed);
         this.tempQuat.setFromUnitVectors(FORWARD_Z, this.tempDir);
       } else {
+        this.tempDir.copy(FORWARD_Z);
         this.tempQuat.identity();
       }
       if (entry.spinAngle !== 0) {
@@ -351,12 +515,24 @@ export class ProjectileLayer implements SceneLayer {
         this.haloBatch.setColorAt(haloCount, entry.haloColor);
         haloCount += 1;
       }
+
+      if (entry.trailPreset !== 'none' && trailCount < MAX_PROJECTILES) {
+        this.tempTrailPos.copy(this.tempPos).addScaledVector(this.tempDir, -0.52 * entry.scale);
+        this.tempQuat.setFromUnitVectors(FORWARD_Z, this.tempDir);
+        const thickness = entry.trailPreset === 'ember_sparks' ? 1.15 : 0.7;
+        this.tempScale.set(thickness * entry.scale, thickness * entry.scale, entry.scale);
+        this.tempMatrix.compose(this.tempTrailPos, this.tempQuat, this.tempScale);
+        this.trailBatch.setMatrixAt(trailCount, this.tempMatrix);
+        this.trailBatch.setColorAt(trailCount, entry.haloColor);
+        trailCount += 1;
+      }
     }
 
     this.flushBatch(this.boltBatch, boltCount);
     this.flushBatch(this.orbBatch, orbCount);
     this.flushBatch(this.shardBatch, shardCount);
     this.flushBatch(this.haloBatch, haloCount);
+    this.flushBatch(this.trailBatch, trailCount);
   }
 
   private writeBurstBatch(): void {
@@ -380,6 +556,26 @@ export class ProjectileLayer implements SceneLayer {
     this.flushBatch(this.burstBatch, count);
   }
 
+  private writeSparkBatch(): void {
+    if (!this.sparkBatch) {
+      return;
+    }
+    const count = Math.min(this.sparks.length, MAX_SPARKS);
+    this.tempQuat.identity();
+    for (let i = 0; i < count; i += 1) {
+      const spark = this.sparks[i];
+      const t = Math.min(1, spark.ageSeconds / spark.durationSeconds);
+      const scale = Math.max(0.15, 1 - t * 0.85);
+      this.tempPos.set(spark.x, spark.y, spark.z);
+      this.tempScale.setScalar(scale);
+      this.tempMatrix.compose(this.tempPos, this.tempQuat, this.tempScale);
+      this.tempColor.copy(spark.color).multiplyScalar(1 - t);
+      this.sparkBatch.setMatrixAt(i, this.tempMatrix);
+      this.sparkBatch.setColorAt(i, this.tempColor);
+    }
+    this.flushBatch(this.sparkBatch, count);
+  }
+
   private flushBatch(batch: THREE.InstancedMesh, count: number): void {
     batch.count = count;
     if (count > 0) {
@@ -394,7 +590,7 @@ export class ProjectileLayer implements SceneLayer {
     x: number,
     y: number,
     z: number,
-    color: string,
+    color: THREE.Color,
     maxScale: number
   ): void {
     if (this.bursts.length >= MAX_BURSTS) {
@@ -404,10 +600,30 @@ export class ProjectileLayer implements SceneLayer {
       x,
       y,
       z,
-      color: new THREE.Color(color),
+      color,
       ageSeconds: 0,
       durationSeconds: 0.28,
       maxScale,
+    });
+  }
+
+  private spawnSpark(
+    x: number,
+    y: number,
+    z: number,
+    color: THREE.Color
+  ): void {
+    if (this.sparks.length >= MAX_SPARKS) {
+      this.sparks.shift();
+    }
+    this.sparks.push({
+      x: x + (Math.random() - 0.5) * 0.14,
+      y: y + (Math.random() - 0.5) * 0.14,
+      z: z + (Math.random() - 0.5) * 0.14,
+      vy: 0.65 + Math.random() * 0.6,
+      color,
+      ageSeconds: 0,
+      durationSeconds: 0.24,
     });
   }
 }

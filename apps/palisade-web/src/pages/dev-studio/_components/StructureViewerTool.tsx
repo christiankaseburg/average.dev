@@ -7,7 +7,7 @@ import {
   type WallShapeKind,
 } from '@average.dev/palisade-shared';
 import { ModelPreviewEngine } from '../../../engine/preview/ModelPreviewEngine';
-import { ModelViewerPanel } from './model-viewer/ModelViewerPanel';
+import { ModelViewerPanel } from '../../../components/preview/ModelViewerPanel';
 import {
   SCALE_REFERENCE_OPTIONS,
   WALL_SHAPE_OPTIONS,

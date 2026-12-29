@@ -3,6 +3,7 @@ import {
   stepSweptCircleMovement,
   type CircleCollider2D,
   type SpatialBoxGrid,
+  type SpatialCircleGrid,
   type WorldBox,
 } from '../collision';
 import { UV_MAP_CONFIG, normalizeYaw } from '../world';
@@ -170,8 +171,12 @@ export interface StepPlayerMovementOptions {
   solidBoxGrid?: SpatialBoxGrid;
   /** Optional static solid map circle colliders (e.g. tree trunks, boulders, pillars). */
   mapCircles?: readonly CircleCollider2D[];
+  /** Optional pre-indexed spatial grid covering static map circles. */
+  staticCircleGrid?: SpatialCircleGrid;
   /** Optional alive player / NPC horizontal circle colliders (excluding self). */
   actorColliders?: readonly CircleCollider2D[];
+  /** Optional actor ID to ignore inside `actorColliders` (avoids per-actor array copies). */
+  excludeActorId?: string;
   /** Horizontal solid collision radius (defaults to PLAYER_COLLISION_RADIUS = 0.38). */
   collisionRadius?: number;
 }
@@ -251,6 +256,7 @@ export function stepPlayerMovement(
   const mapCircles = options.mapCircles ?? [];
   const actorColliders = options.actorColliders ?? [];
   const solidBoxGrid = options.solidBoxGrid;
+  const staticCircleGrid = options.staticCircleGrid;
   const solidBoxes = solidBoxGrid
     ? structureColliders
     : mapBoxes.length > 0
@@ -259,9 +265,16 @@ export function stepPlayerMovement(
   const hasColliders =
     (solidBoxGrid ? solidBoxGrid.size > 0 : solidBoxes.length > 0) ||
     actorColliders.length > 0 ||
-    mapCircles.length > 0;
+    (staticCircleGrid ? staticCircleGrid.size > 0 : mapCircles.length > 0);
   const radius = options.collisionRadius ?? PLAYER_COLLISION_RADIUS;
-  const clampBounds = (x: number, z: number) => clampPlayerToMap(x, z, mapSize);
+  const halfBound = getMapMovementHalfBound(mapSize);
+  const resolveOptions =
+    options.excludeActorId !== undefined || staticCircleGrid
+      ? {
+          excludeActorId: options.excludeActorId,
+          staticCircleGrid,
+        }
+      : undefined;
 
   const { dx, dz, isMoving } = computeCameraRelativeDirection(input);
   if (!isMoving) {
@@ -275,9 +288,10 @@ export function stepPlayerMovement(
         radius,
         solidBoxes,
         actorColliders,
-        clampBounds,
+        halfBound,
         mapCircles,
-        solidBoxGrid
+        solidBoxGrid,
+        resolveOptions
       );
       entity.x = resolved.x;
       entity.z = resolved.z;
@@ -305,9 +319,8 @@ export function stepPlayerMovement(
     entity.vx = intendedVx;
     entity.vz = intendedVz;
     entity.action = 'move';
-    const clamped = clampBounds(targetX, targetZ);
-    entity.x = clamped.x;
-    entity.z = clamped.z;
+    entity.x = Math.max(-halfBound, Math.min(halfBound, targetX));
+    entity.z = Math.max(-halfBound, Math.min(halfBound, targetZ));
     return;
   }
 
@@ -321,9 +334,10 @@ export function stepPlayerMovement(
     radius,
     solidBoxes,
     actorColliders,
-    clampBounds,
+    halfBound,
     mapCircles,
-    solidBoxGrid
+    solidBoxGrid,
+    resolveOptions
   );
   entity.x = resolved.x;
   entity.z = resolved.z;

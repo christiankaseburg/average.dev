@@ -40,14 +40,16 @@ describe('ProjectileLayer', () => {
     expect(layer.getActiveCount()).toBe(51);
 
     const root = scene.getObjectByName('ProjectileLayer');
-    expect(root?.children.length).toBe(5);
+    expect(root?.children.length).toBe(7);
     const boltBatch = scene.getObjectByName('ProjectileBatch_Bolt') as THREE.InstancedMesh;
     const orbBatch = scene.getObjectByName('ProjectileBatch_Orb') as THREE.InstancedMesh;
     const haloBatch = scene.getObjectByName('ProjectileBatch_Halo') as THREE.InstancedMesh;
+    const trailBatch = scene.getObjectByName('ProjectileBatch_Trail') as THREE.InstancedMesh;
     const burstBatch = scene.getObjectByName('ProjectileBatch_Burst') as THREE.InstancedMesh;
     expect(boltBatch.count).toBe(50);
     expect(orbBatch.count).toBe(1);
     expect(haloBatch.count).toBe(1);
+    expect(trailBatch.count).toBe(51);
 
     layer.onTick(0.05, state);
     layer.onEvent({

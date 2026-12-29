@@ -2,8 +2,8 @@ import { Box, Flex, SimpleGrid, Stack, Text, chakra } from '@chakra-ui/react';
 import { Check, Sparkles, Sword } from 'lucide-react';
 import { useId } from 'react';
 import {
-  CHARACTER_BUILD_PROFILES,
   CHARACTER_BUILD_TYPES,
+  CLASS_PROFILES,
   type CharacterBuildType,
 } from '@average.dev/palisade-shared';
 
@@ -28,7 +28,7 @@ export function BuildChoiceCards({
     <Box role="radiogroup" aria-label="Choose character class" w="full">
       <SimpleGrid columns={{ base: 1, sm: 2 }} gap={3} w="full">
         {CHARACTER_BUILD_TYPES.map((buildType) => {
-          const profile = CHARACTER_BUILD_PROFILES[buildType];
+          const profile = CLASS_PROFILES[buildType];
           const isSelected = selectedBuild === buildType;
           const isMage = buildType === 'mage';
 

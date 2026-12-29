@@ -59,9 +59,9 @@ export class CollisionDebugLayer implements SceneLayer {
     this.disposables.push(boundMat, boxMat, circleMat, nbzMat, structMat);
 
     // Playable map boundary
-    const boundGeo = new THREE.EdgesGeometry(
-      new THREE.BoxGeometry(map.playableSize, 2.0, map.playableSize)
-    );
+    const boundBoxGeo = new THREE.BoxGeometry(map.playableSize, 2.0, map.playableSize);
+    const boundGeo = new THREE.EdgesGeometry(boundBoxGeo);
+    boundBoxGeo.dispose();
     const boundLines = new THREE.LineSegments(boundGeo, boundMat);
     boundLines.position.set(0, 1.0, 0);
     this.root.add(boundLines);

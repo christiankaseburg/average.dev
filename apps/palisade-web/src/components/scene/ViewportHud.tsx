@@ -1,15 +1,15 @@
 import { Box, Flex, Grid, HStack, Stack, Text, chakra } from '@chakra-ui/react';
 import { Activity, RotateCcw } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { memo, type ReactNode } from 'react';
 import type { ConnectionQuality, StructureDefinition } from '@average.dev/palisade-shared';
-import { useOptionalPalisadeViewport } from '../../context/PalisadeViewportContext';
+import { useOptionalViewport } from '../../context/ViewportContext';
 import type {
   CameraModeCapabilities,
   CameraModeId,
 } from '../../engine/camera/CameraMode';
 import { useUserSettings } from '../../preferences/userSettingsStore';
 import { BuildPalette } from '../builder/BuildPalette';
-import { ActionBuildHammerIcon, PalisadeButton, PalisadeInfoBox } from '../ui';
+import { ActionBuildHammerIcon, Button, InfoBox } from '../ui';
 import { CameraModeToggle } from './CameraModeToggle';
 import { MinimapHud } from './MinimapHud';
 import { PerformanceDebugOverlay } from './PerformanceDebugOverlay';
@@ -39,6 +39,7 @@ export interface ViewportHudProps {
   isTouchLayout?: boolean;
   isPointerLocked: boolean;
   isBuildMode: boolean;
+  allowBuilding?: boolean;
   canDeleteSelectedStructure?: boolean;
   perfDebug?: UsePerformanceDebugResult;
   onOpenPauseMenu?: () => void;
@@ -55,7 +56,7 @@ export interface ViewportHudProps {
  * Shared HUD overlay for both multiplayer Game rooms (`showDevToolbar={false}`)
  * and Developer Studio Playground (`showDevToolbar={true}`).
  */
-export function ViewportHud({
+export const ViewportHud = memo(function ViewportHud({
   cameraMode,
   cameraCapabilities,
   buildCatalog,
@@ -76,6 +77,7 @@ export function ViewportHud({
   isTouchLayout = false,
   isPointerLocked,
   isBuildMode,
+  allowBuilding = true,
   canDeleteSelectedStructure,
   perfDebug: externalPerfDebug,
   onOpenPauseMenu,
@@ -87,7 +89,7 @@ export function ViewportHud({
   onDeleteSelectedStructure,
   onClearStructures,
 }: ViewportHudProps) {
-  const viewportCtx = useOptionalPalisadeViewport();
+  const viewportCtx = useOptionalViewport();
   const internalPerfDebug = usePerformanceDebug(
     viewportCtx?.engine ?? null,
     !externalPerfDebug
@@ -171,12 +173,12 @@ export function ViewportHud({
             >
               <CameraModeToggle activeMode={cameraMode} onChangeMode={onChangeCameraMode} />
               {topRightExtraSlot}
-              <PalisadeInfoBox
+              <InfoBox
                 content="Performance Debug (F3)"
                 placement="bottom"
                 triggerOnClick={false}
               >
-                <PalisadeButton
+                <Button
                   aria-label="Toggle performance debug"
                   aria-pressed={perfDebug.isOpen}
                   minH="32px"
@@ -187,14 +189,14 @@ export function ViewportHud({
                   onClick={perfDebug.toggleOpen}
                 >
                   <Activity aria-hidden="true" size={14} />
-                </PalisadeButton>
-              </PalisadeInfoBox>
-              <PalisadeInfoBox
+                </Button>
+              </InfoBox>
+              <InfoBox
                 content="Reset Camera"
                 placement="bottom"
                 triggerOnClick={false}
               >
-                <PalisadeButton
+                <Button
                   aria-label="Reset camera"
                   minH="32px"
                   minW="32px"
@@ -204,18 +206,18 @@ export function ViewportHud({
                   onClick={onResetCamera}
                 >
                   <RotateCcw aria-hidden="true" size={14} />
-                </PalisadeButton>
-              </PalisadeInfoBox>
+                </Button>
+              </InfoBox>
             </HStack>
 
             <Flex align="flex-start" flexWrap="wrap" gap={2} justify="flex-end" pointerEvents="none">
               <PerformanceDebugOverlay
+                engine={viewportCtx?.engine ?? null}
                 inline={true}
                 isOpen={perfDebug.isOpen}
                 pingMs={debugPingMs}
                 showBuildGrid={perfDebug.showBuildGrid}
                 showCollisionDebug={perfDebug.showCollisionDebug}
-                stats={perfDebug.stats}
                 onClose={perfDebug.close}
                 onToggleBuildGrid={perfDebug.toggleBuildGrid}
                 onToggleCollisionDebug={perfDebug.toggleCollisionDebug}
@@ -251,7 +253,7 @@ export function ViewportHud({
           {/* Top-center: Dead-centered Wave HUD or Build Interface prompt */}
           <Flex justify="center" justifySelf="center" minW="0" pointerEvents="none" px={1}>
             {topCenterSlot ??
-              (!isBuildMode && userSettings.showControlHints ? (
+              (allowBuilding && !isBuildMode && userSettings.showControlHints ? (
                 <chakra.button
                   alignItems="center"
                   bg="transparent"
@@ -290,12 +292,12 @@ export function ViewportHud({
             pointerEvents="none"
           >
             <PerformanceDebugOverlay
+              engine={viewportCtx?.engine ?? null}
               inline={true}
               isOpen={perfDebug.isOpen}
               pingMs={debugPingMs}
               showBuildGrid={perfDebug.showBuildGrid}
               showCollisionDebug={perfDebug.showCollisionDebug}
-              stats={perfDebug.stats}
               onClose={perfDebug.close}
               onToggleBuildGrid={perfDebug.toggleBuildGrid}
               onToggleCollisionDebug={perfDebug.toggleCollisionDebug}
@@ -323,21 +325,23 @@ export function ViewportHud({
         pb="max(0.45rem, env(safe-area-inset-bottom, 0px))"
         px={3}
       >
-        <BuildPalette
-          catalog={buildCatalog}
-          selectedStructureId={selectedBlueprintId}
-          selectedPlacedStructureId={selectedPlacedStructureId}
-          rotationDeg={buildRotationDeg}
-          placedCount={placedCount}
-          isBuildMode={isBuildMode}
-          canDeleteSelectedStructure={canDeleteSelectedStructure}
-          showCollapsedButton={showDevToolbar}
-          onToggleBuildMode={onToggleBuildMode}
-          onSelectStructure={onSelectBlueprint}
-          onRotate={onRotateBuild}
-          onDeleteSelectedStructure={onDeleteSelectedStructure}
-          onClearAll={onClearStructures}
-        />
+        {allowBuilding && (
+          <BuildPalette
+            catalog={buildCatalog}
+            selectedStructureId={selectedBlueprintId}
+            selectedPlacedStructureId={selectedPlacedStructureId}
+            rotationDeg={buildRotationDeg}
+            placedCount={placedCount}
+            isBuildMode={isBuildMode}
+            canDeleteSelectedStructure={canDeleteSelectedStructure}
+            showCollapsedButton={showDevToolbar}
+            onToggleBuildMode={onToggleBuildMode}
+            onSelectStructure={onSelectBlueprint}
+            onRotate={onRotateBuild}
+            onDeleteSelectedStructure={onDeleteSelectedStructure}
+            onClearAll={onClearStructures}
+          />
+        )}
         {!isBuildMode && weaponBarSlot}
         {showDevToolbar && !isBuildMode && userSettings.showControlHints && (
           <Text
@@ -359,4 +363,4 @@ export function ViewportHud({
       </Stack>
     </>
   );
-}
+});

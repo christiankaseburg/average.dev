@@ -1,21 +1,14 @@
 import { Box, Flex, HStack, Stack, Text, chakra } from '@chakra-ui/react';
 import { LocateFixed, Map as MapIcon, Menu } from 'lucide-react';
-import { useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useRef, useState } from 'react';
 import type { ConnectionQuality } from '@average.dev/palisade-shared';
-import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
+import type { GameEngine } from '../../engine/core/GameEngine';
 import { MinimapRenderer } from '../../engine/minimap/MinimapRenderer';
-import { PalisadeInfoBox } from '../ui';
+import { isEditableTarget } from '../../utils/dom';
+import { InfoBox } from '../ui';
 
 const DEFAULT_MINIMAP_SIZE_PX = 140;
 const POLL_INTERVAL_MS = 100;
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
-}
 
 const QUALITY_BARS: Readonly<Record<ConnectionQuality, { color: string; bars: number }>> = {
   good: { color: '#4ade80', bars: 4 },
@@ -24,7 +17,7 @@ const QUALITY_BARS: Readonly<Record<ConnectionQuality, { color: string; bars: nu
 };
 
 export interface MinimapHudProps {
-  engine: PalisadeEngine | null;
+  engine: GameEngine | null;
   size?: number;
   defaultExpanded?: boolean;
   pingMs?: number | null;
@@ -39,7 +32,7 @@ export interface MinimapHudProps {
  * signal-bar ping readout above the rim plus perimeter Menu (`≡`) and Reset Camera
  * buttons anchored directly onto the bronze ring.
  */
-export function MinimapHud({
+export const MinimapHud = memo(function MinimapHud({
   engine,
   size = DEFAULT_MINIMAP_SIZE_PX,
   defaultExpanded = true,
@@ -180,7 +173,7 @@ export function MinimapHud({
           {/* Upper-right rim button: Game Menu (ESC / Pause) */}
           {onOpenPauseMenu && (
             <Box position="absolute" right="0px" top="4px" zIndex={2}>
-              <PalisadeInfoBox
+              <InfoBox
                 content="Game Menu (ESC)"
                 placement="left"
                 triggerOnClick={false}
@@ -206,14 +199,14 @@ export function MinimapHud({
                 >
                   <Menu aria-hidden="true" size={16} />
                 </chakra.button>
-              </PalisadeInfoBox>
+              </InfoBox>
             </Box>
           )}
 
           {/* Lower-right rim button: Recenter / Reset Camera */}
           {onResetCamera ? (
             <Box bottom="4px" position="absolute" right="0px" zIndex={2}>
-              <PalisadeInfoBox
+              <InfoBox
                 content="Reset Camera"
                 placement="left"
                 triggerOnClick={false}
@@ -239,13 +232,13 @@ export function MinimapHud({
                 >
                   <LocateFixed aria-hidden="true" size={15} />
                 </chakra.button>
-              </PalisadeInfoBox>
+              </InfoBox>
             </Box>
           ) : null}
 
           {/* Lower-left rim button: Collapse minimap */}
           <Box bottom="4px" left="2px" position="absolute" zIndex={2}>
-            <PalisadeInfoBox
+            <InfoBox
               content="Hide Minimap (M)"
               placement="left"
               triggerOnClick={false}
@@ -271,12 +264,12 @@ export function MinimapHud({
               >
                 <MapIcon aria-hidden="true" size={13} />
               </chakra.button>
-            </PalisadeInfoBox>
+            </InfoBox>
           </Box>
         </Box>
       ) : (
         <HStack gap={1.5}>
-          <PalisadeInfoBox
+          <InfoBox
             content="Show Minimap (M)"
             placement="left"
             triggerOnClick={false}
@@ -305,10 +298,10 @@ export function MinimapHud({
               <MapIcon aria-hidden="true" size={14} />
               <span>{mapLabel}</span>
             </chakra.button>
-          </PalisadeInfoBox>
+          </InfoBox>
 
           {onOpenPauseMenu && (
-            <PalisadeInfoBox
+            <InfoBox
               content="Game Menu (ESC)"
               placement="left"
               triggerOnClick={false}
@@ -333,10 +326,10 @@ export function MinimapHud({
               >
                 <Menu aria-hidden="true" size={16} />
               </chakra.button>
-            </PalisadeInfoBox>
+            </InfoBox>
           )}
         </HStack>
       )}
     </Stack>
   );
-}
+});

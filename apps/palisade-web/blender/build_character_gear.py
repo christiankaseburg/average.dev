@@ -20,8 +20,10 @@ built with physical cuff/hem clearance to avoid z-fighting at seams):
 
 from __future__ import annotations
 
+import argparse
 import math
 import os
+import sys
 from pathlib import Path
 
 import bmesh
@@ -31,7 +33,7 @@ from mathutils import Matrix, Vector
 REPO_ROOT = Path(
     os.environ.get(
         "PALISADE_REPO",
-        "/Users/christiankaseburg/Documents/projects/personal/average.dev",
+        str(Path(__file__).resolve().parents[3]),
     )
 )
 CHAR_BLEND = REPO_ROOT / "apps/palisade-web/assets/staging/characters/character_base.blend"
@@ -48,7 +50,14 @@ def hex_rgba(value: str, alpha: float = 1.0) -> tuple[float, float, float, float
     return (srgb_to_linear(r), srgb_to_linear(g), srgb_to_linear(b), alpha)
 
 
-def make_mat(name: str, hex_col: str, rough: float = 0.78, metallic: float = 0.0) -> bpy.types.Material:
+def make_mat(
+    name: str,
+    hex_col: str,
+    rough: float = 0.78,
+    metallic: float = 0.0,
+    emission_hex: str | None = None,
+    emission_strength: float = 0.0,
+) -> bpy.types.Material:
     mat = bpy.data.materials.get(name)
     if mat is None:
         mat = bpy.data.materials.new(name)
@@ -57,6 +66,14 @@ def make_mat(name: str, hex_col: str, rough: float = 0.78, metallic: float = 0.0
     bsdf.inputs["Base Color"].default_value = rgba
     bsdf.inputs["Roughness"].default_value = rough
     bsdf.inputs["Metallic"].default_value = metallic
+    if emission_hex is not None and emission_strength > 0.0:
+        em_rgba = hex_rgba(emission_hex)
+        if "Emission Color" in bsdf.inputs:
+            bsdf.inputs["Emission Color"].default_value = em_rgba
+        elif "Emission" in bsdf.inputs:
+            bsdf.inputs["Emission"].default_value = em_rgba
+        if "Emission Strength" in bsdf.inputs:
+            bsdf.inputs["Emission Strength"].default_value = emission_strength
     mat.diffuse_color = rgba
     return mat
 
@@ -496,6 +513,118 @@ def build_bow(
     return objs
 
 
+def build_fire_bow(
+    charred_wood_mat: bpy.types.Material,
+    ember_mat: bpy.types.Material,
+    leather_mat: bpy.types.Material,
+    fire_string_mat: bpy.types.Material,
+) -> list[bpy.types.Object]:
+    """Temporary charred ember recurve bow matching weapon_bow_wood's exact grip
+    transform, bowstring mesh, and 4 runtime anchor empties so BowDrawRigController
+    drives it with zero custom offsets."""
+    from mathutils import Euler
+
+    grip_rot = Euler((1.15293, -0.40386, 0.01012), "XYZ").to_matrix().to_4x4()
+
+    # 1. Charred recurve limbs with flared ember tips, leather grip wrap, flame vanes & rest shelf
+    bm_body = bmesh.new()
+    pts = [
+        (0.155, -0.585, 0.013, 0.015, 1),
+        (0.112, -0.515, 0.015, 0.017, 1),
+        (0.036, -0.370, 0.017, 0.020, 0),
+        (-0.022, -0.205, 0.019, 0.022, 0),
+        (-0.030, -0.075, 0.021, 0.025, 2),
+        (-0.026, 0.000, 0.023, 0.027, 2),
+        (-0.030, 0.075, 0.021, 0.025, 2),
+        (-0.022, 0.205, 0.019, 0.022, 0),
+        (0.036, 0.370, 0.017, 0.020, 0),
+        (0.112, 0.515, 0.015, 0.017, 1),
+        (0.155, 0.585, 0.013, 0.015, 1),
+    ]
+    segs = 6
+    rings = [
+        [
+            bm_body.verts.new((math.cos(i / segs * math.tau) * rx, py + math.sin(i / segs * math.tau) * ry, pz))
+            for i in range(segs)
+        ]
+        for py, pz, rx, ry, _m in pts
+    ]
+    for k in range(len(rings) - 1):
+        mat_idx = pts[-1][4] if k == len(rings) - 2 else pts[k][4]
+        r0, r1 = rings[k], rings[k + 1]
+        for i in range(segs):
+            j = (i + 1) % segs
+            bm_body.faces.new((r0[i], r0[j], r1[j], r1[i])).material_index = mat_idx
+    bm_body.faces.new(list(reversed(rings[0]))).material_index = 1
+    bm_body.faces.new(rings[-1]).material_index = 1
+
+    # Flared ember ridge fins along upper and lower limbs
+    for sign_z in (-1.0, 1.0):
+        fin_mat = (
+            Matrix.Translation((0.0, 0.056, sign_z * 0.425))
+            @ Euler((sign_z * 0.35, 0.0, 0.0), "XYZ").to_matrix().to_4x4()
+            @ Matrix.Diagonal((0.012, 0.044, 0.088, 1.0))
+        )
+        ret_fin = bmesh.ops.create_cube(bm_body, size=1.0, matrix=fin_mat)
+        for v in ret_fin["verts"]:
+            for f in v.link_faces:
+                f.material_index = 1
+
+        # Glowing ember collar band near each grip transition
+        collar_mat = Matrix.Translation((0.0, -0.025, sign_z * 0.115)) @ Matrix.Diagonal((0.046, 0.054, 0.020, 1.0))
+        ret_col = bmesh.ops.create_cube(bm_body, size=1.0, matrix=collar_mat)
+        for v in ret_col["verts"]:
+            for f in v.link_faces:
+                f.material_index = 1
+
+    # Arrow rest shelf
+    ret_shelf = bmesh.ops.create_cube(
+        bm_body,
+        size=1.0,
+        matrix=Matrix.Translation((-0.026, -0.026, 0.068)) @ Matrix.Diagonal((0.024, 0.034, 0.012, 1.0)),
+    )
+    for v in ret_shelf["verts"]:
+        for f in v.link_faces:
+            f.material_index = 1
+
+    bmesh.ops.transform(bm_body, matrix=grip_rot, verts=bm_body.verts[:])
+    body_obj = finish_mesh(bm_body, "Weapon_Bow_Body", [charred_wood_mat, ember_mat, leather_mat], smooth=False)
+
+    # 2. Taut ember-tinted bowstring (hidden at runtime while drawing)
+    bm_str = bmesh.new()
+    s_top = [
+        bm_str.verts.new((math.cos(i / 4 * math.tau) * 0.004, 0.152 + math.sin(i / 4 * math.tau) * 0.004, 0.576))
+        for i in range(4)
+    ]
+    s_bot = [
+        bm_str.verts.new((math.cos(i / 4 * math.tau) * 0.004, 0.152 + math.sin(i / 4 * math.tau) * 0.004, -0.576))
+        for i in range(4)
+    ]
+    for i in range(4):
+        j = (i + 1) % 4
+        bm_str.faces.new((s_bot[i], s_bot[j], s_top[j], s_top[i])).material_index = 0
+    bmesh.ops.transform(bm_str, matrix=grip_rot, verts=bm_str.verts[:])
+    str_obj = finish_mesh(bm_str, "Weapon_Bow_String", [fire_string_mat], smooth=False)
+
+    # 3. Exact same 4 anchor empties transformed by grip_rot
+    anchor_specs = [
+        ("BowStringTop", Vector((0.0, 0.152, 0.576))),
+        ("BowStringMid", Vector((0.0, 0.152, 0.0))),
+        ("BowStringBottom", Vector((0.0, 0.152, -0.576))),
+        ("BowArrowRest", Vector((-0.026, -0.026, 0.078))),
+    ]
+    objs: list[bpy.types.Object] = [body_obj, str_obj]
+    for aname, apos in anchor_specs:
+        empty = bpy.data.objects.new(aname, None)
+        empty.empty_display_type = "PLAIN_AXES"
+        empty.empty_display_size = 0.04
+        empty.location = grip_rot @ apos
+        bpy.context.scene.collection.objects.link(empty)
+        objs.append(empty)
+
+    return objs
+
+
 def clone_region_as_armor(
     source_obj: bpy.types.Object,
     arm_obj: bpy.types.Object,
@@ -695,7 +824,17 @@ def build_skinned_armor_set(
     bpy.data.objects.remove(gloves, do_unlink=True)
 
 
+def parse_args() -> argparse.Namespace:
+    parser = argparse.ArgumentParser(add_help=False)
+    parser.add_argument("--only", action="append", default=[])
+    argv = sys.argv[sys.argv.index("--") + 1 :] if "--" in sys.argv else []
+    return parser.parse_args(argv)
+
+
 def run() -> None:
+    args = parse_args()
+    only = set(args.only)
+
     print("=== BUILDING POLISHED CHARACTER GEAR & WEAPONS ===")
     bpy.ops.wm.open_mainfile(filepath=str(CHAR_BLEND))
     arm_obj = bpy.data.objects["SmartRigArmature"]
@@ -719,8 +858,28 @@ def run() -> None:
     wood_mat = make_mat("Weapon_Ashwood", "#724E2F", rough=0.74, metallic=0.0)
     horn_mat = make_mat("Weapon_Horn", "#2C241E", rough=0.50, metallic=0.0)
     string_mat = make_mat("Weapon_Bowstring", "#DDD4C4", rough=0.85, metallic=0.0)
+    charred_wood_mat = make_mat("Weapon_CharredWood", "#2B1E1A", rough=0.82, metallic=0.05)
+    ember_mat = make_mat(
+        "Weapon_EmberCore",
+        "#F97316",
+        rough=0.32,
+        metallic=0.1,
+        emission_hex="#FF5A1F",
+        emission_strength=2.2,
+    )
+    fire_string_mat = make_mat(
+        "Weapon_FireBowstring",
+        "#FDE047",
+        rough=0.45,
+        metallic=0.0,
+        emission_hex="#FB923C",
+        emission_strength=1.6,
+    )
 
-    build_skinned_armor_set(arm_obj, linen_mat, leather_mat, trouser_mat)
+    should_build = lambda name: not only or name in only
+
+    if not only:
+        build_skinned_armor_set(arm_obj, linen_mat, leather_mat, trouser_mat)
 
     for builder, name in [
         (lambda: build_helm(iron_mat, bronze_mat), "gear_helm_iron"),
@@ -728,14 +887,23 @@ def run() -> None:
         (lambda: build_belt(leather_mat, bronze_mat), "gear_belt_leather"),
         (lambda: build_sword(iron_mat, edge_mat, leather_mat, bronze_mat), "weapon_sword_iron"),
     ]:
+        if not should_build(name):
+            continue
         obj = builder()
         export_static(obj, name)
         bpy.data.objects.remove(obj, do_unlink=True)
 
-    bow_objs = build_bow(wood_mat, horn_mat, leather_mat, string_mat)
-    export_static_objs(bow_objs, "weapon_bow_wood")
-    for obj in bow_objs:
-        bpy.data.objects.remove(obj, do_unlink=True)
+    if should_build("weapon_bow_wood"):
+        bow_objs = build_bow(wood_mat, horn_mat, leather_mat, string_mat)
+        export_static_objs(bow_objs, "weapon_bow_wood")
+        for obj in bow_objs:
+            bpy.data.objects.remove(obj, do_unlink=True)
+
+    if should_build("weapon_bow_fire"):
+        fire_bow_objs = build_fire_bow(charred_wood_mat, ember_mat, leather_mat, fire_string_mat)
+        export_static_objs(fire_bow_objs, "weapon_bow_fire")
+        for obj in fire_bow_objs:
+            bpy.data.objects.remove(obj, do_unlink=True)
 
 
 if __name__ == "__main__":

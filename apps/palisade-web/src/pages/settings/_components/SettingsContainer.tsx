@@ -1,6 +1,6 @@
 import { useTransitionNavigate } from '../../../app/router/useTransitionNavigate';
-import { SettingsView } from './SettingsView';
-import { useSettings } from './useSettings';
+import { SettingsView } from '../../../components/settings/SettingsView';
+import { useSettings } from '../../../components/settings/useSettings';
 
 export function SettingsContainer() {
   const navigate = useTransitionNavigate();

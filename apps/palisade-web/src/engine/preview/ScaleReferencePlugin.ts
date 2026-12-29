@@ -6,6 +6,7 @@ import {
 } from '@average.dev/palisade-shared';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
 import { ModelAnimationController } from '../animation/ModelAnimationController';
+import { clamp } from '../utils/threeUtils';
 import type { ModelPreviewContext, ModelPreviewPlugin } from './ModelPreviewEngine';
 
 export type ScaleReferenceMode = 'hero_and_fence' | 'hero' | 'ruler' | 'off';
@@ -69,10 +70,6 @@ function disposeResources(resources: OwnedResources): void {
   resources.geometries.length = 0;
   resources.materials.length = 0;
   resources.textures.length = 0;
-}
-
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
 }
 
 function groundAndCenterObject(obj: THREE.Object3D): THREE.Box3 {
@@ -179,10 +176,6 @@ export class ScaleReferencePlugin implements ModelPreviewPlugin {
       this.root = null;
     }
     this.ctx = null;
-  }
-
-  getMode(): ScaleReferenceMode {
-    return this.mode;
   }
 
   getLastMeasuredSize(): MeasuredBoundsSize | null {

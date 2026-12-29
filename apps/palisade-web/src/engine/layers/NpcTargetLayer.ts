@@ -11,6 +11,7 @@ import { assetManager } from '../../assets/AssetManager';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
 import { ModelAnimationController } from '../animation/ModelAnimationController';
 import type { EngineEvent } from '../core/EngineActions';
+import type { RenderPoseRegistry } from '../core/RenderPoseRegistry';
 import type {
   SceneContext,
   SceneLayer,
@@ -67,6 +68,10 @@ const DISTANT_HOSTILE_ANIM_INTERVAL = 0.05;
 const DISTANT_HOSTILE_DIST_SQ = 28 * 28;
 const NPC_VISIBILITY_RADIUS = 2.5;
 
+function resolveNpcRole(npc: NpcCombatSnapshot): NpcRole {
+  return npc.role ?? (npc.kind === 'training_dummy' ? 'dummy' : 'attacker');
+}
+
 function cloneEntryMaterials(root: THREE.Object3D): THREE.MeshStandardMaterial[] {
   const cloned: THREE.MeshStandardMaterial[] = [];
   const remap = new Map<THREE.Material, THREE.MeshStandardMaterial>();
@@ -111,6 +116,7 @@ export class NpcTargetLayer implements SceneLayer {
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
   private root: THREE.Group | null = null;
+  private poses: RenderPoseRegistry | undefined;
   private readonly instantiateAsset: (key: string) => InstantiatedModelAsset | null;
   private readonly subscribeAssetChanges: (listener: () => void) => () => void;
   private readonly entries = new Map<string, NpcVisualEntry>();
@@ -132,9 +138,11 @@ export class NpcTargetLayer implements SceneLayer {
       ((listener) => assetManager.subscribe(listener));
   }
 
-  init({ scene, camera }: SceneContext): void {
+  init({ scene, camera, poses }: SceneContext): void {
     this.scene = scene;
     this.camera = camera;
+    this.poses = poses;
+    this.poses?.registerNpcPoseProvider(this);
     const root = new THREE.Group();
     root.name = 'NpcTargetLayer';
     this.root = root;
@@ -246,6 +254,8 @@ export class NpcTargetLayer implements SceneLayer {
     }
     this.root = null;
     this.camera = null;
+    this.poses?.registerNpcPoseProvider(null);
+    this.poses = undefined;
     this.scene = null;
   }
 
@@ -301,7 +311,7 @@ export class NpcTargetLayer implements SceneLayer {
         this.entries.set(npc.id, entry);
       }
 
-      entry.role = npc.role;
+      entry.role = resolveNpcRole(npc);
       entry.isBoss = Boolean(npc.isBoss);
       entry.alive = npc.alive;
       entry.action = npc.action;
@@ -519,7 +529,7 @@ export class NpcTargetLayer implements SceneLayer {
     return {
       id: npc.id,
       archetypeId: arch.id,
-      role: npc.role,
+      role: resolveNpcRole(npc),
       isBoss: Boolean(npc.isBoss),
       alive: npc.alive,
       action: npc.action,
@@ -604,7 +614,7 @@ export class NpcTargetLayer implements SceneLayer {
     return {
       id: npc.id,
       archetypeId: npc.archetypeId ?? 'training_dummy',
-      role: npc.role,
+      role: resolveNpcRole(npc),
       isBoss: Boolean(npc.isBoss),
       alive: npc.alive,
       action: npc.action,

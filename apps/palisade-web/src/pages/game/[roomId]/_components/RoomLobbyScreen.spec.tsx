@@ -25,7 +25,7 @@ function makePlayer(overrides: Partial<PlayerBoxSnapshot> = {}): PlayerBoxSnapsh
     buildType: 'regular',
     ready: false,
     hasChosenBuild: false,
-    selectedProjectileId: 'wood_arrow',
+    weaponId: 'weapon_unarmed',
     pingMs: 28,
     connectionQuality: 'good',
     lastInputSeq: 0,

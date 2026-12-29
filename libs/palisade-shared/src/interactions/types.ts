@@ -23,6 +23,9 @@ export interface InteractableCandidate {
   readonly structureId: string;
   readonly label: string;
   readonly verb: string;
+  readonly hotkeyCode: string;
+  readonly hotkey: string;
+  readonly promptLabel: string;
   readonly interactionId: string;
   readonly currentState: InteractionStateValue;
   readonly distanceMeters: number;

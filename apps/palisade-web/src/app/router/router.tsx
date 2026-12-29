@@ -1,7 +1,6 @@
 import { useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useGameSession } from '../../context/GameSessionContext';
-import { PalisadeSplashScreen } from '../../components/splash/PalisadeSplashScreen';
 import CustomizeCharacterPage from '../../pages/character/page';
 import DevStudioCharacterViewerPage from '../../pages/dev-studio/character-viewer/page';
 import DevStudioNpcViewerPage from '../../pages/dev-studio/npc-viewer/page';
@@ -43,10 +42,6 @@ export function AppRouter() {
       </Route>
 
       <Route element={<ViewportTemplate />}>
-        <Route
-          path="/loading"
-          element={<PalisadeSplashScreen progressPercent={72} showThemeToggle={true} />}
-        />
         <Route path="/game/:roomId" element={<GameRoomPage />} />
         <Route path="/dev-studio" element={<DevStudioPage />} />
         <Route path="/dev-studio/playground" element={<DevStudioPlaygroundPage />} />

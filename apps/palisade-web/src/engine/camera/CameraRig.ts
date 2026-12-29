@@ -34,6 +34,7 @@ export class CameraRig {
   private readonly modes = new Map<CameraModeId, CameraMode>();
   private activeMode: CameraMode;
   private inputSuspended = false;
+  private buildModeActive = false;
   private disposed = false;
 
   constructor(options: CameraRigOptions) {
@@ -61,6 +62,7 @@ export class CameraRig {
 
     this.activeMode = initial;
     this.activeMode.setInputSuspended?.(this.inputSuspended);
+    this.activeMode.setBuildModeActive?.(this.buildModeActive);
     this.activeMode.activate(this.modeContext, options.initialTarget ?? null);
   }
 
@@ -84,6 +86,7 @@ export class CameraRig {
     this.activeMode.deactivate?.();
     this.activeMode = next;
     this.activeMode.setInputSuspended?.(this.inputSuspended);
+    this.activeMode.setBuildModeActive?.(this.buildModeActive);
     this.activeMode.activate(this.modeContext, target);
   }
 
@@ -99,10 +102,6 @@ export class CameraRig {
     return this.activeMode.getMovementContext();
   }
 
-  getAimRotationY(): number | undefined {
-    return this.activeMode.getMovementContext().facingYawOverride;
-  }
-
   isPointerLocked(): boolean {
     return this.activeMode.isPointerLocked?.() ?? false;
   }
@@ -115,6 +114,13 @@ export class CameraRig {
     this.inputSuspended = suspended;
     if (!this.disposed) {
       this.activeMode.setInputSuspended?.(suspended);
+    }
+  }
+
+  setBuildModeActive(active: boolean): void {
+    this.buildModeActive = active;
+    if (!this.disposed) {
+      this.activeMode.setBuildModeActive?.(active);
     }
   }
 

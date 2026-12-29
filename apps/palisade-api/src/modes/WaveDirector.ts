@@ -17,6 +17,7 @@ interface QueuedSpawn {
  */
 export class WaveDirector {
   private queue: QueuedSpawn[] = [];
+  private queueCursor = 0;
   private spawnTimer = 0;
   private activeWave: WaveDefinition | null = null;
   private nextZoneCursor = 0;
@@ -25,6 +26,7 @@ export class WaveDirector {
     const wave = getWaveDefinition(waveNumber);
     this.activeWave = wave;
     this.queue = [];
+    this.queueCursor = 0;
     this.spawnTimer = 0.25;
     const zoneCount = Math.max(1, map.npcSpawnZones.length);
 
@@ -47,6 +49,7 @@ export class WaveDirector {
 
   clear(): void {
     this.queue = [];
+    this.queueCursor = 0;
     this.spawnTimer = 0;
     this.activeWave = null;
   }
@@ -56,7 +59,7 @@ export class WaveDirector {
   }
 
   getQueuedCount(): number {
-    return this.queue.length;
+    return Math.max(0, this.queue.length - this.queueCursor);
   }
 
   step(
@@ -65,7 +68,7 @@ export class WaveDirector {
     aliveHostileCount: number,
     spawnCallback: (archetypeId: string, x: number, z: number) => void
   ): void {
-    if (this.queue.length === 0) {
+    if (this.queueCursor >= this.queue.length) {
       return;
     }
 
@@ -82,10 +85,9 @@ export class WaveDirector {
       return;
     }
 
-    const next = this.queue.shift();
-    if (!next) {
-      return;
-    }
+    const next = this.queue[this.queueCursor];
+    this.queueCursor += 1;
+    const remaining = this.queue.length - this.queueCursor;
 
     const zone = map.npcSpawnZones[next.zoneIndex] ?? {
       id: 'fallback',
@@ -94,7 +96,7 @@ export class WaveDirector {
       radius: 2,
     };
 
-    const angle = (this.queue.length * 2.39996) % (Math.PI * 2);
+    const angle = (remaining * 2.39996) % (Math.PI * 2);
     const radius = Math.min(zone.radius * 0.55, 1.8);
     spawnCallback(
       next.archetypeId,

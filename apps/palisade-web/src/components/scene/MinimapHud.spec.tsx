@@ -2,17 +2,17 @@ import { ChakraProvider } from '@chakra-ui/react';
 import { act, fireEvent, render, screen } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
 import type { MinimapSnapshot } from '../../engine/core/EngineActions';
-import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
+import type { GameEngine } from '../../engine/core/GameEngine';
 import { system } from '../../theme/system';
 import { MinimapHud } from './MinimapHud';
 
 function createMockEngine(snapshot: MinimapSnapshot): {
-  engine: PalisadeEngine;
+  engine: GameEngine;
   getMinimapSnapshot: ReturnType<typeof vi.fn>;
 } {
   const getMinimapSnapshot = vi.fn(() => snapshot);
   return {
-    engine: { getMinimapSnapshot } as unknown as PalisadeEngine,
+    engine: { getMinimapSnapshot } as unknown as GameEngine,
     getMinimapSnapshot,
   };
 }

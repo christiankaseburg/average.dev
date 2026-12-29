@@ -5,7 +5,7 @@ import {
   PLAYER_BUILDABLE_STRUCTURES,
   type StructureSnapshot,
 } from '@average.dev/palisade-shared';
-import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
+import type { GameEngine } from '../../engine/core/GameEngine';
 import { useBuildMode } from './useBuildMode';
 
 function createMockEngine(container: HTMLElement, canvas: HTMLCanvasElement) {
@@ -18,7 +18,7 @@ function createMockEngine(container: HTMLElement, canvas: HTMLCanvasElement) {
     screenToGroundPoint: vi.fn(() => cursor),
     screenToStructureId: vi.fn(() => pickedStructureId),
     dispatch,
-  } as unknown as PalisadeEngine;
+  } as unknown as GameEngine;
 
   return {
     engine,

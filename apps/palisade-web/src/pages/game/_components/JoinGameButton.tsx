@@ -1,4 +1,4 @@
-import { PalisadeButton } from '../../../components/ui';
+import { Button } from '../../../components/ui';
 
 export interface JoinGameButtonProps {
   label?: string;
@@ -16,7 +16,7 @@ export function JoinGameButton({
   onJoin,
 }: JoinGameButtonProps) {
   return (
-    <PalisadeButton
+    <Button
       type="button"
       size="sm"
       variant="gold"
@@ -28,6 +28,6 @@ export function JoinGameButton({
       onClick={onJoin}
     >
       {label}
-    </PalisadeButton>
+    </Button>
   );
 }

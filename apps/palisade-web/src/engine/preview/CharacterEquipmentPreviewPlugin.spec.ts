@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import type { PalisadeAssetManager } from '../../assets/AssetManager';
+import type { AssetManager } from '../../assets/AssetManager';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
 import type { ModelPreviewContext } from './ModelPreviewEngine';
 import { CharacterEquipmentPreviewPlugin } from './CharacterEquipmentPreviewPlugin';
@@ -45,7 +45,7 @@ describe('CharacterEquipmentPreviewPlugin', () => {
     const mockManager = {
       loadAsset: vi.fn(async () => ({})),
       instantiateAsset: vi.fn(() => hair),
-    } as unknown as PalisadeAssetManager;
+    } as unknown as AssetManager;
 
     let activeColor = '#3B281E';
     const plugin = new CharacterEquipmentPreviewPlugin({
@@ -119,7 +119,7 @@ describe('CharacterEquipmentPreviewPlugin', () => {
     const mockManager = {
       loadAsset: vi.fn(async () => ({})),
       instantiateAsset: vi.fn(() => bow),
-    } as unknown as PalisadeAssetManager;
+    } as unknown as AssetManager;
 
     const plugin = new CharacterEquipmentPreviewPlugin({ manager: mockManager });
     const ctx: ModelPreviewContext = {

@@ -17,13 +17,12 @@ import type { AssetPreloadSnapshot } from '../../../../assets/AssetTypes';
 import { ChatBox, type ChatFilter } from '../../../../components/chat/ChatBox';
 import { ViewportHud } from '../../../../components/scene/ViewportHud';
 import type { UsePerformanceDebugResult } from '../../../../components/scene/usePerformanceDebug';
-import { PalisadeSplashScreen } from '../../../../components/splash/PalisadeSplashScreen';
-import { PalisadeBackdrop, PalisadeButton, PalisadePanel } from '../../../../components/ui';
+import { SplashScreen } from '../../../../components/splash/SplashScreen';
+import { Backdrop, Button, Panel } from '../../../../components/ui';
 import type {
   CameraModeCapabilities,
   CameraModeId,
 } from '../../../../engine/camera/CameraMode';
-import type { RenderPlayerCharacter } from '../../../../engine/core/SceneLayer';
 
 const DEFAULT_READY_PRELOAD: AssetPreloadSnapshot = {
   status: 'ready',
@@ -38,15 +37,11 @@ export interface GameRoomViewProps {
   status: 'connecting' | 'connected' | 'error';
   roomId: string;
   gameName: string;
-  mapName?: string;
-  mapSize?: number;
-  gameMode?: 'survivor' | 'sandbox';
   debugPingMs?: number | null;
   connectionQuality?: ConnectionQuality;
   isTouchLayout?: boolean;
   isPauseOpen?: boolean;
   perfDebug?: UsePerformanceDebugResult;
-  players: RenderPlayerCharacter[];
   placedCount?: number;
   buildCatalog?: readonly StructureDefinition[];
   selectedStructureId?: string | null;
@@ -63,6 +58,7 @@ export interface GameRoomViewProps {
   cameraCapabilities: CameraModeCapabilities;
   isPointerLocked?: boolean;
   isBuildMode?: boolean;
+  allowBuilding?: boolean;
   isChatOpen?: boolean;
   canDeleteSelectedStructure?: boolean;
   topCenterSlot?: ReactNode;
@@ -109,6 +105,7 @@ export function GameRoomView({
   cameraCapabilities,
   isPointerLocked = false,
   isBuildMode = false,
+  allowBuilding = true,
   isChatOpen = true,
   canDeleteSelectedStructure = false,
   topCenterSlot,
@@ -131,9 +128,9 @@ export function GameRoomView({
 }: GameRoomViewProps) {
   if (status === 'error') {
     return (
-      <PalisadeBackdrop showSideFlames={true} scrimOpacity={0.3}>
+      <Backdrop showSideFlames={true} scrimOpacity={0.3}>
         <Flex w="100%" minH="100dvh" align="center" justify="center" p={6}>
-          <PalisadePanel
+          <Panel
             variant="stone"
             title="Could Not Join Game"
             maxW="md"
@@ -148,21 +145,21 @@ export function GameRoomView({
               <Text fontSize="sm" color="var(--palisade-text)">
                 {error}
               </Text>
-              <PalisadeButton variant="gold" onClick={onBackToLobby}>
+              <Button variant="gold" onClick={onBackToLobby}>
                 Back to Game Lobby
-              </PalisadeButton>
+              </Button>
             </Stack>
-          </PalisadePanel>
+          </Panel>
         </Flex>
-      </PalisadeBackdrop>
+      </Backdrop>
     );
   }
 
   if (preload.status === 'error') {
     return (
-      <PalisadeBackdrop showSideFlames={true} scrimOpacity={0.3}>
+      <Backdrop showSideFlames={true} scrimOpacity={0.3}>
         <Flex w="100%" minH="100dvh" align="center" justify="center" p={6}>
-          <PalisadePanel
+          <Panel
             variant="stone"
             title="Failed to Load Assets"
             maxW="md"
@@ -179,18 +176,18 @@ export function GameRoomView({
               </Text>
               <HStack justify="center" gap={3} flexWrap="wrap">
                 {onRetryPreload && (
-                  <PalisadeButton variant="emerald" onClick={onRetryPreload}>
+                  <Button variant="emerald" onClick={onRetryPreload}>
                     Retry Asset Load
-                  </PalisadeButton>
+                  </Button>
                 )}
-                <PalisadeButton variant="gold" onClick={onBackToLobby}>
+                <Button variant="gold" onClick={onBackToLobby}>
                   Back to Game Lobby
-                </PalisadeButton>
+                </Button>
               </HStack>
             </Stack>
-          </PalisadePanel>
+          </Panel>
         </Flex>
-      </PalisadeBackdrop>
+      </Backdrop>
     );
   }
 
@@ -202,7 +199,7 @@ export function GameRoomView({
           ? `Joining game ${roomId}...`
           : `Entering ${gameName}`;
     return (
-      <PalisadeSplashScreen
+      <SplashScreen
         statusText={assetStatusText}
         progressPercent={preload.progressPercent}
       />
@@ -237,6 +234,7 @@ export function GameRoomView({
         </Box>
       )}
       <ViewportHud
+        allowBuilding={allowBuilding}
         buildCatalog={buildCatalog}
         buildRotationDeg={buildRotationDeg}
         cameraCapabilities={cameraCapabilities}

@@ -94,12 +94,18 @@ export function findNearestInteractable(
     if (!structDef) {
       continue;
     }
+    const verb = check.interaction.getPromptVerb(check.currentState);
+    const hotkeyCode = check.interaction.hotkey;
+    const hotkey = hotkeyCode.startsWith('Key') ? hotkeyCode.slice(3) : hotkeyCode;
     best = {
       objectId: structure.id,
       kind: check.interaction.kind,
       structureId: structure.structureId,
       label: structDef.name,
-      verb: check.interaction.getPromptVerb(check.currentState),
+      verb,
+      hotkeyCode,
+      hotkey,
+      promptLabel: `${verb} ${structDef.name}`,
       interactionId: check.interaction.id,
       currentState: check.currentState,
       distanceMeters: check.distance,

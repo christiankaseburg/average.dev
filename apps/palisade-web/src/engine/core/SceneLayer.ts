@@ -8,11 +8,13 @@ import type {
   ResourceNodeSnapshot,
   StructureDefinition,
   StructureSnapshot,
-  Vec3,
   WallConnectionProfile,
+  WeaponId,
   WeaponStyle,
 } from '@average.dev/palisade-shared';
 import type { EngineEvent } from './EngineActions';
+import type { AppliedGraphicsSettings } from './GraphicsConfig';
+import type { RenderPoseRegistry } from './RenderPoseRegistry';
 
 export interface RenderPlayerCharacter {
   sessionId: string;
@@ -28,6 +30,7 @@ export interface RenderPlayerCharacter {
   vz?: number;
   action?: PlayerAction;
   weaponStyle?: WeaponStyle;
+  weaponId?: WeaponId;
   hp?: number;
   maxHp?: number;
   alive?: boolean;
@@ -59,7 +62,6 @@ export interface WorldRenderState {
   structures?: StructureSnapshot[];
   projectiles?: ProjectileSnapshot[];
   npcs?: NpcCombatSnapshot[];
-  aimGroundPoint?: Vec3 | null;
   buildPreview?: BuildPreviewState | null;
   selectedStructureId?: string | null;
   hoveredStructureId?: string | null;
@@ -69,10 +71,25 @@ export interface WorldRenderState {
 
 export type WorldStateKey = keyof WorldRenderState;
 
+export interface AimReticleState {
+  visible: boolean;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface LayerRenderStats {
+  mapPropCount?: number;
+  resourceCount?: number;
+  instancedBatchCount?: number;
+}
+
 export interface SceneContext {
   scene: THREE.Scene;
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
+  poses?: RenderPoseRegistry;
+  getAimReticleState?: () => Readonly<AimReticleState>;
 }
 
 /**
@@ -88,6 +105,8 @@ export interface SceneLayer {
   onStateChange?(changed: ReadonlySet<WorldStateKey>, state: WorldRenderState): void;
   onEvent?(event: EngineEvent, state: WorldRenderState): void;
   onTick?(dtSeconds: number, state: WorldRenderState): void;
+  onGraphicsSettingsChanged?(settings: AppliedGraphicsSettings): void;
+  getRenderStats?(): LayerRenderStats;
   pickStructure?(raycaster: THREE.Raycaster): string | null;
   dispose(): void;
 }

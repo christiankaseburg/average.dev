@@ -279,11 +279,6 @@ export class MinimapRenderer {
     }
   }
 
-  invalidate(): void {
-    this.cachedMapId = '';
-    this.cachedSize = 0;
-  }
-
   dispose(): void {
     this.staticCanvas = null;
     this.cachedMapId = '';

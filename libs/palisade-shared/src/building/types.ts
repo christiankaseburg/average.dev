@@ -44,7 +44,7 @@ export interface StructureWallConnectionConfig {
   sides: WallConnectionSides;
   /**
    * 'auto' (default for primitives): adjacent walls procedurally bridge `edgeInsetMeters` into this structure.
-   * 'model' (default when `modelUrl` is set): the 3D model owns its seam flush at the cell boundary (0m procedural inset).
+   * 'model' (default when `assetKey` is set): the 3D model owns its seam flush at the cell boundary (0m procedural inset).
    */
   mode?: WallConnectionMode;
   /** Distance in meters from the cell boundary to the solid mesh face when `mode === 'auto'`. */
@@ -76,7 +76,6 @@ export interface StructureDefinition {
   wallConnection?: StructureWallConnectionConfig;
   assetKey?: string;
   wallAssetKeys?: WallAssetKeys;
-  modelUrl?: string;
   maxHp: number;
   buildableByPlayer?: boolean;
   isCenterBase?: boolean;

@@ -1,10 +1,12 @@
 import { Badge, Box, Button, Flex, HStack, Input, Stack, Text } from '@chakra-ui/react';
 import { MessageSquare, Send } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
+import { memo, useEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent } from 'react';
 import {
   MAX_CHAT_MESSAGE_LENGTH,
   type ChatMessageEventPayload,
 } from '@average.dev/palisade-shared';
+
+import { isEditableTarget } from '../../utils/dom';
 
 export type ChatFilter = 'all' | 'game' | 'chat';
 
@@ -37,20 +39,12 @@ function matchesFilter(entry: ChatMessageEventPayload, filter: ChatFilter): bool
   return entry.kind === 'system' || entry.kind === 'warning';
 }
 
-function isEditableElement(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
-}
-
 /**
  * Timber-and-bronze collapsible bottom-left chat and game event log matching
  * Desktop and Mobile Landscape gameplay HUD mockups. Pressing `Enter` outside
  * inputs focuses the message field; `Escape` inside blurs without opening Pause.
  */
-export function ChatBox({
+export const ChatBox = memo(function ChatBox({
   messages,
   localPlayerName,
   activeFilter = 'all',
@@ -82,7 +76,7 @@ export function ChatBox({
       return;
     }
     const handleGlobalKeyDown = (event: globalThis.KeyboardEvent): void => {
-      if (event.key !== 'Enter' || event.repeat || isEditableElement(event.target)) {
+      if (event.key !== 'Enter' || event.repeat || isEditableTarget(event.target)) {
         return;
       }
       if (!isOpen) {
@@ -361,4 +355,4 @@ export function ChatBox({
       </Flex>
     </Box>
   );
-}
+});

@@ -1,4 +1,8 @@
-import type { GameModeId } from '../maps/types';
+export type GameModeId = 'survivor' | 'sandbox';
+
+export function isGameModeId(value: unknown): value is GameModeId {
+  return value === 'survivor' || value === 'sandbox';
+}
 
 export interface Vec3 {
   x: number;
@@ -47,17 +51,4 @@ export interface HealthResponse {
   server: string;
   uptimeSeconds: number;
   timestamp: string;
-}
-
-export type StudioToolId =
-  | 'playground'
-  | 'character-viewer'
-  | 'npc-viewer'
-  | 'structure-viewer';
-
-export interface StudioToolDefinition {
-  id: StudioToolId;
-  name: string;
-  description: string;
-  badge: string;
 }

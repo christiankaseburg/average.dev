@@ -1,31 +1,19 @@
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
   findNearestInteractable,
   getStructureDefinition,
   type InteractableCandidate,
   type StructureSnapshot,
 } from '@average.dev/palisade-shared';
-import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
+import type { GameEngine } from '../../engine/core/GameEngine';
+import { isEditableTarget } from '../../utils/dom';
 
 export interface UseObjectInteractionOptions {
-  engine: PalisadeEngine | null;
+  engine: GameEngine | null;
   structures: readonly StructureSnapshot[];
   enabled: boolean;
   isBuildMode: boolean;
   onInteract: (objectId: string) => void;
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tag = target.tagName;
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    target.isContentEditable
-  );
 }
 
 /**
@@ -51,8 +39,11 @@ export function useObjectInteraction({
   candidateRef.current = candidate;
   onInteractRef.current = onInteract;
 
+  const evaluateRef = useRef<(() => void) | null>(null);
+
   useEffect(() => {
     if (!enabled || isBuildMode || !engine) {
+      evaluateRef.current = null;
       setCandidate(null);
       return;
     }
@@ -81,21 +72,31 @@ export function useObjectInteraction({
       setCandidate(next);
     };
 
+    evaluateRef.current = evaluate;
     evaluate();
     const timerId = window.setInterval(evaluate, 100);
-    return () => window.clearInterval(timerId);
-  }, [enabled, engine, isBuildMode, structures]);
+    return () => {
+      evaluateRef.current = null;
+      window.clearInterval(timerId);
+    };
+  }, [enabled, engine, isBuildMode]);
+
+  useEffect(() => {
+    evaluateRef.current?.();
+  }, [structures]);
 
   useEffect(() => {
     if (!enabled || isBuildMode) {
       return;
     }
     const handleKeyDown = (event: KeyboardEvent): void => {
-      if (event.repeat || event.code !== 'KeyE' || isEditableTarget(event.target)) {
-        return;
-      }
       const active = candidateRef.current;
-      if (!active) {
+      if (
+        !active ||
+        event.repeat ||
+        event.code !== active.hotkeyCode ||
+        isEditableTarget(event.target)
+      ) {
         return;
       }
       event.preventDefault();
@@ -106,12 +107,12 @@ export function useObjectInteraction({
     return () => window.removeEventListener('keydown', handleKeyDown);
   }, [enabled, isBuildMode]);
 
-  const triggerInteract = (): void => {
+  const triggerInteract = useCallback((): void => {
     const active = candidateRef.current;
     if (active) {
       onInteractRef.current(active.objectId);
     }
-  };
+  }, []);
 
   return { candidate, triggerInteract };
 }

@@ -101,16 +101,8 @@ describe('ModelPreviewEngine', () => {
     engine.stop();
     expect(engine.getSnapshot().isPlaying).toBe(false);
 
-    // Socket attachment (future item preview on character)
-    const potion = createFakeAsset('item_potion', false);
-    expect(engine.attachToSocket('HandSocket.R', potion)).toBe(true);
-    expect(engine.attachToSocket('MissingSocket', potion)).toBe(false);
-
     engine.renderFrame(0.016);
     expect(pluginTick).toHaveBeenCalledTimes(1);
-
-    engine.clearAttachments();
-    expect(potion.dispose).toHaveBeenCalledTimes(1);
 
     engine.dispose();
     expect(pluginDispose).toHaveBeenCalledTimes(1);

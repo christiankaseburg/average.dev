@@ -1,7 +1,8 @@
+import { memo } from 'react';
 import { Badge, Box, HStack, Stack, Text } from '@chakra-ui/react';
 import { Zap } from 'lucide-react';
 import type { WavePhase } from '@average.dev/palisade-shared';
-import { PalisadeButton, SwordGladiusIcon, TowerShieldIcon } from '../ui';
+import { Button, SwordGladiusIcon, TowerShieldIcon } from '../ui';
 
 export interface WaveStatusHudProps {
   waveNumber: number;
@@ -28,7 +29,7 @@ function getKeepBarColor(ratio: number): string {
  * Top-center compact Survivor Wave Defense HUD showing Medieval Keep HP,
  * current wave phase/countdown timer, remaining enemies, and leader Quick Start Wave button.
  */
-export function WaveStatusHud({
+export const WaveStatusHud = memo(function WaveStatusHud({
   waveNumber,
   wavePhase,
   waveTimerSeconds,
@@ -139,7 +140,7 @@ export function WaveStatusHud({
 
       {showQuickStart &&
         (isLeader ? (
-          <PalisadeButton
+          <Button
             type="button"
             size="xs"
             minH="32px"
@@ -148,7 +149,7 @@ export function WaveStatusHud({
           >
             <Zap size={13} aria-hidden="true" />
             Start Wave Now
-          </PalisadeButton>
+          </Button>
         ) : (
           <Text fontSize="2xs" color="var(--palisade-text-muted)" textAlign="center">
             Party leader can start wave early
@@ -156,4 +157,4 @@ export function WaveStatusHud({
         ))}
     </Stack>
   );
-}
+});

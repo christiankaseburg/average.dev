@@ -91,3 +91,8 @@ assets/jolly_jammin_assets/staging/
 apps/palisade-web/assets/development/
 apps/palisade-web/assets/staging/
 apps/palisade-web/assets/backup-pre-perf-opt/
+
+# Python bytecode & Blender backup autosaves
+__pycache__/
+*.pyc
+*.blend1

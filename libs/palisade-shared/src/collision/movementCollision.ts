@@ -1,4 +1,4 @@
-import type { SpatialBoxGrid } from './spatialGrid';
+import type { SpatialBoxGrid, SpatialCircleGrid } from './spatialGrid';
 import type { CircleCollider2D, HorizontalPoint2D, WorldBox } from './types';
 
 interface PushVector2D {
@@ -7,12 +7,31 @@ interface PushVector2D {
   readonly penetration: number;
 }
 
+interface MutablePushVector2D {
+  pushX: number;
+  pushZ: number;
+  penetration: number;
+}
+
+interface MutablePoint2D {
+  x: number;
+  z: number;
+}
+
 export type HorizontalBoundsClamp = (x: number, z: number) => HorizontalPoint2D;
+
+export interface ResolveCollisionOptions {
+  readonly excludeActorId?: string;
+  readonly staticCircleGrid?: SpatialCircleGrid;
+}
 
 const SOLVER_PASSES = 3;
 const MAX_BOX_STEPS_PER_PASS = 6;
 const EPSILON_SQ = 1e-8;
 const CANDIDATE_BOXES_SCRATCH: WorldBox[] = [];
+const CANDIDATE_CIRCLES_SCRATCH: CircleCollider2D[] = [];
+const BOX_PUSH_SCRATCH: MutablePushVector2D = { pushX: 0, pushZ: 0, penetration: 0 };
+const POS_SCRATCH: MutablePoint2D = { x: 0, z: 0 };
 
 /**
  * Returns true if a horizontal circle overlaps the XZ projection of a WorldBox.
@@ -81,45 +100,178 @@ export function computeCircleBoxPush2D(
   return { pushX: 0, pushZ: pushDist, penetration: pushDist };
 }
 
-function findDeepestBoxPush(
+function findDeepestBoxPushInPlace(
   x: number,
   z: number,
   radius: number,
-  boxes: readonly WorldBox[]
-): PushVector2D | null {
-  let deepest: PushVector2D | null = null;
-  for (const box of boxes) {
-    const push = computeCircleBoxPush2D(x, z, radius, box);
-    if (push && (!deepest || push.penetration > deepest.penetration)) {
-      deepest = push;
+  boxes: readonly WorldBox[],
+  out: MutablePushVector2D
+): boolean {
+  let found = false;
+  let bestPen = 0;
+  let bestX = 0;
+  let bestZ = 0;
+  const r2 = radius * radius;
+
+  for (let i = 0; i < boxes.length; i += 1) {
+    const box = boxes[i];
+    const closestX = x < box.minX ? box.minX : x > box.maxX ? box.maxX : x;
+    const closestZ = z < box.minZ ? box.minZ : z > box.maxZ ? box.maxZ : z;
+    const dx = x - closestX;
+    const dz = z - closestZ;
+    const distSq = dx * dx + dz * dz;
+    if (distSq >= r2) {
+      continue;
+    }
+
+    let pushX: number;
+    let pushZ: number;
+    let penetration: number;
+
+    if (distSq > EPSILON_SQ) {
+      const dist = Math.sqrt(distSq);
+      penetration = radius - dist;
+      const scale = penetration / dist;
+      pushX = dx * scale;
+      pushZ = dz * scale;
+    } else {
+      const penLeft = x - box.minX;
+      const penRight = box.maxX - x;
+      const penNorth = z - box.minZ;
+      const penSouth = box.maxZ - z;
+      const minPen = Math.min(penLeft, penRight, penNorth, penSouth);
+      penetration = minPen + radius;
+      if (minPen === penLeft) {
+        pushX = -penetration;
+        pushZ = 0;
+      } else if (minPen === penRight) {
+        pushX = penetration;
+        pushZ = 0;
+      } else if (minPen === penNorth) {
+        pushX = 0;
+        pushZ = -penetration;
+      } else {
+        pushX = 0;
+        pushZ = penetration;
+      }
+    }
+
+    if (!found || penetration > bestPen) {
+      found = true;
+      bestPen = penetration;
+      bestX = pushX;
+      bestZ = pushZ;
     }
   }
-  return deepest;
+
+  if (!found) {
+    return false;
+  }
+  out.pushX = bestX;
+  out.pushZ = bestZ;
+  out.penetration = bestPen;
+  return true;
 }
 
-function resolveCircleOverlap(
-  px: number,
-  pz: number,
+function resolveCircleOverlapInPlace(
+  pos: MutablePoint2D,
   radius: number,
   circle: CircleCollider2D
-): { x: number; z: number; moved: boolean } {
-  const dx = px - circle.x;
-  const dz = pz - circle.z;
+): boolean {
+  const dx = pos.x - circle.x;
+  const dz = pos.z - circle.z;
   const minDist = radius + circle.radius;
   const distSq = dx * dx + dz * dz;
   if (distSq >= minDist * minDist) {
-    return { x: px, z: pz, moved: false };
+    return false;
   }
   if (distSq < EPSILON_SQ) {
-    return { x: px + minDist, z: pz, moved: true };
+    pos.x += minDist;
+    return true;
   }
   const dist = Math.sqrt(distSq);
-  const overlap = minDist - dist;
-  return {
-    x: px + (dx / dist) * overlap,
-    z: pz + (dz / dist) * overlap,
-    moved: true,
-  };
+  const scale = (minDist - dist) / dist;
+  pos.x += dx * scale;
+  pos.z += dz * scale;
+  return true;
+}
+
+function resolvePositionInPlace(
+  pos: MutablePoint2D,
+  radius: number,
+  boxes: readonly WorldBox[],
+  actors: readonly CircleCollider2D[],
+  clampBounds?: HorizontalBoundsClamp | number,
+  staticCircles: readonly CircleCollider2D[] = [],
+  boxGrid?: SpatialBoxGrid,
+  options?: ResolveCollisionOptions
+): void {
+  const excludeActorId = options?.excludeActorId;
+  const staticCircleGrid = options?.staticCircleGrid;
+  const boxSteps = boxGrid
+    ? MAX_BOX_STEPS_PER_PASS
+    : Math.min(boxes.length, MAX_BOX_STEPS_PER_PASS);
+
+  for (let pass = 0; pass < SOLVER_PASSES; pass += 1) {
+    let moved = false;
+
+    for (let i = 0; i < actors.length; i += 1) {
+      const actor = actors[i];
+      if (excludeActorId !== undefined && actor.id === excludeActorId) {
+        continue;
+      }
+      if (resolveCircleOverlapInPlace(pos, radius, actor)) {
+        moved = true;
+      }
+    }
+
+    const activeStaticCircles = staticCircleGrid
+      ? staticCircleGrid.queryPointRadius(
+          pos.x,
+          pos.z,
+          radius + 0.5,
+          CANDIDATE_CIRCLES_SCRATCH
+        )
+      : staticCircles;
+    for (let i = 0; i < activeStaticCircles.length; i += 1) {
+      if (resolveCircleOverlapInPlace(pos, radius, activeStaticCircles[i])) {
+        moved = true;
+      }
+    }
+
+    for (let step = 0; step < boxSteps; step += 1) {
+      const activeBoxes = boxGrid
+        ? boxGrid.queryPointRadius(pos.x, pos.z, radius + 0.5, CANDIDATE_BOXES_SCRATCH)
+        : boxes;
+      if (!findDeepestBoxPushInPlace(pos.x, pos.z, radius, activeBoxes, BOX_PUSH_SCRATCH)) {
+        break;
+      }
+      pos.x += BOX_PUSH_SCRATCH.pushX;
+      pos.z += BOX_PUSH_SCRATCH.pushZ;
+      moved = true;
+    }
+
+    if (typeof clampBounds === 'number') {
+      const clampedX = Math.max(-clampBounds, Math.min(clampBounds, pos.x));
+      const clampedZ = Math.max(-clampBounds, Math.min(clampBounds, pos.z));
+      if (clampedX !== pos.x || clampedZ !== pos.z) {
+        pos.x = clampedX;
+        pos.z = clampedZ;
+        moved = true;
+      }
+    } else if (clampBounds) {
+      const clamped = clampBounds(pos.x, pos.z);
+      if (clamped.x !== pos.x || clamped.z !== pos.z) {
+        pos.x = clamped.x;
+        pos.z = clamped.z;
+        moved = true;
+      }
+    }
+
+    if (!moved) {
+      break;
+    }
+  }
 }
 
 /**
@@ -133,65 +285,24 @@ export function resolvePositionAgainstColliders(
   radius: number,
   boxes: readonly WorldBox[],
   actors: readonly CircleCollider2D[],
-  clampBounds?: HorizontalBoundsClamp,
+  clampBounds?: HorizontalBoundsClamp | number,
   staticCircles: readonly CircleCollider2D[] = [],
-  boxGrid?: SpatialBoxGrid
+  boxGrid?: SpatialBoxGrid,
+  options?: ResolveCollisionOptions
 ): HorizontalPoint2D {
-  let px = x;
-  let pz = z;
-  const boxSteps = boxGrid
-    ? MAX_BOX_STEPS_PER_PASS
-    : Math.min(boxes.length, MAX_BOX_STEPS_PER_PASS);
-
-  for (let pass = 0; pass < SOLVER_PASSES; pass += 1) {
-    let moved = false;
-
-    for (const actor of actors) {
-      const next = resolveCircleOverlap(px, pz, radius, actor);
-      if (next.moved) {
-        px = next.x;
-        pz = next.z;
-        moved = true;
-      }
-    }
-
-    for (const staticCircle of staticCircles) {
-      const next = resolveCircleOverlap(px, pz, radius, staticCircle);
-      if (next.moved) {
-        px = next.x;
-        pz = next.z;
-        moved = true;
-      }
-    }
-
-    for (let step = 0; step < boxSteps; step += 1) {
-      const activeBoxes = boxGrid
-        ? boxGrid.queryPointRadius(px, pz, radius + 0.5, CANDIDATE_BOXES_SCRATCH)
-        : boxes;
-      const push = findDeepestBoxPush(px, pz, radius, activeBoxes);
-      if (!push) {
-        break;
-      }
-      px += push.pushX;
-      pz += push.pushZ;
-      moved = true;
-    }
-
-    if (clampBounds) {
-      const clamped = clampBounds(px, pz);
-      if (clamped.x !== px || clamped.z !== pz) {
-        px = clamped.x;
-        pz = clamped.z;
-        moved = true;
-      }
-    }
-
-    if (!moved) {
-      break;
-    }
-  }
-
-  return { x: px, z: pz };
+  POS_SCRATCH.x = x;
+  POS_SCRATCH.z = z;
+  resolvePositionInPlace(
+    POS_SCRATCH,
+    radius,
+    boxes,
+    actors,
+    clampBounds,
+    staticCircles,
+    boxGrid,
+    options
+  );
+  return { x: POS_SCRATCH.x, z: POS_SCRATCH.z };
 }
 
 /**
@@ -206,9 +317,10 @@ export function stepSweptCircleMovement(
   radius: number,
   boxes: readonly WorldBox[],
   actors: readonly CircleCollider2D[],
-  clampBounds?: HorizontalBoundsClamp,
+  clampBounds?: HorizontalBoundsClamp | number,
   staticCircles: readonly CircleCollider2D[] = [],
-  boxGrid?: SpatialBoxGrid
+  boxGrid?: SpatialBoxGrid,
+  options?: ResolveCollisionOptions
 ): HorizontalPoint2D {
   const totalDx = targetX - startX;
   const totalDz = targetZ - startZ;
@@ -218,23 +330,23 @@ export function stepSweptCircleMovement(
 
   const stepDx = totalDx / subSteps;
   const stepDz = totalDz / subSteps;
-  let px = startX;
-  let pz = startZ;
+  POS_SCRATCH.x = startX;
+  POS_SCRATCH.z = startZ;
 
   for (let i = 0; i < subSteps; i += 1) {
-    const resolved = resolvePositionAgainstColliders(
-      px + stepDx,
-      pz + stepDz,
+    POS_SCRATCH.x += stepDx;
+    POS_SCRATCH.z += stepDz;
+    resolvePositionInPlace(
+      POS_SCRATCH,
       radius,
       boxes,
       actors,
       clampBounds,
       staticCircles,
-      boxGrid
+      boxGrid,
+      options
     );
-    px = resolved.x;
-    pz = resolved.z;
   }
 
-  return { x: px, z: pz };
+  return { x: POS_SCRATCH.x, z: POS_SCRATCH.z };
 }

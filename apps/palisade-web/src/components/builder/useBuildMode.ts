@@ -15,12 +15,13 @@ import {
   type StructureSnapshot,
 } from '@average.dev/palisade-shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
+import type { GameEngine } from '../../engine/core/GameEngine';
+import { isEditableTarget } from '../../utils/dom';
 
 export interface UseBuildModeOptions {
   catalog: readonly StructureDefinition[];
   structures: readonly StructureSnapshot[];
-  engine: PalisadeEngine | null;
+  engine: GameEngine | null;
   localSessionId?: string | null;
   mapSize?: number;
   blockedRanges?: readonly GridCellRange[];
@@ -42,14 +43,6 @@ interface RightClickStart {
 }
 
 const RIGHT_CLICK_DRAG_THRESHOLD_PX = 5;
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
-}
 
 /**
  * Reusable build mode controller shared by multiplayer Game rooms and Developer Studio Playground.

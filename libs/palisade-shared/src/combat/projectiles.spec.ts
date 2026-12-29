@@ -38,23 +38,26 @@ function makeWall(x: number, z: number): StructureSnapshot {
 }
 
 describe('projectile simulation (domain-agnostic)', () => {
-  it('exposes starter extensible definitions with zero weapon-class logic', () => {
-    expect(Object.keys(PROJECTILE_DEFINITIONS)).toEqual(
-      expect.arrayContaining([
-        'wood_arrow',
-        'heavy_bolt',
-        'fire_arrow',
-        'arcane_orb',
-        'ember_orb',
-        'frost_shard',
-      ])
-    );
+  it('exposes pruned starter definitions with zero weapon-class logic', () => {
+    expect(Object.keys(PROJECTILE_DEFINITIONS)).toEqual([
+      'wood_arrow',
+      'fire_arrow',
+      'arcane_orb',
+    ]);
     expect(getProjectileDefinition('arcane_orb')?.physics.gravityMetersPerSec2).toBe(0);
     expect(getProjectileDefinition('wood_arrow')?.physics.gravityMetersPerSec2).toBeGreaterThan(0);
+    expect(getProjectileDefinition('wood_arrow')?.visual.hasHalo).toBe(false);
+    expect(getProjectileDefinition('fire_arrow')?.visual.hasHalo).toBe(true);
+    expect(getProjectileDefinition('fire_arrow')?.visual.impactShaderEffectId).toBe(
+      'fire_arrow_burst'
+    );
+    expect(getProjectileDefinition('arcane_orb')?.visual.impactShaderEffectId).toBe(
+      'arcane_orb_burst'
+    );
   });
 
   it('uses swept segment checks so fast projectiles hit targets without tunneling', () => {
-    const def = getProjectileDefinition('heavy_bolt')!;
+    const def = getProjectileDefinition('fire_arrow')!;
     const proj = createProjectileState({
       id: 'p1',
       ownerId: 'attacker',
@@ -64,7 +67,7 @@ describe('projectile simulation (domain-agnostic)', () => {
       createdAtMs: 0,
     });
     const target = makeTarget({ z: 1.4 });
-    // Single 0.1s tick advances 2.8m, sweeping directly past target at z=1.4
+    // Single 0.1s tick advances 2.5m, sweeping directly past target at z=1.4
     const result = stepProjectileSimulation([proj], [], [target], 0.1);
 
     expect(result.active).toHaveLength(0);
@@ -109,7 +112,7 @@ describe('projectile simulation (domain-agnostic)', () => {
   });
 
   it('supports splash radius damage and excludes the owner', () => {
-    const def = getProjectileDefinition('ember_orb')!;
+    const def = getProjectileDefinition('fire_arrow')!;
     const proj = createProjectileState({
       id: 'p3',
       ownerId: 'owner',
@@ -131,8 +134,8 @@ describe('projectile simulation (domain-agnostic)', () => {
     expect(result.targetImpacts[1].isSplash).toBe(true);
   });
 
-  it('supports piercing projectiles passing through first target', () => {
-    const def = getProjectileDefinition('frost_shard')!;
+  it('supports piercing projectiles via overrides passing through first target', () => {
+    const def = getProjectileDefinition('arcane_orb')!;
     const proj = createProjectileState({
       id: 'p4',
       ownerId: 'attacker',
@@ -140,6 +143,7 @@ describe('projectile simulation (domain-agnostic)', () => {
       direction: { x: 0, y: 0, z: 1 },
       definition: def,
       createdAtMs: 0,
+      overrides: { pierceCount: 1, speedMetersPerSec: 23 },
     });
     const targets = [
       makeTarget({ id: 'first', x: 0, z: 1.0 }),

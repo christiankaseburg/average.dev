@@ -592,7 +592,6 @@ async function main() {
   const config = JSON.parse(await fs.readFile(CONFIG_PATH, 'utf8'));
   const defaults = config.defaults ?? {};
   const stagingRoot = path.resolve(REPO_ROOT, config.stagingDir);
-  const productionRoot = path.resolve(REPO_ROOT, config.productionDir);
   const publicRoot = path.resolve(REPO_ROOT, config.publicDir);
 
   await MeshoptEncoder.ready;
@@ -604,7 +603,7 @@ async function main() {
       'meshopt.encoder': MeshoptEncoder,
     });
 
-  await fs.rm(productionRoot, { recursive: true, force: true });
+  await fs.rm(publicRoot, { recursive: true, force: true });
   const manifest = { version: 1, assets: {} };
   const failures = [];
   let totalBytes = 0;
@@ -622,7 +621,7 @@ async function main() {
         entry,
         defaults,
         stagingRoot,
-        productionRoot
+        publicRoot
       );
       manifest.assets[entry.key] = {
         key: entry.key,
@@ -651,12 +650,11 @@ async function main() {
     process.exit(1);
   }
 
-  const manifestPath = path.join(productionRoot, 'manifest.json');
+  const manifestPath = path.join(publicRoot, 'manifest.json');
   await ensureDir(manifestPath);
   await fs.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-  await copyDir(productionRoot, publicRoot);
   console.log(
-    `\nWrote ${Object.keys(manifest.assets).length} asset(s) (${kb(totalBytes)}) to production and public.`
+    `\nWrote ${Object.keys(manifest.assets).length} asset(s) (${kb(totalBytes)}) to public/assets/models.`
   );
 }
 

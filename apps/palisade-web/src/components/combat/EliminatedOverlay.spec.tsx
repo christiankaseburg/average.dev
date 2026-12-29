@@ -34,4 +34,21 @@ describe('EliminatedOverlay', () => {
     expect(onResetRound).toHaveBeenCalledTimes(1);
     expect(onLeaveGame).toHaveBeenCalledTimes(1);
   });
+
+  it('hides the Respawn button when allowRespawn is false', () => {
+    render(
+      <ChakraProvider value={system}>
+        <ThemeProvider>
+          <EliminatedOverlay
+            allowRespawn={false}
+            visible
+            onRespawn={vi.fn()}
+          />
+        </ThemeProvider>
+      </ChakraProvider>
+    );
+
+    expect(screen.queryByRole('button', { name: /Respawn/i })).not.toBeInTheDocument();
+    expect(screen.getByText(/Respawning is disabled in this mode/i)).toBeInTheDocument();
+  });
 });

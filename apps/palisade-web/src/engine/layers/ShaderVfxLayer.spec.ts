@@ -38,6 +38,22 @@ describe('ShaderVfxLayer', () => {
     layer.onTick(1.2);
     expect(layer.getActiveEffectCount()).toBe(0);
 
+    // Fire arrow impact spawns fire_arrow_burst shader VFX automatically
+    layer.onEvent({
+      type: 'evt:projectile:impact',
+      payload: {
+        projectileId: 'proj-fire-1',
+        definitionId: 'fire_arrow',
+        surface: 'ground',
+        hitX: 1,
+        hitY: 0.05,
+        hitZ: 2,
+      },
+    });
+    expect(layer.getActiveEffectCount()).toBe(1);
+    layer.onTick(0.5);
+    expect(layer.getActiveEffectCount()).toBe(0);
+
     layer.dispose();
   });
 });

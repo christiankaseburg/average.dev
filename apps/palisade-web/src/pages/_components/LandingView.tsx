@@ -6,7 +6,7 @@ import {
   MenuCompassIcon,
   MenuSettingsGearIcon,
   MenuSwordIcon,
-  PalisadePageLayout,
+  PageLayout,
 } from '../../components/ui';
 import { useThemePreference } from '../../context/ThemeContext';
 
@@ -84,7 +84,7 @@ export function LandingView({
   ];
 
   return (
-    <PalisadePageLayout crestSize="lg" showThemeToggle={true}>
+    <PageLayout crestSize="lg" showThemeToggle={true}>
       <Flex
         direction="column"
         align="center"
@@ -268,6 +268,6 @@ export function LandingView({
         )}
       </Stack>
       </Flex>
-    </PalisadePageLayout>
+    </PageLayout>
   );
 }

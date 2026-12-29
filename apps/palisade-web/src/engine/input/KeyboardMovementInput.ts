@@ -1,9 +1,13 @@
+import { isEditableTarget } from '../utils/threeUtils';
+
 export interface MovementKeyState {
   forward: boolean;
   backward: boolean;
   left: boolean;
   right: boolean;
   jump?: boolean;
+  moveX?: number;
+  moveZ?: number;
 }
 
 const EMPTY_KEYS: MovementKeyState = {
@@ -21,14 +25,6 @@ const KEY_MAP: Readonly<Record<string, keyof MovementKeyState>> = {
   KeyD: 'right',
   Space: 'jump',
 };
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
-}
 
 /**
  * Pure TypeScript keyboard tracker for W/A/S/D movement input.

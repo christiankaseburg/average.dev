@@ -12,19 +12,19 @@ import {
   User,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import type { StudioToolId, WeaponStyle } from '@average.dev/palisade-shared';
+import type { StudioToolId } from './types';
 import { CombatWeaponBar } from '../../../components/combat/CombatWeaponBar';
 import { EliminatedOverlay } from '../../../components/combat/EliminatedOverlay';
 import { PlayerHealthHud } from '../../../components/combat/PlayerHealthHud';
 import { InteractionPromptHud } from '../../../components/interactions/InteractionPromptHud';
-import { PalisadeCanvas } from '../../../components/scene/PalisadeCanvas';
+import { GameCanvas } from '../../../components/scene/GameCanvas';
 import { usePerformanceDebug } from '../../../components/scene/usePerformanceDebug';
 import {
-  PalisadeButton,
-  PalisadeInfoBox,
+  Button,
+  InfoBox,
   SpartanHelmetIcon,
 } from '../../../components/ui';
-import { PalisadeViewportProvider } from '../../../context/PalisadeViewportContext';
+import { ViewportProvider } from '../../../context/ViewportContext';
 import { CharacterViewerTool } from './CharacterViewerTool';
 import { DevStudioView } from './DevStudioView';
 import { NpcViewerTool } from './NpcViewerTool';
@@ -103,7 +103,7 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
         {studio.availableMaps.map((map) => {
           const isActive = map.id === studio.activeMapId;
           return (
-            <PalisadeButton
+            <Button
               key={map.id}
               aria-pressed={isActive}
               disabled={studio.isLoadingMap}
@@ -114,7 +114,7 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
               onClick={() => studio.selectMap(map.id)}
             >
               {map.id === 'uv_playground' ? 'UV' : map.name} ({map.playableSize}m)
-            </PalisadeButton>
+            </Button>
           );
         })}
       </HStack>
@@ -130,7 +130,7 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
         p={1}
         role="group"
       >
-        <PalisadeButton
+        <Button
           aria-pressed={studio.buildType === 'regular'}
           minH="30px"
           px={2.5}
@@ -140,8 +140,8 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
         >
           <Sword aria-hidden="true" size={12} />
           Regular
-        </PalisadeButton>
-        <PalisadeButton
+        </Button>
+        <Button
           aria-pressed={studio.buildType === 'mage'}
           minH="30px"
           px={2.5}
@@ -151,17 +151,17 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
         >
           <Sparkles aria-hidden="true" size={12} />
           Mage
-        </PalisadeButton>
+        </Button>
       </HStack>
 
       {/* Quick Combat Controls */}
       <HStack gap={1} flexWrap="wrap">
-        <PalisadeButton minH="32px" px={2.5} size="xs" variant="stone" onClick={studio.resetDummies}>
+        <Button minH="32px" px={2.5} size="xs" variant="stone" onClick={studio.resetDummies}>
           <RotateCcw aria-hidden="true" size={12} />
           Reset Dummies
-        </PalisadeButton>
+        </Button>
 
-        <PalisadeButton
+        <Button
           minH="32px"
           px={2.5}
           size="xs"
@@ -169,10 +169,10 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
           onClick={() => studio.applySelfDamageTest(25)}
         >
           -25 HP
-        </PalisadeButton>
+        </Button>
 
         {studio.localHp < studio.localMaxHp && (
-          <PalisadeButton
+          <Button
             minH="32px"
             px={2.5}
             size="xs"
@@ -181,7 +181,7 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
           >
             <Heart aria-hidden="true" size={12} />
             Heal
-          </PalisadeButton>
+          </Button>
         )}
       </HStack>
 
@@ -196,8 +196,8 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
         p={1}
         role="group"
       >
-        <PalisadeInfoBox content="Toggle Build Grid" placement="bottom" triggerOnClick={false}>
-          <PalisadeButton
+        <InfoBox content="Toggle Build Grid" placement="bottom" triggerOnClick={false}>
+          <Button
             aria-label="Toggle build grid"
             aria-pressed={perfDebug.showBuildGrid}
             minH="30px"
@@ -208,15 +208,15 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
             onClick={perfDebug.toggleBuildGrid}
           >
             <GridIcon aria-hidden="true" size={13} />
-          </PalisadeButton>
-        </PalisadeInfoBox>
+          </Button>
+        </InfoBox>
 
-        <PalisadeInfoBox
+        <InfoBox
           content="Toggle Collision Debug"
           placement="bottom"
           triggerOnClick={false}
         >
-          <PalisadeButton
+          <Button
             aria-label="Toggle collision debug"
             aria-pressed={perfDebug.showCollisionDebug}
             minH="30px"
@@ -227,15 +227,15 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
             onClick={perfDebug.toggleCollisionDebug}
           >
             <Shield aria-hidden="true" size={13} />
-          </PalisadeButton>
-        </PalisadeInfoBox>
+          </Button>
+        </InfoBox>
 
-        <PalisadeInfoBox
+        <InfoBox
           content="Open Character Viewer"
           placement="bottom"
           triggerOnClick={false}
         >
-          <PalisadeButton
+          <Button
             aria-label="Open Character Viewer"
             minH="30px"
             minW="30px"
@@ -245,15 +245,15 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
             onClick={() => handleSelectTool('character-viewer')}
           >
             <User aria-hidden="true" size={13} />
-          </PalisadeButton>
-        </PalisadeInfoBox>
+          </Button>
+        </InfoBox>
 
-        <PalisadeInfoBox
+        <InfoBox
           content="Open Structure Viewer"
           placement="bottom"
           triggerOnClick={false}
         >
-          <PalisadeButton
+          <Button
             aria-label="Open Structure Viewer"
             minH="30px"
             minW="30px"
@@ -263,11 +263,11 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
             onClick={() => handleSelectTool('structure-viewer')}
           >
             <Castle aria-hidden="true" size={13} />
-          </PalisadeButton>
-        </PalisadeInfoBox>
+          </Button>
+        </InfoBox>
 
-        <PalisadeInfoBox content="Open NPC Viewer" placement="bottom" triggerOnClick={false}>
-          <PalisadeButton
+        <InfoBox content="Open NPC Viewer" placement="bottom" triggerOnClick={false}>
+          <Button
             aria-label="Open NPC Viewer"
             minH="30px"
             minW="30px"
@@ -277,14 +277,14 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
             onClick={() => handleSelectTool('npc-viewer')}
           >
             <SpartanHelmetIcon size={14} />
-          </PalisadeButton>
-        </PalisadeInfoBox>
+          </Button>
+        </InfoBox>
       </HStack>
     </HStack>
   );
 
   return (
-    <PalisadeViewportProvider controller={studio.viewport}>
+    <ViewportProvider controller={studio.viewport}>
       <DevStudioView
         activeTool={studio.activeTool}
         buildCatalog={studio.buildCatalog}
@@ -324,19 +324,17 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
         tools={studio.tools}
         topRightExtraSlot={playgroundControls}
         viewport={
-          <PalisadeCanvas
+          <GameCanvas
             ariaLabel="Developer Studio Playground viewport"
             movementInputProvider={studio.getMovementInput}
           />
         }
         weaponBarSlot={
           <CombatWeaponBar
-            activeStyle={studio.weaponStyle}
+            activeWeaponId={studio.weaponId}
             buildType={studio.buildType}
             disabled={studio.buildMode.isBuildMode || studio.localHp <= 0}
-            selectedProjectileId={studio.selectedProjectileId}
-            onSelectProjectile={studio.setSelectedProjectileId}
-            onSelectStyle={(style: WeaponStyle) => studio.setWeaponStyle(style)}
+            onSelectWeapon={studio.setWeaponId}
           />
         }
         onBack={() => navigate('/')}
@@ -351,6 +349,6 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
         onSelectTool={handleSelectTool}
         onToggleBuildMode={studio.buildMode.toggleBuildMode}
       />
-    </PalisadeViewportProvider>
+    </ViewportProvider>
   );
 }

@@ -11,11 +11,9 @@ import {
   clampMuzzleOriginToStructures,
   computeAimDirectionFromYawPitch,
   computeMapPlayerSpawnPosition,
-  createCombatSlowdownState,
   createInitialResourceSnapshots,
   createProjectileState,
   getCombatAttackStep,
-  getDefaultProjectileIdForStyle,
   getMapDefinition,
   getNextInteractionState,
   getPlaygroundDefaultMapDefinition,
@@ -23,9 +21,8 @@ import {
   getRequiredMapAssetKeys,
   getStructureDefinition,
   resolveMeleeAttack,
-  sanitizeProjectileIdForStyle,
-  sanitizeWeaponStyleForBuild,
-  stepCombatSlowdown,
+  resolveWeaponDefinition,
+  sanitizeWeaponIdForClass,
   stepProjectileSimulation,
   toProjectileSnapshot,
   type ActiveProjectileState,
@@ -35,16 +32,16 @@ import {
   type NpcCombatSnapshot,
   type StructurePlacementInput,
   type StructureSnapshot,
-  type StudioToolDefinition,
-  type StudioToolId,
   type Vec3,
+  type WeaponId,
   type WeaponStyle,
 } from '@average.dev/palisade-shared';
+import type { StudioToolDefinition, StudioToolId } from './types';
 import { assetManager } from '../../../assets/AssetManager';
 import { useBuildMode } from '../../../components/builder/useBuildMode';
 import { useAttackInput, type AttackAimInfo } from '../../../components/combat/useAttackInput';
 import { useObjectInteraction } from '../../../components/interactions/useObjectInteraction';
-import { usePalisadeViewportController } from '../../../context/PalisadeViewportContext';
+import { useViewportController } from '../../../context/ViewportContext';
 import type { CameraModeId } from '../../../engine/camera/CameraMode';
 import type { RenderPlayerCharacter } from '../../../engine/core/SceneLayer';
 import {
@@ -109,11 +106,11 @@ function createInitialDummies(): NpcCombatSnapshot[] {
 }
 
 interface PendingLocalStrike {
+  weaponId: WeaponId;
   weaponStyle: WeaponStyle;
   comboStep: 1 | 2;
   aimYaw: number;
   aimPitch: number;
-  projectileId: string;
   resolveAtMs: number;
 }
 
@@ -229,7 +226,7 @@ function devStudioReducer(state: DevStudioState, action: DevStudioAction): DevSt
 }
 
 export function useDevStudio(initialTool: StudioToolId = 'playground') {
-  const viewport = usePalisadeViewportController({ localSimulationMode: 'local' });
+  const viewport = useViewportController({ localSimulationMode: 'local' });
   const { dispatch: dispatchViewport, engineRef } = viewport;
   const [state, dispatch] = useReducer(devStudioReducer, {
     activeTool: initialTool,
@@ -242,10 +239,9 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   const [activeMapId, setActiveMapId] = useState<string>(PLAYGROUND_DEFAULT_MAP_ID);
   const [isLoadingMap, setIsLoadingMap] = useState(false);
   const [buildType, setBuildTypeState] = useState<CharacterBuildType>('regular');
-  const [weaponStyle, setWeaponStyleState] = useState<WeaponStyle>('unarmed');
-  const [selectedProjectileId, setSelectedProjectileId] = useState<string>(
-    getDefaultProjectileIdForStyle('bow')
-  );
+  const [weaponId, setWeaponIdState] = useState<WeaponId>('weapon_unarmed');
+  const weaponDef = resolveWeaponDefinition(weaponId);
+  const weaponStyle = weaponDef.style;
   const [localHp, setLocalHp] = useState<number>(PLAYER_MAX_HP);
   const [dummies, setDummies] = useState<NpcCombatSnapshot[]>(() => createInitialDummies());
 
@@ -259,7 +255,6 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   const dummiesRef = useRef<NpcCombatSnapshot[]>(dummies);
   const activeProjectilesRef = useRef<ActiveProjectileState[]>([]);
   const pendingStrikesRef = useRef<PendingLocalStrike[]>([]);
-  const combatSlowdownRef = useRef(createCombatSlowdownState('unarmed'));
   const projectileSeqRef = useRef(0);
   const localHpRef = useRef(localHp);
 
@@ -286,25 +281,12 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
 
   const setBuildType = useCallback((nextBuild: CharacterBuildType): void => {
     setBuildTypeState(nextBuild);
-    const nextWeapon = sanitizeWeaponStyleForBuild(nextBuild, undefined);
-    setWeaponStyleState(nextWeapon);
-    combatSlowdownRef.current = createCombatSlowdownState(nextWeapon);
-    setSelectedProjectileId(
-      nextBuild === 'mage'
-        ? getDefaultProjectileIdForStyle('mage_hand')
-        : getDefaultProjectileIdForStyle('bow')
-    );
+    setWeaponIdState(sanitizeWeaponIdForClass(nextBuild, undefined));
   }, []);
 
-  const setWeaponStyle = useCallback(
-    (requested: WeaponStyle): void => {
-      const next = sanitizeWeaponStyleForBuild(buildType, requested);
-      setWeaponStyleState(next);
-      combatSlowdownRef.current = createCombatSlowdownState(next);
-      const defaultProj = getDefaultProjectileIdForStyle(next);
-      if (defaultProj) {
-        setSelectedProjectileId((prev) => sanitizeProjectileIdForStyle(next, prev));
-      }
+  const setWeaponId = useCallback(
+    (requested: WeaponId): void => {
+      setWeaponIdState(sanitizeWeaponIdForClass(buildType, requested));
     },
     [buildType]
   );
@@ -322,6 +304,7 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
         rotationY: 0,
         action: localHp <= 0 ? 'downed' : 'idle',
         weaponStyle,
+        weaponId,
         buildType,
         hp: localHp,
         maxHp: PLAYER_MAX_HP,
@@ -329,7 +312,7 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
         isLocal: true,
       },
     ];
-  }, [activeMap, buildType, localHp, weaponStyle]);
+  }, [activeMap, buildType, localHp, weaponId, weaponStyle]);
 
   useEffect(() => {
     dispatchViewport({
@@ -430,7 +413,6 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     const tick = (nowMs: number): void => {
       const dtSeconds = Math.min(Math.max((nowMs - lastMs) / 1000, 0), 0.05);
       lastMs = nowMs;
-      stepCombatSlowdown(combatSlowdownRef.current, dtSeconds);
 
       const engine = engineRef.current;
       const localPos: Vec3 =
@@ -487,8 +469,14 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
           continue;
         }
 
+        const strikeWeaponDef = resolveWeaponDefinition(
+          strike.weaponId,
+          strike.weaponStyle
+        );
         const def =
-          getProjectileDefinition(strike.projectileId) ??
+          (strikeWeaponDef.projectileId
+            ? getProjectileDefinition(strikeWeaponDef.projectileId)
+            : undefined) ??
           getProjectileDefinition(step.delivery.defaultProjectileId);
         if (!def) {
           continue;
@@ -544,6 +532,22 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
             impact.definitionId
           );
         }
+        for (const envImpact of res.environmentImpacts) {
+          dispatchViewport({
+            type: 'event/emitted',
+            event: {
+              type: 'evt:projectile:impact',
+              payload: {
+                projectileId: envImpact.projectileId,
+                definitionId: envImpact.definitionId,
+                surface: envImpact.surface,
+                hitX: envImpact.hitPosition.x,
+                hitY: envImpact.hitPosition.y,
+                hitZ: envImpact.hitPosition.z,
+              },
+            },
+          });
+        }
         dispatchViewport({
           type: 'world/projectilesSynced',
           projectiles: res.active.map(toProjectileSnapshot),
@@ -562,7 +566,8 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
       style: WeaponStyle,
       aim: AttackAimInfo,
       triggeredStep: 1 | 2,
-      comboDelaySeconds: number
+      comboDelaySeconds: number,
+      attackWeaponId: WeaponId
     ): void => {
       if (localHpRef.current <= 0) {
         return;
@@ -571,17 +576,16 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
       const scale = step.timeScale > 0 ? step.timeScale : 1;
       const delayMs =
         comboDelaySeconds * 1000 + (step.delivery.releaseOffsetSeconds / scale) * 1000;
-      const projectileId = sanitizeProjectileIdForStyle(style, selectedProjectileId);
       pendingStrikesRef.current.push({
+        weaponId: attackWeaponId,
         weaponStyle: style,
         comboStep: triggeredStep,
         aimYaw: aim.aimYaw,
         aimPitch: aim.aimPitch,
-        projectileId,
         resolveAtMs: performance.now() + delayMs,
       });
     },
-    [selectedProjectileId]
+    []
   );
 
   const resetDummies = useCallback((): void => {
@@ -691,6 +695,7 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   useAttackInput({
     engine: viewport.engine,
     localSessionId: 'playground-0',
+    weaponId,
     weaponStyle,
     enabled: state.activeTool === 'playground' && localHp > 0,
     isBuildMode: buildMode.isBuildMode,
@@ -699,7 +704,6 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
 
   const openNav = useCallback(() => dispatch({ type: 'NAV_OPENED' }), []);
   const closeNav = useCallback(() => dispatch({ type: 'NAV_CLOSED' }), []);
-  const toggleNav = useCallback(() => dispatch({ type: 'NAV_TOGGLED' }), []);
 
   return {
     tools: STUDIO_TOOLS,
@@ -714,10 +718,9 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     interaction,
     buildType,
     setBuildType,
+    weaponId,
+    setWeaponId,
     weaponStyle,
-    setWeaponStyle,
-    selectedProjectileId,
-    setSelectedProjectileId,
     localHp,
     localMaxHp: PLAYER_MAX_HP,
     resetDummies,
@@ -733,6 +736,5 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     clearStructures,
     openNav,
     closeNav,
-    toggleNav,
   };
 }

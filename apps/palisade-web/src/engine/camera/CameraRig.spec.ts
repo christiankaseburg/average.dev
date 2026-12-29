@@ -371,4 +371,39 @@ describe('CameraRig and camera modes', () => {
 
     rig.dispose();
   });
+
+  it('keeps 3/4 camera responsive in Build Mode while suspending FreeOrbit and ThirdPerson modes', () => {
+    const camera = createCamera();
+    const domElement = document.createElement('canvas');
+    const rig = new CameraRig({
+      context: { camera, domElement },
+      initialMode: 'three-quarter',
+      enableControls: true,
+      initialTarget: { x: 0, y: 0.5, z: 0, rotationY: 0 },
+    });
+
+    // Build mode keeps 3/4 arrow orbit responsive
+    expect(rig.getCapabilities().showGroundAimReticle).toBe(true);
+    expect(rig.getCapabilities().aimMode).toBe('ground-pointer');
+    rig.setBuildModeActive(true);
+    const startYaw = rig.getCameraYaw();
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'ArrowRight' }));
+    rig.update(0.1, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'ArrowRight' }));
+    expect(rig.getCameraYaw()).toBeGreaterThan(startYaw);
+
+    // ThirdPerson disables ground reticle & uses crosshair aim
+    rig.setMode('third-person', { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    expect(rig.getCapabilities().showGroundAimReticle).toBe(false);
+    expect(rig.getCapabilities().aimMode).toBe('crosshair');
+
+    // FreeOrbit accepts suspension cleanly without throwing
+    rig.setMode('free-orbit', { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    expect(rig.getCapabilities().showGroundAimReticle).toBe(false);
+    rig.setInputSuspended(true);
+    rig.setBuildModeActive(false);
+    rig.setInputSuspended(false);
+
+    rig.dispose();
+  });
 });

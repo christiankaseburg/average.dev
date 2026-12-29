@@ -1,20 +1,9 @@
 import { useCallback, useEffect, useState } from 'react';
-import type { EngineDebugStats } from '../../engine/core/EngineActions';
-import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
-
-const POLL_INTERVAL_MS = 250;
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) {
-    return false;
-  }
-  const tag = target.tagName;
-  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
-}
+import type { GameEngine } from '../../engine/core/GameEngine';
+import { isEditableTarget } from '../../utils/dom';
 
 export interface UsePerformanceDebugResult {
   isOpen: boolean;
-  stats: EngineDebugStats | null;
   showBuildGrid: boolean;
   showCollisionDebug: boolean;
   toggleOpen: () => void;
@@ -24,15 +13,15 @@ export interface UsePerformanceDebugResult {
 }
 
 /**
- * Manages the toggleable F3 (or Shift+Alt+D) Performance Debug Window.
- * Polls `engine.getDebugStats()` every 250ms strictly while open (zero idle overhead).
+ * Manages the toggleable F3 (or Shift+Alt+D) Performance Debug Window state and
+ * engine debug overlays. 4 Hz stats polling lives strictly inside the leaf
+ * `PerformanceDebugOverlay` component so parent containers never re-render.
  */
 export function usePerformanceDebug(
-  engine: PalisadeEngine | null,
+  engine: GameEngine | null,
   enabled = true
 ): UsePerformanceDebugResult {
   const [isOpen, setIsOpen] = useState(false);
-  const [stats, setStats] = useState<EngineDebugStats | null>(null);
   const [showBuildGrid, setShowBuildGrid] = useState(false);
   const [showCollisionDebug, setShowCollisionDebug] = useState(false);
 
@@ -80,22 +69,8 @@ export function usePerformanceDebug(
     });
   }, [enabled, engine, showBuildGrid, showCollisionDebug]);
 
-  useEffect(() => {
-    if (!enabled || !isOpen || !engine || typeof window === 'undefined') {
-      setStats(null);
-      return;
-    }
-    const sample = (): void => {
-      setStats(engine.getDebugStats());
-    };
-    sample();
-    const id = window.setInterval(sample, POLL_INTERVAL_MS);
-    return () => window.clearInterval(id);
-  }, [enabled, engine, isOpen]);
-
   return {
     isOpen,
-    stats,
     showBuildGrid,
     showCollisionDebug,
     toggleOpen,

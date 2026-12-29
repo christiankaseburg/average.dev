@@ -30,7 +30,6 @@
         "{projectRoot}/scripts/optimize-assets.mjs"
       ],
       "outputs": [
-        "{projectRoot}/assets/production/models",
         "{projectRoot}/public/assets/models"
       ]
     },

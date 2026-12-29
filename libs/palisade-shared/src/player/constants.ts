@@ -39,3 +39,12 @@ export const PLAYER_COLLISION_RADIUS = 0.38;
 export const NPC_COLLISION_RADIUS = 0.42;
 
 export const DEFAULT_PLAYER_NAME = 'Settler';
+
+/**
+ * Assigns a stable color from the shared heraldic palette.
+ */
+export function assignPlayerColor(joinOrder: number): string {
+  const normalizedOrder = Math.max(0, Math.floor(joinOrder));
+  const index = normalizedOrder % PLAYER_BOX_COLORS.length;
+  return PLAYER_BOX_COLORS[index];
+}

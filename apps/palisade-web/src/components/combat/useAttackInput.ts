@@ -1,6 +1,10 @@
 import { useEffect, useRef } from 'react';
-import type { WeaponStyle } from '@average.dev/palisade-shared';
-import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
+import {
+  resolveWeaponDefinition,
+  type WeaponId,
+  type WeaponStyle,
+} from '@average.dev/palisade-shared';
+import type { GameEngine } from '../../engine/core/GameEngine';
 
 export interface AttackAimInfo {
   aimYaw: number;
@@ -8,8 +12,9 @@ export interface AttackAimInfo {
 }
 
 export interface UseAttackInputOptions {
-  engine: PalisadeEngine | null;
+  engine: GameEngine | null;
   localSessionId: string | null;
+  weaponId?: WeaponId;
   weaponStyle?: WeaponStyle;
   enabled?: boolean;
   isBuildMode?: boolean;
@@ -17,7 +22,8 @@ export interface UseAttackInputOptions {
     weaponStyle: WeaponStyle,
     aim: AttackAimInfo,
     triggeredStep: 1 | 2,
-    comboDelaySeconds: number
+    comboDelaySeconds: number,
+    weaponId: WeaponId
   ) => void;
 }
 
@@ -37,6 +43,7 @@ const TOUCH_PINCH_GRACE_MS = 45;
 export function useAttackInput({
   engine,
   localSessionId,
+  weaponId,
   weaponStyle = 'unarmed',
   enabled = true,
   isBuildMode = false,
@@ -44,8 +51,10 @@ export function useAttackInput({
 }: UseAttackInputOptions): void {
   const onAttackRef = useRef(onAttack);
   const weaponStyleRef = useRef(weaponStyle);
+  const weaponIdRef = useRef(weaponId);
   onAttackRef.current = onAttack;
   weaponStyleRef.current = weaponStyle;
+  weaponIdRef.current = weaponId;
 
   useEffect(() => {
     if (!enabled || isBuildMode || !engine || !localSessionId || typeof window === 'undefined') {
@@ -75,21 +84,26 @@ export function useAttackInput({
     };
 
     const attemptAttack = (clientX?: number, clientY?: number): void => {
-      const activeStyle = weaponStyleRef.current;
+      const weaponDef = resolveWeaponDefinition(
+        weaponIdRef.current,
+        weaponStyleRef.current
+      );
       const aim = engine.computeAimFromPointer(clientX, clientY);
       const triggered = engine.tryTriggerLocalAttack(
         localSessionId,
-        activeStyle,
-        aim.aimYaw
+        weaponDef.style,
+        aim.aimYaw,
+        weaponDef.id
       );
       if (!triggered) {
         return;
       }
       onAttackRef.current?.(
-        activeStyle,
+        weaponDef.style,
         { aimYaw: aim.aimYaw, aimPitch: aim.aimPitch },
         triggered.step,
-        triggered.comboDelaySeconds
+        triggered.comboDelaySeconds,
+        weaponDef.id
       );
     };
 

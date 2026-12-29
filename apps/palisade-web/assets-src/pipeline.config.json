@@ -1,7 +1,6 @@
 {
   "developmentDir": "apps/palisade-web/assets/development",
   "stagingDir": "apps/palisade-web/assets/staging",
-  "productionDir": "apps/palisade-web/assets/production/models",
   "publicDir": "apps/palisade-web/public/assets/models",
   "defaults": {
     "maxTextureSize": 1024,
@@ -12,7 +11,7 @@
     {
       "id": "character_base",
       "category": "character",
-      "sourceBlend": "apps/palisade-web/assets/development/characters/base_character_updated.glb",
+      "sourceBlend": "apps/palisade-web/assets/development/characters/base_character.blend",
       "outputFile": "characters/character_base.glb",
       "targetTris": 3200,
       "targetHeight": 1.7,
@@ -356,6 +355,23 @@
       "category": "item",
       "file": "items/weapon_bow_wood.glb",
       "out": "items/weapon_bow_wood.glb",
+      "budgetKb": 40,
+      "skinned": false,
+      "mergePrimitives": true,
+      "requiredNodes": [
+        "Weapon_Bow_String",
+        "BowStringTop",
+        "BowStringMid",
+        "BowStringBottom",
+        "BowArrowRest"
+      ],
+      "boundsCheck": { "depthRange": [0.7, 1.35] }
+    },
+    {
+      "key": "weapon_bow_fire",
+      "category": "item",
+      "file": "items/weapon_bow_fire.glb",
+      "out": "items/weapon_bow_fire.glb",
       "budgetKb": 40,
       "skinned": false,
       "mergePrimitives": true,

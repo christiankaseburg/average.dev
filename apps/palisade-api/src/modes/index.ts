@@ -7,6 +7,12 @@ export * from './GameModeHandler';
 export * from './SandboxMode';
 export * from './SurvivorMode';
 
+// TODO(duel-mode): Register DuelMode factory here once duel gameplay rules are added.
+const MODE_HANDLER_FACTORIES: Readonly<Record<GameModeId, () => GameModeHandler>> = {
+  sandbox: () => new SandboxMode(),
+  survivor: () => new SurvivorMode(),
+};
+
 export function createGameModeHandler(mode: GameModeId): GameModeHandler {
-  return mode === 'sandbox' ? new SandboxMode() : new SurvivorMode();
+  return MODE_HANDLER_FACTORIES[mode]();
 }

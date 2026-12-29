@@ -1,11 +1,13 @@
 import {
   DEFAULT_INITIAL_PREP_SECONDS,
   DEFAULT_SURVIVOR_WAVES,
+  getGameModeCapabilities,
   getStructureDefinition,
   getWaveDefinition,
   snapWorldToGrid,
 } from '@average.dev/palisade-shared';
-import type { StructureSchema } from '../rooms/schema/PalisadeState';
+import { logger } from '../observability';
+import type { StructureSchema } from '../rooms/schema/GameState';
 import type { GameModeContext, GameModeHandler } from './GameModeHandler';
 import { NpcAiSystem } from './NpcAiSystem';
 import { WaveDirector } from './WaveDirector';
@@ -19,9 +21,11 @@ import { WaveDirector } from './WaveDirector';
  */
 export class SurvivorMode implements GameModeHandler {
   readonly modeId = 'survivor' as const;
+  readonly capabilities = getGameModeCapabilities(this.modeId);
   private readonly waveDirector = new WaveDirector();
   private readonly aiSystem = new NpcAiSystem();
   private keepStructureId: string | null = null;
+  private phaseTimerSeconds = 0;
 
   getPlayerSpawnMinRadius(): number {
     return 3.2;
@@ -29,12 +33,7 @@ export class SurvivorMode implements GameModeHandler {
 
   onRoomCreate(ctx: GameModeContext): void {
     ctx.syncMapResources();
-    ctx.state.waveNumber = 0;
-    ctx.state.wavePhase = 'idle';
-    ctx.state.waveTimerSeconds = 0;
-    ctx.state.enemiesRemaining = 0;
-    ctx.state.baseHp = 0;
-    ctx.state.baseMaxHp = 0;
+    this.resetSurvivorState(ctx);
   }
 
   onMatchStart(ctx: GameModeContext): void {
@@ -45,72 +44,101 @@ export class SurvivorMode implements GameModeHandler {
     this.initializeMatch(ctx);
   }
 
+  onMatchEnd(ctx: GameModeContext): void {
+    this.waveDirector.clear();
+    this.aiSystem.reset();
+    this.keepStructureId = null;
+    this.resetSurvivorState(ctx);
+  }
+
   onStructurePlaced(ctx: GameModeContext, structure: StructureSchema): void {
-    this.aiSystem.markFlowDirty();
+    this.aiSystem.markFlowDirty(false, 'placed');
     this.aiSystem.onTowerPlaced(ctx, structure);
     if (getStructureDefinition(structure.structureId)?.isCenterBase) {
       this.keepStructureId = structure.id;
-      ctx.state.baseHp = structure.hp;
-      ctx.state.baseMaxHp = structure.maxHp;
+      ctx.state.survivor.baseHp = structure.hp;
+      ctx.state.survivor.baseMaxHp = structure.maxHp;
     }
   }
 
   onStructureRemoved(ctx: GameModeContext, structure: StructureSchema): void {
-    this.aiSystem.markFlowDirty();
+    this.aiSystem.markFlowDirty(false, 'removed');
     this.aiSystem.onTowerRemoved(ctx, structure.id);
     if (structure.id === this.keepStructureId) {
-      ctx.state.baseHp = 0;
-      if (ctx.state.wavePhase !== 'defeat' && ctx.state.wavePhase !== 'idle') {
-        ctx.state.wavePhase = 'defeat';
-        ctx.state.waveTimerSeconds = 0;
+      ctx.state.survivor.baseHp = 0;
+      if (ctx.state.survivor.wavePhase !== 'defeat' && ctx.state.survivor.wavePhase !== 'idle') {
+        ctx.state.survivor.wavePhase = 'defeat';
+        this.setWaveTimer(ctx, 0);
         this.waveDirector.clear();
+        logger.info(
+          {
+            event: 'match.outcome',
+            mode: this.modeId,
+            outcome: 'defeat',
+            waveNumber: ctx.state.survivor.waveNumber,
+          },
+          'Survivor match ended in defeat'
+        );
         ctx.broadcastSystemMessage('The Medieval Keep has fallen! Defeat.');
       }
     }
   }
 
   onStructureInteracted(_ctx: GameModeContext, _structure: StructureSchema): void {
-    this.aiSystem.markFlowDirty(true);
+    this.aiSystem.markFlowDirty(true, 'interacted');
   }
 
   onEarlyStartWave(ctx: GameModeContext, sessionId: string): void {
     if (sessionId !== ctx.state.hostSessionId) {
       return;
     }
-    if (ctx.state.wavePhase !== 'prep' && ctx.state.wavePhase !== 'intermission') {
+    if (
+      ctx.state.survivor.wavePhase !== 'prep' &&
+      ctx.state.survivor.wavePhase !== 'intermission'
+    ) {
       return;
     }
-    this.beginActiveWave(ctx, Math.max(1, ctx.state.waveNumber));
+    this.beginActiveWave(ctx, Math.max(1, ctx.state.survivor.waveNumber));
   }
 
   step(ctx: GameModeContext, dtSeconds: number, _nowMs: number): void {
-    if (ctx.state.wavePhase === 'defeat' || ctx.state.wavePhase === 'victory') {
+    const survivor = ctx.state.survivor;
+    if (survivor.wavePhase === 'defeat' || survivor.wavePhase === 'victory') {
       return;
     }
 
     // Keep base HP synced if damaged
     if (this.keepStructureId) {
       const keep = ctx.state.structures.get(this.keepStructureId);
-      ctx.state.baseHp = keep ? keep.hp : 0;
-      if (!keep && ctx.state.wavePhase !== 'idle') {
-        ctx.state.wavePhase = 'defeat';
-        ctx.state.waveTimerSeconds = 0;
+      survivor.baseHp = keep ? keep.hp : 0;
+      if (!keep && survivor.wavePhase !== 'idle') {
+        survivor.wavePhase = 'defeat';
+        this.setWaveTimer(ctx, 0);
         this.waveDirector.clear();
+        logger.info(
+          {
+            event: 'match.outcome',
+            mode: this.modeId,
+            outcome: 'defeat',
+            waveNumber: survivor.waveNumber,
+          },
+          'Survivor match ended in defeat'
+        );
         ctx.broadcastSystemMessage('The Medieval Keep has fallen! Defeat.');
         return;
       }
     }
 
-    if (ctx.state.wavePhase === 'prep' || ctx.state.wavePhase === 'intermission') {
-      ctx.state.waveTimerSeconds = Math.max(0, ctx.state.waveTimerSeconds - dtSeconds);
+    if (survivor.wavePhase === 'prep' || survivor.wavePhase === 'intermission') {
+      this.setWaveTimer(ctx, Math.max(0, this.phaseTimerSeconds - dtSeconds));
       this.aiSystem.step(ctx, dtSeconds);
-      if (ctx.state.waveTimerSeconds <= 0) {
-        this.beginActiveWave(ctx, Math.max(1, ctx.state.waveNumber));
+      if (this.phaseTimerSeconds <= 0) {
+        this.beginActiveWave(ctx, Math.max(1, survivor.waveNumber));
       }
       return;
     }
 
-    if (ctx.state.wavePhase === 'active') {
+    if (survivor.wavePhase === 'active') {
       const aliveHostiles = this.aiSystem.countAliveHostiles(ctx);
       this.waveDirector.step(dtSeconds, ctx.map, aliveHostiles, (archetypeId, x, z) => {
         const npc = ctx.spawnNpc({ archetypeId, x, y: 0.5, z });
@@ -123,28 +151,55 @@ export class SurvivorMode implements GameModeHandler {
 
       const remaining =
         this.waveDirector.getQueuedCount() + this.aiSystem.countAliveHostiles(ctx);
-      ctx.state.enemiesRemaining = remaining;
+      survivor.enemiesRemaining = remaining;
 
       if (remaining === 0) {
-        if (ctx.state.waveNumber >= DEFAULT_SURVIVOR_WAVES.length) {
-          ctx.state.wavePhase = 'victory';
-          ctx.state.waveTimerSeconds = 0;
+        if (survivor.waveNumber >= DEFAULT_SURVIVOR_WAVES.length) {
+          survivor.wavePhase = 'victory';
+          this.setWaveTimer(ctx, 0);
+          logger.info(
+            {
+              event: 'match.outcome',
+              mode: this.modeId,
+              outcome: 'victory',
+              waveNumber: survivor.waveNumber,
+            },
+            'Survivor match ended in victory'
+          );
           ctx.broadcastSystemMessage(
             'Victory! You defended the Medieval Keep against all waves!'
           );
           return;
         }
 
-        const nextWaveNumber = ctx.state.waveNumber + 1;
+        const nextWaveNumber = survivor.waveNumber + 1;
         const nextWave = getWaveDefinition(nextWaveNumber);
-        ctx.state.waveNumber = nextWaveNumber;
-        ctx.state.wavePhase = 'intermission';
-        ctx.state.waveTimerSeconds = nextWave.prepSeconds;
+        survivor.waveNumber = nextWaveNumber;
+        survivor.wavePhase = 'intermission';
+        this.setWaveTimer(ctx, nextWave.prepSeconds);
         ctx.broadcastSystemMessage(
           `Wave cleared! Next wave (${nextWave.title}) in ${nextWave.prepSeconds}s.`
         );
       }
     }
+  }
+
+  private setWaveTimer(ctx: GameModeContext, nextSeconds: number): void {
+    this.phaseTimerSeconds = nextSeconds;
+    const rounded = Math.max(0, Math.ceil(nextSeconds));
+    if (ctx.state.survivor.waveTimerSeconds !== rounded) {
+      ctx.state.survivor.waveTimerSeconds = rounded;
+    }
+  }
+
+  private resetSurvivorState(ctx: GameModeContext): void {
+    this.phaseTimerSeconds = 0;
+    ctx.state.survivor.waveNumber = 0;
+    ctx.state.survivor.wavePhase = 'idle';
+    ctx.state.survivor.waveTimerSeconds = 0;
+    ctx.state.survivor.enemiesRemaining = 0;
+    ctx.state.survivor.baseHp = 0;
+    ctx.state.survivor.baseMaxHp = 0;
   }
 
   private initializeMatch(ctx: GameModeContext): void {
@@ -178,23 +233,33 @@ export class SurvivorMode implements GameModeHandler {
     });
 
     this.keepStructureId = keep?.id ?? null;
-    ctx.state.baseHp = keep?.hp ?? 1000;
-    ctx.state.baseMaxHp = keep?.maxHp ?? 1000;
-    ctx.state.waveNumber = 1;
-    ctx.state.wavePhase = 'prep';
-    ctx.state.waveTimerSeconds = DEFAULT_INITIAL_PREP_SECONDS;
-    ctx.state.enemiesRemaining = 0;
-    this.aiSystem.markFlowDirty();
+    ctx.state.survivor.baseHp = keep?.hp ?? 1000;
+    ctx.state.survivor.baseMaxHp = keep?.maxHp ?? 1000;
+    ctx.state.survivor.waveNumber = 1;
+    ctx.state.survivor.wavePhase = 'prep';
+    this.setWaveTimer(ctx, DEFAULT_INITIAL_PREP_SECONDS);
+    ctx.state.survivor.enemiesRemaining = 0;
+    this.aiSystem.markFlowDirty(false, 'match_start');
   }
 
   private beginActiveWave(ctx: GameModeContext, waveNumber: number): void {
     const wave = this.waveDirector.startWave(waveNumber, ctx.map);
-    ctx.state.waveNumber = wave.waveNumber;
-    ctx.state.wavePhase = 'active';
-    ctx.state.waveTimerSeconds = 0;
-    ctx.state.enemiesRemaining =
+    ctx.state.survivor.waveNumber = wave.waveNumber;
+    ctx.state.survivor.wavePhase = 'active';
+    this.setWaveTimer(ctx, 0);
+    ctx.state.survivor.enemiesRemaining =
       this.waveDirector.getQueuedCount() + this.aiSystem.countAliveHostiles(ctx);
 
+    logger.info(
+      {
+        event: 'wave.started',
+        mode: this.modeId,
+        waveNumber: wave.waveNumber,
+        waveTitle: wave.title,
+        enemiesRemaining: ctx.state.survivor.enemiesRemaining,
+      },
+      `Wave ${wave.waveNumber} started`
+    );
     ctx.broadcastSystemMessage(`Wave ${wave.waveNumber}: ${wave.title} has begun!`);
     if (wave.bossAnnouncement) {
       ctx.broadcastSystemMessage(wave.bossAnnouncement);

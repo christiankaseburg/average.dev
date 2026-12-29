@@ -1,11 +1,16 @@
 import { Badge, Box, Button, Flex, HStack, Stack, Text } from '@chakra-ui/react';
 import { Activity, X } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import { MAP_GAME_LIMITS } from '@average.dev/palisade-shared';
 import type { EngineDebugStats } from '../../engine/core/EngineActions';
+import type { GameEngine } from '../../engine/core/GameEngine';
+
+const POLL_INTERVAL_MS = 250;
 
 export interface PerformanceDebugOverlayProps {
   isOpen: boolean;
-  stats: EngineDebugStats | null;
+  engine?: GameEngine | null;
+  stats?: EngineDebugStats | null;
   pingMs?: number | null;
   inline?: boolean;
   showBuildGrid: boolean;
@@ -64,7 +69,8 @@ function StatRow({ label, value, valueColor = '#f5ead4' }: StatRowProps) {
  */
 export function PerformanceDebugOverlay({
   isOpen,
-  stats,
+  engine = null,
+  stats: statsOverride,
   pingMs = null,
   inline = false,
   showBuildGrid,
@@ -73,9 +79,26 @@ export function PerformanceDebugOverlay({
   onToggleCollisionDebug,
   onClose,
 }: PerformanceDebugOverlayProps) {
+  const [polledStats, setPolledStats] = useState<EngineDebugStats | null>(null);
+
+  useEffect(() => {
+    if (statsOverride !== undefined || !isOpen || !engine || typeof window === 'undefined') {
+      setPolledStats(null);
+      return;
+    }
+    const sample = (): void => {
+      setPolledStats(engine.getDebugStats());
+    };
+    sample();
+    const id = window.setInterval(sample, POLL_INTERVAL_MS);
+    return () => window.clearInterval(id);
+  }, [engine, isOpen, statsOverride]);
+
   if (!isOpen) {
     return null;
   }
+
+  const stats = statsOverride !== undefined ? statsOverride : polledStats;
 
   const drawRatio = stats
     ? Math.min(100, Math.round((stats.drawCalls / MAP_GAME_LIMITS.targetDrawCalls) * 100))

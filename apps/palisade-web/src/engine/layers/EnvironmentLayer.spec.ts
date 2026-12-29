@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { EnvironmentLayer } from './EnvironmentLayer';
 
 function createContext() {
@@ -18,7 +18,13 @@ describe('EnvironmentLayer', () => {
 
     expect((ctx.scene.background as THREE.Color).getHexString()).toBe('18191b');
     expect((ctx.scene.fog as THREE.Fog).color.getHexString()).toBe('18191b');
-    expect(ctx.scene.children.length).toBe(3);
+    // 3 lights + sunLight.target
+    expect(ctx.scene.children.length).toBe(4);
+    const sun = ctx.scene.children.find(
+      (child): child is THREE.DirectionalLight =>
+        child instanceof THREE.DirectionalLight && child.castShadow
+    );
+    expect(sun?.target.parent).toBe(ctx.scene);
 
     layer.dispose();
     expect(ctx.scene.fog).toBeNull();
@@ -85,8 +91,26 @@ describe('EnvironmentLayer', () => {
       6
     );
 
+    // Repeating same texel position skips redundant target.updateMatrixWorld()
+    const matrixSpy = vi.spyOn(sunLight.target, 'updateMatrixWorld');
+    layer.onTick(0.016, {
+      mapId: 'greek_wilderness',
+      players: [
+        { sessionId: 'local', name: 'Hero', color: '#fff', x: rawX, y: 0.5, z: rawZ, isLocal: true },
+      ],
+    });
+    expect(matrixSpy).not.toHaveBeenCalled();
+
+    layer.onGraphicsSettingsChanged({
+      graphicsQuality: 'low',
+      resolutionScale: '100',
+      shadowsEnabled: false,
+      maxFps: 30,
+      pixelRatio: 1,
+      shadowMapType: THREE.PCFShadowMap,
+      shadowMapSize: 512,
+    });
     const prevX = sunLight.target.position.x;
-    layer.setShadowOptions(false, 512);
     layer.onTick(0.016, {
       mapId: 'greek_wilderness',
       players: [

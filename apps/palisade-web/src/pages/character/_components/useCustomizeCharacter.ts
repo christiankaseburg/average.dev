@@ -21,7 +21,7 @@ import {
   setSavedMaterialSlotColor,
   useCharacterPreferences,
 } from '../../../preferences/characterPreferencesStore';
-import { useModelViewer } from '../../dev-studio/_components/model-viewer/useModelViewer';
+import { useModelViewer } from '../../../components/preview/useModelViewer';
 
 /**
  * Player-facing base character customization controller for `/character`.

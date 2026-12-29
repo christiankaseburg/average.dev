@@ -21,7 +21,7 @@ const basePlayers: PlayerBoxSnapshot[] = [
     buildType: 'regular',
     ready: false,
     hasChosenBuild: false,
-    selectedProjectileId: 'wood_arrow',
+    weaponId: 'weapon_unarmed',
     pingMs: 25,
     connectionQuality: 'good',
     lastInputSeq: 0,

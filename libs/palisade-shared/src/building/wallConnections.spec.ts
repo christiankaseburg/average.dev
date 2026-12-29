@@ -352,11 +352,11 @@ describe('wallConnections', () => {
     expect(profiles.get('wall_arch_side_open')?.worldMask).toBe(0);
   });
 
-  it('respects mode: model, modelUrl default, enabled: false, and autoBridgeStructures: false', () => {
+  it('respects mode: model, assetKey default, enabled: false, and autoBridgeStructures: false', () => {
     const modelBlock: StructureDefinition = {
       ...testBlock1x1,
       id: 'model_block',
-      modelUrl: '/assets/models/structures/block.glb',
+      assetKey: 'test_block_model',
       wallConnection: {
         sides: 'all',
         edgeInsetMeters: 0.2,

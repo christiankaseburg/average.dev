@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { StructureSnapshot } from '../building';
+import { buildSpatialBoxGrid, buildStructureColliders } from '../collision';
 import { resolveMeleeAttack } from './melee';
 import type { CombatantTarget } from './types';
 
@@ -49,5 +50,40 @@ describe('resolveMeleeAttack', () => {
     );
 
     expect(hits).toHaveLength(0);
+  });
+
+  it('uses provided SpatialBoxGrid for melee occlusion identically to brute-force', () => {
+    const wall: StructureSnapshot = {
+      id: 'w1',
+      structureId: 'wood_wall',
+      x: 0,
+      y: 0,
+      z: 1,
+      rotationY: 0,
+      ownerSessionId: 'host',
+      createdAt: 0,
+    };
+    const grid = buildSpatialBoxGrid(buildStructureColliders([wall]));
+
+    const blockedHits = resolveMeleeAttack(
+      { id: 'self', x: 0, y: 0.5, z: 0, aimYaw: 0 },
+      { damage: 22, rangeMeters: 2.5, halfArcCos: 0.3 },
+      [target('behind-wall', 0, 2.0)],
+      [],
+      [],
+      grid
+    );
+    expect(blockedHits).toHaveLength(0);
+
+    const openHits = resolveMeleeAttack(
+      { id: 'self', x: 0, y: 0.5, z: 0, aimYaw: 0 },
+      { damage: 22, rangeMeters: 2.5, halfArcCos: 0.3 },
+      [target('same-side', 0, 0.7)],
+      [],
+      [],
+      grid
+    );
+    expect(openHits).toHaveLength(1);
+    expect(openHits[0].targetId).toBe('same-side');
   });
 });

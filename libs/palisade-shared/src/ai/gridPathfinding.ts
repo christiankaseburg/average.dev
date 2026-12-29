@@ -51,17 +51,27 @@ const DIR_DZ = new Int8Array([-1, 0, 1, 0, -1, 1, 1, -1]);
 const DIR_LEN = new Float64Array([1, 1, 1, 1, SQRT2, SQRT2, SQRT2, SQRT2]);
 
 class MinHeap {
-  private readonly nodes: number[] = [];
-  private readonly priorities: number[] = [];
+  private nodes: Int32Array;
+  private priorities: Float64Array;
+  private length = 0;
+
+  constructor(initialCapacity = 256) {
+    this.nodes = new Int32Array(initialCapacity);
+    this.priorities = new Float64Array(initialCapacity);
+  }
 
   get size(): number {
-    return this.nodes.length;
+    return this.length;
   }
 
   push(node: number, priority: number): void {
-    let i = this.nodes.length;
-    this.nodes.push(node);
-    this.priorities.push(priority);
+    if (this.length >= this.nodes.length) {
+      this.grow();
+    }
+    let i = this.length;
+    this.length += 1;
+    this.nodes[i] = node;
+    this.priorities[i] = priority;
     while (i > 0) {
       const parent = (i - 1) >> 1;
       if (this.priorities[parent] <= this.priorities[i]) {
@@ -73,22 +83,31 @@ class MinHeap {
   }
 
   pop(): number {
-    if (this.nodes.length === 0) {
+    if (this.length === 0) {
       return -1;
     }
     const topNode = this.nodes[0];
-    const lastNode = this.nodes.pop();
-    const lastPriority = this.priorities.pop();
-    if (this.nodes.length > 0 && lastNode !== undefined && lastPriority !== undefined) {
-      this.nodes[0] = lastNode;
-      this.priorities[0] = lastPriority;
+    this.length -= 1;
+    if (this.length > 0) {
+      this.nodes[0] = this.nodes[this.length];
+      this.priorities[0] = this.priorities[this.length];
       this.siftDown(0);
     }
     return topNode;
   }
 
+  private grow(): void {
+    const nextCap = this.nodes.length * 2;
+    const nextNodes = new Int32Array(nextCap);
+    const nextPriorities = new Float64Array(nextCap);
+    nextNodes.set(this.nodes);
+    nextPriorities.set(this.priorities);
+    this.nodes = nextNodes;
+    this.priorities = nextPriorities;
+  }
+
   private siftDown(i: number): void {
-    const n = this.nodes.length;
+    const n = this.length;
     while (true) {
       const left = (i << 1) + 1;
       const right = left + 1;
@@ -117,24 +136,34 @@ class MinHeap {
   }
 }
 
+interface DijkstraOutput {
+  dist: Float64Array;
+  next: Int32Array;
+  firstBlocker: Int32Array;
+}
+
 function runDijkstra(
   gridSize: number,
   goalIndices: readonly number[],
   cellType: Uint8Array,
   traversalCost: Float64Array,
+  cellHasBlocker: Uint8Array,
   allowStructures: boolean
-): { dist: Float64Array; next: Int32Array } {
+): DijkstraOutput {
   const total = gridSize * gridSize;
   const dist = new Float64Array(total);
   const next = new Int32Array(total);
+  const firstBlocker = new Int32Array(total);
   const visited = new Uint8Array(total);
   dist.fill(Infinity);
   next.fill(-1);
+  firstBlocker.fill(-1);
 
-  const heap = new MinHeap();
+  const heap = new MinHeap(Math.max(256, goalIndices.length * 4));
   for (const gIdx of goalIndices) {
     dist[gIdx] = 0;
     next[gIdx] = gIdx;
+    firstBlocker[gIdx] = allowStructures && cellHasBlocker[gIdx] === 1 ? gIdx : -1;
     heap.push(gIdx, 0);
   }
 
@@ -145,6 +174,8 @@ function runDijkstra(
     }
     visited[currIdx] = 1;
     const currDist = dist[currIdx];
+    const currBlocker =
+      allowStructures && cellHasBlocker[currIdx] === 1 ? currIdx : firstBlocker[currIdx];
 
     const cx = currIdx % gridSize;
     const cz = (currIdx - cx) / gridSize;
@@ -184,12 +215,15 @@ function runDijkstra(
       if (nextCost < dist[nIdx]) {
         dist[nIdx] = nextCost;
         next[nIdx] = currIdx;
+        if (allowStructures) {
+          firstBlocker[nIdx] = currBlocker;
+        }
         heap.push(nIdx, nextCost);
       }
     }
   }
 
-  return { dist, next };
+  return { dist, next, firstBlocker };
 }
 
 /**
@@ -210,6 +244,7 @@ export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
 
   const cellType = new Uint8Array(total);
   const traversalCost = new Float64Array(total);
+  const cellHasBlocker = new Uint8Array(total);
   const blockingStructureAtCell = new Map<number, string>();
   const resolveDef = input.resolveDefinition ?? getStructureDefinition;
 
@@ -289,6 +324,7 @@ export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
           const idx = toGridIdx(ix, iz);
           cellType[idx] = CELL_GOAL;
           traversalCost[idx] = 0;
+          cellHasBlocker[idx] = 1;
           blockingStructureAtCell.set(idx, structure.id);
           goalIndices.push(idx);
         }
@@ -317,6 +353,7 @@ export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
         }
         cellType[idx] = CELL_STRUCTURE;
         traversalCost[idx] = weight;
+        cellHasBlocker[idx] = 1;
         blockingStructureAtCell.set(idx, structure.id);
       }
     }
@@ -331,9 +368,29 @@ export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
   }
 
   // Pass 1: unobstructed maze pathfinding
-  const walkable = runDijkstra(gridSize, goalIndices, cellType, traversalCost, false);
-  // Pass 2: weighted breach pathfinding through destructible structures
-  const breach = runDijkstra(gridSize, goalIndices, cellType, traversalCost, true);
+  const walkable = runDijkstra(
+    gridSize,
+    goalIndices,
+    cellType,
+    traversalCost,
+    cellHasBlocker,
+    false
+  );
+  // Pass 2: lazy weighted breach pathfinding through destructible structures
+  let breachCache: DijkstraOutput | null = null;
+  const ensureBreach = (): DijkstraOutput => {
+    if (!breachCache) {
+      breachCache = runDijkstra(
+        gridSize,
+        goalIndices,
+        cellType,
+        traversalCost,
+        cellHasBlocker,
+        true
+      );
+    }
+    return breachCache;
+  };
 
   const sampleGuidance = (worldX: number, worldZ: number): FlowGuidance => {
     const { idx } = worldToCell(worldX, worldZ);
@@ -346,15 +403,22 @@ export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
       };
     }
 
-    // If standing inside an unreachable cell (rare edge case next to map cliff), check nearest walkable/breach neighbor
+    // If standing inside an unreachable cell (rare edge case next to map cliff), check breach field lazily
     let nextIdx = -1;
     let mode: FlowGuidanceMode = 'maze';
+    let blockingStructureId: string | null = null;
     if (Number.isFinite(walkable.dist[idx])) {
       mode = 'maze';
       nextIdx = walkable.next[idx];
-    } else if (Number.isFinite(breach.dist[idx])) {
-      mode = 'breach';
-      nextIdx = breach.next[idx];
+    } else {
+      const breach = ensureBreach();
+      if (Number.isFinite(breach.dist[idx])) {
+        mode = 'breach';
+        nextIdx = breach.next[idx];
+        const blockerCell = breach.firstBlocker[idx];
+        blockingStructureId =
+          blockerCell !== -1 ? (blockingStructureAtCell.get(blockerCell) ?? null) : null;
+      }
     }
 
     if (nextIdx === -1) {
@@ -364,23 +428,6 @@ export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
       const dz = tz - worldZ;
       const len = Math.hypot(dx, dz) || 1;
       return { mode: 'breach', dirX: dx / len, dirZ: dz / len, blockingStructureId: null };
-    }
-
-    // Follow breach chain forward up to the first blocking structure so NPCs attack it directly
-    let blockingStructureId: string | null = null;
-    if (mode === 'breach') {
-      let probe = nextIdx;
-      for (let hops = 0; hops < gridSize && probe !== -1; hops += 1) {
-        const sId = blockingStructureAtCell.get(probe);
-        if (sId) {
-          blockingStructureId = sId;
-          break;
-        }
-        if (breach.next[probe] === probe) {
-          break;
-        }
-        probe = breach.next[probe];
-      }
     }
 
     const targetPt = cellCenterWorld(nextIdx);
@@ -410,8 +457,12 @@ export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
     cellType,
     walkableDist: walkable.dist,
     walkableNextCell: walkable.next,
-    breachDist: breach.dist,
-    breachNextCell: breach.next,
+    get breachDist(): Float64Array {
+      return ensureBreach().dist;
+    },
+    get breachNextCell(): Int32Array {
+      return ensureBreach().next;
+    },
     blockingStructureAtCell,
     worldToCell,
     cellCenterWorld,

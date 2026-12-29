@@ -1,7 +1,7 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { PalisadeAssetManager } from './AssetManager';
+import { AssetManager } from './AssetManager';
 import { useAssetPreloader } from './useAssetPreloader';
 
 function createMockManager(shouldFailRef: { value: boolean }) {
@@ -29,7 +29,7 @@ function createMockManager(shouldFailRef: { value: boolean }) {
     return new Response(new Uint8Array(4), { status: 200 });
   });
 
-  return new PalisadeAssetManager({
+  return new AssetManager({
     fetchImpl: fetchMock,
     parseGlbImpl: async () => ({ scene: new THREE.Group(), animations: [] }),
   });

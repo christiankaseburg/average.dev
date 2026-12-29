@@ -5,7 +5,8 @@ import {
   useState,
   type PointerEvent as ReactPointerEvent,
 } from 'react';
-import { ActionBuildHammerIcon, ActionJumpIcon, PalisadeButton } from '../ui';
+import { ActionBuildHammerIcon, ActionJumpIcon, Button } from '../ui';
+import { useIsTouchDevice } from '../../hooks/useIsTouchDevice';
 
 const JOYSTICK_RADIUS_PX = 38;
 
@@ -18,6 +19,7 @@ export interface MobileTouchOverlayProps {
   visible?: boolean;
   isChatOpen?: boolean;
   isBuildMode?: boolean;
+  allowBuilding?: boolean;
   hasInteractable?: boolean;
   interactLabel?: string;
   onMoveVectorChange: (vector: MobileTouchVector) => void;
@@ -35,13 +37,6 @@ function clampStick(dx: number, dy: number, maxRadius: number): { x: number; y: 
   return { x: dx * scale, y: dy * scale };
 }
 
-function isCoarsePointerDevice(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
-  }
-  return window.matchMedia('(pointer: coarse)').matches;
-}
-
 /**
  * Landscape-optimized mobile touch controls overlay matching the mobile HUD mockup:
  * - Left translucent analog movement thumbstick (positioned cleanly above compact chat)
@@ -52,6 +47,7 @@ export function MobileTouchOverlay({
   visible,
   isChatOpen = false,
   isBuildMode = false,
+  allowBuilding = true,
   hasInteractable = false,
   interactLabel = 'Use',
   onMoveVectorChange,
@@ -59,21 +55,19 @@ export function MobileTouchOverlay({
   onToggleBuildMode,
   onInteract,
 }: MobileTouchOverlayProps) {
-  const [isTouchDevice, setIsTouchDevice] = useState<boolean>(() =>
-    visible !== undefined ? visible : isCoarsePointerDevice()
-  );
+  const autoTouchDevice = useIsTouchDevice();
+  const isTouchDevice = visible !== undefined ? visible : autoTouchDevice;
   const [moveThumb, setMoveThumb] = useState({ x: 0, y: 0 });
 
   const movePointerIdRef = useRef<number | null>(null);
   const moveOriginRef = useRef({ x: 0, y: 0 });
 
   useEffect(() => {
-    if (visible !== undefined) {
-      setIsTouchDevice(visible);
-      return;
+    if (!isTouchDevice) {
+      movePointerIdRef.current = null;
+      setMoveThumb({ x: 0, y: 0 });
     }
-    setIsTouchDevice(isCoarsePointerDevice());
-  }, [visible]);
+  }, [isTouchDevice]);
 
   if (!isTouchDevice) {
     return null;
@@ -192,7 +186,7 @@ export function MobileTouchOverlay({
       >
         {hasInteractable && onInteract && (
           <Box pointerEvents="auto">
-            <PalisadeButton
+            <Button
               type="button"
               variant="emerald"
               size="sm"
@@ -200,7 +194,7 @@ export function MobileTouchOverlay({
               onClick={onInteract}
             >
               {interactLabel}
-            </PalisadeButton>
+            </Button>
           </Box>
         )}
 
@@ -237,7 +231,7 @@ export function MobileTouchOverlay({
             </chakra.button>
           )}
 
-          {onToggleBuildMode && (
+          {allowBuilding && onToggleBuildMode && (
             <chakra.button
               type="button"
               w="74px"

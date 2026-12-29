@@ -1,6 +1,6 @@
 import { renderHook } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { PalisadeEngine } from '../../engine/core/PalisadeEngine';
+import type { GameEngine } from '../../engine/core/GameEngine';
 import { useAttackInput } from './useAttackInput';
 
 function createFakeEngine(
@@ -26,7 +26,7 @@ function createFakeEngine(
     isPointerLocked: () => isLocked,
     computeAimFromPointer: () => ({ aimYaw: 0.4, aimPitch: 0, aimPoint: null }),
     tryTriggerLocalAttack,
-  } as unknown as PalisadeEngine;
+  } as unknown as GameEngine;
   return { canvas, tryTriggerLocalAttack, engine };
 }
 
@@ -46,8 +46,14 @@ describe('useAttackInput', () => {
     );
 
     canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0, clientX: 100, clientY: 100 }));
-    expect(tryTriggerLocalAttack).toHaveBeenCalledWith('p1', 'unarmed', 0.4);
-    expect(onAttack).toHaveBeenCalledWith('unarmed', { aimYaw: 0.4, aimPitch: 0 }, 1, 0);
+    expect(tryTriggerLocalAttack).toHaveBeenCalledWith('p1', 'unarmed', 0.4, 'weapon_unarmed');
+    expect(onAttack).toHaveBeenCalledWith(
+      'unarmed',
+      { aimYaw: 0.4, aimPitch: 0 },
+      1,
+      0,
+      'weapon_unarmed'
+    );
 
     // Spam click while engine cadence gate returns null -> onAttack must NOT fire
     onAttack.mockClear();
@@ -99,7 +105,8 @@ describe('useAttackInput', () => {
         'mage_hand',
         { aimYaw: 0.4, aimPitch: 0 },
         2,
-        0.15
+        0.15,
+        'weapon_mage_hands'
       );
 
       // Release stops the hold loop
@@ -145,7 +152,7 @@ describe('useAttackInput', () => {
       })
     );
     locked.canvas.dispatchEvent(new PointerEvent('pointerdown', { button: 0 }));
-    expect(locked.tryTriggerLocalAttack).toHaveBeenCalledWith('p1', 'unarmed', 0.4);
+    expect(locked.tryTriggerLocalAttack).toHaveBeenCalledWith('p1', 'unarmed', 0.4, 'weapon_unarmed');
     lockedHook.unmount();
   });
 

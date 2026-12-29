@@ -1,4 +1,4 @@
-import type { CharacterClipName } from '../assets/types';
+import type { AttackComboStep, CharacterClipName } from '../assets';
 
 export type CharacterBuildType = 'regular' | 'mage';
 
@@ -47,14 +47,14 @@ export const CHARACTER_BUILD_PROFILES: Readonly<
   regular: {
     buildType: 'regular',
     label: 'Regular',
-    description: 'Melee weapons (fists, sword) & ranged bows with custom arrows.',
+    description: 'Melee weapons (fists, sword) & bows including the Ember Recurve Bow.',
     allowedWeaponStyles: ['unarmed', 'sword', 'bow'],
     defaultWeaponStyle: 'unarmed',
   },
   mage: {
     buildType: 'mage',
     label: 'Mage',
-    description: 'Bare-handed 2-hit spell orb combos with custom projectile magic.',
+    description: 'Bare-handed 2-hit arcane orb casting combo.',
     allowedWeaponStyles: ['mage_hand'],
     defaultWeaponStyle: 'mage_hand',
   },
@@ -245,7 +245,7 @@ export const COMBAT_WEAPON_PROFILES: Readonly<Record<WeaponStyle, CombatWeaponPr
         delivery: {
           kind: 'projectile',
           defaultProjectileId: 'wood_arrow',
-          allowedProjectileIds: ['wood_arrow', 'heavy_bolt', 'fire_arrow'],
+          allowedProjectileIds: ['wood_arrow', 'fire_arrow'],
           releaseOffsetSeconds: 0.5,
           spawnSocket: 'BowArrowRest',
         },
@@ -275,7 +275,7 @@ export const COMBAT_WEAPON_PROFILES: Readonly<Record<WeaponStyle, CombatWeaponPr
         delivery: {
           kind: 'projectile',
           defaultProjectileId: 'arcane_orb',
-          allowedProjectileIds: ['arcane_orb', 'ember_orb', 'frost_shard'],
+          allowedProjectileIds: ['arcane_orb'],
           releaseOffsetSeconds: 0.38,
           spawnSocket: 'HandSocket.R',
         },
@@ -297,7 +297,7 @@ export const COMBAT_WEAPON_PROFILES: Readonly<Record<WeaponStyle, CombatWeaponPr
         delivery: {
           kind: 'projectile',
           defaultProjectileId: 'arcane_orb',
-          allowedProjectileIds: ['arcane_orb', 'ember_orb', 'frost_shard'],
+          allowedProjectileIds: ['arcane_orb'],
           releaseOffsetSeconds: 0.32,
           spawnSocket: 'HandSocket.L',
         },
@@ -305,6 +305,27 @@ export const COMBAT_WEAPON_PROFILES: Readonly<Record<WeaponStyle, CombatWeaponPr
     ],
   },
 };
+
+export const UNARMED_PUNCH_COMBO: readonly AttackComboStep[] =
+  COMBAT_WEAPON_PROFILES.unarmed.steps.map((step) => ({
+    clipName: step.clipName,
+    comboCancelProgress: step.comboCancelProgress ?? step.moveCancelProgress,
+    crossFadeSeconds: step.crossFadeSeconds,
+  }));
+
+export const SWORD_COMBO: readonly AttackComboStep[] =
+  COMBAT_WEAPON_PROFILES.sword.steps.map((step) => ({
+    clipName: step.clipName,
+    comboCancelProgress: step.comboCancelProgress ?? step.moveCancelProgress,
+    crossFadeSeconds: step.crossFadeSeconds,
+  }));
+
+export const BOW_SHOT_CHAIN: readonly AttackComboStep[] =
+  COMBAT_WEAPON_PROFILES.bow.steps.map((step) => ({
+    clipName: step.clipName,
+    comboCancelProgress: step.comboCancelProgress ?? step.moveCancelProgress,
+    crossFadeSeconds: step.crossFadeSeconds,
+  }));
 
 export function isCharacterBuildType(value: unknown): value is CharacterBuildType {
   return value === 'regular' || value === 'mage';

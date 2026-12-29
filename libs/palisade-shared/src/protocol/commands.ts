@@ -1,23 +1,20 @@
 import type { PlaceStructuresPayload, RemoveStructurePayload } from '../building';
 import type { ChatSendPayload } from '../chat';
+import type { WeaponId } from '../combat';
 import type { InteractableKind } from '../interactions';
 import type { GameModeId } from '../maps/types';
 import type { CharacterBuildType, PlayerInputPayload, WeaponStyle } from '../player';
 
 export interface PlayerAttackPayload {
   comboStep?: 1 | 2;
+  weaponId?: WeaponId;
   weaponStyle?: WeaponStyle;
   aimYaw?: number;
   aimPitch?: number;
-  projectileId?: string;
 }
 
 export interface PlayerWeaponPayload {
-  weaponStyle: WeaponStyle;
-}
-
-export interface PlayerProjectilePayload {
-  projectileId: string;
+  weaponId: WeaponId;
 }
 
 export interface LobbyReadyPayload {
@@ -51,7 +48,6 @@ export const CLIENT_COMMANDS = {
   PLAYER_INPUT: 'cmd:player:input',
   PLAYER_ATTACK: 'cmd:player:attack',
   PLAYER_WEAPON: 'cmd:player:weapon',
-  PLAYER_PROJECTILE: 'cmd:player:projectile',
   PLAYER_RESPAWN: 'cmd:player:respawn',
   PLAYER_PONG: 'cmd:player:pong',
   LOBBY_READY: 'cmd:lobby:ready',
@@ -75,7 +71,6 @@ export interface ClientCommandPayloads {
   [CLIENT_COMMANDS.PLAYER_INPUT]: PlayerInputPayload;
   [CLIENT_COMMANDS.PLAYER_ATTACK]: PlayerAttackPayload;
   [CLIENT_COMMANDS.PLAYER_WEAPON]: PlayerWeaponPayload;
-  [CLIENT_COMMANDS.PLAYER_PROJECTILE]: PlayerProjectilePayload;
   [CLIENT_COMMANDS.PLAYER_RESPAWN]: Record<string, never>;
   [CLIENT_COMMANDS.PLAYER_PONG]: PlayerPongPayload;
   [CLIENT_COMMANDS.LOBBY_READY]: LobbyReadyPayload;

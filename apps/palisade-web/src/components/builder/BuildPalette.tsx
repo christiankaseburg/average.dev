@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Badge, Box, Button, Flex, HStack, Stack, Text } from '@chakra-ui/react';
 import { Hammer, RotateCw, Trash2, X } from 'lucide-react';
 import type {
@@ -102,7 +103,7 @@ export interface BuildPaletteProps {
  * Game rooms pass `CORE_STRUCTURES` (`showCollapsedButton={false}`), while Developer Studio
  * Playground passes `PLAYGROUND_STRUCTURES` with optional `onClearAll`.
  */
-export function BuildPalette({
+export const BuildPalette = memo(function BuildPalette({
   catalog,
   selectedStructureId,
   selectedPlacedStructureId = null,
@@ -360,4 +361,4 @@ export function BuildPalette({
       </Stack>
     </Box>
   );
-}
+});

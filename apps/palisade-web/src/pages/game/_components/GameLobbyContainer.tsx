@@ -9,13 +9,9 @@ export function GameLobbyContainer() {
   return (
     <GameLobbyView
       playerName={lobby.state.playerName}
-      gameName={lobby.state.gameName}
-      selectedMapId={lobby.state.selectedMapId}
-      selectedGameMode={lobby.state.selectedGameMode}
       availableMaps={lobby.availableMaps}
       joinInput={lobby.state.joinInput}
       games={lobby.state.games}
-      serverStatus={lobby.state.serverStatus}
       activeTab={lobby.activeTab}
       searchQuery={lobby.searchQuery}
       mapFilter={lobby.mapFilter}
@@ -34,9 +30,6 @@ export function GameLobbyContainer() {
       onOpenJoinCode={() => lobby.setIsJoinCodeOpen(true)}
       onCloseJoinCode={() => lobby.setIsJoinCodeOpen(false)}
       onPlayerNameChange={lobby.handlePlayerNameChange}
-      onGameNameChange={lobby.handleGameNameChange}
-      onMapChange={lobby.handleMapChange}
-      onGameModeChange={lobby.handleGameModeChange}
       onJoinInputChange={lobby.handleJoinInputChange}
       onCreateGame={() => void lobby.handleCreateGame()}
       onJoinSubmit={lobby.handleJoinSubmit}

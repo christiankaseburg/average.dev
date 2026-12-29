@@ -22,6 +22,8 @@ export class FreeOrbitCameraMode implements CameraMode {
   readonly capabilities: CameraModeCapabilities = {
     showCrosshair: false,
     usesPointerLock: false,
+    showGroundAimReticle: false,
+    aimMode: 'ground-pointer',
     getControlsHint: ({ prefix }) =>
       prefix
         ? `${prefix} · WASD move · Drag to orbit · Scroll zoom · B build`
@@ -30,6 +32,8 @@ export class FreeOrbitCameraMode implements CameraMode {
 
   private ctx: CameraModeContext | null = null;
   private controls: OrbitControls | null = null;
+  private inputSuspended = false;
+  private buildModeActive = false;
 
   activate(ctx: CameraModeContext, target: CameraTarget | null): void {
     this.ctx = ctx;
@@ -41,9 +45,26 @@ export class FreeOrbitCameraMode implements CameraMode {
       controls.minDistance = 4;
       controls.maxDistance = 58;
       controls.target.copy(DEFAULT_CAMERA_TARGET);
+      controls.enabled = !(this.inputSuspended || this.buildModeActive);
       this.controls = controls;
     }
     this.reset(target);
+  }
+
+  setInputSuspended(suspended: boolean): void {
+    this.inputSuspended = suspended;
+    this.syncControlsEnabled();
+  }
+
+  setBuildModeActive(active: boolean): void {
+    this.buildModeActive = active;
+    this.syncControlsEnabled();
+  }
+
+  private syncControlsEnabled(): void {
+    if (this.controls) {
+      this.controls.enabled = !(this.inputSuspended || this.buildModeActive);
+    }
   }
 
   deactivate(): void {

@@ -463,4 +463,74 @@ describe('StructureLayer', () => {
 
     layer.dispose();
   });
+
+  it('clears the hit-flash outline on non-instanced models when the flash ends without being hovered', () => {
+    const makeGateAsset = (key: string) => {
+      const root = new THREE.Group();
+      const geo = new THREE.BoxGeometry(1, 2, 0.3);
+      const mat = new THREE.MeshStandardMaterial({ color: '#8b5a2b' });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.position.y = 1;
+      root.add(mesh);
+      return {
+        key,
+        category: 'structure' as const,
+        root,
+        clips: [],
+        clipNames: [],
+        boundingBox: new THREE.Box3().setFromObject(root),
+        dispose: () => {
+          root.remove(mesh);
+          geo.dispose();
+          mat.dispose();
+        },
+      };
+    };
+
+    const ctx = createContext();
+    const layer = new StructureLayer({
+      instantiateAsset: makeGateAsset,
+      subscribeAssetChanges: () => () => undefined,
+    });
+    layer.init(ctx);
+
+    const gate = makeSnapshot({
+      id: 'gate-1',
+      structureId: 'wood_gate',
+      x: 0.5,
+      z: 0.5,
+      interactionState: 'closed',
+    });
+    layer.onStateChange(STRUCTURES_KEY, { players: [], structures: [gate] });
+
+    const root = ctx.scene.getObjectByName('StructureLayer')!;
+    const hoverOutline = root.children.find(
+      (child) =>
+        child instanceof THREE.LineSegments &&
+        (child.material as THREE.LineBasicMaterial).color.getHexString() === 'ef4444'
+    );
+    expect(hoverOutline).toBeDefined();
+    expect(hoverOutline!.visible).toBe(false);
+
+    layer.onEvent({
+      type: 'evt:structure:hit',
+      payload: {
+        structureId: 'gate-1',
+        attackerId: 'npc-1',
+        damage: 10,
+        remainingHp: 190,
+        maxHp: 200,
+        x: 0.5,
+        y: 1,
+        z: 0.5,
+      },
+    });
+    expect(hoverOutline!.visible).toBe(true);
+
+    // Advance past hit flash duration (0.16s) -> outline must hide when not hovered
+    layer.onTick(0.25);
+    expect(hoverOutline!.visible).toBe(false);
+
+    layer.dispose();
+  });
 });

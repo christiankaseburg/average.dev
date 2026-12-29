@@ -153,4 +153,22 @@ describe('buildDualPassFlowField', () => {
     expect(guidance.mode).toBe('breach');
     expect(guidance.blockingStructureId).toBeTruthy();
   });
+
+  it('precomputes O(1) firstBlockerCell consistently and exposes lazy breachDist/breachNextCell', () => {
+    const sealedWithGate = buildRingBox(true, 'closed');
+    const field = buildDualPassFlowField({
+      mapSize: 32,
+      structures: sealedWithGate,
+      resolveDefinition: getStructureDefinition,
+    });
+
+    // Query outer cell before touching breachDist directly
+    const guidance = field.sampleGuidance(0.5, 11.5);
+    expect(guidance.mode).toBe('breach');
+    expect(guidance.blockingStructureId).toBe('gate_south');
+
+    const outerIdx = field.worldToCell(0.5, 11.5).idx;
+    expect(Number.isFinite(field.breachDist[outerIdx])).toBe(true);
+    expect(field.breachNextCell[outerIdx]).toBeGreaterThanOrEqual(0);
+  });
 });

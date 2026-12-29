@@ -3,8 +3,8 @@ import { X } from 'lucide-react';
 import { useEffect, type FormEvent } from 'react';
 import {
   BronzeKeyIcon,
-  PalisadeButton,
-  PalisadePanel,
+  Button,
+  Panel,
 } from '../../../components/ui';
 
 export interface JoinWithCodeDialogProps {
@@ -63,7 +63,7 @@ export function JoinWithCodeDialog({
       backdropFilter="blur(6px)"
       onClick={onClose}
     >
-      <PalisadePanel
+      <Panel
         variant="stone"
         title="Join With Code"
         showLaurels={true}
@@ -156,10 +156,10 @@ export function JoinWithCodeDialog({
           )}
 
           <Flex justify="flex-end" gap={2.5} pt={1}>
-            <PalisadeButton type="button" variant="stone" size="sm" onClick={onClose}>
+            <Button type="button" variant="stone" size="sm" onClick={onClose}>
               Cancel
-            </PalisadeButton>
-            <PalisadeButton
+            </Button>
+            <Button
               type="submit"
               variant="gold"
               size="sm"
@@ -167,10 +167,10 @@ export function JoinWithCodeDialog({
             >
               <BronzeKeyIcon size={16} />
               Join Room
-            </PalisadeButton>
+            </Button>
           </Flex>
         </Stack>
-      </PalisadePanel>
+      </Panel>
     </Flex>
   );
 }

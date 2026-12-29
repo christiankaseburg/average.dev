@@ -24,17 +24,6 @@ describe('GameRoomView', () => {
           debugPingMs={24}
           error=""
           gameName="Iron Gate"
-          players={[
-            {
-              sessionId: 's1',
-              name: 'Alice',
-              color: '#2F855A',
-              x: 0,
-              y: 0.5,
-              z: 0,
-              isLocal: true,
-            },
-          ]}
           roomId="abc-123"
           status="connected"
           viewport={<div data-testid="palisade-canvas" />}
@@ -73,7 +62,6 @@ describe('GameRoomView', () => {
           cameraMode="three-quarter"
           error="Room not found"
           gameName="Palisade"
-          players={[]}
           roomId="missing"
           status="error"
           onBackToLobby={onBackToLobby}
@@ -101,7 +89,6 @@ describe('GameRoomView', () => {
           gameName="Iron Gate"
           isBuildMode={true}
           placedCount={2}
-          players={[]}
           roomId="abc-123"
           selectedStructureId="wall"
           status="connected"
@@ -136,7 +123,6 @@ describe('GameRoomView', () => {
           cameraMode="three-quarter"
           error=""
           gameName="Iron Gate"
-          players={[]}
           roomId="abc-123"
           status="connected"
           onBackToLobby={vi.fn()}
@@ -166,7 +152,6 @@ describe('GameRoomView', () => {
           gameName="Iron Gate"
           isChatOpen={true}
           localPlayerName="Alice"
-          players={[]}
           roomId="abc-123"
           status="connected"
           onBackToLobby={vi.fn()}
@@ -198,7 +183,6 @@ describe('GameRoomView', () => {
           error=""
           gameName="Iron Gate"
           isTouchLayout={true}
-          players={[]}
           roomId="abc-123"
           status="connected"
           onBackToLobby={vi.fn()}
@@ -219,7 +203,6 @@ describe('GameRoomView', () => {
           cameraMode="three-quarter"
           error=""
           gameName="Iron Gate"
-          players={[]}
           preload={{
             status: 'loading',
             loadedCount: 0,
@@ -254,7 +237,6 @@ describe('GameRoomView', () => {
           cameraMode="three-quarter"
           error=""
           gameName="Iron Gate"
-          players={[]}
           preload={{
             status: 'error',
             loadedCount: 0,
@@ -280,5 +262,32 @@ describe('GameRoomView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Back to Game Lobby' }));
     expect(onRetryPreload).toHaveBeenCalledTimes(1);
     expect(onBackToLobby).toHaveBeenCalledTimes(1);
+  });
+
+  it('hides the build prompt and BuildPalette when allowBuilding is false', () => {
+    render(
+      <ChakraProvider value={system}>
+        <GameRoomView
+          allowBuilding={false}
+          cameraCapabilities={threeQuarterCapabilities}
+          cameraMode="three-quarter"
+          error=""
+          gameName="Duel Arena"
+          isBuildMode={true}
+          roomId="duel-1"
+          status="connected"
+          onBackToLobby={vi.fn()}
+          onChangeCameraMode={vi.fn()}
+          onResetCamera={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(
+      screen.queryByText(/Press \[B\] to open Build Interface/i)
+    ).not.toBeInTheDocument();
+    expect(
+      screen.queryByRole('toolbar', { name: 'Build palette' })
+    ).not.toBeInTheDocument();
   });
 });

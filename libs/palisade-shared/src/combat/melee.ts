@@ -1,7 +1,12 @@
 import type { StructureSnapshot } from '../building';
-import type { WorldBox } from '../collision';
+import {
+  buildStructureColliders,
+  findEarliestBoxHit,
+  findEarliestBoxHitInGrid,
+  type SpatialBoxGrid,
+  type WorldBox,
+} from '../collision';
 import type { Vec3 } from '../world';
-import { buildStructureAabbs, findEarliestStructureHit } from './geometry';
 import type { CombatantTarget, MeleeHitSpec, MeleeTargetHit } from './types';
 
 export interface MeleeAttackerState {
@@ -21,15 +26,19 @@ export function resolveMeleeAttack(
   spec: MeleeHitSpec,
   targets: readonly CombatantTarget[],
   structures: readonly StructureSnapshot[],
-  environmentBoxes: readonly WorldBox[] = []
+  environmentBoxes: readonly WorldBox[] = [],
+  solidBoxGrid?: SpatialBoxGrid
 ): MeleeTargetHit[] {
   const fwdX = Math.sin(attacker.aimYaw);
   const fwdZ = Math.cos(attacker.aimYaw);
-  const structureBoxes = structures.length > 0 ? buildStructureAabbs(structures) : [];
-  const boxes =
-    environmentBoxes.length > 0
-      ? [...structureBoxes, ...environmentBoxes]
-      : structureBoxes;
+  let boxes: readonly WorldBox[] = [];
+  if (!solidBoxGrid) {
+    const structureBoxes = structures.length > 0 ? buildStructureColliders(structures) : [];
+    boxes =
+      environmentBoxes.length > 0
+        ? [...structureBoxes, ...environmentBoxes]
+        : structureBoxes;
+  }
   const origin: Vec3 = { x: attacker.x, y: attacker.y + 0.65, z: attacker.z };
   const knockback = spec.knockbackSpeed ?? 2.0;
   const hits: MeleeTargetHit[] = [];
@@ -53,7 +62,10 @@ export function resolveMeleeAttack(
     }
 
     const targetChest: Vec3 = { x: target.x, y: target.y + 0.65, z: target.z };
-    if (boxes.length > 0 && findEarliestStructureHit(origin, targetChest, boxes) !== null) {
+    const occluded = solidBoxGrid
+      ? solidBoxGrid.size > 0 && findEarliestBoxHitInGrid(origin, targetChest, solidBoxGrid) !== null
+      : boxes.length > 0 && findEarliestBoxHit(origin, targetChest, boxes) !== null;
+    if (occluded) {
       continue;
     }
 

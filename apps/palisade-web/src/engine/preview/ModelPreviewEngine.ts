@@ -3,6 +3,11 @@ import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
 import type { AssetPreviewConfig } from '@average.dev/palisade-shared';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
 import {
+  clamp,
+  createWebGLRenderer,
+  disposeObject3DResources,
+} from '../utils/threeUtils';
+import {
   ModelAnimationController,
   type AnimationClipSummary,
   type AnimationSequenceStep,
@@ -109,21 +114,11 @@ const DEFAULT_TARGET_Y = 0.88;
 const DEFAULT_PEDESTAL_RADIUS = 1.2;
 
 function createDefaultRenderer(container: HTMLElement): THREE.WebGLRenderer {
-  const renderer = new THREE.WebGLRenderer({
-    antialias: true,
-    powerPreference: 'high-performance',
+  return createWebGLRenderer(container, {
+    maxPixelRatio: 2,
+    toneMappingExposure: 1.08,
+    shadowMapType: THREE.PCFSoftShadowMap,
   });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
-  renderer.shadowMap.enabled = true;
-  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.toneMappingExposure = 1.08;
-  renderer.domElement.style.display = 'block';
-  renderer.domElement.style.width = '100%';
-  renderer.domElement.style.height = '100%';
-  renderer.domElement.style.touchAction = 'none';
-  container.appendChild(renderer.domElement);
-  return renderer;
 }
 
 /**
@@ -142,8 +137,7 @@ export class ModelPreviewEngine {
   private readonly gridHelper: THREE.GridHelper;
   private readonly resizeObserver: ResizeObserver | null;
   private readonly listeners = new Set<() => void>();
-  private readonly attachments: Array<{ parent: THREE.Object3D; instance: InstantiatedModelAsset }> = [];
-
+  private readonly lights: THREE.Light[] = [];
   private activeInstance: InstantiatedModelAsset | null = null;
   private animationController: ModelAnimationController | null = null;
   private activePlugins: ModelPreviewPlugin[] = [];
@@ -253,7 +247,6 @@ export class ModelPreviewEngine {
       return;
     }
 
-    this.clearAttachments();
     this.animationController?.dispose();
     this.animationController = null;
     if (this.activeInstance) {
@@ -315,31 +308,6 @@ export class ModelPreviewEngine {
     });
     this.animationController = controller;
     this.syncSnapshotFromController();
-  }
-
-  /**
-   * Attaches a secondary asset (e.g. potion bottle or sword) to a named socket/bone
-   * node on the primary model (such as `HandSocket.R`).
-   */
-  attachToSocket(socketName: string, child: InstantiatedModelAsset): boolean {
-    if (!this.activeInstance) {
-      return false;
-    }
-    const socket = this.activeInstance.root.getObjectByName(socketName);
-    if (!socket) {
-      return false;
-    }
-    socket.add(child.root);
-    this.attachments.push({ parent: socket, instance: child });
-    return true;
-  }
-
-  clearAttachments(): void {
-    for (const attachment of this.attachments) {
-      attachment.parent.remove(attachment.instance.root);
-      attachment.instance.dispose();
-    }
-    this.attachments.length = 0;
   }
 
   setPreviewPlugin(plugin: ModelPreviewPlugin | null): void {
@@ -481,7 +449,6 @@ export class ModelPreviewEngine {
       plugin.onDispose?.(pluginCtx);
     }
     this.activePlugins = [];
-    this.clearAttachments();
     this.animationController?.dispose();
     this.animationController = null;
     if (this.activeInstance) {
@@ -491,6 +458,15 @@ export class ModelPreviewEngine {
     }
     this.controls?.dispose();
     this.disposeSceneHelpers();
+    for (const light of this.lights) {
+      this.scene.remove(light);
+      if (light instanceof THREE.DirectionalLight) {
+        light.shadow.map?.dispose();
+        light.shadow.dispose();
+      }
+      light.dispose();
+    }
+    this.lights.length = 0;
     this.listeners.clear();
     this.renderer.dispose();
     const canvas = this.renderer.domElement;
@@ -526,6 +502,7 @@ export class ModelPreviewEngine {
     key.shadow.mapSize.set(1024, 1024);
     const rim = new THREE.DirectionalLight('#8cb3c9', 0.65);
     rim.position.set(-4, 3, -4);
+    this.lights.push(hemi, key, rim);
     this.scene.add(hemi, key, rim);
   }
 
@@ -544,19 +521,8 @@ export class ModelPreviewEngine {
   }
 
   private disposeSceneHelpers(): void {
-    const disposeObject = (obj: THREE.Object3D): void => {
-      obj.traverse((child) => {
-        if (child instanceof THREE.Mesh || child instanceof THREE.LineSegments) {
-          child.geometry.dispose();
-          const mats = Array.isArray(child.material) ? child.material : [child.material];
-          for (const mat of mats) {
-            mat.dispose();
-          }
-        }
-      });
-    };
-    disposeObject(this.pedestalGroup);
-    disposeObject(this.facingArrow);
+    disposeObject3DResources(this.pedestalGroup);
+    disposeObject3DResources(this.facingArrow);
     this.gridHelper.geometry.dispose();
     const gridMat = this.gridHelper.material;
     if (Array.isArray(gridMat)) {

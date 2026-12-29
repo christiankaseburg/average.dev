@@ -1,5 +1,5 @@
 import type { ChatMessageEventPayload } from '../chat';
-import type { CombatHitEventPayload } from '../combat';
+import type { CombatHitEventPayload, WeaponId } from '../combat';
 import type { InteractableKind } from '../interactions';
 import type { WeaponStyle } from '../player';
 
@@ -18,6 +18,7 @@ export const SERVER_EVENTS = {
   PLAYER_PING: 'evt:player:ping',
   NPC_ATTACK: 'evt:npc:attack',
   NPC_SPECIAL_ATTACK: 'evt:npc:special_attack',
+  PROJECTILE_IMPACT: 'evt:projectile:impact',
   STRUCTURE_HIT: 'evt:structure:hit',
   STRUCTURE_DESTROYED: 'evt:structure:destroyed',
   OBJECT_INTERACTED: 'evt:object:interacted',
@@ -47,6 +48,7 @@ export interface PlayerAttackEventPayload {
   comboStep: 1 | 2;
   buffered?: boolean;
   weaponStyle: WeaponStyle;
+  weaponId?: WeaponId;
   aimYaw?: number;
   timestamp: number;
 }
@@ -102,6 +104,15 @@ export interface NpcSpecialAttackEventPayload {
   colorSecondary: string;
 }
 
+export interface ProjectileImpactEventPayload {
+  projectileId: string;
+  definitionId: string;
+  surface: 'structure' | 'ground';
+  hitX: number;
+  hitY: number;
+  hitZ: number;
+}
+
 export interface StructureHitEventPayload {
   structureId: string;
   attackerId: string;
@@ -141,6 +152,7 @@ export interface ServerEventPayloads {
   [SERVER_EVENTS.PLAYER_PING]: PlayerPingEventPayload;
   [SERVER_EVENTS.NPC_ATTACK]: NpcAttackEventPayload;
   [SERVER_EVENTS.NPC_SPECIAL_ATTACK]: NpcSpecialAttackEventPayload;
+  [SERVER_EVENTS.PROJECTILE_IMPACT]: ProjectileImpactEventPayload;
   [SERVER_EVENTS.STRUCTURE_HIT]: StructureHitEventPayload;
   [SERVER_EVENTS.STRUCTURE_DESTROYED]: StructureDestroyedEventPayload;
   [SERVER_EVENTS.OBJECT_INTERACTED]: ObjectInteractedEventPayload;

@@ -17,13 +17,13 @@ import type {
 } from '@average.dev/palisade-shared';
 import { CharacterAppearanceControls } from '../../../components/character/CharacterAppearanceControls';
 import {
-  PalisadeButton,
-  PalisadeInfoBox,
-  PalisadePageLayout,
-  PalisadePanel,
+  Button,
+  InfoBox,
+  PageLayout,
+  Panel,
   StoneCornerMedallionSvg,
 } from '../../../components/ui';
-import type { ModelViewerStatus } from '../../dev-studio/_components/model-viewer/useModelViewer';
+import type { ModelViewerStatus } from '../../../components/preview/useModelViewer';
 
 export interface CustomizeCharacterViewProps {
   playerName: string;
@@ -77,7 +77,7 @@ export function CustomizeCharacterView({
   const displayNamePreview = playerName.trim() || 'Settler';
 
   return (
-    <PalisadePageLayout
+    <PageLayout
       backLabel="Back to Menu"
       contentMaxW="1160px"
       showThemeToggle={true}
@@ -92,7 +92,7 @@ export function CustomizeCharacterView({
         w="full"
       >
         {/* Left: Live 3D Base Character Preview Card */}
-        <PalisadePanel
+        <Panel
           cornerStyle="laurel"
           display="flex"
           flexDirection="column"
@@ -162,9 +162,9 @@ export function CustomizeCharacterView({
                 <Text color="#feb2b2" fontSize="sm" fontWeight="600">
                   {viewerError || 'Failed to load character model.'}
                 </Text>
-                <PalisadeButton size="sm" variant="gold" onClick={onRetry}>
+                <Button size="sm" variant="gold" onClick={onRetry}>
                   Retry
-                </PalisadeButton>
+                </Button>
               </Flex>
             )}
 
@@ -197,12 +197,12 @@ export function CustomizeCharacterView({
               </Badge>
 
               <Box pointerEvents="auto">
-                <PalisadeInfoBox
+                <InfoBox
                   content="Reset Camera"
                   placement="left"
                   triggerOnClick={false}
                 >
-                  <PalisadeButton
+                  <Button
                     aria-label="Reset camera"
                     minH="34px"
                     minW="34px"
@@ -212,8 +212,8 @@ export function CustomizeCharacterView({
                     onClick={onResetCamera}
                   >
                     <RotateCcw aria-hidden="true" size={14} />
-                  </PalisadeButton>
-                </PalisadeInfoBox>
+                  </Button>
+                </InfoBox>
               </Box>
             </Flex>
           </Box>
@@ -221,10 +221,10 @@ export function CustomizeCharacterView({
           <Text color="var(--palisade-text-muted)" fontSize="xs" textAlign="center">
             Drag to orbit · Scroll to zoom
           </Text>
-        </PalisadePanel>
+        </Panel>
 
         {/* Right: Scrollable Display Name + Base Character Appearance Controls */}
-        <PalisadePanel
+        <Panel
           cornerStyle="meander"
           display="flex"
           flexDirection="column"
@@ -302,7 +302,7 @@ export function CustomizeCharacterView({
             borderTopWidth="1.5px"
             pt={3}
           >
-            <PalisadeButton
+            <Button
               size="md"
               type="button"
               variant="gold"
@@ -310,10 +310,10 @@ export function CustomizeCharacterView({
               onClick={onSaveAndBack}
             >
               Save & Return to Menu
-            </PalisadeButton>
+            </Button>
           </Box>
-        </PalisadePanel>
+        </Panel>
       </Grid>
-    </PalisadePageLayout>
+    </PageLayout>
   );
 }

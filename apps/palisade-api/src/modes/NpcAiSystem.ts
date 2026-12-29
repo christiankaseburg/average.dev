@@ -1,3 +1,4 @@
+import { performance } from 'node:perf_hooks';
 import {
   PLAYER_COLLISION_RADIUS,
   SERVER_EVENTS,
@@ -13,11 +14,16 @@ import {
   type FlowFieldResult,
   type NpcArchetypeDefinition,
   type SpatialBoxGrid,
+  type SpatialCircleGrid,
   type StructureSnapshot,
   type Vec3,
   type WorldBox,
 } from '@average.dev/palisade-shared';
-import type { NpcSchema, PlayerSchema, StructureSchema } from '../rooms/schema/PalisadeState';
+import {
+  recordFlowFieldRebuild,
+  type FlowFieldTrigger,
+} from '../observability';
+import type { NpcSchema, PlayerSchema, StructureSchema } from '../rooms/schema/GameState';
 import type { GameModeContext } from './GameModeHandler';
 
 interface PendingNpcHit {
@@ -52,14 +58,60 @@ interface NpcRuntimeData {
   deathTimer: number;
   aggroPlayerId: string | null;
   aggroGraceSeconds: number;
+  losCheckCooldown: number;
+  lastLosResult: boolean;
+  lastLosTargetId: string | null;
   towerStructureId: string | null;
   pendingHit: PendingNpcHit | null;
   pendingSpecial: PendingSpecialAttack | null;
   pendingShot: PendingTowerShot | null;
 }
 
+interface MutableCircleCollider {
+  id: string;
+  x: number;
+  z: number;
+  radius: number;
+}
+
+interface CachedDestructible {
+  readonly snapshot: StructureSnapshot;
+  readonly minX: number;
+  readonly maxX: number;
+  readonly minZ: number;
+  readonly maxZ: number;
+  readonly isOpenGate: boolean;
+}
+
 const DEATH_CORPSE_DURATION_SECONDS = 2.0;
 const AGGRO_LOS_GRACE_SECONDS = 0.65;
+const YAW_DEADBAND_RAD = 0.03;
+const STRUCT_GRID_CELL_SIZE = 4;
+const STRUCT_GRID_INV_CELL = 1 / STRUCT_GRID_CELL_SIZE;
+const STRUCT_KEY_BIAS = 32768;
+
+function packStructCellKey(cx: number, cz: number): number {
+  return ((cx + STRUCT_KEY_BIAS) << 16) | ((cz + STRUCT_KEY_BIAS) & 0xffff);
+}
+
+function setNpcRotationY(npc: NpcSchema, nextYaw: number): void {
+  if (Math.abs(normalizeYaw(nextYaw - npc.rotationY)) > YAW_DEADBAND_RAD) {
+    npc.rotationY = nextYaw;
+  }
+}
+
+function distanceToAabb2D(
+  x: number,
+  z: number,
+  minX: number,
+  maxX: number,
+  minZ: number,
+  maxZ: number
+): number {
+  const closestX = x < minX ? minX : x > maxX ? maxX : x;
+  const closestZ = z < minZ ? minZ : z > maxZ ? maxZ : z;
+  return Math.hypot(x - closestX, z - closestZ);
+}
 
 function distanceToStructureAabb(
   x: number,
@@ -72,15 +124,20 @@ function distanceToStructureAabb(
   const quarter = Math.round(Math.abs(structure.rotationY) / (Math.PI / 2)) % 2;
   const ex = quarter === 1 ? halfD : halfW;
   const ez = quarter === 1 ? halfW : halfD;
-  const closestX = Math.max(structure.x - ex, Math.min(structure.x + ex, x));
-  const closestZ = Math.max(structure.z - ez, Math.min(structure.z + ez, z));
-  return Math.hypot(x - closestX, z - closestZ);
+  return distanceToAabb2D(
+    x,
+    z,
+    structure.x - ex,
+    structure.x + ex,
+    structure.z - ez,
+    structure.z + ez
+  );
 }
 
 /**
  * Authoritative Survivor NPC AI system handling:
  * 1. Dual-pass flow-field maze navigation vs sealed-base gate/wall breaching
- * 2. Player proximity aggro & leash pursuit
+ * 2. Player proximity aggro & leash pursuit (staggered ~5 Hz LOS raycasts)
  * 3. Boss special attack windup telegraphs & AoE resolution
  * 4. Wood Tower garrisoned archer targeting & 3D arrow firing over palisade walls
  */
@@ -90,7 +147,26 @@ export class NpcAiSystem {
   private flowField: FlowFieldResult | null = null;
   private flowDirty = true;
   private flowUrgent = false;
+  private pendingFlowTrigger: FlowFieldTrigger = 'match_start';
   private flowRebuildCooldownSeconds = 0;
+  private nextLosStaggerSlot = 0;
+
+  // Per-tick reusable scratch buffers
+  private readonly alivePlayersBuf: PlayerSchema[] = [];
+  private readonly hostilesBuf: NpcSchema[] = [];
+  private readonly npcListBuf: NpcSchema[] = [];
+  private readonly toRemoveBuf: string[] = [];
+  private readonly sharedActorColliders: MutableCircleCollider[] = [];
+  private readonly hostileColliderIndex = new Map<string, number>();
+
+  // Structure lookup + 4m spatial index cache (rebuilt only when snapshot ref changes)
+  private cachedStructureSnapshots: readonly StructureSnapshot[] | null = null;
+  private readonly cachedStructuresById = new Map<string, StructureSnapshot>();
+  private cachedKeepStructure: StructureSnapshot | undefined;
+  private readonly cachedDestructibles: CachedDestructible[] = [];
+  private readonly cachedStructureGrid = new Map<number, number[]>();
+  private structureVisitStamps = new Uint32Array(0);
+  private structureStamp = 0;
 
   reset(): void {
     this.runtime.clear();
@@ -98,11 +174,26 @@ export class NpcAiSystem {
     this.flowField = null;
     this.flowDirty = true;
     this.flowUrgent = false;
+    this.pendingFlowTrigger = 'match_start';
     this.flowRebuildCooldownSeconds = 0;
+    this.nextLosStaggerSlot = 0;
+    this.alivePlayersBuf.length = 0;
+    this.hostilesBuf.length = 0;
+    this.npcListBuf.length = 0;
+    this.toRemoveBuf.length = 0;
+    this.sharedActorColliders.length = 0;
+    this.hostileColliderIndex.clear();
+    this.cachedStructureSnapshots = null;
+    this.cachedStructuresById.clear();
+    this.cachedKeepStructure = undefined;
+    this.cachedDestructibles.length = 0;
+    this.cachedStructureGrid.clear();
+    this.structureStamp = 0;
   }
 
-  markFlowDirty(urgent = false): void {
+  markFlowDirty(urgent = false, trigger: FlowFieldTrigger = 'placed'): void {
     this.flowDirty = true;
+    this.pendingFlowTrigger = trigger;
     if (urgent) {
       this.flowUrgent = true;
     }
@@ -115,6 +206,9 @@ export class NpcAiSystem {
       deathTimer: DEATH_CORPSE_DURATION_SECONDS,
       aggroPlayerId: null,
       aggroGraceSeconds: 0,
+      losCheckCooldown: 0,
+      lastLosResult: false,
+      lastLosTargetId: null,
       towerStructureId,
       pendingHit: null,
       pendingSpecial: null,
@@ -178,15 +272,21 @@ export class NpcAiSystem {
   }
 
   step(ctx: GameModeContext, dtSeconds: number): void {
-    const alivePlayers: PlayerSchema[] = [];
+    const alivePlayers = this.alivePlayersBuf;
+    const hostiles = this.hostilesBuf;
+    const npcList = this.npcListBuf;
+    const toRemove = this.toRemoveBuf;
+    alivePlayers.length = 0;
+    hostiles.length = 0;
+    npcList.length = 0;
+    toRemove.length = 0;
+
     ctx.state.players.forEach((p) => {
       if (p.alive) {
         alivePlayers.push(p);
       }
     });
 
-    const hostiles: NpcSchema[] = [];
-    const npcList: NpcSchema[] = [];
     ctx.state.npcs.forEach((npc) => {
       npcList.push(npc);
       if (npc.alive && (npc.role === 'attacker' || npc.role === 'boss')) {
@@ -196,9 +296,9 @@ export class NpcAiSystem {
 
     let solidBoxes: readonly WorldBox[] = [];
     let solidBoxGrid: SpatialBoxGrid | undefined;
+    let staticCircleGrid: SpatialCircleGrid | undefined;
     let mapCircles: readonly CircleCollider2D[] = [];
     let structureSnapshots: readonly StructureSnapshot[] = [];
-    let structuresById: ReadonlyMap<string, StructureSnapshot> = new Map();
 
     if (hostiles.length > 0) {
       this.flowRebuildCooldownSeconds = Math.max(
@@ -207,10 +307,15 @@ export class NpcAiSystem {
       );
       const mapCol = ctx.getMapCollision();
       structureSnapshots = ctx.collectStructureSnapshots();
+      this.ensureStructureCache(structureSnapshots);
+
+      const urgentReady = this.flowUrgent && this.flowRebuildCooldownSeconds <= 0.1;
       const shouldRebuildFlow =
         this.flowField === null ||
-        (this.flowDirty && (this.flowUrgent || this.flowRebuildCooldownSeconds <= 0));
+        (this.flowDirty && (urgentReady || this.flowRebuildCooldownSeconds <= 0));
       if (shouldRebuildFlow) {
+        const trigger = this.flowField === null ? 'match_start' : this.pendingFlowTrigger;
+        const startMs = performance.now();
         this.flowField = buildDualPassFlowField({
           mapSize: ctx.map.playableSize,
           movementBoxes: mapCol.movementBoxes,
@@ -218,12 +323,15 @@ export class NpcAiSystem {
           structures: structureSnapshots,
           resolveDefinition: getStructureDefinition,
         });
+        recordFlowFieldRebuild(trigger, Math.max(0, performance.now() - startMs));
         this.flowDirty = false;
         this.flowUrgent = false;
+        this.pendingFlowTrigger = 'other';
         this.flowRebuildCooldownSeconds = 0.15;
       }
 
       solidBoxGrid = ctx.getSolidBoxGrid?.();
+      staticCircleGrid = ctx.getStaticCircleGrid?.();
       if (!solidBoxGrid) {
         const structBoxes = ctx.getStructureColliders();
         solidBoxes =
@@ -232,16 +340,11 @@ export class NpcAiSystem {
             : structBoxes;
       }
       mapCircles = mapCol.movementCircles;
-      const byId = new Map<string, StructureSnapshot>();
-      for (const s of structureSnapshots) {
-        byId.set(s.id, s);
-      }
-      structuresById = byId;
+      this.rebuildSharedActorColliders(hostiles, alivePlayers);
     }
 
-    const toRemove: string[] = [];
-
-    for (const npc of npcList) {
+    for (let i = 0; i < npcList.length; i += 1) {
+      const npc = npcList[i];
       let rt = this.runtime.get(npc.id);
       if (!rt) {
         this.registerNpc(npc.id);
@@ -280,20 +383,123 @@ export class NpcAiSystem {
           arch,
           rt,
           alivePlayers,
-          structuresById,
           structureSnapshots,
           solidBoxes,
           solidBoxGrid,
+          staticCircleGrid,
           mapCircles,
-          hostiles,
           dtSeconds
         );
       }
     }
 
-    for (const id of toRemove) {
+    for (let i = 0; i < toRemove.length; i += 1) {
+      const id = toRemove[i];
       this.unregisterNpc(id);
       ctx.removeNpc(id);
+    }
+  }
+
+  private ensureStructureCache(snapshots: readonly StructureSnapshot[]): void {
+    if (snapshots === this.cachedStructureSnapshots) {
+      return;
+    }
+    this.cachedStructureSnapshots = snapshots;
+    this.cachedStructuresById.clear();
+    this.cachedKeepStructure = undefined;
+    this.cachedDestructibles.length = 0;
+    this.cachedStructureGrid.clear();
+
+    for (let i = 0; i < snapshots.length; i += 1) {
+      const s = snapshots[i];
+      this.cachedStructuresById.set(s.id, s);
+      const def = getStructureDefinition(s.structureId);
+      if (def?.isCenterBase) {
+        this.cachedKeepStructure = s;
+      }
+      const halfW = (def?.gridFootprint.widthCells ?? 1) * 0.5;
+      const halfD = (def?.gridFootprint.depthCells ?? 1) * 0.5;
+      const quarter = Math.round(Math.abs(s.rotationY) / (Math.PI / 2)) % 2;
+      const ex = quarter === 1 ? halfD : halfW;
+      const ez = quarter === 1 ? halfW : halfD;
+      const minX = s.x - ex;
+      const maxX = s.x + ex;
+      const minZ = s.z - ez;
+      const maxZ = s.z + ez;
+      const isOpenGate =
+        !def ||
+        (s.interactionState === 'open' && def.interaction?.blocksMovementWhenOpen === false);
+
+      const idx = this.cachedDestructibles.length;
+      this.cachedDestructibles.push({ snapshot: s, minX, maxX, minZ, maxZ, isOpenGate });
+
+      const minCx = Math.floor(minX * STRUCT_GRID_INV_CELL);
+      const maxCx = Math.floor(maxX * STRUCT_GRID_INV_CELL);
+      const minCz = Math.floor(minZ * STRUCT_GRID_INV_CELL);
+      const maxCz = Math.floor(maxZ * STRUCT_GRID_INV_CELL);
+      for (let cz = minCz; cz <= maxCz; cz += 1) {
+        for (let cx = minCx; cx <= maxCx; cx += 1) {
+          const key = packStructCellKey(cx, cz);
+          let bucket = this.cachedStructureGrid.get(key);
+          if (!bucket) {
+            bucket = [];
+            this.cachedStructureGrid.set(key, bucket);
+          }
+          bucket.push(idx);
+        }
+      }
+    }
+
+    if (this.structureVisitStamps.length < this.cachedDestructibles.length) {
+      this.structureVisitStamps = new Uint32Array(this.cachedDestructibles.length);
+      this.structureStamp = 0;
+    }
+  }
+
+  private nextStructureStamp(): number {
+    if (this.structureStamp === 0xffffffff) {
+      this.structureVisitStamps.fill(0);
+      this.structureStamp = 1;
+      return 1;
+    }
+    this.structureStamp += 1;
+    return this.structureStamp;
+  }
+
+  private nextLosInterval(): number {
+    const slot = this.nextLosStaggerSlot % 4;
+    this.nextLosStaggerSlot += 1;
+    return 0.15 + slot * 0.025;
+  }
+
+  private rebuildSharedActorColliders(
+    hostiles: readonly NpcSchema[],
+    alivePlayers: readonly PlayerSchema[]
+  ): void {
+    this.sharedActorColliders.length = 0;
+    this.hostileColliderIndex.clear();
+    for (let i = 0; i < hostiles.length; i += 1) {
+      const other = hostiles[i];
+      if (!other.alive) {
+        continue;
+      }
+      const otherArch = getNpcArchetype(other.archetypeId);
+      this.hostileColliderIndex.set(other.id, this.sharedActorColliders.length);
+      this.sharedActorColliders.push({
+        id: other.id,
+        x: other.x,
+        z: other.z,
+        radius: otherArch?.collisionRadius ?? 0.4,
+      });
+    }
+    for (let i = 0; i < alivePlayers.length; i += 1) {
+      const p = alivePlayers[i];
+      this.sharedActorColliders.push({
+        id: p.sessionId,
+        x: p.x,
+        z: p.z,
+        radius: PLAYER_COLLISION_RADIUS,
+      });
     }
   }
 
@@ -351,10 +557,19 @@ export class NpcAiSystem {
       }
     }
 
+    // Skip scanning all hostiles while firmly on cooldown with no pending shot
+    if (!rt.pendingShot && rt.attackCooldown > 0.25) {
+      if (rt.attackCooldown < arch.attackCooldownSeconds - 0.6) {
+        npc.action = 'idle';
+      }
+      return;
+    }
+
     // Acquire closest alive hostile in range (prioritizing threat nearest center Keep)
     let bestTarget: NpcSchema | null = null;
     let bestScore = Infinity;
-    for (const enemy of hostiles) {
+    for (let i = 0; i < hostiles.length; i += 1) {
+      const enemy = hostiles[i];
       if (!enemy.alive) {
         continue;
       }
@@ -371,7 +586,6 @@ export class NpcAiSystem {
     }
 
     if (!bestTarget) {
-      npc.targetId = '';
       if (!rt.pendingShot) {
         npc.action = 'idle';
       }
@@ -380,11 +594,8 @@ export class NpcAiSystem {
 
     const dx = bestTarget.x - npc.x;
     const dz = bestTarget.z - npc.z;
-    npc.targetId = bestTarget.id;
     const nextYaw = Math.atan2(dx, dz);
-    if (Math.abs(normalizeYaw(nextYaw - npc.rotationY)) > 0.03) {
-      npc.rotationY = nextYaw;
-    }
+    setNpcRotationY(npc, nextYaw);
 
     if (rt.attackCooldown > 0 || !arch.projectileId) {
       if (!rt.pendingShot && rt.attackCooldown < arch.attackCooldownSeconds - 0.6) {
@@ -433,12 +644,11 @@ export class NpcAiSystem {
     arch: NpcArchetypeDefinition,
     rt: NpcRuntimeData,
     alivePlayers: readonly PlayerSchema[],
-    structuresById: ReadonlyMap<string, StructureSnapshot>,
     allStructures: readonly StructureSnapshot[],
     solidBoxes: readonly WorldBox[],
     solidBoxGrid: SpatialBoxGrid | undefined,
+    staticCircleGrid: SpatialCircleGrid | undefined,
     mapCircles: readonly CircleCollider2D[],
-    hostiles: readonly NpcSchema[],
     dtSeconds: number
   ): void {
     // 1. Resolve pending boss special attack windup & AoE slam
@@ -477,7 +687,7 @@ export class NpcAiSystem {
       }
     }
 
-    // 3. Player proximity aggro check (with LOS grace window to prevent corner flicker)
+    // 3. Player proximity aggro check (staggered ~5 Hz LOS raycasts + grace window)
     const aggroPlayer = this.resolveAggroPlayer(
       npc,
       arch,
@@ -493,7 +703,7 @@ export class NpcAiSystem {
       arch.specialAttack &&
       rt.specialCooldown <= 0 &&
       !rt.pendingHit &&
-      this.hasTargetWithinRange(npc, arch.specialAttack.rangeMeters, aggroPlayer, allStructures)
+      this.hasTargetWithinRange(npc, arch.specialAttack.rangeMeters, aggroPlayer)
     ) {
       const sa = arch.specialAttack;
       rt.specialCooldown = sa.cooldownSeconds;
@@ -531,9 +741,9 @@ export class NpcAiSystem {
       const dx = aggroPlayer.x - npc.x;
       const dz = aggroPlayer.z - npc.z;
       const dist = Math.hypot(dx, dz);
-      npc.targetId = aggroPlayer.sessionId;
+      const nextYaw = dist > 0.05 ? Math.atan2(dx, dz) : npc.rotationY;
       if (dist > 0.05) {
-        npc.rotationY = Math.atan2(dx, dz);
+        setNpcRotationY(npc, nextYaw);
       }
 
       const outerAttackRange = arch.attackRangeMeters + PLAYER_COLLISION_RADIUS;
@@ -544,6 +754,7 @@ export class NpcAiSystem {
 
       // Start melee swing whenever in range and cooldown is ready
       if (rt.attackCooldown <= 0 && !rt.pendingHit && dist <= outerAttackRange) {
+        npc.rotationY = nextYaw;
         rt.attackCooldown = arch.attackCooldownSeconds;
         npc.action = 'attack';
         rt.pendingHit = {
@@ -575,9 +786,8 @@ export class NpcAiSystem {
             ctx.map.playableSize,
             solidBoxes,
             solidBoxGrid,
+            staticCircleGrid,
             mapCircles,
-            hostiles,
-            alivePlayers,
             dtSeconds
           );
         }
@@ -599,9 +809,8 @@ export class NpcAiSystem {
         ctx.map.playableSize,
         solidBoxes,
         solidBoxGrid,
+        staticCircleGrid,
         mapCircles,
-        hostiles,
-        alivePlayers,
         dtSeconds
       );
       npc.action = 'move';
@@ -610,14 +819,13 @@ export class NpcAiSystem {
 
     // 6. Follow dual-pass flow field (maze path OR breach path toward gate/wall/keep)
     const guidance = this.flowField!.sampleGuidance(npc.x, npc.z);
-    const keep = allStructures.find((s) => getStructureDefinition(s.structureId)?.isCenterBase);
     let targetStructure: StructureSnapshot | undefined;
 
     if (guidance.blockingStructureId) {
-      targetStructure = structuresById.get(guidance.blockingStructureId);
+      targetStructure = this.cachedStructuresById.get(guidance.blockingStructureId);
     }
-    if (!targetStructure && keep) {
-      targetStructure = keep;
+    if (!targetStructure && this.cachedKeepStructure) {
+      targetStructure = this.cachedKeepStructure;
     }
 
     // If within melee reach of our target blocking structure or the Keep, attack it!
@@ -626,13 +834,11 @@ export class NpcAiSystem {
       const isDirectTarget =
         guidance.mode === 'breach' ||
         guidance.mode === 'at_goal' ||
-        getStructureDefinition(targetStructure.structureId)?.isCenterBase;
+        targetStructure === this.cachedKeepStructure;
       if (isDirectTarget && distToStruct <= arch.attackRangeMeters + arch.collisionRadius + 0.15) {
-        const dx = targetStructure.x - npc.x;
-        const dz = targetStructure.z - npc.z;
-        npc.targetId = targetStructure.id;
-        npc.rotationY = Math.atan2(dx, dz);
+        const nextYaw = Math.atan2(targetStructure.x - npc.x, targetStructure.z - npc.z);
         if (rt.attackCooldown <= 0 && !rt.pendingHit) {
+          npc.rotationY = nextYaw;
           rt.attackCooldown = arch.attackCooldownSeconds;
           npc.action = 'attack';
           rt.pendingHit = {
@@ -649,6 +855,7 @@ export class NpcAiSystem {
             clipName: arch.animations.attack,
           });
         } else if (!rt.pendingHit) {
+          setNpcRotationY(npc, nextYaw);
           npc.action = 'idle';
         }
         return;
@@ -660,13 +867,12 @@ export class NpcAiSystem {
       const nearestStruct = this.findNearestDestructibleInReach(
         npc.x,
         npc.z,
-        arch.attackRangeMeters + arch.collisionRadius,
-        allStructures
+        arch.attackRangeMeters + arch.collisionRadius
       );
       if (nearestStruct) {
-        npc.targetId = nearestStruct.id;
-        npc.rotationY = Math.atan2(nearestStruct.x - npc.x, nearestStruct.z - npc.z);
+        const nextYaw = Math.atan2(nearestStruct.x - npc.x, nearestStruct.z - npc.z);
         if (rt.attackCooldown <= 0 && !rt.pendingHit) {
+          npc.rotationY = nextYaw;
           rt.attackCooldown = arch.attackCooldownSeconds;
           npc.action = 'attack';
           rt.pendingHit = {
@@ -682,14 +888,15 @@ export class NpcAiSystem {
             aimYaw: npc.rotationY,
             clipName: arch.animations.attack,
           });
+        } else {
+          setNpcRotationY(npc, nextYaw);
         }
         return;
       }
     }
 
-    npc.targetId = targetStructure?.id ?? '';
     if (Math.abs(guidance.dirX) > 1e-3 || Math.abs(guidance.dirZ) > 1e-3) {
-      npc.rotationY = Math.atan2(guidance.dirX, guidance.dirZ);
+      setNpcRotationY(npc, Math.atan2(guidance.dirX, guidance.dirZ));
       this.moveNpcAlong(
         npc,
         guidance.dirX,
@@ -699,9 +906,8 @@ export class NpcAiSystem {
         ctx.map.playableSize,
         solidBoxes,
         solidBoxGrid,
+        staticCircleGrid,
         mapCircles,
-        hostiles,
-        alivePlayers,
         dtSeconds
       );
       if (!rt.pendingHit) {
@@ -724,14 +930,14 @@ export class NpcAiSystem {
     if (arch.aggroRadiusMeters <= 0 || alivePlayers.length === 0) {
       rt.aggroPlayerId = null;
       rt.aggroGraceSeconds = 0;
+      rt.lastLosTargetId = null;
       return null;
     }
 
-    const hasClearLos = (p: PlayerSchema): boolean => {
-      const dist = Math.hypot(p.x - npc.x, p.z - npc.z);
-      if (dist <= arch.attackRangeMeters + PLAYER_COLLISION_RADIUS + 0.5) {
-        return true;
-      }
+    rt.losCheckCooldown = Math.max(0, rt.losCheckCooldown - dtSeconds);
+    const closeRange = arch.attackRangeMeters + PLAYER_COLLISION_RADIUS + 0.5;
+
+    const raycastLos = (p: PlayerSchema): boolean => {
       const start = { x: npc.x, y: 0.9, z: npc.z };
       const end = { x: p.x, y: 0.9, z: p.z };
       const hit = solidBoxGrid
@@ -741,11 +947,31 @@ export class NpcAiSystem {
     };
 
     if (rt.aggroPlayerId) {
-      const existing = alivePlayers.find((p) => p.sessionId === rt.aggroPlayerId);
+      let existing: PlayerSchema | undefined;
+      for (let i = 0; i < alivePlayers.length; i += 1) {
+        if (alivePlayers[i].sessionId === rt.aggroPlayerId) {
+          existing = alivePlayers[i];
+          break;
+        }
+      }
       if (existing) {
         const dist = Math.hypot(existing.x - npc.x, existing.z - npc.z);
         if (dist <= arch.leashRadiusMeters) {
-          if (hasClearLos(existing)) {
+          let hasLos: boolean;
+          if (dist <= closeRange) {
+            hasLos = true;
+            rt.lastLosTargetId = existing.sessionId;
+            rt.lastLosResult = true;
+          } else if (rt.losCheckCooldown <= 0 || rt.lastLosTargetId !== existing.sessionId) {
+            hasLos = raycastLos(existing);
+            rt.lastLosTargetId = existing.sessionId;
+            rt.lastLosResult = hasLos;
+            rt.losCheckCooldown = this.nextLosInterval();
+          } else {
+            hasLos = rt.lastLosResult;
+          }
+
+          if (hasLos) {
             rt.aggroGraceSeconds = AGGRO_LOS_GRACE_SECONDS;
             return existing;
           }
@@ -757,34 +983,84 @@ export class NpcAiSystem {
       }
       rt.aggroPlayerId = null;
       rt.aggroGraceSeconds = 0;
+      rt.lastLosTargetId = null;
     }
 
+    const canRaycast = rt.losCheckCooldown <= 0;
+    let didRaycast = false;
     let best: PlayerSchema | null = null;
     let bestDist = arch.aggroRadiusMeters;
-    for (const p of alivePlayers) {
+    for (let i = 0; i < alivePlayers.length; i += 1) {
+      const p = alivePlayers[i];
       const dist = Math.hypot(p.x - npc.x, p.z - npc.z);
-      if (dist <= bestDist && hasClearLos(p)) {
+      if (dist > bestDist) {
+        continue;
+      }
+      if (dist <= closeRange) {
+        bestDist = dist;
+        best = p;
+        continue;
+      }
+      if (!canRaycast) {
+        continue;
+      }
+      didRaycast = true;
+      if (raycastLos(p)) {
         bestDist = dist;
         best = p;
       }
     }
+    if (didRaycast) {
+      rt.losCheckCooldown = this.nextLosInterval();
+    }
     rt.aggroPlayerId = best?.sessionId ?? null;
     rt.aggroGraceSeconds = best ? AGGRO_LOS_GRACE_SECONDS : 0;
+    rt.lastLosTargetId = best?.sessionId ?? null;
+    rt.lastLosResult = Boolean(best);
     return best;
   }
 
   private hasTargetWithinRange(
     npc: NpcSchema,
     rangeMeters: number,
-    aggroPlayer: PlayerSchema | null,
-    structures: readonly StructureSnapshot[]
+    aggroPlayer: PlayerSchema | null
   ): boolean {
     if (aggroPlayer && Math.hypot(aggroPlayer.x - npc.x, aggroPlayer.z - npc.z) <= rangeMeters) {
       return true;
     }
-    for (const s of structures) {
-      if (distanceToStructureAabb(npc.x, npc.z, s) <= rangeMeters * 0.8) {
-        return true;
+    const structReach = rangeMeters * 0.8;
+    const minCx = Math.floor((npc.x - structReach) * STRUCT_GRID_INV_CELL);
+    const maxCx = Math.floor((npc.x + structReach) * STRUCT_GRID_INV_CELL);
+    const minCz = Math.floor((npc.z - structReach) * STRUCT_GRID_INV_CELL);
+    const maxCz = Math.floor((npc.z + structReach) * STRUCT_GRID_INV_CELL);
+    const stamp = this.nextStructureStamp();
+
+    for (let cz = minCz; cz <= maxCz; cz += 1) {
+      for (let cx = minCx; cx <= maxCx; cx += 1) {
+        const bucket = this.cachedStructureGrid.get(packStructCellKey(cx, cz));
+        if (!bucket) {
+          continue;
+        }
+        for (let i = 0; i < bucket.length; i += 1) {
+          const idx = bucket[i];
+          if (this.structureVisitStamps[idx] === stamp) {
+            continue;
+          }
+          this.structureVisitStamps[idx] = stamp;
+          const entry = this.cachedDestructibles[idx];
+          if (
+            distanceToAabb2D(
+              npc.x,
+              npc.z,
+              entry.minX,
+              entry.maxX,
+              entry.minZ,
+              entry.maxZ
+            ) <= structReach
+          ) {
+            return true;
+          }
+        }
       }
     }
     return false;
@@ -797,7 +1073,8 @@ export class NpcAiSystem {
     alivePlayers: readonly PlayerSchema[],
     structures: readonly StructureSnapshot[]
   ): void {
-    for (const p of alivePlayers) {
+    for (let i = 0; i < alivePlayers.length; i += 1) {
+      const p = alivePlayers[i];
       if (Math.hypot(p.x - spec.centerX, p.z - spec.centerZ) <= spec.radiusMeters) {
         ctx.damagePlayer(p.sessionId, spec.damage, npc.id, {
           x: p.x,
@@ -807,7 +1084,8 @@ export class NpcAiSystem {
       }
     }
     const structDmg = Math.max(1, Math.round(spec.damage * spec.structureDamageMultiplier));
-    for (const s of structures) {
+    for (let i = 0; i < structures.length; i += 1) {
+      const s = structures[i];
       if (distanceToStructureAabb(spec.centerX, spec.centerZ, s) <= spec.radiusMeters) {
         ctx.damageStructure(s.id, structDmg, npc.id);
       }
@@ -817,20 +1095,45 @@ export class NpcAiSystem {
   private findNearestDestructibleInReach(
     x: number,
     z: number,
-    reach: number,
-    structures: readonly StructureSnapshot[]
+    reach: number
   ): StructureSnapshot | null {
+    const minCx = Math.floor((x - reach) * STRUCT_GRID_INV_CELL);
+    const maxCx = Math.floor((x + reach) * STRUCT_GRID_INV_CELL);
+    const minCz = Math.floor((z - reach) * STRUCT_GRID_INV_CELL);
+    const maxCz = Math.floor((z + reach) * STRUCT_GRID_INV_CELL);
+    const stamp = this.nextStructureStamp();
     let best: StructureSnapshot | null = null;
     let bestDist = reach;
-    for (const s of structures) {
-      const def = getStructureDefinition(s.structureId);
-      if (!def || (s.interactionState === 'open' && def.interaction?.blocksMovementWhenOpen === false)) {
-        continue;
-      }
-      const dist = distanceToStructureAabb(x, z, s);
-      if (dist <= bestDist) {
-        bestDist = dist;
-        best = s;
+
+    for (let cz = minCz; cz <= maxCz; cz += 1) {
+      for (let cx = minCx; cx <= maxCx; cx += 1) {
+        const bucket = this.cachedStructureGrid.get(packStructCellKey(cx, cz));
+        if (!bucket) {
+          continue;
+        }
+        for (let i = 0; i < bucket.length; i += 1) {
+          const idx = bucket[i];
+          if (this.structureVisitStamps[idx] === stamp) {
+            continue;
+          }
+          this.structureVisitStamps[idx] = stamp;
+          const entry = this.cachedDestructibles[idx];
+          if (entry.isOpenGate) {
+            continue;
+          }
+          const dist = distanceToAabb2D(
+            x,
+            z,
+            entry.minX,
+            entry.maxX,
+            entry.minZ,
+            entry.maxZ
+          );
+          if (dist <= bestDist) {
+            bestDist = dist;
+            best = entry.snapshot;
+          }
+        }
       }
     }
     return best;
@@ -845,33 +1148,10 @@ export class NpcAiSystem {
     mapSize: number,
     solidBoxes: readonly WorldBox[],
     solidBoxGrid: SpatialBoxGrid | undefined,
+    staticCircleGrid: SpatialCircleGrid | undefined,
     mapCircles: readonly CircleCollider2D[],
-    hostiles: readonly NpcSchema[],
-    alivePlayers: readonly PlayerSchema[],
     dtSeconds: number
   ): void {
-    const actors: CircleCollider2D[] = [];
-    for (const other of hostiles) {
-      if (other.id === npc.id || !other.alive) {
-        continue;
-      }
-      const otherArch = getNpcArchetype(other.archetypeId);
-      actors.push({
-        id: other.id,
-        x: other.x,
-        z: other.z,
-        radius: otherArch?.collisionRadius ?? 0.4,
-      });
-    }
-    for (const p of alivePlayers) {
-      actors.push({
-        id: p.sessionId,
-        x: p.x,
-        z: p.z,
-        radius: PLAYER_COLLISION_RADIUS,
-      });
-    }
-
     const half = mapSize / 2 - radius;
     const clamped = stepSweptCircleMovement(
       npc.x,
@@ -880,15 +1160,22 @@ export class NpcAiSystem {
       npc.z + dirZ * moveSpeed * dtSeconds,
       radius,
       solidBoxes,
-      actors,
-      (cx, cz) => ({
-        x: Math.max(-half, Math.min(half, cx)),
-        z: Math.max(-half, Math.min(half, cz)),
-      }),
+      this.sharedActorColliders,
+      half,
       mapCircles,
-      solidBoxGrid
+      solidBoxGrid,
+      {
+        excludeActorId: npc.id,
+        staticCircleGrid,
+      }
     );
     npc.x = clamped.x;
     npc.z = clamped.z;
+    const idx = this.hostileColliderIndex.get(npc.id);
+    if (idx !== undefined) {
+      const collider = this.sharedActorColliders[idx];
+      collider.x = npc.x;
+      collider.z = npc.z;
+    }
   }
 }

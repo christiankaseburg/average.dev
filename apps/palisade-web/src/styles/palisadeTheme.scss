@@ -8,7 +8,6 @@
   --p-light-bg: #6eb3dd;
   --p-light-text: #2a2117;
   --p-light-text-muted: #5e4f3d;
-  --p-light-text-inverse: #f9f4ea;
   --p-light-heading: #3a2b1c;
   --p-light-heading-accent: #8c5c12;
   --p-light-panel-bg: rgba(239, 229, 210, 0.94);
@@ -17,7 +16,6 @@
   --p-light-panel-border: #a38d6c;
   --p-light-panel-border-strong: #7b6647;
   --p-light-panel-frame-inner: rgba(154, 131, 96, 0.36);
-  --p-light-panel-bevel-rim: #dfd0b4;
   --p-light-panel-highlight: rgba(255, 251, 240, 0.8);
   --p-light-panel-shadow: 0 22px 48px -18px rgba(42, 33, 23, 0.42), inset 0 1px 0 rgba(255, 251, 240, 0.85), inset 0 -2px 0 rgba(123, 102, 71, 0.25);
   --p-light-row-bg: #f6efe0;
@@ -33,16 +31,12 @@
   --p-light-timber-border: #432711;
   --p-light-hud-bg: rgba(238, 228, 210, 0.9);
   --p-light-hud-border: #9a8360;
-  --p-light-meander-stroke: rgba(139, 114, 77, 0.55);
   --p-light-studio-bg: #e7dcc7;
-  --p-light-studio-side: #dfd1b6;
-  --p-light-scrim: rgba(244, 236, 220, 0.14);
 
   /* Raw dark palette — Starlit Acropolis & Flaming Braziers */
   --p-dark-bg: #101827;
   --p-dark-text: #f3ede2;
   --p-dark-text-muted: #adb8c9;
-  --p-dark-text-inverse: #1b1712;
   --p-dark-heading: #f6ecd8;
   --p-dark-heading-accent: #f0b954;
   --p-dark-panel-bg: rgba(26, 33, 45, 0.94);
@@ -51,7 +45,6 @@
   --p-dark-panel-border: #445368;
   --p-dark-panel-border-strong: #b9833b;
   --p-dark-panel-frame-inner: rgba(185, 131, 59, 0.30);
-  --p-dark-panel-bevel-rim: #2b3648;
   --p-dark-panel-highlight: rgba(145, 166, 194, 0.22);
   --p-dark-panel-shadow: 0 24px 56px -18px rgba(4, 8, 16, 0.78), inset 0 1px 0 rgba(160, 182, 212, 0.16), inset 0 -2px 0 rgba(6, 10, 18, 0.55);
   --p-dark-row-bg: rgba(34, 43, 58, 0.92);
@@ -67,10 +60,7 @@
   --p-dark-timber-border: #26160a;
   --p-dark-hud-bg: rgba(21, 27, 38, 0.88);
   --p-dark-hud-border: #50617a;
-  --p-dark-meander-stroke: rgba(196, 148, 73, 0.42);
   --p-dark-studio-bg: #111924;
-  --p-dark-studio-side: #18212e;
-  --p-dark-scrim: rgba(7, 11, 20, 0.24);
 
   /* Shared metallic & semantic accents */
   --palisade-gold-top: #f2be54;
@@ -90,7 +80,6 @@
   --palisade-bg: var(--p-light-bg);
   --palisade-text: var(--p-light-text);
   --palisade-text-muted: var(--p-light-text-muted);
-  --palisade-text-inverse: var(--p-light-text-inverse);
   --palisade-heading: var(--p-light-heading);
   --palisade-heading-accent: var(--p-light-heading-accent);
   --palisade-panel-bg: var(--p-light-panel-bg);
@@ -99,7 +88,6 @@
   --palisade-panel-border: var(--p-light-panel-border);
   --palisade-panel-border-strong: var(--p-light-panel-border-strong);
   --palisade-panel-frame-inner: var(--p-light-panel-frame-inner);
-  --palisade-panel-bevel-rim: var(--p-light-panel-bevel-rim);
   --palisade-panel-highlight: var(--p-light-panel-highlight);
   --palisade-panel-shadow: var(--p-light-panel-shadow);
   --palisade-row-bg: var(--p-light-row-bg);
@@ -115,10 +103,7 @@
   --palisade-timber-border: var(--p-light-timber-border);
   --palisade-hud-bg: var(--p-light-hud-bg);
   --palisade-hud-border: var(--p-light-hud-border);
-  --palisade-meander-stroke: var(--p-light-meander-stroke);
   --palisade-studio-bg: var(--p-light-studio-bg);
-  --palisade-studio-side: var(--p-light-studio-side);
-  --palisade-scrim: var(--p-light-scrim);
 
   /* Map <meta name="color-scheme"> back to CSS color-scheme */
   &:has(> head > meta[name='color-scheme'][content='dark']) {
@@ -135,7 +120,6 @@
     --palisade-bg: var(--p-dark-bg);
     --palisade-text: var(--p-dark-text);
     --palisade-text-muted: var(--p-dark-text-muted);
-    --palisade-text-inverse: var(--p-dark-text-inverse);
     --palisade-heading: var(--p-dark-heading);
     --palisade-heading-accent: var(--p-dark-heading-accent);
     --palisade-panel-bg: var(--p-dark-panel-bg);
@@ -144,7 +128,6 @@
     --palisade-panel-border: var(--p-dark-panel-border);
     --palisade-panel-border-strong: var(--p-dark-panel-border-strong);
     --palisade-panel-frame-inner: var(--p-dark-panel-frame-inner);
-    --palisade-panel-bevel-rim: var(--p-dark-panel-bevel-rim);
     --palisade-panel-highlight: var(--p-dark-panel-highlight);
     --palisade-panel-shadow: var(--p-dark-panel-shadow);
     --palisade-row-bg: var(--p-dark-row-bg);
@@ -160,10 +143,7 @@
     --palisade-timber-border: var(--p-dark-timber-border);
     --palisade-hud-bg: var(--p-dark-hud-bg);
     --palisade-hud-border: var(--p-dark-hud-border);
-    --palisade-meander-stroke: var(--p-dark-meander-stroke);
     --palisade-studio-bg: var(--p-dark-studio-bg);
-    --palisade-studio-side: var(--p-dark-studio-side);
-    --palisade-scrim: var(--p-dark-scrim);
   }
 }
 
@@ -172,7 +152,6 @@
   --palisade-bg: var(--p-dark-bg);
   --palisade-text: var(--p-dark-text);
   --palisade-text-muted: var(--p-dark-text-muted);
-  --palisade-text-inverse: var(--p-dark-text-inverse);
   --palisade-heading: var(--p-dark-heading);
   --palisade-heading-accent: var(--p-dark-heading-accent);
   --palisade-panel-bg: var(--p-dark-panel-bg);
@@ -181,7 +160,6 @@
   --palisade-panel-border: var(--p-dark-panel-border);
   --palisade-panel-border-strong: var(--p-dark-panel-border-strong);
   --palisade-panel-frame-inner: var(--p-dark-panel-frame-inner);
-  --palisade-panel-bevel-rim: var(--p-dark-panel-bevel-rim);
   --palisade-panel-highlight: var(--p-dark-panel-highlight);
   --palisade-panel-shadow: var(--p-dark-panel-shadow);
   --palisade-row-bg: var(--p-dark-row-bg);
@@ -197,10 +175,7 @@
   --palisade-timber-border: var(--p-dark-timber-border);
   --palisade-hud-bg: var(--p-dark-hud-bg);
   --palisade-hud-border: var(--p-dark-hud-border);
-  --palisade-meander-stroke: var(--p-dark-meander-stroke);
   --palisade-studio-bg: var(--p-dark-studio-bg);
-  --palisade-studio-side: var(--p-dark-studio-side);
-  --palisade-scrim: var(--p-dark-scrim);
 }
 
 :root[data-palisade-theme='light'] {

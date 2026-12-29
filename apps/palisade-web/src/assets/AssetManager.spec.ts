@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
 import type { AssetManifest } from './AssetTypes';
-import { PalisadeAssetManager, resolveModelsBasePath } from './AssetManager';
+import { AssetManager, resolveModelsBasePath } from './AssetManager';
 
 const MOCK_MANIFEST: AssetManifest = {
   version: 1,
@@ -52,7 +52,7 @@ function createFakeGlbResult() {
   };
 }
 
-describe('PalisadeAssetManager', () => {
+describe('AssetManager', () => {
   it('resolves models base path with trailing slash', () => {
     expect(resolveModelsBasePath()).toBe('/assets/models/');
     expect(resolveModelsBasePath('https://cdn.example.com/models')).toBe(
@@ -70,7 +70,7 @@ describe('PalisadeAssetManager', () => {
     });
     const parseGlbMock = vi.fn(async () => createFakeGlbResult());
 
-    const manager = new PalisadeAssetManager({
+    const manager = new AssetManager({
       basePath: '/assets/models/',
       fetchImpl: fetchMock,
       parseGlbImpl: parseGlbMock,
@@ -117,7 +117,7 @@ describe('PalisadeAssetManager', () => {
       return new Response(new Uint8Array(8), { status: 200 });
     });
 
-    const manager = new PalisadeAssetManager({
+    const manager = new AssetManager({
       fetchImpl: fetchMock,
       parseGlbImpl: async () => createFakeGlbResult(),
     });
@@ -138,7 +138,7 @@ describe('PalisadeAssetManager', () => {
     const fetchMock = vi.fn(async () => {
       return new Response(JSON.stringify(MOCK_MANIFEST), { status: 200 });
     });
-    const manager = new PalisadeAssetManager({
+    const manager = new AssetManager({
       fetchImpl: fetchMock,
       parseGlbImpl: async () => createFakeGlbResult(),
     });
@@ -155,7 +155,7 @@ describe('PalisadeAssetManager', () => {
       return new Response(new Uint8Array(8), { status: 200 });
     });
     const templateResult = createFakeGlbResult();
-    const manager = new PalisadeAssetManager({
+    const manager = new AssetManager({
       fetchImpl: fetchMock,
       parseGlbImpl: async () => templateResult,
     });
@@ -228,7 +228,7 @@ describe('PalisadeAssetManager', () => {
     meshB.bind(sharedTemplateSkeleton);
     scene.add(meshA, meshB);
 
-    const manager = new PalisadeAssetManager({
+    const manager = new AssetManager({
       fetchImpl: fetchMock,
       parseGlbImpl: async () => ({ scene, animations: [] }),
     });
@@ -269,5 +269,50 @@ describe('PalisadeAssetManager', () => {
     instB.dispose();
     expect(disposeSpyB).toHaveBeenCalledTimes(1);
     expect(b1.skeleton.boneTexture).toBeNull();
+  });
+
+  it('preloads multiple assets concurrently, fans out in-flight progress, and scopes snapshots per keyset', async () => {
+    const manifest: AssetManifest = {
+      version: 1,
+      assets: {
+        a: { key: 'a', category: 'item', file: 'items/a.glb', bytes: 8, animations: [] },
+        b: { key: 'b', category: 'item', file: 'items/b.glb', bytes: 8, animations: [] },
+        c: { key: 'c', category: 'item', file: 'items/c.glb', bytes: 8, animations: [] },
+      },
+    };
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const manager = new AssetManager({
+      preloadConcurrency: 2,
+      fetchImpl: async (url: string) => {
+        if (url.endsWith('manifest.json')) {
+          return new Response(JSON.stringify(manifest), { status: 200 });
+        }
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((r) => setTimeout(r, 15));
+        inFlight -= 1;
+        return new Response(new Uint8Array(8), { status: 200 });
+      },
+      parseGlbImpl: async () => createFakeGlbResult(),
+    });
+
+    const p1: number[] = [];
+    const p2: number[] = [];
+    await Promise.all([
+      manager.loadAsset('a', (f) => p1.push(f)),
+      manager.loadAsset('a', (f) => p2.push(f)),
+    ]);
+    expect(p1).toContain(1);
+    expect(p2).toContain(1);
+
+    await manager.preload(['b', 'c']);
+    expect(maxInFlight).toBeLessThanOrEqual(2);
+    const snapA = manager.getScopedPreloadSnapshot(['a']);
+    const snapA2 = manager.getScopedPreloadSnapshot(['a']);
+    expect(snapA).toBe(snapA2);
+    expect(snapA.status).toBe('ready');
+    expect(manager.getScopedPreloadSnapshot(['b', 'c']).status).toBe('ready');
+    expect(manager.getLoadedAsset('b')?.hasSkinnedMesh).toBe(false);
   });
 });

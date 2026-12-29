@@ -76,6 +76,32 @@ interface IndexedStructureRange {
 
 class CellOccupancyIndex {
   private readonly cells = new Map<number, IndexedStructureRange[]>();
+  private readonly blockedCells = new Set<number>();
+
+  insertBlockedRanges(ranges: readonly GridCellRange[]): void {
+    for (let i = 0; i < ranges.length; i += 1) {
+      const range = ranges[i];
+      for (let cz = range.minZ; cz < range.maxZ; cz += 1) {
+        for (let cx = range.minX; cx < range.maxX; cx += 1) {
+          this.blockedCells.add(packOccupancyKey(cx, cz));
+        }
+      }
+    }
+  }
+
+  isRangeBlockedByMap(range: GridCellRange): boolean {
+    if (this.blockedCells.size === 0) {
+      return false;
+    }
+    for (let cz = range.minZ; cz < range.maxZ; cz += 1) {
+      for (let cx = range.minX; cx < range.maxX; cx += 1) {
+        if (this.blockedCells.has(packOccupancyKey(cx, cz))) {
+          return true;
+        }
+      }
+    }
+    return false;
+  }
 
   insert(def: StructureDefinition, x: number, z: number, rotationY: number): void {
     const range = computeOccupiedCellRange(def, x, z, rotationY);
@@ -151,9 +177,13 @@ class CellOccupancyIndex {
 
 function buildCellOccupancyIndex(
   existing: readonly StructureFootprintRef[],
-  resolveDefinition: StructureDefinitionResolver
+  resolveDefinition: StructureDefinitionResolver,
+  blockedRanges: readonly GridCellRange[] = []
 ): CellOccupancyIndex {
   const index = new CellOccupancyIndex();
+  if (blockedRanges.length > 0) {
+    index.insertBlockedRanges(blockedRanges);
+  }
   for (const item of existing) {
     const def = resolveDefinition(item.structureId);
     if (def) {
@@ -531,7 +561,7 @@ export function computeWallLinePlacements(
     }
   }
 
-  const occupancyIndex = buildCellOccupancyIndex(existing, resolveDefinition);
+  const occupancyIndex = buildCellOccupancyIndex(existing, resolveDefinition, blockedRanges);
   const results: EvaluatedPlacement[] = [];
 
   for (const step of rawSteps) {
@@ -539,9 +569,8 @@ export function computeWallLinePlacements(
     const blockedByMap =
       inBounds &&
       blockedRanges.length > 0 &&
-      overlapsBlockedCellRanges(
-        computeOccupiedCellRange(def, step.x, step.z, step.rotationY),
-        blockedRanges
+      occupancyIndex.isRangeBlockedByMap(
+        computeOccupiedCellRange(def, step.x, step.z, step.rotationY)
       );
     const overlapKind =
       !inBounds || blockedByMap
@@ -580,7 +609,11 @@ export function applyValidatedPlacements(
   blockedRanges: readonly GridCellRange[] = [],
   resolveExistingDefinition: StructureDefinitionResolver = resolveDefinition
 ): ApplyValidatedPlacementsResult {
-  const occupancyIndex = buildCellOccupancyIndex(existing, resolveExistingDefinition);
+  const occupancyIndex = buildCellOccupancyIndex(
+    existing,
+    resolveExistingDefinition,
+    blockedRanges
+  );
   const accepted: ValidatedPlacement[] = [];
   const rejected: RejectedPlacement[] = [];
 
@@ -599,9 +632,8 @@ export function applyValidatedPlacements(
 
     if (
       blockedRanges.length > 0 &&
-      overlapsBlockedCellRanges(
-        computeOccupiedCellRange(def, snapped.x, snapped.z, snapped.rotationY),
-        blockedRanges
+      occupancyIndex.isRangeBlockedByMap(
+        computeOccupiedCellRange(def, snapped.x, snapped.z, snapped.rotationY)
       )
     ) {
       rejected.push({ structureId: def.id, reason: 'blocked_by_map' });

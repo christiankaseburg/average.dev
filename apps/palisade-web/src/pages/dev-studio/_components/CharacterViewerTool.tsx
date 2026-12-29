@@ -1,4 +1,4 @@
-import { Badge, Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
+import { Badge, Box, Button as ChakraButton, HStack, Stack, Text } from '@chakra-ui/react';
 import { Crosshair, Sword, Swords } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
@@ -12,7 +12,7 @@ import {
   type EquipmentSlotId,
 } from '@average.dev/palisade-shared';
 import { CharacterAppearanceControls } from '../../../components/character/CharacterAppearanceControls';
-import { PalisadeButton } from '../../../components/ui';
+import { Button } from '../../../components/ui';
 import {
   CharacterEquipmentPreviewPlugin,
   type CharacterLoadoutState,
@@ -32,8 +32,8 @@ import {
   setSavedMaterialSlotColor,
   useCharacterPreferences,
 } from '../../../preferences/characterPreferencesStore';
-import { ModelViewerPanel } from './model-viewer/ModelViewerPanel';
-import { useModelViewer } from './model-viewer/useModelViewer';
+import { ModelViewerPanel } from '../../../components/preview/ModelViewerPanel';
+import { useModelViewer } from '../../../components/preview/useModelViewer';
 
 const TEST_GEAR_SLOTS: ReadonlyArray<{
   slot: EquipmentSlotId;
@@ -222,7 +222,7 @@ export function CharacterViewerTool() {
   const totalSocketsCount = activeAsset?.sockets?.length ?? 0;
 
   const extraViewportActions = (
-    <Button
+    <ChakraButton
       aria-pressed={showSockets}
       bg={showSockets ? 'rgba(214, 158, 46, 0.28)' : 'rgba(18, 19, 21, 0.82)'}
       borderColor={showSockets ? 'banner.400' : 'whiteAlpha.300'}
@@ -235,7 +235,7 @@ export function CharacterViewerTool() {
     >
       <Crosshair aria-hidden="true" size={14} />
       {showSockets ? 'Hide Sockets' : 'Show Sockets'}
-    </Button>
+    </ChakraButton>
   );
 
   const extraControlsSlot = activeAsset ? (
@@ -251,12 +251,12 @@ export function CharacterViewerTool() {
         >
           Combat Tests
         </Text>
-        <PalisadeButton minH="38px" size="sm" variant="gold" w="full" onClick={playPunchCombo}>
+        <Button minH="38px" size="sm" variant="gold" w="full" onClick={playPunchCombo}>
           <Swords aria-hidden="true" size={15} />
           Test Punch Combo (1 → 2)
-        </PalisadeButton>
+        </Button>
         <HStack gap={2}>
-          <PalisadeButton
+          <Button
             flex="1.45"
             fontSize="11px"
             letterSpacing="0.02em"
@@ -269,8 +269,8 @@ export function CharacterViewerTool() {
           >
             <Sword aria-hidden="true" size={13} />
             Test Sword Combo (1 → 2)
-          </PalisadeButton>
-          <PalisadeButton
+          </Button>
+          <Button
             flex="0.95"
             fontSize="11px"
             letterSpacing="0.02em"
@@ -283,7 +283,7 @@ export function CharacterViewerTool() {
           >
             <Crosshair aria-hidden="true" size={13} />
             Test Bow Shot
-          </PalisadeButton>
+          </Button>
         </HStack>
       </Stack>
 
@@ -300,10 +300,10 @@ export function CharacterViewerTool() {
             Equipment & Socket Tester ({equippedCount}/{TEST_GEAR_SLOTS.length})
           </Text>
           <HStack gap={2}>
-            <PalisadeButton minH="28px" size="xs" variant="stone" onClick={equipFullGearSet}>
+            <Button minH="28px" size="xs" variant="stone" onClick={equipFullGearSet}>
               Equip Full Set
-            </PalisadeButton>
-            <PalisadeButton
+            </Button>
+            <Button
               disabled={equippedCount === 0}
               minH="28px"
               size="xs"
@@ -311,7 +311,7 @@ export function CharacterViewerTool() {
               onClick={unequipAllGear}
             >
               Unequip All
-            </PalisadeButton>
+            </Button>
           </HStack>
         </HStack>
 
@@ -320,7 +320,7 @@ export function CharacterViewerTool() {
             const isEquipped = equippedGear[slot] === defaultKey;
             const itemDef = getAssetDefinition(defaultKey);
             return (
-              <PalisadeButton
+              <Button
                 key={slot}
                 aria-pressed={isEquipped}
                 minH="32px"
@@ -330,7 +330,7 @@ export function CharacterViewerTool() {
                 onClick={() => toggleGearSlot(slot, defaultKey)}
               >
                 {label}
-              </PalisadeButton>
+              </Button>
             );
           })}
         </HStack>

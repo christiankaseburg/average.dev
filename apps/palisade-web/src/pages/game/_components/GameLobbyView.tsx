@@ -11,36 +11,33 @@ import {
 import { ChevronLeft, ChevronRight, Plus, RefreshCw, Search } from 'lucide-react';
 import { useMemo, type FormEvent } from 'react';
 import {
+  GAME_MODES,
   MAP_CATALOG,
+  getGameModeDescriptor,
   getMapDefinition,
-  type GameModeId,
   type GameSummary,
   type MapDefinition,
 } from '@average.dev/palisade-shared';
 import {
   BronzeKeyIcon,
-  PalisadeButton,
-  PalisadePageLayout,
-  PalisadePanel,
-  PalisadeSelect,
-  PalisadeTabs,
+  Button,
+  PageLayout,
+  Panel,
+  Select,
+  Tabs,
 } from '../../../components/ui';
 import { FriendsPanel } from './FriendsPanel';
 import { JoinGameButton } from './JoinGameButton';
 import { JoinWithCodeDialog } from './JoinWithCodeDialog';
-import type { FindGamesTab, ServerStatus } from './useGameLobby';
+import type { FindGamesTab } from './useGameLobby';
 
 const PAGE_SIZE = 6;
 
 export interface GameLobbyViewProps {
   playerName: string;
-  gameName: string;
-  selectedMapId?: string;
-  selectedGameMode?: GameModeId;
   availableMaps?: readonly MapDefinition[];
   joinInput: string;
   games: GameSummary[];
-  serverStatus: ServerStatus;
   activeTab?: FindGamesTab;
   searchQuery?: string;
   mapFilter?: string;
@@ -59,9 +56,6 @@ export interface GameLobbyViewProps {
   onOpenJoinCode?: () => void;
   onCloseJoinCode?: () => void;
   onPlayerNameChange: (value: string) => void;
-  onGameNameChange: (value: string) => void;
-  onMapChange?: (mapId: string) => void;
-  onGameModeChange?: (mode: GameModeId) => void;
   onJoinInputChange: (value: string) => void;
   onCreateGame: () => void;
   onJoinSubmit: (event: FormEvent) => void;
@@ -138,12 +132,11 @@ export function GameLobbyView({
 
   const modeFilterOptions = [
     { value: 'all', label: 'Mode: All' },
-    { value: 'survivor', label: 'Survivor' },
-    { value: 'sandbox', label: 'Sandbox' },
+    ...GAME_MODES.map((mode) => ({ value: mode.id, label: mode.label })),
   ];
 
   return (
-    <PalisadePageLayout
+    <PageLayout
       backLabel="Back to Menu"
       showThemeToggle={true}
       subtitle="Find Games"
@@ -173,7 +166,7 @@ export function GameLobbyView({
         gap={3}
         flexWrap="wrap"
       >
-        <PalisadeTabs<FindGamesTab>
+        <Tabs<FindGamesTab>
           ariaLabel="Game list views"
           activeId={activeTab}
           items={[
@@ -184,7 +177,7 @@ export function GameLobbyView({
         />
 
         <HStack gap={2.5} flexWrap="wrap">
-          <PalisadeButton
+          <Button
             type="button"
             variant="stone"
             size="sm"
@@ -193,8 +186,8 @@ export function GameLobbyView({
           >
             <Plus size={16} aria-hidden="true" />
             Create Game
-          </PalisadeButton>
-          <PalisadeButton
+          </Button>
+          <Button
             type="button"
             variant="gold"
             size="sm"
@@ -202,7 +195,7 @@ export function GameLobbyView({
           >
             <BronzeKeyIcon size={16} />
             Join With Code
-          </PalisadeButton>
+          </Button>
         </HStack>
       </Flex>
 
@@ -214,7 +207,7 @@ export function GameLobbyView({
         mt={2}
       >
         {/* Left: Game Lobbies Panel */}
-        <PalisadePanel
+        <Panel
           variant="stone"
           title="Game Lobbies"
           cornerStyle="laurel"
@@ -260,13 +253,13 @@ export function GameLobbyView({
               </Box>
 
               <HStack gap={2} flexWrap="wrap">
-                <PalisadeSelect
+                <Select
                   ariaLabel="Filter by map"
                   value={mapFilter}
                   options={mapFilterOptions}
                   onValueChange={(value) => onMapFilterChange?.(value)}
                 />
-                <PalisadeSelect
+                <Select
                   ariaLabel="Filter by game mode"
                   value={modeFilter}
                   options={modeFilterOptions}
@@ -312,7 +305,7 @@ export function GameLobbyView({
                     ? 'No active games yet. Host a new lobby or join with a code!'
                     : 'No lobbies match your search filters.'}
                 </Text>
-                <PalisadeButton
+                <Button
                   variant="gold"
                   size="sm"
                   loading={isCreating}
@@ -320,7 +313,7 @@ export function GameLobbyView({
                 >
                   <Plus size={15} aria-hidden="true" />
                   Create Game
-                </PalisadeButton>
+                </Button>
               </Stack>
             ) : (
               <Box
@@ -348,8 +341,7 @@ export function GameLobbyView({
                         getMapDefinition(game.mapId)?.name ??
                         game.mapId ??
                         'Greek Wilderness';
-                      const modeLabel =
-                        game.gameMode === 'sandbox' ? 'Sandbox' : 'Survivor';
+                      const modeLabel = getGameModeDescriptor(game.gameMode).label;
                       const isPlaying = game.phase === 'playing';
 
                       return (
@@ -420,7 +412,7 @@ export function GameLobbyView({
               </Text>
 
               <HStack gap={1.5} aria-label="Pagination">
-                <PalisadeButton
+                <Button
                   variant="stone"
                   size="xs"
                   minH="34px"
@@ -431,7 +423,7 @@ export function GameLobbyView({
                   onClick={() => onPageChange?.(Math.max(1, safePage - 1))}
                 >
                   <ChevronLeft size={14} aria-hidden="true" />
-                </PalisadeButton>
+                </Button>
                 <Box
                   px={2.5}
                   py={1}
@@ -445,7 +437,7 @@ export function GameLobbyView({
                 >
                   {safePage} / {totalPages}
                 </Box>
-                <PalisadeButton
+                <Button
                   variant="stone"
                   size="xs"
                   minH="34px"
@@ -456,10 +448,10 @@ export function GameLobbyView({
                   onClick={() => onPageChange?.(Math.min(totalPages, safePage + 1))}
                 >
                   <ChevronRight size={14} aria-hidden="true" />
-                </PalisadeButton>
+                </Button>
               </HStack>
 
-              <PalisadeButton
+              <Button
                 type="button"
                 variant="stone"
                 size="xs"
@@ -470,10 +462,10 @@ export function GameLobbyView({
               >
                 <RefreshCw size={14} aria-hidden="true" />
                 Refresh
-              </PalisadeButton>
+              </Button>
             </Flex>
           </Stack>
-        </PalisadePanel>
+        </Panel>
 
         {/* Right: Friends Placeholder Panel */}
         <FriendsPanel />
@@ -491,6 +483,6 @@ export function GameLobbyView({
         onClose={() => onCloseJoinCode?.()}
       />
       </Stack>
-    </PalisadePageLayout>
+    </PageLayout>
   );
 }

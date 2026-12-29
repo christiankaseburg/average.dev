@@ -3,7 +3,7 @@ import {
   createShaderVfxInstance,
   type ShaderVfxInstance,
   type ShaderVfxSpawnParams,
-} from '../shaders/bossShaders';
+} from '../shaders/ShaderVfxRegistry';
 import type { ModelPreviewContext, ModelPreviewPlugin } from './ModelPreviewEngine';
 
 /**

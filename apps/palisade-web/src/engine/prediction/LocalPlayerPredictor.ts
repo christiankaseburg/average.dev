@@ -15,6 +15,7 @@ import {
   type PlayerAction,
   type PlayerInputPayload,
   type SpatialBoxGrid,
+  type SpatialCircleGrid,
   type WeaponStyle,
   type WorldBox,
 } from '@average.dev/palisade-shared';
@@ -67,6 +68,7 @@ export class LocalPlayerPredictor {
   private mapCircles: readonly CircleCollider2D[] = [];
   private structureColliders: readonly WorldBox[] = [];
   private solidBoxGrid: SpatialBoxGrid | null = null;
+  private staticCircleGrid: SpatialCircleGrid | null = null;
   private actorColliders: readonly CircleCollider2D[] = [];
 
   setMapCollision(
@@ -92,6 +94,9 @@ export class LocalPlayerPredictor {
     this.state.action = 'idle';
     this.pendingInputs = [];
     this.lastRecordedInputMs = null;
+    this.attackAimYaw = null;
+    this.attackAimTimerSeconds = 0;
+    resetCombatSlowdownState(this.combatState);
   }
 
   setStructureColliders(colliders: readonly WorldBox[]): void {
@@ -100,6 +105,10 @@ export class LocalPlayerPredictor {
 
   setSolidBoxGrid(grid: SpatialBoxGrid | null): void {
     this.solidBoxGrid = grid;
+  }
+
+  setStaticCircleGrid(grid: SpatialCircleGrid | null): void {
+    this.staticCircleGrid = grid;
   }
 
   setActorColliders(actors: readonly CircleCollider2D[]): void {
@@ -195,16 +204,6 @@ export class LocalPlayerPredictor {
     }
   }
 
-  resetCombatState(): void {
-    this.attackAimYaw = null;
-    this.attackAimTimerSeconds = 0;
-    resetCombatSlowdownState(this.combatState);
-  }
-
-  getActiveMoveSpeedMultiplier(): number {
-    return getCombatMoveSpeedMultiplier(this.combatState);
-  }
-
   stepFrame(input: PlayerInputPayload, dtSeconds: number): void {
     if (!this.state) {
       return;
@@ -223,6 +222,7 @@ export class LocalPlayerPredictor {
       mapBoxes: this.mapBoxes,
       solidBoxGrid: this.solidBoxGrid ?? undefined,
       mapCircles: this.mapCircles,
+      staticCircleGrid: this.staticCircleGrid ?? undefined,
       actorColliders: this.actorColliders,
     });
     if (this.attackAimTimerSeconds > 0 && this.attackAimYaw !== null) {
@@ -336,10 +336,14 @@ export class LocalPlayerPredictor {
     this.lastRecordedInputMs = null;
     this.structureColliders = [];
     this.solidBoxGrid = null;
+    this.staticCircleGrid = null;
     this.mapBoxes = [];
     this.mapCircles = [];
     this.actorColliders = [];
     this.mapSize = UV_MAP_CONFIG.size;
+    this.attackAimYaw = null;
+    this.attackAimTimerSeconds = 0;
+    this.localAlive = true;
     resetCombatSlowdownState(this.combatState);
   }
 

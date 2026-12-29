@@ -1,9 +1,5 @@
 import * as THREE from 'three';
-
-export interface InstancedMeshPart {
-  geometry: THREE.BufferGeometry;
-  material: THREE.Material;
-}
+import type { InstancedMeshPart } from '../utils/threeUtils';
 
 function makePart(
   geometry: THREE.BufferGeometry,
@@ -85,37 +81,4 @@ export function createMapObjectFallbackParts(objectId: string): InstancedMeshPar
       return [makePart(geo, '#8f8576', 0.94)];
     }
   }
-}
-
-/**
- * Extracts cloned BufferGeometries (with node-local transforms baked in) paired with
- * the cached GLTF materials so InstancedMesh can render them safely without mutating
- * or disposing AssetManager templates.
- */
-export function extractAssetInstancedParts(sceneRoot: THREE.Object3D): {
-  parts: InstancedMeshPart[];
-  ownedGeometries: THREE.BufferGeometry[];
-} {
-  sceneRoot.updateMatrixWorld(true);
-  const rootInverse = new THREE.Matrix4().copy(sceneRoot.matrixWorld).invert();
-  const parts: InstancedMeshPart[] = [];
-  const ownedGeometries: THREE.BufferGeometry[] = [];
-  const localMatrix = new THREE.Matrix4();
-
-  sceneRoot.traverse((obj) => {
-    if (!(obj instanceof THREE.Mesh) || !obj.geometry) {
-      return;
-    }
-    const mat = Array.isArray(obj.material) ? obj.material[0] : obj.material;
-    if (!mat) {
-      return;
-    }
-    const clonedGeo = obj.geometry.clone();
-    localMatrix.multiplyMatrices(rootInverse, obj.matrixWorld);
-    clonedGeo.applyMatrix4(localMatrix);
-    parts.push({ geometry: clonedGeo, material: mat });
-    ownedGeometries.push(clonedGeo);
-  });
-
-  return { parts, ownedGeometries };
 }

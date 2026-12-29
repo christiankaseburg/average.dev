@@ -1,3 +1,4 @@
+import { memo } from 'react';
 import { Badge, Button, HStack, Text } from '@chakra-ui/react';
 import type { InteractableCandidate } from '@average.dev/palisade-shared';
 
@@ -10,7 +11,7 @@ export interface InteractionPromptHudProps {
  * Floating context-sensitive interaction prompt (e.g. `[E] Open Wood Gate`).
  * Works via keyboard hotkey and click/tap on touch devices.
  */
-export function InteractionPromptHud({
+export const InteractionPromptHud = memo(function InteractionPromptHud({
   candidate,
   onInteract,
 }: InteractionPromptHudProps) {
@@ -58,4 +59,4 @@ export function InteractionPromptHud({
       </HStack>
     </Button>
   );
-}
+});

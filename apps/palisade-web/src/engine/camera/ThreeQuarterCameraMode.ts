@@ -7,6 +7,7 @@ import type {
   CameraMovementContext,
   CameraTarget,
 } from './CameraMode';
+import { clamp, dampAngle } from '../utils/threeUtils';
 import { isEditableTarget } from './cameraDomUtils';
 
 export interface ThreeQuarterControlInput {
@@ -38,15 +39,6 @@ const PINCH_ZOOM_SENSITIVITY = 0.055;
 const FOLLOW_DAMPING = 10;
 const ORBIT_DAMPING = 14;
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
-
-function dampAngle(current: number, target: number, factor: number): number {
-  const diff = normalizeYaw(target - current);
-  return current + diff * factor;
-}
-
 /**
  * 3/4 perspective follow camera centered on the local player character.
  * - Desktop: hold middle mouse (`button === 1`, autoscroll suppressed) or right mouse
@@ -60,6 +52,8 @@ export class ThreeQuarterCameraMode implements CameraMode {
   readonly capabilities: CameraModeCapabilities = {
     showCrosshair: false,
     usesPointerLock: false,
+    showGroundAimReticle: true,
+    aimMode: 'ground-pointer',
     getControlsHint: ({ prefix }) =>
       prefix
         ? `${prefix} · WASD move · Space jump · Click attack · Middle-drag / Arrows camera · Scroll zoom · B build`
@@ -118,6 +112,10 @@ export class ThreeQuarterCameraMode implements CameraMode {
     if (suspended) {
       this.clearHeldInputs();
     }
+  }
+
+  setBuildModeActive(_active: boolean): void {
+    // Keep 3/4 orbit, zoom, and arrow controls active while placing structures.
   }
 
   update(
@@ -187,7 +185,10 @@ export class ThreeQuarterCameraMode implements CameraMode {
       this.focusZ += (target.z - this.focusZ) * followAlpha;
     }
 
-    this.currentYaw = dampAngle(this.currentYaw, this.targetYaw, orbitAlpha);
+    this.currentYaw =
+      dtSeconds > 0
+        ? dampAngle(this.currentYaw, this.targetYaw, ORBIT_DAMPING, dtSeconds)
+        : this.targetYaw;
     this.currentPitch += (this.targetPitch - this.currentPitch) * orbitAlpha;
     this.currentDistance += (this.targetDistance - this.currentDistance) * orbitAlpha;
 

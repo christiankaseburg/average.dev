@@ -32,11 +32,7 @@ import bmesh  # type: ignore[import-not-found]
 import bpy  # type: ignore[import-not-found]
 from mathutils import Euler, Matrix, Quaternion, Vector  # type: ignore[import-not-found]
 
-REPO_ROOT = (
-    Path(__file__).resolve().parents[3]
-    if "__file__" in globals()
-    else Path("/Users/christiankaseburg/Documents/projects/personal/average.dev")
-)
+REPO_ROOT = Path(__file__).resolve().parents[3]
 CHAR_BASE_BLEND = REPO_ROOT / "apps/palisade-web/assets/staging/characters/character_base.blend"
 ITEMS_DIR = REPO_ROOT / "apps/palisade-web/assets/staging/items"
 DEV_DIR = REPO_ROOT / "apps/palisade-web/assets/development/npcs"

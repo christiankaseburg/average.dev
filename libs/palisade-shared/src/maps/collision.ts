@@ -180,10 +180,8 @@ export function computeMapPlayerSpawnPosition(
   const slotInRing = (normalizedOrder - 1) % ringCapacity;
   const angle = (slotInRing / ringCapacity) * Math.PI * 2;
   const baseRadius = Math.max(PLAYER_BOX_CONFIG.spawnRadius * ringIndex, minSpawnRadiusMeters);
-  const radius = Math.min(
-    baseRadius,
-    Math.max(baseRadius, map.playerSpawnCenter.safeRadius - 1.5)
-  );
+  const maxSafeRadius = Math.max(minSpawnRadiusMeters, map.playerSpawnCenter.safeRadius - 1.5);
+  const radius = Math.min(baseRadius, maxSafeRadius);
 
   return {
     x: round(clamp(cx + Math.cos(angle) * radius)),

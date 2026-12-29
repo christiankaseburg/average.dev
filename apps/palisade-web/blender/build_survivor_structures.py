@@ -24,11 +24,7 @@ import bmesh  # type: ignore[import-not-found]
 import bpy  # type: ignore[import-not-found]
 import mathutils  # type: ignore[import-not-found]
 
-REPO_ROOT = (
-    Path(__file__).resolve().parents[3]
-    if "__file__" in globals()
-    else Path("/Users/christiankaseburg/Documents/projects/personal/average.dev")
-)
+REPO_ROOT = Path(__file__).resolve().parents[3]
 DEV_DIR = REPO_ROOT / "apps/palisade-web/assets/development/structures"
 STAGING_DIR = REPO_ROOT / "apps/palisade-web/assets/staging/structures"
 

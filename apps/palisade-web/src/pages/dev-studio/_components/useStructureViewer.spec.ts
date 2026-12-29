@@ -1,13 +1,13 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import * as THREE from 'three';
 import { describe, expect, it, vi } from 'vitest';
-import { PalisadeAssetManager } from '../../../assets/AssetManager';
+import { AssetManager } from '../../../assets/AssetManager';
 import type { ModelPreviewEngine } from '../../../engine/preview/ModelPreviewEngine';
 import { useStructureViewer } from './useStructureViewer';
 
 function createMockManager(options?: { shouldFail?: () => boolean }) {
   const loadedFiles: string[] = [];
-  const manager = new PalisadeAssetManager({
+  const manager = new AssetManager({
     fetchImpl: async (url: string) => {
       if (url.endsWith('manifest.json')) {
         return new Response(

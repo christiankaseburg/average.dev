@@ -19,7 +19,7 @@ import type {
 import {
   extractAssetInstancedParts,
   type InstancedMeshPart,
-} from './mapProceduralFallbacks';
+} from '../utils/threeUtils';
 import {
   StructureMeshResourceCache,
   computeStructurePieceSpecs,
@@ -141,7 +141,7 @@ export class StructureLayer implements SceneLayer {
     'selectedStructureId',
     'hoveredStructureId',
   ] as const;
-  readonly subscribedEvents = ['evt:structure:hit', 'evt:structure:destroyed'] as const;
+  readonly subscribedEvents = ['evt:structure:hit'] as const;
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
@@ -153,6 +153,10 @@ export class StructureLayer implements SceneLayer {
   private readonly entries = new Map<string, StructureEntry>();
   private readonly highlightedIds = new Set<string>();
   private readonly activeTickIds = new Set<string>();
+  private readonly activeSyncIds = new Set<string>();
+  private readonly usedBatchKeys = new Set<string>();
+  private readonly matrixPool: THREE.Matrix4[] = [];
+  private hitFlashOutlineEntryId: string | null = null;
   private readonly instancedTemplates = new Map<string, InstancedTemplateEntry>();
   private readonly batchPool = new Map<string, PooledInstancedBatch>();
   private readonly structureBatchSlots = new Map<string, BatchSlotRef[]>();
@@ -280,6 +284,7 @@ export class StructureLayer implements SceneLayer {
       this.setInstancedEntryColor(entry.id, FLASH_COLOR);
       return;
     }
+    this.hitFlashOutlineEntryId = entry.id;
     this.setEntryHighlight(entry, 'hovered');
   }
 
@@ -496,7 +501,8 @@ export class StructureLayer implements SceneLayer {
     }
     this.lastLayoutSignature = layoutSig;
 
-    const activeIds = new Set<string>();
+    const activeIds = this.activeSyncIds;
+    activeIds.clear();
     const wallProfiles = computeAllWallConnectionProfiles(
       structures,
       this.resolveDefinition
@@ -575,12 +581,13 @@ export class StructureLayer implements SceneLayer {
         this.fitOutlineToBounds(this.selectedOutline, entry.worldBounds);
       } else if (state === 'hovered') {
         this.fitOutlineToBounds(this.hoveredOutline, entry.worldBounds);
-      } else {
-        if (this.lastSelectedId !== entry.id && this.selectedOutline) {
-          // Keep selected outline if owned by another entry.
-        }
-        if (this.hoveredOutline && entry.id === this.lastHoveredId) {
-          this.hoveredOutline.visible = false;
+      } else if (
+        this.hoveredOutline &&
+        (entry.id === this.lastHoveredId || entry.id === this.hitFlashOutlineEntryId)
+      ) {
+        this.hoveredOutline.visible = false;
+        if (entry.id === this.hitFlashOutlineEntryId) {
+          this.hitFlashOutlineEntryId = null;
         }
       }
       return;
@@ -866,6 +873,7 @@ export class StructureLayer implements SceneLayer {
       }
     >();
 
+    let matrixCursor = 0;
     for (const entry of this.entries.values()) {
       if (!entry.isInstanced || !entry.pieces) {
         continue;
@@ -882,10 +890,13 @@ export class StructureLayer implements SceneLayer {
         this.scratchQuat.setFromAxisAngle(UP_AXIS, piece.rotY);
         this.scratchScale.set(piece.scaleX, 1, 1);
         this.scratchPieceMatrix.compose(this.scratchPos, this.scratchQuat, this.scratchScale);
-        const worldMat = new THREE.Matrix4().multiplyMatrices(
-          this.scratchStructMatrix,
-          this.scratchPieceMatrix
-        );
+        let worldMat = this.matrixPool[matrixCursor];
+        if (!worldMat) {
+          worldMat = new THREE.Matrix4();
+          this.matrixPool[matrixCursor] = worldMat;
+        }
+        matrixCursor += 1;
+        worldMat.multiplyMatrices(this.scratchStructMatrix, this.scratchPieceMatrix);
 
         const groupKey = `${cx},${cz}|${piece.assetKey}`;
         let group = grouped.get(groupKey);
@@ -901,7 +912,8 @@ export class StructureLayer implements SceneLayer {
       }
     }
 
-    const usedBatchKeys = new Set<string>();
+    const usedBatchKeys = this.usedBatchKeys;
+    usedBatchKeys.clear();
     for (const group of grouped.values()) {
       if (group.items.length === 0) {
         continue;

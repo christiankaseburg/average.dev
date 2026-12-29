@@ -1,6 +1,7 @@
 import { Box, Flex, Stack, Text } from '@chakra-ui/react';
 import { useEffect, useState } from 'react';
-import { PalisadeBackdrop, PalisadeButton, PalisadePanel } from '../ui';
+import { useIsTouchDevice } from '../../hooks/useIsTouchDevice';
+import { Backdrop, Button, Panel } from '../ui';
 
 type FullscreenDocElement = HTMLElement & {
   webkitRequestFullscreen?: () => Promise<void> | void;
@@ -10,13 +11,10 @@ type LockableScreenOrientation = ScreenOrientation & {
   lock?: (orientation: 'landscape') => Promise<void>;
 };
 
-function isMobilePortraitViewport(): boolean {
+function isMobilePortraitViewport(coarsePointer: boolean): boolean {
   if (typeof window === 'undefined') {
     return false;
   }
-  const coarsePointer =
-    typeof window.matchMedia === 'function' &&
-    window.matchMedia('(pointer: coarse)').matches;
   const isSmallScreen = window.innerWidth <= 900;
   const isPortrait = window.innerHeight > window.innerWidth;
   return isPortrait && (coarsePointer || isSmallScreen);
@@ -45,8 +43,9 @@ export interface MobileLandscapeGateProps {
  * browsers like iOS Safari never appear broken or soft-locked.
  */
 export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps) {
+  const isTouch = useIsTouchDevice();
   const [needsRotate, setNeedsRotate] = useState<boolean>(() =>
-    active ? isMobilePortraitViewport() : false
+    active ? isMobilePortraitViewport(isTouch) : false
   );
   const [canLockLandscape, setCanLockLandscape] = useState<boolean>(() =>
     supportsOrientationLock()
@@ -64,7 +63,7 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
     }
 
     const evaluate = (): void => {
-      const portrait = isMobilePortraitViewport();
+      const portrait = isMobilePortraitViewport(isTouch);
       setNeedsRotate(portrait);
       setCanLockLandscape(supportsOrientationLock());
       if (!portrait) {
@@ -85,7 +84,7 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
       orientationApi?.removeEventListener?.('change', evaluate);
       window.visualViewport?.removeEventListener?.('resize', evaluate);
     };
-  }, [active]);
+  }, [active, isTouch]);
 
   const handleLockLandscape = async (): Promise<void> => {
     setIsLocking(true);
@@ -117,7 +116,7 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
       setIsLocking(false);
     }
 
-    if (!locked || isMobilePortraitViewport()) {
+    if (!locked || isMobilePortraitViewport(isTouch)) {
       setStatusMessage(
         'Automatic rotation was blocked by this browser. Turn your phone sideways (check that Portrait Lock is off) or continue in portrait.'
       );
@@ -140,7 +139,7 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
       justify="center"
       overflowY="auto"
     >
-      <PalisadeBackdrop showSideFlames={true} scrimOpacity={0.35}>
+      <Backdrop showSideFlames={true} scrimOpacity={0.35}>
         <Flex
           minH="100dvh"
           w="full"
@@ -151,7 +150,7 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
           pb="max(1rem, env(safe-area-inset-bottom, 0px))"
           pl="max(1rem, env(safe-area-inset-left, 0px))"
         >
-          <PalisadePanel
+          <Panel
             variant="stone"
             title="Rotate Device"
             showLaurels={true}
@@ -211,7 +210,7 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
               </Text>
 
               {canLockLandscape ? (
-                <PalisadeButton
+                <Button
                   type="button"
                   variant="gold"
                   size="sm"
@@ -227,7 +226,7 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
                   onClick={() => void handleLockLandscape()}
                 >
                   {isLocking ? 'Switching to Landscape…' : 'Enter Landscape Fullscreen'}
-                </PalisadeButton>
+                </Button>
               ) : (
                 <Box
                   w="full"
@@ -267,7 +266,7 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
                 </Box>
               )}
 
-              <PalisadeButton
+              <Button
                 type="button"
                 variant="stone"
                 size="sm"
@@ -276,11 +275,11 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
                 onClick={() => setDismissedInPortrait(true)}
               >
                 Continue in Portrait
-              </PalisadeButton>
+              </Button>
             </Stack>
-          </PalisadePanel>
+          </Panel>
         </Flex>
-      </PalisadeBackdrop>
+      </Backdrop>
     </Flex>
   );
 }

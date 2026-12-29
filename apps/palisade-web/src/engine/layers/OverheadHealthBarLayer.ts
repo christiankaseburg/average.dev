@@ -5,12 +5,14 @@ import {
   type Vec3,
 } from '@average.dev/palisade-shared';
 import type { EngineEvent } from '../core/EngineActions';
+import type { RenderPoseRegistry } from '../core/RenderPoseRegistry';
 import type {
   SceneContext,
   SceneLayer,
   WorldRenderState,
   WorldStateKey,
 } from '../core/SceneLayer';
+import { CanvasLabelTextureCache } from '../utils/canvasLabelFactory';
 
 interface HealthBarTarget {
   id: string;
@@ -22,8 +24,8 @@ interface HealthBarTarget {
   hp: number;
   maxHp: number;
   alive: boolean;
-  isBoss?: boolean;
-  isCenterBase?: boolean;
+  isBoss: boolean;
+  isCenterBase: boolean;
   showLabel: boolean;
 }
 
@@ -32,13 +34,13 @@ interface HealthBarState {
   trailRatio: number;
   labelSprite: THREE.Sprite | null;
   labelMat: THREE.SpriteMaterial | null;
-  labelTexture: THREE.CanvasTexture | null;
   labelKey: string;
 }
 
 interface FloatingDamageEntry {
   sprite: THREE.Sprite;
   material: THREE.SpriteMaterial;
+  active: boolean;
   ageSeconds: number;
   durationSeconds: number;
   startY: number;
@@ -46,6 +48,7 @@ interface FloatingDamageEntry {
 
 const MAX_HEALTH_BARS = 256;
 const MAX_DAMAGE_TEXTURES = 64;
+const MAX_NAMEPLATE_TEXTURES = 64;
 const BAR_WIDTH = 1.02;
 const BAR_HEIGHT = 0.125;
 const BAR_OFFSET_Y = 1.62;
@@ -63,44 +66,6 @@ function resolveHpColor(ratio: number): THREE.Color {
   return HP_LOW_COLOR;
 }
 
-function createTextTexture(
-  text: string,
-  color: string,
-  fontSize = 36,
-  withPill = false
-): THREE.CanvasTexture | null {
-  if (typeof document === 'undefined') {
-    return null;
-  }
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 64;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) {
-    return null;
-  }
-  ctx.clearRect(0, 0, canvas.width, canvas.height);
-  ctx.font = `700 ${fontSize}px Inter, system-ui, sans-serif`;
-  if (withPill) {
-    const measured = Math.min(canvas.width - 28, Math.ceil(ctx.measureText(text).width) + 40);
-    const pillX = Math.round((canvas.width - measured) / 2);
-    ctx.fillStyle = 'rgba(20, 22, 26, 0.84)';
-    ctx.beginPath();
-    ctx.roundRect(pillX, 10, measured, canvas.height - 20, 18);
-    ctx.fill();
-  }
-  ctx.textAlign = 'center';
-  ctx.textBaseline = 'middle';
-  ctx.fillStyle = 'rgba(0, 0, 0, 0.78)';
-  ctx.fillText(text, canvas.width / 2 + 2, canvas.height / 2 + 2);
-  ctx.fillStyle = color;
-  ctx.fillText(text, canvas.width / 2, canvas.height / 2);
-
-  const texture = new THREE.CanvasTexture(canvas);
-  texture.needsUpdate = true;
-  return texture;
-}
-
 export interface OverheadHealthBarLayerOptions {
   getPlayerVisualPosition?: (sessionId: string) => Vec3 | null;
   getNpcVisualPosition?: (npcId: string) => Vec3 | null;
@@ -108,11 +73,11 @@ export interface OverheadHealthBarLayerOptions {
 
 /**
  * Renders crisp, z-fighting-free camera-facing health bars above OTHER players, NPCs,
- * the center Keep, and damaged structures.
- * - All background/trail/fill quads are batched into 3 `THREE.InstancedMesh` draws total.
- * - Text `Name · HP/MaxHP` labels are gated to remote players, bosses, the Keep, and
- *   hovered/selected structures (zero `CanvasTexture` overhead on regular mobs/walls).
- * - Floating damage popup textures are cached and reused across repeated damage values.
+ * the center Keep, and damaged structures:
+ * - Background/trail/fill quads are batched into 3 `THREE.InstancedMesh` draws total.
+ * - Static nameplate textures are LRU-cached and never regenerated when HP changes.
+ * - Floating damage sprites are pooled and recycled with zero per-hit allocations.
+ * - Idle frames (`renderCount === 0` twice) skip GPU buffer uploads entirely.
  */
 export class OverheadHealthBarLayer implements SceneLayer {
   readonly id = 'overhead-health-bars';
@@ -128,15 +93,18 @@ export class OverheadHealthBarLayer implements SceneLayer {
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
   private root: THREE.Group | null = null;
+  private poses: RenderPoseRegistry | undefined;
   private readonly getPlayerVisualPosition?: (sessionId: string) => Vec3 | null;
   private readonly getNpcVisualPosition?: (npcId: string) => Vec3 | null;
 
   private readonly barStates = new Map<string, HealthBarState>();
-  private readonly floatingNumbers: FloatingDamageEntry[] = [];
-  private readonly damageTextureCache = new Map<string, THREE.CanvasTexture>();
+  private readonly floatingPool: FloatingDamageEntry[] = [];
+  private readonly damageTextureCache = new CanvasLabelTextureCache(MAX_DAMAGE_TEXTURES);
+  private readonly nameplateTextureCache = new CanvasLabelTextureCache(MAX_NAMEPLATE_TEXTURES);
   private readonly activeIds = new Set<string>();
   private readonly targetsScratch: HealthBarTarget[] = [];
   private cachedStructureTargets: HealthBarTarget[] = [];
+  private lastRenderCount = 0;
 
   private bgGeo: THREE.PlaneGeometry | null = null;
   private fillGeo: THREE.PlaneGeometry | null = null;
@@ -158,9 +126,10 @@ export class OverheadHealthBarLayer implements SceneLayer {
     this.getNpcVisualPosition = options.getNpcVisualPosition;
   }
 
-  init({ scene, camera }: SceneContext): void {
+  init({ scene, camera, poses }: SceneContext): void {
     this.scene = scene;
     this.camera = camera;
+    this.poses = poses;
     const root = new THREE.Group();
     root.name = 'OverheadHealthBarLayer';
     this.root = root;
@@ -255,22 +224,28 @@ export class OverheadHealthBarLayer implements SceneLayer {
   onTick(dtSeconds: number, state: WorldRenderState): void {
     this.syncTargets(state, dtSeconds);
 
-    for (let i = this.floatingNumbers.length - 1; i >= 0; i -= 1) {
-      const pop = this.floatingNumbers[i];
+    for (let i = 0; i < this.floatingPool.length; i += 1) {
+      const pop = this.floatingPool[i];
+      if (!pop.active) {
+        continue;
+      }
       pop.ageSeconds += dtSeconds;
       const t = Math.min(1, pop.ageSeconds / pop.durationSeconds);
       pop.sprite.position.y = pop.startY + t * 0.85;
       pop.material.opacity = 1 - t * t;
       if (t >= 1) {
-        this.root?.remove(pop.sprite);
-        pop.material.dispose();
-        this.floatingNumbers.splice(i, 1);
+        pop.active = false;
+        pop.sprite.visible = false;
       }
     }
   }
 
   getBarCount(): number {
     return this.barStates.size;
+  }
+
+  getFloatingPoolSize(): number {
+    return this.floatingPool.length;
   }
 
   dispose(): void {
@@ -280,17 +255,16 @@ export class OverheadHealthBarLayer implements SceneLayer {
     this.barStates.clear();
     this.cachedStructureTargets = [];
     this.targetsScratch.length = 0;
+    this.lastRenderCount = 0;
 
-    for (const pop of this.floatingNumbers) {
+    for (const pop of this.floatingPool) {
       this.root?.remove(pop.sprite);
       pop.material.dispose();
     }
-    this.floatingNumbers.length = 0;
+    this.floatingPool.length = 0;
 
-    for (const tex of this.damageTextureCache.values()) {
-      tex.dispose();
-    }
-    this.damageTextureCache.clear();
+    this.damageTextureCache.dispose();
+    this.nameplateTextureCache.dispose();
 
     this.bgInstanced?.dispose();
     this.trailInstanced?.dispose();
@@ -313,33 +287,10 @@ export class OverheadHealthBarLayer implements SceneLayer {
     if (this.scene && this.root) {
       this.scene.remove(this.root);
     }
+    this.poses = undefined;
     this.root = null;
     this.camera = null;
     this.scene = null;
-  }
-
-  private getOrCreateDamageTexture(
-    damage: number,
-    color: string
-  ): THREE.CanvasTexture | null {
-    const key = `${damage}|${color}`;
-    const existing = this.damageTextureCache.get(key);
-    if (existing) {
-      return existing;
-    }
-    const texture = createTextTexture(`-${damage}`, color, 42, false);
-    if (!texture) {
-      return null;
-    }
-    if (this.damageTextureCache.size >= MAX_DAMAGE_TEXTURES) {
-      const oldestKey = this.damageTextureCache.keys().next().value;
-      if (oldestKey !== undefined) {
-        this.damageTextureCache.get(oldestKey)?.dispose();
-        this.damageTextureCache.delete(oldestKey);
-      }
-    }
-    this.damageTextureCache.set(key, texture);
-    return texture;
   }
 
   private spawnFloatingDamage(
@@ -352,26 +303,104 @@ export class OverheadHealthBarLayer implements SceneLayer {
     if (!this.root) {
       return;
     }
-    const texture = this.getOrCreateDamageTexture(damage, color);
+    const texture = this.damageTextureCache.getOrCreate(
+      `${damage}|${color}`,
+      `-${damage}`,
+      color,
+      42,
+      false
+    );
     if (!texture) {
       return;
     }
-    const material = new THREE.SpriteMaterial({
-      map: texture,
-      transparent: true,
-      depthTest: false,
-    });
-    const sprite = new THREE.Sprite(material);
-    sprite.position.set(x, startY, z);
-    sprite.scale.set(1.9, 0.28, 1);
-    this.root.add(sprite);
-    this.floatingNumbers.push({
-      sprite,
-      material,
-      ageSeconds: 0,
-      durationSeconds: 0.75,
-      startY,
-    });
+
+    let entry: FloatingDamageEntry | undefined;
+    for (let i = 0; i < this.floatingPool.length; i += 1) {
+      if (!this.floatingPool[i].active) {
+        entry = this.floatingPool[i];
+        break;
+      }
+    }
+
+    if (!entry) {
+      const material = new THREE.SpriteMaterial({
+        map: texture,
+        transparent: true,
+        depthTest: false,
+      });
+      const sprite = new THREE.Sprite(material);
+      sprite.scale.set(1.9, 0.28, 1);
+      this.root.add(sprite);
+      entry = {
+        sprite,
+        material,
+        active: true,
+        ageSeconds: 0,
+        durationSeconds: 0.75,
+        startY,
+      };
+      this.floatingPool.push(entry);
+    } else {
+      if (entry.material.map !== texture) {
+        entry.material.map = texture;
+        entry.material.needsUpdate = true;
+      }
+      entry.material.opacity = 1;
+      entry.active = true;
+      entry.ageSeconds = 0;
+      entry.startY = startY;
+      entry.sprite.visible = true;
+    }
+
+    entry.sprite.position.set(x, startY, z);
+  }
+
+  private writeTargetSlot(
+    index: number,
+    id: string,
+    kind: 'player' | 'npc' | 'structure',
+    name: string,
+    x: number,
+    y: number,
+    z: number,
+    hp: number,
+    maxHp: number,
+    alive: boolean,
+    isBoss: boolean,
+    isCenterBase: boolean,
+    showLabel: boolean
+  ): void {
+    let slot = this.targetsScratch[index];
+    if (!slot) {
+      slot = {
+        id,
+        kind,
+        name,
+        x,
+        y,
+        z,
+        hp,
+        maxHp,
+        alive,
+        isBoss,
+        isCenterBase,
+        showLabel,
+      };
+      this.targetsScratch[index] = slot;
+      return;
+    }
+    slot.id = id;
+    slot.kind = kind;
+    slot.name = name;
+    slot.x = x;
+    slot.y = y;
+    slot.z = z;
+    slot.hp = hp;
+    slot.maxHp = maxHp;
+    slot.alive = alive;
+    slot.isBoss = isBoss;
+    slot.isCenterBase = isCenterBase;
+    slot.showLabel = showLabel;
   }
 
   private rebuildCachedStructureTargets(state: WorldRenderState): void {
@@ -400,6 +429,7 @@ export class OverheadHealthBarLayer implements SceneLayer {
         hp,
         maxHp,
         alive: hp > 0,
+        isBoss: false,
         isCenterBase,
         showLabel: isCenterBase || isHighlighted,
       });
@@ -407,57 +437,86 @@ export class OverheadHealthBarLayer implements SceneLayer {
     this.cachedStructureTargets = next;
   }
 
-  private collectTargets(state: WorldRenderState): HealthBarTarget[] {
-    const out = this.targetsScratch;
-    out.length = 0;
+  private collectTargetCount(state: WorldRenderState): number {
+    let count = 0;
 
-    for (const player of state.players) {
+    for (let i = 0; i < state.players.length; i += 1) {
+      const player = state.players[i];
       if (player.isLocal) {
         continue;
       }
-      const visual = this.getPlayerVisualPosition?.(player.sessionId);
-      out.push({
-        id: player.sessionId,
-        kind: 'player',
-        name: player.name,
-        x: visual?.x ?? player.x,
-        y: (visual?.y ?? player.y) + BAR_OFFSET_Y,
-        z: visual?.z ?? player.z,
-        hp: player.hp ?? 100,
-        maxHp: Math.max(1, player.maxHp ?? 100),
-        alive: player.alive !== false,
-        showLabel: true,
-      });
+      const visual =
+        this.getPlayerVisualPosition?.(player.sessionId) ??
+        this.poses?.getPlayerVisualPosition(player.sessionId);
+      this.writeTargetSlot(
+        count,
+        player.sessionId,
+        'player',
+        player.name,
+        visual?.x ?? player.x,
+        (visual?.y ?? player.y) + BAR_OFFSET_Y,
+        visual?.z ?? player.z,
+        player.hp ?? 100,
+        Math.max(1, player.maxHp ?? 100),
+        player.alive !== false,
+        false,
+        false,
+        true
+      );
+      count += 1;
     }
 
-    for (const npc of state.npcs ?? []) {
+    const npcs = state.npcs ?? [];
+    for (let i = 0; i < npcs.length; i += 1) {
+      const npc = npcs[i];
       if (npc.role === 'defender' && npc.hp >= npc.maxHp) {
         continue;
       }
       const arch = npc.archetypeId ? getNpcArchetype(npc.archetypeId) : undefined;
       const height = arch?.hitHeight ?? 1.7;
-      const visual = this.getNpcVisualPosition?.(npc.id);
+      const visual =
+        this.getNpcVisualPosition?.(npc.id) ??
+        this.poses?.getNpcVisualPosition(npc.id);
       const isBoss = Boolean(npc.isBoss);
-      out.push({
-        id: npc.id,
-        kind: 'npc',
-        name: npc.name,
-        x: visual?.x ?? npc.x,
-        y: (visual?.y ?? npc.y) - 0.5 + height + 0.45,
-        z: visual?.z ?? npc.z,
-        hp: npc.hp,
-        maxHp: Math.max(1, npc.maxHp),
-        alive: npc.alive,
+      this.writeTargetSlot(
+        count,
+        npc.id,
+        'npc',
+        npc.name,
+        visual?.x ?? npc.x,
+        (visual?.y ?? npc.y) - 0.5 + height + 0.45,
+        visual?.z ?? npc.z,
+        npc.hp,
+        Math.max(1, npc.maxHp),
+        npc.alive,
         isBoss,
-        showLabel: isBoss,
-      });
+        false,
+        isBoss
+      );
+      count += 1;
     }
 
-    for (const structTarget of this.cachedStructureTargets) {
-      out.push(structTarget);
+    for (let i = 0; i < this.cachedStructureTargets.length; i += 1) {
+      const st = this.cachedStructureTargets[i];
+      this.writeTargetSlot(
+        count,
+        st.id,
+        st.kind,
+        st.name,
+        st.x,
+        st.y,
+        st.z,
+        st.hp,
+        st.maxHp,
+        st.alive,
+        st.isBoss,
+        st.isCenterBase,
+        st.showLabel
+      );
+      count += 1;
     }
 
-    return out;
+    return count;
   }
 
   private disposeBarLabel(bar: HealthBarState): void {
@@ -465,10 +524,9 @@ export class OverheadHealthBarLayer implements SceneLayer {
       this.root?.remove(bar.labelSprite);
       bar.labelSprite = null;
     }
+    // Nameplate textures are shared inside nameplateTextureCache and disposed together in dispose().
     bar.labelMat?.dispose();
     bar.labelMat = null;
-    bar.labelTexture?.dispose();
-    bar.labelTexture = null;
     bar.labelKey = '';
   }
 
@@ -482,7 +540,13 @@ export class OverheadHealthBarLayer implements SceneLayer {
       return;
     }
 
-    const targets = this.collectTargets(state);
+    const totalTargets = this.collectTargetCount(state);
+    const renderCount = Math.min(totalTargets, MAX_HEALTH_BARS);
+
+    if (renderCount === 0 && this.lastRenderCount === 0) {
+      return;
+    }
+
     this.activeIds.clear();
 
     if (this.camera) {
@@ -491,9 +555,8 @@ export class OverheadHealthBarLayer implements SceneLayer {
       this.scratchQuat.identity();
     }
 
-    const renderCount = Math.min(targets.length, MAX_HEALTH_BARS);
     for (let i = 0; i < renderCount; i += 1) {
-      const target = targets[i];
+      const target = this.targetsScratch[i];
       this.activeIds.add(target.id);
 
       let bar = this.barStates.get(target.id);
@@ -504,7 +567,6 @@ export class OverheadHealthBarLayer implements SceneLayer {
           trailRatio: ratio,
           labelSprite: null,
           labelMat: null,
-          labelTexture: null,
           labelKey: '',
         };
         this.barStates.set(target.id, bar);
@@ -570,11 +632,14 @@ export class OverheadHealthBarLayer implements SceneLayer {
     this.bgInstanced.count = renderCount;
     this.trailInstanced.count = renderCount;
     this.fillInstanced.count = renderCount;
-    this.bgInstanced.instanceMatrix.needsUpdate = true;
-    this.trailInstanced.instanceMatrix.needsUpdate = true;
-    this.fillInstanced.instanceMatrix.needsUpdate = true;
-    if (this.fillInstanced.instanceColor) {
-      this.fillInstanced.instanceColor.needsUpdate = true;
+    this.lastRenderCount = renderCount;
+    if (renderCount > 0) {
+      this.bgInstanced.instanceMatrix.needsUpdate = true;
+      this.trailInstanced.instanceMatrix.needsUpdate = true;
+      this.fillInstanced.instanceMatrix.needsUpdate = true;
+      if (this.fillInstanced.instanceColor) {
+        this.fillInstanced.instanceColor.needsUpdate = true;
+      }
     }
 
     for (const [id, bar] of this.barStates) {
@@ -605,21 +670,24 @@ export class OverheadHealthBarLayer implements SceneLayer {
       this.root.add(labelSprite);
     }
 
-    const labelKey = `${target.name}|${Math.round(target.hp)}|${target.alive}|${target.isBoss ? 1 : 0}|${target.isCenterBase ? 1 : 0}`;
+    // Static nameplate keyed without live HP so damage hits never regenerate CanvasTextures.
+    const labelKey = `${target.name}|${target.alive ? 1 : 0}|${target.isBoss ? 1 : 0}|${target.isCenterBase ? 1 : 0}`;
     if (labelKey !== bar.labelKey) {
       const prefix = target.isBoss ? '★ ' : '';
-      const text = target.alive
-        ? `${prefix}${target.name} · ${Math.round(target.hp)}/${Math.round(target.maxHp)}`
-        : `${target.name} (Downed)`;
+      const text = target.alive ? `${prefix}${target.name}` : `${target.name} (Downed)`;
       const labelColor = !target.alive
         ? '#fca5a5'
         : target.isBoss || target.isCenterBase
           ? '#fbbf24'
           : '#f4efe6';
-      const nextTex = createTextTexture(text, labelColor, 26, true);
-      if (nextTex) {
-        bar.labelTexture?.dispose();
-        bar.labelTexture = nextTex;
+      const nextTex = this.nameplateTextureCache.getOrCreate(
+        labelKey,
+        text,
+        labelColor,
+        26,
+        true
+      );
+      if (nextTex && bar.labelMat.map !== nextTex) {
         bar.labelMat.map = nextTex;
         bar.labelMat.needsUpdate = true;
       }

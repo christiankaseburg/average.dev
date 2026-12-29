@@ -4,9 +4,8 @@ import type { ReactNode } from 'react';
 import {
   PLAYGROUND_STRUCTURES,
   type StructureDefinition,
-  type StudioToolDefinition,
-  type StudioToolId,
 } from '@average.dev/palisade-shared';
+import type { StudioToolDefinition, StudioToolId } from './types';
 import { ViewportHud } from '../../../components/scene/ViewportHud';
 import type { UsePerformanceDebugResult } from '../../../components/scene/usePerformanceDebug';
 import type {

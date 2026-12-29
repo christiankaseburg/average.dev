@@ -6,15 +6,19 @@ import {
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { clone as cloneSkinned } from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { disposeObject3DResources } from '../engine/utils/threeUtils';
 import { applyModelOverrides, disposeOwnedMaterials } from './modelOverrides';
 import type {
   AssetManifest,
   AssetPreloadSnapshot,
+  AssetPreloadStatus,
   FetchLike,
   InstantiatedModelAsset,
   LoadedModelAsset,
   ParseGlbLike,
 } from './AssetTypes';
+
+const PRELOAD_CONCURRENCY = 5;
 
 export function resolveModelsBasePath(raw?: string): string {
   const trimmed = raw?.trim() ?? '';
@@ -138,6 +142,16 @@ function disposeClonedSkeletons(root: THREE.Object3D): void {
   }
 }
 
+function detectSkinnedMesh(root: THREE.Object3D): boolean {
+  let found = false;
+  root.traverse((child) => {
+    if (!found && child instanceof THREE.SkinnedMesh) {
+      found = true;
+    }
+  });
+  return found;
+}
+
 const GLB_MAGIC = 0x46546c67;
 const GLB_CHUNK_JSON = 0x4e4f534a;
 const TEXTURE_SLOTS = [
@@ -149,6 +163,11 @@ const TEXTURE_SLOTS = [
   'emissiveMap',
 ] as const;
 
+interface GlbImageHashes {
+  byName: Map<string, string>;
+  byIndex: string[];
+}
+
 function fnv1aHex(bytes: Uint8Array): string {
   let hash = 0x811c9dc5;
   for (let i = 0; i < bytes.length; i += 1) {
@@ -158,18 +177,19 @@ function fnv1aHex(bytes: Uint8Array): string {
   return `${(hash >>> 0).toString(16)}_${bytes.length}`;
 }
 
-function extractGlbImageHashes(buffer: ArrayBuffer): Map<string, string> {
-  const result = new Map<string, string>();
+function extractGlbImageHashes(buffer: ArrayBuffer): GlbImageHashes {
+  const byName = new Map<string, string>();
+  const byIndex: string[] = [];
   if (buffer.byteLength < 20) {
-    return result;
+    return { byName, byIndex };
   }
   const view = new DataView(buffer);
   if (view.getUint32(0, true) !== GLB_MAGIC) {
-    return result;
+    return { byName, byIndex };
   }
   const jsonLength = view.getUint32(12, true);
   if (view.getUint32(16, true) !== GLB_CHUNK_JSON || 20 + jsonLength > buffer.byteLength) {
-    return result;
+    return { byName, byIndex };
   }
   const jsonBytes = new Uint8Array(buffer, 20, jsonLength);
   let gltf: {
@@ -179,11 +199,11 @@ function extractGlbImageHashes(buffer: ArrayBuffer): Map<string, string> {
   try {
     gltf = JSON.parse(new TextDecoder().decode(jsonBytes)) as typeof gltf;
   } catch {
-    return result;
+    return { byName, byIndex };
   }
   const binHeaderOffset = 20 + jsonLength;
   if (binHeaderOffset + 8 > buffer.byteLength) {
-    return result;
+    return { byName, byIndex };
   }
   const binStart = binHeaderOffset + 8;
   const images = gltf.images ?? [];
@@ -191,32 +211,38 @@ function extractGlbImageHashes(buffer: ArrayBuffer): Map<string, string> {
   for (let i = 0; i < images.length; i += 1) {
     const img = images[i];
     if (img.bufferView === undefined) {
+      byIndex.push('');
       continue;
     }
     const bv = bufferViews[img.bufferView];
     if (!bv || typeof bv.byteLength !== 'number') {
+      byIndex.push('');
       continue;
     }
     const start = binStart + (bv.byteOffset ?? 0);
     if (start + bv.byteLength > buffer.byteLength) {
+      byIndex.push('');
       continue;
     }
+    const hash = fnv1aHex(new Uint8Array(buffer, start, bv.byteLength));
+    byIndex.push(hash);
     const keyName = img.name || `Image_${i}`;
-    result.set(keyName, fnv1aHex(new Uint8Array(buffer, start, bv.byteLength)));
+    byName.set(keyName, hash);
   }
-  return result;
+  return { byName, byIndex };
 }
 
 function deduplicateParsedTextures(
   scene: THREE.Object3D,
-  imageHashes: ReadonlyMap<string, string>,
+  imageHashes: GlbImageHashes,
   cache: Map<string, THREE.Texture>
 ): void {
-  if (imageHashes.size === 0) {
+  if (imageHashes.byIndex.length === 0) {
     return;
   }
   const disposed = new Set<THREE.Texture>();
   const checkedMaterials = new Set<THREE.Material>();
+  let unnamedFallbackIndex = 0;
 
   scene.traverse((child) => {
     if (!(child instanceof THREE.Mesh)) {
@@ -231,10 +257,22 @@ function deduplicateParsedTextures(
       const record = mat as unknown as Record<string, THREE.Texture | null | undefined>;
       for (const slot of TEXTURE_SLOTS) {
         const tex = record[slot];
-        if (!tex || !tex.name) {
+        if (!tex) {
           continue;
         }
-        const hash = imageHashes.get(tex.name);
+        let hash: string | undefined;
+        if (tex.name) {
+          hash = imageHashes.byName.get(tex.name);
+        } else if (imageHashes.byIndex.length === 1) {
+          hash = imageHashes.byIndex[0] || undefined;
+        } else {
+          const udIndex =
+            typeof tex.userData?.gltfImageIndex === 'number'
+              ? tex.userData.gltfImageIndex
+              : unnamedFallbackIndex;
+          hash = imageHashes.byIndex[udIndex] || undefined;
+          unnamedFallbackIndex += 1;
+        }
         if (!hash) {
           continue;
         }
@@ -270,37 +308,63 @@ function createInitialSnapshot(): AssetPreloadSnapshot {
   };
 }
 
-export interface PalisadeAssetManagerOptions {
+function snapshotsEqual(a: AssetPreloadSnapshot, b: AssetPreloadSnapshot): boolean {
+  return (
+    a.status === b.status &&
+    a.loadedCount === b.loadedCount &&
+    a.totalCount === b.totalCount &&
+    a.progressPercent === b.progressPercent &&
+    a.currentAssetLabel === b.currentAssetLabel &&
+    a.error === b.error
+  );
+}
+
+interface InFlightAssetEntry {
+  promise: Promise<LoadedModelAsset>;
+  progressListeners: Set<(fraction: number) => void>;
+}
+
+export interface AssetManagerOptions {
   basePath?: string;
   fetchImpl?: FetchLike;
   parseGlbImpl?: ParseGlbLike;
+  preloadConcurrency?: number;
 }
 
 /**
  * Pure Three.js asset manager decoupled from React and Colyseus.
- * Handles manifest loading, streaming byte-progress preloading, Meshopt GLB parsing,
- * caching by logical asset key, and SkeletonUtils-safe cloning for characters/NPCs/items/structures.
+ * Handles manifest loading, bounded-parallel streaming byte-progress preloading,
+ * scoped progress snapshots, Meshopt GLB parsing, caching by logical asset key,
+ * and fast cloning for non-skinned static meshes vs SkeletonUtils for skinned rigs.
  */
-export class PalisadeAssetManager {
+export class AssetManager {
   private readonly basePath: string;
   private readonly fetchImpl: FetchLike;
   private readonly customParseGlb: ParseGlbLike | null;
+  private readonly preloadConcurrency: number;
 
   private loader: GLTFLoader | null = null;
   private manifest: AssetManifest | null = null;
   private manifestPromise: Promise<AssetManifest> | null = null;
-  private preloadPromise: Promise<AssetPreloadSnapshot> | null = null;
-  private preloadSignature = '';
+  private readonly activePreloads = new Map<string, Promise<AssetPreloadSnapshot>>();
   private readonly assetCache = new Map<string, LoadedModelAsset>();
   private readonly sharedTextureCache = new Map<string, THREE.Texture>();
-  private readonly inFlightAssets = new Map<string, Promise<LoadedModelAsset>>();
+  private readonly inFlightAssets = new Map<string, InFlightAssetEntry>();
+  private readonly keyProgress = new Map<string, number>();
+  private readonly keyErrors = new Map<string, string>();
+  private readonly startedScopes = new Set<string>();
+  private readonly scopedSnapshots = new Map<string, AssetPreloadSnapshot>();
   private readonly listeners = new Set<() => void>();
   private preloadSnapshot: AssetPreloadSnapshot = createInitialSnapshot();
 
-  constructor(options: PalisadeAssetManagerOptions = {}) {
+  constructor(options: AssetManagerOptions = {}) {
     this.basePath = resolveModelsBasePath(options.basePath ?? getEnvModelsBaseUrl());
     this.fetchImpl = options.fetchImpl ?? ((input, init) => fetch(input, init));
     this.customParseGlb = options.parseGlbImpl ?? null;
+    this.preloadConcurrency = Math.max(
+      1,
+      Math.floor(options.preloadConcurrency ?? PRELOAD_CONCURRENCY)
+    );
   }
 
   subscribe(listener: () => void): () => void {
@@ -312,6 +376,85 @@ export class PalisadeAssetManager {
 
   getPreloadSnapshot(): AssetPreloadSnapshot {
     return this.preloadSnapshot;
+  }
+
+  /**
+   * Returns a referentially stable snapshot scoped strictly to `keys` so concurrent
+   * preloaders on different views never clobber each other's loading UI.
+   */
+  getScopedPreloadSnapshot(keys: readonly string[]): AssetPreloadSnapshot {
+    const uniqueKeys = Array.from(new Set(keys));
+    const scopeKey = uniqueKeys.join('|');
+    const totalCount = uniqueKeys.length;
+
+    let next: AssetPreloadSnapshot;
+    if (totalCount === 0) {
+      next = {
+        status: 'ready',
+        loadedCount: 0,
+        totalCount: 0,
+        progressPercent: 100,
+        currentAssetLabel: '',
+        error: null,
+      };
+    } else {
+      let loadedCount = 0;
+      let progressSum = 0;
+      let firstError: string | null = null;
+      let currentLabel = '';
+      let anyInFlight = false;
+
+      for (const key of uniqueKeys) {
+        if (this.assetCache.has(key)) {
+          loadedCount += 1;
+          progressSum += 1;
+          continue;
+        }
+        if (!firstError && this.keyErrors.has(key)) {
+          firstError = this.keyErrors.get(key) ?? null;
+        }
+        if (this.inFlightAssets.has(key)) {
+          anyInFlight = true;
+          if (!currentLabel) {
+            currentLabel = resolveLabel(key);
+          }
+        }
+        progressSum += this.keyProgress.get(key) ?? 0;
+      }
+
+      const progressPercent = Math.max(
+        0,
+        Math.min(100, Math.round((progressSum / totalCount) * 100))
+      );
+      let status: AssetPreloadStatus = 'idle';
+      if (loadedCount === totalCount) {
+        status = 'ready';
+      } else if (firstError && !anyInFlight && !this.activePreloads.has(scopeKey)) {
+        status = 'error';
+      } else if (
+        anyInFlight ||
+        this.activePreloads.has(scopeKey) ||
+        this.startedScopes.has(scopeKey)
+      ) {
+        status = 'loading';
+      }
+
+      next = {
+        status,
+        loadedCount,
+        totalCount,
+        progressPercent: status === 'ready' ? 100 : progressPercent,
+        currentAssetLabel: status === 'loading' ? currentLabel : '',
+        error: status === 'error' ? firstError : null,
+      };
+    }
+
+    const prev = this.scopedSnapshots.get(scopeKey);
+    if (prev && snapshotsEqual(prev, next)) {
+      return prev;
+    }
+    this.scopedSnapshots.set(scopeKey, next);
+    return next;
   }
 
   getLoadedAsset(key: string): LoadedModelAsset | null {
@@ -347,14 +490,35 @@ export class PalisadeAssetManager {
 
     const existing = this.inFlightAssets.get(key);
     if (existing) {
-      return existing;
+      if (onProgress) {
+        existing.progressListeners.add(onProgress);
+        const currentFraction = this.keyProgress.get(key);
+        if (currentFraction !== undefined && currentFraction > 0) {
+          onProgress(currentFraction);
+        }
+      }
+      return existing.promise;
     }
 
-    const promise = this.fetchAndCacheAsset(key, onProgress).finally(() => {
-      this.inFlightAssets.delete(key);
-    });
-    this.inFlightAssets.set(key, promise);
-    return promise;
+    const progressListeners = new Set<(fraction: number) => void>();
+    if (onProgress) {
+      progressListeners.add(onProgress);
+    }
+
+    const entry: InFlightAssetEntry = {
+      progressListeners,
+      promise: this.fetchAndCacheAsset(key, (fraction) => {
+        this.keyProgress.set(key, fraction);
+        for (const listener of entry.progressListeners) {
+          listener(fraction);
+        }
+      }).finally(() => {
+        this.inFlightAssets.delete(key);
+        entry.progressListeners.clear();
+      }),
+    };
+    this.inFlightAssets.set(key, entry);
+    return entry.promise;
   }
 
   async preload(keys: readonly string[]): Promise<AssetPreloadSnapshot> {
@@ -372,45 +536,41 @@ export class PalisadeAssetManager {
       return this.preloadSnapshot;
     }
 
-    if (uniqueKeys.every((key) => this.assetCache.has(key))) {
-      this.updateSnapshot({
-        status: 'ready',
-        loadedCount: totalCount,
-        totalCount,
-        progressPercent: 100,
-        currentAssetLabel: '',
-        error: null,
-      });
-      return this.preloadSnapshot;
-    }
-
     const signature = uniqueKeys.join('|');
-    if (this.preloadPromise && this.preloadSignature === signature) {
-      return this.preloadPromise;
+    if (uniqueKeys.every((key) => this.assetCache.has(key))) {
+      const ready = this.getScopedPreloadSnapshot(uniqueKeys);
+      this.updateSnapshot(ready);
+      return ready;
     }
 
-    this.preloadSignature = signature;
-    const run = this.executePreload(uniqueKeys).finally(() => {
-      if (this.preloadSignature === signature) {
-        this.preloadPromise = null;
-      }
-    });
-    this.preloadPromise = run;
+    const existing = this.activePreloads.get(signature);
+    if (existing) {
+      return existing;
+    }
+
+    const run = this.executePreload(uniqueKeys, signature);
+    this.activePreloads.set(signature, run);
     return run;
   }
 
   async retryPreload(keys: readonly string[]): Promise<AssetPreloadSnapshot> {
-    this.preloadPromise = null;
-    this.preloadSignature = '';
+    const uniqueKeys = Array.from(new Set(keys));
+    const signature = uniqueKeys.join('|');
+    this.activePreloads.delete(signature);
     this.manifestPromise = null;
-    return this.preload(keys);
+    for (const key of uniqueKeys) {
+      this.keyErrors.delete(key);
+      if (!this.assetCache.has(key)) {
+        this.keyProgress.delete(key);
+      }
+    }
+    return this.preload(uniqueKeys);
   }
 
   /**
    * Creates an independent instance of a cached model asset.
-   * Uses SkeletonUtils.clone so skinned rigs keep independent skeletons.
-   * When `overrides` is supplied, matched materials are cloned and tinted
-   * per instance without mutating the cached template.
+   * Uses SkeletonUtils.clone only when the asset contains a SkinnedMesh; static
+   * rigid meshes use the much faster native Object3D.clone(true).
    */
   instantiateAsset(
     key: string,
@@ -421,8 +581,12 @@ export class PalisadeAssetManager {
       return null;
     }
 
-    const cloned = cloneSkinned(asset.scene);
-    consolidateClonedSkeletons(cloned);
+    const cloned = asset.hasSkinnedMesh
+      ? cloneSkinned(asset.scene)
+      : asset.scene.clone(true);
+    if (asset.hasSkinnedMesh) {
+      consolidateClonedSkeletons(cloned);
+    }
     cloned.traverse((child) => {
       if (child instanceof THREE.Mesh) {
         child.castShadow = true;
@@ -447,7 +611,9 @@ export class PalisadeAssetManager {
       boundingBox: asset.boundingBox.clone(),
       bytes: asset.bytes,
       dispose: () => {
-        disposeClonedSkeletons(cloned);
+        if (asset.hasSkinnedMesh) {
+          disposeClonedSkeletons(cloned);
+        }
         disposeOwnedMaterials(cloned);
         root.remove(cloned);
       },
@@ -455,93 +621,129 @@ export class PalisadeAssetManager {
   }
 
   reset(): void {
+    for (const asset of this.assetCache.values()) {
+      disposeObject3DResources(asset.scene);
+      if (asset.hasSkinnedMesh) {
+        asset.scene.traverse((obj) => {
+          if (obj instanceof THREE.SkinnedMesh && obj.skeleton) {
+            obj.skeleton.dispose();
+          }
+        });
+      }
+    }
+    for (const texture of this.sharedTextureCache.values()) {
+      texture.dispose();
+    }
     this.manifest = null;
     this.manifestPromise = null;
-    this.preloadPromise = null;
-    this.preloadSignature = '';
+    this.activePreloads.clear();
     this.assetCache.clear();
     this.sharedTextureCache.clear();
     this.inFlightAssets.clear();
+    this.keyProgress.clear();
+    this.keyErrors.clear();
+    this.startedScopes.clear();
+    this.scopedSnapshots.clear();
     this.updateSnapshot(createInitialSnapshot());
   }
 
-  private async executePreload(uniqueKeys: readonly string[]): Promise<AssetPreloadSnapshot> {
+  private async executePreload(
+    uniqueKeys: readonly string[],
+    signature: string
+  ): Promise<AssetPreloadSnapshot> {
     const totalCount = uniqueKeys.length;
-    let loadedCount = uniqueKeys.filter((key) => this.assetCache.has(key)).length;
+    const toLoad: string[] = [];
+    for (const key of uniqueKeys) {
+      if (!this.assetCache.has(key)) {
+        this.keyErrors.delete(key);
+        toLoad.push(key);
+      }
+    }
 
-    this.updateSnapshot({
-      status: 'loading',
-      loadedCount,
-      totalCount,
-      progressPercent: Math.round((loadedCount / totalCount) * 100),
-      currentAssetLabel: '',
-      error: null,
-    });
+    this.startedScopes.add(signature);
+    this.updateSnapshot(this.getScopedPreloadSnapshot(uniqueKeys));
 
     try {
       await this.loadManifest();
 
-      for (const key of uniqueKeys) {
-        if (this.assetCache.has(key)) {
-          continue;
+      let cursor = 0;
+      let firstError: unknown = null;
+
+      const worker = async (): Promise<void> => {
+        while (cursor < toLoad.length && firstError === null) {
+          const idx = cursor;
+          cursor += 1;
+          const key = toLoad[idx];
+          if (this.assetCache.has(key)) {
+            continue;
+          }
+          try {
+            this.updateSnapshot(this.getScopedPreloadSnapshot(uniqueKeys));
+            await this.loadAsset(key, () => {
+              this.updateSnapshot(this.getScopedPreloadSnapshot(uniqueKeys));
+            });
+            this.updateSnapshot(this.getScopedPreloadSnapshot(uniqueKeys));
+          } catch (err: unknown) {
+            const msg =
+              err instanceof Error ? err.message : 'Unable to load 3D game assets.';
+            this.keyErrors.set(key, msg);
+            if (firstError === null) {
+              firstError = err;
+            }
+          }
         }
-        const label = resolveLabel(key);
-        const completedBefore = loadedCount;
+      };
 
+      const workerCount = Math.min(this.preloadConcurrency, toLoad.length);
+      await Promise.all(Array.from({ length: workerCount }, () => worker()));
+
+      if (firstError !== null) {
+        const message =
+          firstError instanceof Error
+            ? firstError.message
+            : 'Unable to load 3D game assets.';
         this.updateSnapshot({
-          status: 'loading',
-          loadedCount: completedBefore,
+          status: 'error',
+          loadedCount: uniqueKeys.filter((k) => this.assetCache.has(k)).length,
           totalCount,
-          progressPercent: Math.round((completedBefore / totalCount) * 100),
-          currentAssetLabel: label,
-          error: null,
+          progressPercent: this.getScopedPreloadSnapshot(uniqueKeys).progressPercent,
+          currentAssetLabel: '',
+          error: message,
         });
-
-        await this.loadAsset(key, (fraction) => {
-          const pct = Math.round(((completedBefore + fraction) / totalCount) * 100);
-          this.updateSnapshot({
-            status: 'loading',
-            loadedCount: completedBefore,
-            totalCount,
-            progressPercent: Math.max(0, Math.min(100, pct)),
-            currentAssetLabel: label,
-            error: null,
-          });
-        });
-
-        loadedCount += 1;
+      } else {
         this.updateSnapshot({
-          status: 'loading',
-          loadedCount,
+          status: 'ready',
+          loadedCount: totalCount,
           totalCount,
-          progressPercent: Math.round((loadedCount / totalCount) * 100),
-          currentAssetLabel: label,
+          progressPercent: 100,
+          currentAssetLabel: '',
           error: null,
         });
       }
-
-      this.updateSnapshot({
-        status: 'ready',
-        loadedCount: totalCount,
-        totalCount,
-        progressPercent: 100,
-        currentAssetLabel: '',
-        error: null,
-      });
     } catch (err: unknown) {
       const message =
         err instanceof Error ? err.message : 'Unable to load 3D game assets.';
+      for (const key of toLoad) {
+        if (!this.assetCache.has(key)) {
+          this.keyErrors.set(key, message);
+        }
+      }
       this.updateSnapshot({
         status: 'error',
-        loadedCount,
+        loadedCount: uniqueKeys.filter((k) => this.assetCache.has(k)).length,
         totalCount,
-        progressPercent: Math.round((loadedCount / totalCount) * 100),
+        progressPercent: this.getScopedPreloadSnapshot(uniqueKeys).progressPercent,
         currentAssetLabel: '',
         error: message,
       });
+    } finally {
+      this.activePreloads.delete(signature);
+      this.startedScopes.delete(signature);
     }
 
-    return this.preloadSnapshot;
+    const finalSnapshot = this.getScopedPreloadSnapshot(uniqueKeys);
+    this.notify();
+    return finalSnapshot;
   }
 
   private async fetchManifest(): Promise<AssetManifest> {
@@ -591,9 +793,12 @@ export class PalisadeAssetManager {
       animations: parsed.animations,
       clipNames: parsed.animations.map((clip) => clip.name),
       boundingBox,
+      hasSkinnedMesh: detectSkinnedMesh(parsed.scene),
       bytes: entry.bytes,
     };
 
+    this.keyProgress.set(key, 1);
+    this.keyErrors.delete(key);
     this.assetCache.set(key, asset);
     this.notify();
     return asset;
@@ -624,15 +829,7 @@ export class PalisadeAssetManager {
   }
 
   private updateSnapshot(next: AssetPreloadSnapshot): void {
-    const prev = this.preloadSnapshot;
-    if (
-      prev.status === next.status &&
-      prev.loadedCount === next.loadedCount &&
-      prev.totalCount === next.totalCount &&
-      prev.progressPercent === next.progressPercent &&
-      prev.currentAssetLabel === next.currentAssetLabel &&
-      prev.error === next.error
-    ) {
+    if (snapshotsEqual(this.preloadSnapshot, next)) {
       return;
     }
     this.preloadSnapshot = next;
@@ -646,4 +843,4 @@ export class PalisadeAssetManager {
   }
 }
 
-export const assetManager = new PalisadeAssetManager();
+export const assetManager = new AssetManager();

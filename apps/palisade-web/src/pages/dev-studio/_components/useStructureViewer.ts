@@ -1,7 +1,6 @@
 import * as THREE from 'three';
 import {
   ALL_STRUCTURES,
-  DEFAULT_CHARACTER_ASSET_KEY,
   getAssetDefinition,
   isAutoTilingWallDefinition,
   type AssetDefinition,
@@ -11,8 +10,10 @@ import {
   type WallShapeKind,
 } from '@average.dev/palisade-shared';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { assetManager, type PalisadeAssetManager } from '../../../assets/AssetManager';
+import { assetManager, type AssetManager } from '../../../assets/AssetManager';
 import type { InstantiatedModelAsset } from '../../../assets/AssetTypes';
+import type { ModelViewerStatus } from '../../../components/preview/useModelViewer';
+import { useScaleReference } from '../../../components/preview/useScaleReference';
 import type { AnimationClipSummary } from '../../../engine/animation/ModelAnimationController';
 import {
   createSolidStructureGroup,
@@ -23,12 +24,7 @@ import type {
   ModelMetadata,
   ModelPreviewEngine,
 } from '../../../engine/preview/ModelPreviewEngine';
-import {
-  ScaleReferencePlugin,
-  type MeasuredBoundsSize,
-  type ScaleReferenceMode,
-} from '../../../engine/preview/ScaleReferencePlugin';
-import type { ModelViewerStatus } from './model-viewer/useModelViewer';
+import type { ScaleReferenceMode } from '../../../engine/preview/ScaleReferencePlugin';
 
 export interface WallShapeOption {
   shape: WallShapeKind;
@@ -60,7 +56,7 @@ export interface UseStructureViewerOptions {
   structures?: readonly StructureDefinition[];
   initialStructureId?: string;
   initialScaleReferenceMode?: ScaleReferenceMode;
-  manager?: PalisadeAssetManager;
+  manager?: AssetManager;
 }
 
 /**
@@ -153,7 +149,7 @@ function wrapObjectAsAsset(
 function resolveModularWallBytes(
   def: StructureDefinition,
   wallShape: WallShapeKind,
-  manager: PalisadeAssetManager
+  manager: AssetManager
 ): number | undefined {
   const keys = def.wallAssetKeys;
   if (!keys) {
@@ -183,7 +179,7 @@ function resolveModularWallBytes(
 export function instantiateStructurePreview(
   def: StructureDefinition,
   wallShape: WallShapeKind,
-  manager: PalisadeAssetManager
+  manager: AssetManager
 ): InstantiatedModelAsset {
   const wallProfile = isAutoTilingWallDefinition(def)
     ? createPreviewWallProfile(wallShape)
@@ -241,11 +237,18 @@ export function useStructureViewer({
   const defaultId = initialStructureId ?? structures[0]?.id ?? '';
   const [selectedStructureId, setSelectedStructureId] = useState(defaultId);
   const [wallShape, setWallShape] = useState<WallShapeKind>('isolated');
-  const [scaleReferenceMode, setScaleReferenceMode] = useState<ScaleReferenceMode>(
-    initialScaleReferenceMode
-  );
-  const [measuredDimensions, setMeasuredDimensions] =
-    useState<MeasuredBoundsSize | null>(null);
+  const {
+    scaleReferenceMode,
+    setScaleReferenceMode,
+    measuredDimensions,
+    setMeasuredDimensions,
+    pluginRef: scalePluginRef,
+    createPlugin: createScalePlugin,
+  } = useScaleReference({
+    initialMode: initialScaleReferenceMode,
+    footprint: { widthCells: 1, depthCells: 1 },
+    manager,
+  });
   const [status, setStatus] = useState<ModelViewerStatus>('ready');
   const [error, setError] = useState('');
   const [availableClips, setAvailableClips] = useState<AnimationClipSummary[]>([]);
@@ -257,7 +260,6 @@ export function useStructureViewer({
   const [engine, setEngine] = useState<ModelPreviewEngine | null>(null);
 
   const engineRef = useRef<ModelPreviewEngine | null>(null);
-  const scalePluginRef = useRef<ScaleReferencePlugin | null>(null);
   const isLoopingRef = useRef(isLooping);
   isLoopingRef.current = isLooping;
 
@@ -288,28 +290,9 @@ export function useStructureViewer({
       scalePluginRef.current = null;
       return;
     }
-    const plugin = new ScaleReferencePlugin({
-      mode: scaleReferenceMode,
-      footprint: selectedStructure?.gridFootprint ?? { widthCells: 1, depthCells: 1 },
-      instantiateAsset: (key) => manager.instantiateAsset(key),
-      onBoundsMeasured: (nextSize) => {
-        setMeasuredDimensions((prev) => {
-          if (!nextSize) {
-            return prev === null ? prev : null;
-          }
-          if (
-            prev &&
-            Math.abs(prev.width - nextSize.width) < 0.001 &&
-            Math.abs(prev.height - nextSize.height) < 0.001 &&
-            Math.abs(prev.depth - nextSize.depth) < 0.001
-          ) {
-            return prev;
-          }
-          return nextSize;
-        });
-      },
-    });
-    scalePluginRef.current = plugin;
+    const plugin = createScalePlugin(
+      selectedStructure?.gridFootprint ?? { widthCells: 1, depthCells: 1 }
+    );
     engine.setPreviewPlugin?.(plugin);
     return () => {
       if (scalePluginRef.current === plugin) {
@@ -322,33 +305,10 @@ export function useStructureViewer({
   }, [engine, manager]);
 
   useEffect(() => {
-    scalePluginRef.current?.setMode(scaleReferenceMode);
-  }, [scaleReferenceMode]);
-
-  useEffect(() => {
     if (selectedStructure) {
       scalePluginRef.current?.setFootprint(selectedStructure.gridFootprint);
     }
-  }, [selectedStructure]);
-
-  useEffect(() => {
-    if (!engine || scaleReferenceMode === 'off' || scaleReferenceMode === 'ruler') {
-      return;
-    }
-    const neededKeys =
-      scaleReferenceMode === 'hero_and_fence'
-        ? [DEFAULT_CHARACTER_ASSET_KEY, 'wood_wall_straight']
-        : [DEFAULT_CHARACTER_ASSET_KEY];
-    let cancelled = false;
-    void Promise.allSettled(neededKeys.map((key) => manager.loadAsset(key))).then(() => {
-      if (!cancelled) {
-        scalePluginRef.current?.refreshReferences();
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [engine, manager, scaleReferenceMode]);
+  }, [scalePluginRef, selectedStructure]);
 
   useEffect(() => {
     if (!engine) {

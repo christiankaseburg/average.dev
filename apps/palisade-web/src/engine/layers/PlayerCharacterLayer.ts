@@ -6,12 +6,13 @@ import {
   getAssetDefinition,
   getCombatAttackStep,
   getCombatWeaponProfile,
-  normalizeYaw,
   resolveSlotMaterialColors,
+  resolveWeaponDefinition,
   type CombatAttackStep,
   type ModelInstanceOverrides,
   type PlayerAction,
   type Vec3,
+  type WeaponId,
   type WeaponStyle,
 } from '@average.dev/palisade-shared';
 import { assetManager } from '../../assets/AssetManager';
@@ -20,14 +21,11 @@ import {
   serializeModelOverrides,
 } from '../../assets/modelOverrides';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
-import {
-  getCharacterPreferences,
-  getSavedCharacterOverrides,
-  type CharacterPreferences,
-} from '../../preferences/characterPreferencesStore';
 import { ModelAnimationController } from '../animation/ModelAnimationController';
 import { CharacterEquipmentController } from '../character/CharacterEquipmentController';
+import { dampAngle, findRigNode } from '../utils/threeUtils';
 import type { EngineEvent } from '../core/EngineActions';
+import type { RenderPoseRegistry } from '../core/RenderPoseRegistry';
 import type {
   RenderPlayerCharacter,
   SceneContext,
@@ -40,7 +38,10 @@ interface PlayerCharacterEntry {
   overridesSignature: string;
   cachedSkinTone: string | undefined;
   cachedSubligaculumColor: string | undefined;
-  cachedLocalPrefsRef: CharacterPreferences | null;
+  cachedLocalPrefsRef: unknown;
+  cachedRingColor: string;
+  cachedRingIsLocal: boolean;
+  ownedEmissiveMaterials: THREE.MeshStandardMaterial[];
   group: THREE.Group;
   modelInstance: InstantiatedModelAsset;
   equipmentController: CharacterEquipmentController;
@@ -57,13 +58,22 @@ interface PlayerCharacterEntry {
   targetRotationY: number;
   action: PlayerAction;
   weaponStyle: WeaponStyle;
+  weaponId: WeaponId;
   equippedWeaponSynced: boolean;
+  cachedHairAssetKey: string | null;
+  cachedFacialHairAssetKey: string | null;
+  equippedCosmeticsSynced: boolean;
   activeAttackStyle: WeaponStyle | null;
   activeComboStep: 1 | 2 | null;
   bufferedCombo: boolean;
   hitFlashSeconds: number;
   wasHitFlashing: boolean;
   downedBlend: number;
+}
+
+export interface LocalCharacterCosmetics {
+  readonly hairAssetKey: string | null;
+  readonly facialHairAssetKey: string | null;
 }
 
 export interface PlayerCharacterLayerOptions {
@@ -74,6 +84,8 @@ export interface PlayerCharacterLayerOptions {
   ) => InstantiatedModelAsset | null;
   subscribeAssetChanges?: (listener: () => void) => () => void;
   getLocalCharacterOverrides?: () => ModelInstanceOverrides;
+  getLocalCharacterCosmetics?: () => LocalCharacterCosmetics;
+  getLocalOverridesVersion?: () => unknown;
 }
 
 const REMOTE_INTERPOLATION_SPEED = 15;
@@ -83,9 +95,29 @@ const IDLE_RETURN_FADE_SECONDS = 0.22;
 const MOVE_RETURN_FADE_SECONDS = 0.2;
 const LAYER_TRANSITION_SECONDS = 0.08;
 
-function dampAngle(current: number, target: number, alpha: number): number {
-  const diff = normalizeYaw(target - current);
-  return current + diff * alpha;
+function collectOwnedEmissiveMaterials(
+  root: THREE.Object3D
+): THREE.MeshStandardMaterial[] {
+  const out: THREE.MeshStandardMaterial[] = [];
+  const seen = new Set<THREE.Material>();
+  root.traverse((obj) => {
+    if (!(obj instanceof THREE.Mesh)) {
+      return;
+    }
+    const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+    for (const mat of mats) {
+      if (
+        seen.has(mat) ||
+        mat.userData?.palisadeOwnedOverrideMaterial !== true ||
+        !(mat instanceof THREE.MeshStandardMaterial)
+      ) {
+        continue;
+      }
+      seen.add(mat);
+      out.push(mat);
+    }
+  });
+  return out;
 }
 
 function mapActionToClips(action: PlayerAction): readonly string[] {
@@ -174,10 +206,13 @@ export class PlayerCharacterLayer implements SceneLayer {
   ) => InstantiatedModelAsset | null;
   private readonly subscribeAssetChanges: (listener: () => void) => () => void;
   private readonly getLocalCharacterOverrides: () => ModelInstanceOverrides;
+  private readonly getLocalCharacterCosmetics: (() => LocalCharacterCosmetics) | null;
+  private readonly getLocalOverridesVersion: () => unknown;
   private readonly hasCustomLocalOverrides: boolean;
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
+  private poses: RenderPoseRegistry | undefined;
   private sharedRingGeometry: THREE.RingGeometry | null = null;
   private unsubscribeAssets: (() => void) | null = null;
   private readonly entries = new Map<string, PlayerCharacterEntry>();
@@ -190,23 +225,42 @@ export class PlayerCharacterLayer implements SceneLayer {
       ((key, overrides) => assetManager.instantiateAsset(key, overrides));
     this.subscribeAssetChanges =
       options.subscribeAssetChanges ?? ((listener) => assetManager.subscribe(listener));
-    this.hasCustomLocalOverrides = Boolean(options.getLocalCharacterOverrides);
+    this.hasCustomLocalOverrides =
+      Boolean(options.getLocalCharacterOverrides) && !options.getLocalOverridesVersion;
     this.getLocalCharacterOverrides =
-      options.getLocalCharacterOverrides ?? getSavedCharacterOverrides;
+      options.getLocalCharacterOverrides ?? (() => ({}));
+    this.getLocalCharacterCosmetics = options.getLocalCharacterCosmetics ?? null;
+    this.getLocalOverridesVersion =
+      options.getLocalOverridesVersion ?? (() => null);
   }
 
-  init({ scene }: SceneContext): void {
+  init({ scene, poses }: SceneContext): void {
     this.scene = scene;
+    this.poses = poses;
+    this.poses?.registerPlayerPoseProvider(this);
     const root = new THREE.Group();
     root.name = 'PlayerCharacterLayer';
     this.root = root;
 
     this.sharedRingGeometry = new THREE.RingGeometry(0.36, 0.48, 24);
     this.unsubscribeAssets = this.subscribeAssetChanges(() => {
-      // Mark entries whose weapons haven't loaded yet so next sync retries cleanly.
+      // Retry weapons and local cosmetics once their assets finish preloading.
       for (const entry of this.entries.values()) {
         if (!entry.equippedWeaponSynced) {
-          this.syncWeaponEquipment(entry, entry.weaponStyle);
+          this.syncWeaponEquipment(entry, entry.weaponId);
+        }
+        if (entry.cachedRingIsLocal && !entry.equippedCosmeticsSynced) {
+          this.syncLocalCosmetics(entry, this.resolveOverrides({
+            sessionId: '',
+            name: '',
+            color: entry.cachedRingColor,
+            skinTone: entry.cachedSkinTone,
+            subligaculumColor: entry.cachedSubligaculumColor,
+            x: 0,
+            y: 0,
+            z: 0,
+            isLocal: true,
+          }));
         }
       }
     });
@@ -235,10 +289,18 @@ export class PlayerCharacterLayer implements SceneLayer {
     if (!entry) {
       return;
     }
-    const style = event.weaponStyle ?? entry.weaponStyle;
-    if (style !== entry.weaponStyle) {
+    const weaponDef = resolveWeaponDefinition(
+      event.weaponId ?? entry.weaponId,
+      event.weaponStyle ?? entry.weaponStyle
+    );
+    const style = event.weaponStyle ?? weaponDef.style;
+    const nextWeaponId =
+      event.weaponId ??
+      (style !== entry.weaponStyle ? resolveWeaponDefinition(undefined, style).id : entry.weaponId);
+    if (nextWeaponId !== entry.weaponId || style !== entry.weaponStyle) {
+      entry.weaponId = nextWeaponId;
       entry.weaponStyle = style;
-      this.syncWeaponEquipment(entry, style);
+      this.syncWeaponEquipment(entry, nextWeaponId);
     }
     this.triggerAttack(entry, style, event.comboStep, event.buffered);
   }
@@ -249,7 +311,7 @@ export class PlayerCharacterLayer implements SceneLayer {
       return null;
     }
     entry.group.updateMatrixWorld(true);
-    const socket = entry.modelInstance.root.getObjectByName(socketName);
+    const socket = findRigNode(entry.modelInstance.root, socketName);
     if (!socket) {
       return null;
     }
@@ -267,22 +329,10 @@ export class PlayerCharacterLayer implements SceneLayer {
   }
 
   private applyHitFlash(entry: PlayerCharacterEntry, intensity: number): void {
-    entry.modelInstance.root.traverse((obj) => {
-      if (!(obj instanceof THREE.Mesh)) {
-        return;
-      }
-      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
-      for (const mat of mats) {
-        // Only tint owned per-instance materials so shared AssetManager templates stay clean.
-        if (
-          mat.userData?.palisadeOwnedOverrideMaterial === true &&
-          'emissive' in mat &&
-          mat.emissive instanceof THREE.Color
-        ) {
-          mat.emissive.setRGB(0.85 * intensity, 0.12 * intensity, 0.12 * intensity);
-        }
-      }
-    });
+    const mats = entry.ownedEmissiveMaterials;
+    for (let i = 0; i < mats.length; i += 1) {
+      mats[i].emissive.setRGB(0.85 * intensity, 0.12 * intensity, 0.12 * intensity);
+    }
   }
 
   onTick(dtSeconds: number, state: WorldRenderState): void {
@@ -307,6 +357,8 @@ export class PlayerCharacterLayer implements SceneLayer {
 
     this.sharedRingGeometry?.dispose();
     this.sharedRingGeometry = null;
+    this.poses?.registerPlayerPoseProvider(null);
+    this.poses = undefined;
     this.root = null;
     this.scene = null;
   }
@@ -401,11 +453,11 @@ export class PlayerCharacterLayer implements SceneLayer {
     }
   }
 
-  private syncWeaponEquipment(entry: PlayerCharacterEntry, style: WeaponStyle): void {
-    const profile = getCombatWeaponProfile(style);
+  private syncWeaponEquipment(entry: PlayerCharacterEntry, weaponId: WeaponId): void {
+    const weaponDef = resolveWeaponDefinition(weaponId, entry.weaponStyle);
     let allSynced = true;
 
-    const mainKey = profile.mainHandAssetKey;
+    const mainKey = weaponDef.mainHandAssetKey;
     if (entry.equipmentController.getEquippedAssetKey('mainHand') !== mainKey) {
       if (!mainKey) {
         entry.equipmentController.setSlot('mainHand', null);
@@ -419,7 +471,7 @@ export class PlayerCharacterLayer implements SceneLayer {
       }
     }
 
-    const offKey = profile.offHandAssetKey;
+    const offKey = weaponDef.offHandAssetKey;
     if (entry.equipmentController.getEquippedAssetKey('offHand') !== offKey) {
       if (!offKey) {
         entry.equipmentController.setSlot('offHand', null);
@@ -434,6 +486,43 @@ export class PlayerCharacterLayer implements SceneLayer {
     }
 
     entry.equippedWeaponSynced = allSynced;
+  }
+
+  private syncLocalCosmetics(
+    entry: PlayerCharacterEntry,
+    overrides: ModelInstanceOverrides
+  ): void {
+    if (!this.getLocalCharacterCosmetics) {
+      entry.equippedCosmeticsSynced = true;
+      return;
+    }
+    const cosmetics = this.getLocalCharacterCosmetics();
+    let allSynced = true;
+
+    const pairs: Array<['hair' | 'facialHair', string | null]> = [
+      ['hair', cosmetics.hairAssetKey],
+      ['facialHair', cosmetics.facialHairAssetKey],
+    ];
+    for (const [slot, targetKey] of pairs) {
+      const currentKey = entry.equipmentController.getEquippedAssetKey(slot);
+      if (currentKey === targetKey) {
+        continue;
+      }
+      if (!targetKey) {
+        entry.equipmentController.setSlot(slot, null);
+        continue;
+      }
+      const instance = this.instantiateAsset(targetKey, overrides);
+      if (instance) {
+        entry.equipmentController.setSlot(slot, instance, overrides);
+      } else {
+        allSynced = false;
+      }
+    }
+
+    entry.cachedHairAssetKey = cosmetics.hairAssetKey;
+    entry.cachedFacialHairAssetKey = cosmetics.facialHairAssetKey;
+    entry.equippedCosmeticsSynced = allSynced;
   }
 
   private resolveOverrides(player: RenderPlayerCharacter): ModelInstanceOverrides {
@@ -458,13 +547,13 @@ export class PlayerCharacterLayer implements SceneLayer {
 
     const activeIds = this.activeIds;
     activeIds.clear();
-    const localPrefs = getCharacterPreferences();
+    const localPrefsVersion = this.getLocalOverridesVersion();
     for (const player of state.players) {
       activeIds.add(player.sessionId);
       const existing = this.entries.get(player.sessionId);
 
       if (existing) {
-        this.syncEntry(existing, player, localPrefs, dtSeconds);
+        this.syncEntry(existing, player, localPrefsVersion, dtSeconds);
         continue;
       }
 
@@ -473,7 +562,7 @@ export class PlayerCharacterLayer implements SceneLayer {
       if (instance) {
         this.entries.set(
           player.sessionId,
-          this.createModelEntry(player, overrides, localPrefs, instance)
+          this.createModelEntry(player, overrides, localPrefsVersion, instance)
         );
       }
     }
@@ -488,7 +577,7 @@ export class PlayerCharacterLayer implements SceneLayer {
   private createModelEntry(
     player: RenderPlayerCharacter,
     overrides: ModelInstanceOverrides,
-    localPrefs: CharacterPreferences,
+    localPrefsVersion: unknown,
     instance: InstantiatedModelAsset
   ): PlayerCharacterEntry {
     const group = new THREE.Group();
@@ -524,7 +613,9 @@ export class PlayerCharacterLayer implements SceneLayer {
       instance.clips
     );
     const action: PlayerAction = player.action ?? 'idle';
-    const weaponStyle: WeaponStyle = player.weaponStyle ?? 'unarmed';
+    const weaponDef = resolveWeaponDefinition(player.weaponId, player.weaponStyle);
+    const weaponStyle: WeaponStyle = weaponDef.style;
+    const weaponId: WeaponId = weaponDef.id;
     playActionClip(animationController, action, 0);
 
     const rotationY = player.rotationY ?? 0;
@@ -536,7 +627,10 @@ export class PlayerCharacterLayer implements SceneLayer {
       overridesSignature: serializeModelOverrides(overrides),
       cachedSkinTone: player.skinTone,
       cachedSubligaculumColor: player.subligaculumColor,
-      cachedLocalPrefsRef: player.isLocal ? localPrefs : null,
+      cachedLocalPrefsRef: player.isLocal ? localPrefsVersion : null,
+      cachedRingColor: player.isLocal ? '#f4efe6' : player.color,
+      cachedRingIsLocal: Boolean(player.isLocal),
+      ownedEmissiveMaterials: collectOwnedEmissiveMaterials(instance.root),
       group,
       modelInstance: instance,
       equipmentController,
@@ -553,7 +647,11 @@ export class PlayerCharacterLayer implements SceneLayer {
       targetRotationY: rotationY,
       action,
       weaponStyle,
+      weaponId,
       equippedWeaponSynced: false,
+      cachedHairAssetKey: null,
+      cachedFacialHairAssetKey: null,
+      equippedCosmeticsSynced: !player.isLocal,
       activeAttackStyle: null,
       activeComboStep: null,
       bufferedCombo: false,
@@ -561,19 +659,29 @@ export class PlayerCharacterLayer implements SceneLayer {
       wasHitFlashing: false,
       downedBlend: action === 'downed' ? 1 : 0,
     };
-    this.syncWeaponEquipment(entry, weaponStyle);
+    this.syncWeaponEquipment(entry, weaponId);
+    if (player.isLocal) {
+      this.syncLocalCosmetics(entry, overrides);
+    }
     return entry;
   }
 
   private syncEntry(
     entry: PlayerCharacterEntry,
     player: RenderPlayerCharacter,
-    localPrefs: CharacterPreferences,
+    localPrefsVersion: unknown,
     dtSeconds: number
   ): void {
-    if (entry.ringMaterial) {
-      entry.ringMaterial.color.set(player.isLocal ? '#f4efe6' : player.color);
-      entry.ringMaterial.opacity = player.isLocal ? 0.85 : 0.72;
+    const nextIsLocal = Boolean(player.isLocal);
+    const nextRingColor = nextIsLocal ? '#f4efe6' : player.color;
+    if (
+      entry.ringMaterial &&
+      (entry.cachedRingIsLocal !== nextIsLocal || entry.cachedRingColor !== nextRingColor)
+    ) {
+      entry.ringMaterial.color.set(nextRingColor);
+      entry.ringMaterial.opacity = nextIsLocal ? 0.85 : 0.72;
+      entry.cachedRingIsLocal = nextIsLocal;
+      entry.cachedRingColor = nextRingColor;
     }
 
     entry.targetX = player.x;
@@ -585,13 +693,15 @@ export class PlayerCharacterLayer implements SceneLayer {
       entry.currentX = entry.targetX;
       entry.currentY = entry.targetY;
       entry.currentZ = entry.targetZ;
-      const rotAlpha =
-        dtSeconds > 0 ? 1 - Math.exp(-LOCAL_ROTATION_SPEED * dtSeconds) : 1;
-      entry.currentRotationY = dampAngle(
-        entry.currentRotationY,
-        entry.targetRotationY,
-        rotAlpha
-      );
+      entry.currentRotationY =
+        dtSeconds > 0
+          ? dampAngle(
+              entry.currentRotationY,
+              entry.targetRotationY,
+              LOCAL_ROTATION_SPEED,
+              dtSeconds
+            )
+          : entry.targetRotationY;
     } else if (dtSeconds > 0) {
       const alpha = 1 - Math.exp(-REMOTE_INTERPOLATION_SPEED * dtSeconds);
       entry.currentX += (entry.targetX - entry.currentX) * alpha;
@@ -600,7 +710,8 @@ export class PlayerCharacterLayer implements SceneLayer {
       entry.currentRotationY = dampAngle(
         entry.currentRotationY,
         entry.targetRotationY,
-        alpha
+        REMOTE_INTERPOLATION_SPEED,
+        dtSeconds
       );
     }
 
@@ -616,7 +727,7 @@ export class PlayerCharacterLayer implements SceneLayer {
 
     const prefsChanged =
       player.isLocal &&
-      (this.hasCustomLocalOverrides || entry.cachedLocalPrefsRef !== localPrefs);
+      (this.hasCustomLocalOverrides || entry.cachedLocalPrefsRef !== localPrefsVersion);
     if (
       prefsChanged ||
       entry.cachedSkinTone !== player.skinTone ||
@@ -626,17 +737,39 @@ export class PlayerCharacterLayer implements SceneLayer {
       const nextOverridesSig = serializeModelOverrides(overrides);
       if (nextOverridesSig !== entry.overridesSignature) {
         applyModelOverrides(entry.modelInstance.root, overrides);
+        entry.equipmentController.applyOverrides(overrides);
+        entry.ownedEmissiveMaterials = collectOwnedEmissiveMaterials(
+          entry.modelInstance.root
+        );
         entry.overridesSignature = nextOverridesSig;
+      }
+      if (player.isLocal) {
+        const cosmetics = this.getLocalCharacterCosmetics?.();
+        if (
+          !entry.equippedCosmeticsSynced ||
+          (cosmetics &&
+            (cosmetics.hairAssetKey !== entry.cachedHairAssetKey ||
+              cosmetics.facialHairAssetKey !== entry.cachedFacialHairAssetKey))
+        ) {
+          this.syncLocalCosmetics(entry, overrides);
+        }
       }
       entry.cachedSkinTone = player.skinTone;
       entry.cachedSubligaculumColor = player.subligaculumColor;
-      entry.cachedLocalPrefsRef = player.isLocal ? localPrefs : null;
+      entry.cachedLocalPrefsRef = player.isLocal ? localPrefsVersion : null;
+    } else if (player.isLocal && !entry.equippedCosmeticsSynced) {
+      this.syncLocalCosmetics(entry, this.resolveOverrides(player));
     }
 
-    const nextWeaponStyle: WeaponStyle = player.weaponStyle ?? 'unarmed';
-    if (nextWeaponStyle !== entry.weaponStyle || !entry.equippedWeaponSynced) {
-      entry.weaponStyle = nextWeaponStyle;
-      this.syncWeaponEquipment(entry, nextWeaponStyle);
+    const nextWeaponDef = resolveWeaponDefinition(player.weaponId, player.weaponStyle);
+    if (
+      nextWeaponDef.id !== entry.weaponId ||
+      nextWeaponDef.style !== entry.weaponStyle ||
+      !entry.equippedWeaponSynced
+    ) {
+      entry.weaponId = nextWeaponDef.id;
+      entry.weaponStyle = nextWeaponDef.style;
+      this.syncWeaponEquipment(entry, nextWeaponDef.id);
     }
 
     const nextAction: PlayerAction =

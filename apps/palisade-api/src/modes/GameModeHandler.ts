@@ -1,19 +1,22 @@
 import type {
+  GameModeCapabilities,
   GameModeId,
   MapCollisionData,
   MapDefinition,
   ServerEventName,
   ServerEventPayloads,
   SpatialBoxGrid,
+  SpatialCircleGrid,
   StructureSnapshot,
   Vec3,
   WorldBox,
 } from '@average.dev/palisade-shared';
 import type {
+  GameState,
   NpcSchema,
-  PalisadeState,
+  PlayerSchema,
   StructureSchema,
-} from '../rooms/schema/PalisadeState';
+} from '../rooms/schema/GameState';
 
 export interface SpawnStructureParams {
   structureId: string;
@@ -41,7 +44,7 @@ export interface SpawnProjectileParams {
 }
 
 export interface GameModeContext {
-  readonly state: PalisadeState;
+  readonly state: GameState;
   readonly map: MapDefinition;
   syncMapResources(): void;
   broadcastSystemMessage(text: string): void;
@@ -62,21 +65,32 @@ export interface GameModeContext {
   ): void;
   getStructureColliders(): readonly WorldBox[];
   getSolidBoxGrid?(): SpatialBoxGrid;
+  getStaticCircleGrid?(): SpatialCircleGrid;
   getMapCollision(): MapCollisionData;
   collectStructureSnapshots(): StructureSnapshot[];
 }
 
 /**
  * Strategy interface isolating per-mode rules (Survivor waves/AI vs Sandbox)
- * from PalisadeRoom's core networking, movement, building, and combat lifecycle.
+ * from GameRoom's core networking, movement, building, and combat lifecycle.
  */
 export interface GameModeHandler {
   readonly modeId: GameModeId;
+  readonly capabilities: GameModeCapabilities;
   onRoomCreate(ctx: GameModeContext): void;
   onMatchStart(ctx: GameModeContext): void;
   onMatchReset(ctx: GameModeContext): void;
+  onMatchEnd?(ctx: GameModeContext): void;
   step(ctx: GameModeContext, dtSeconds: number, nowMs: number): void;
   getPlayerSpawnMinRadius?(): number;
+  getPlayerSpawnPosition?(ctx: GameModeContext, joinOrder: number): Vec3;
+  onPlayerJoin?(ctx: GameModeContext, player: PlayerSchema): void;
+  onPlayerLeave?(ctx: GameModeContext, sessionId: string): void;
+  onPlayerEliminated?(
+    ctx: GameModeContext,
+    victimSessionId: string,
+    attackerId: string
+  ): void;
   onStructurePlaced?(ctx: GameModeContext, structure: StructureSchema): void;
   onStructureRemoved?(ctx: GameModeContext, structure: StructureSchema): void;
   onStructureInteracted?(ctx: GameModeContext, structure: StructureSchema): void;

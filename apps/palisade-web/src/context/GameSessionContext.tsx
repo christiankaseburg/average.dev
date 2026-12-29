@@ -3,6 +3,7 @@ import {
   createContext,
   useCallback,
   useContext,
+  useMemo,
   useRef,
   useState,
   type ReactNode,
@@ -13,7 +14,7 @@ export interface GameSessionContextValue {
   playerName: string;
   setPlayerName: (name: string) => void;
   setActiveRoom: (room: Room | null) => void;
-  consumeRoomIfMatches: (roomId: string) => Room | null;
+  getRoomIfMatches: (roomId: string) => Room | null;
   leaveActiveRoom: () => Promise<void>;
 }
 
@@ -52,7 +53,7 @@ export function GameSessionProvider({ children }: { children: ReactNode }) {
     setActiveRoomState(room);
   }, []);
 
-  const consumeRoomIfMatches = useCallback((roomId: string): Room | null => {
+  const getRoomIfMatches = useCallback((roomId: string): Room | null => {
     const current = roomRef.current;
     if (current && current.roomId === roomId) {
       return current;
@@ -73,17 +74,20 @@ export function GameSessionProvider({ children }: { children: ReactNode }) {
     }
   }, []);
 
+  const value = useMemo<GameSessionContextValue>(
+    () => ({
+      activeRoom,
+      playerName,
+      setPlayerName,
+      setActiveRoom,
+      getRoomIfMatches,
+      leaveActiveRoom,
+    }),
+    [activeRoom, getRoomIfMatches, leaveActiveRoom, playerName, setActiveRoom, setPlayerName]
+  );
+
   return (
-    <GameSessionContext.Provider
-      value={{
-        activeRoom,
-        playerName,
-        setPlayerName,
-        setActiveRoom,
-        consumeRoomIfMatches,
-        leaveActiveRoom,
-      }}
-    >
+    <GameSessionContext.Provider value={value}>
       {children}
     </GameSessionContext.Provider>
   );

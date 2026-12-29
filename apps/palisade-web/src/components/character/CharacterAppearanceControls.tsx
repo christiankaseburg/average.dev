@@ -1,9 +1,9 @@
-import { Badge, Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
+import { Badge, Box, Button as ChakraButton, HStack, Stack, Text } from '@chakra-ui/react';
 import type {
   AssetDefinition,
   CustomizableMaterialDefinition,
 } from '@average.dev/palisade-shared';
-import { PalisadeButton } from '../ui';
+import { Button } from '../ui';
 
 interface MaterialSlotControlProps {
   slot: CustomizableMaterialDefinition;
@@ -58,7 +58,7 @@ function MaterialSlotControl({
         {slot.presets.map((preset) => {
           const isSelected = value.toUpperCase() === preset.hex.toUpperCase();
           return (
-            <Button
+            <ChakraButton
               key={preset.id}
               _hover={{ borderColor: 'stone.50', transform: 'scale(1.06)' }}
               aria-label={`${slot.label} ${preset.label}`}
@@ -107,7 +107,7 @@ function MaterialSlotControl({
           Custom
         </Box>
 
-        <Button
+        <ChakraButton
           borderColor="var(--palisade-panel-border)"
           color="var(--palisade-text)"
           disabled={isDefault}
@@ -117,7 +117,7 @@ function MaterialSlotControl({
           onClick={onReset}
         >
           Reset {slot.label}
-        </Button>
+        </ChakraButton>
       </HStack>
     </Stack>
   );
@@ -171,7 +171,7 @@ export function CharacterAppearanceControls({
           Hair Style
         </Text>
         <HStack flexWrap="wrap" gap={2}>
-          <PalisadeButton
+          <Button
             aria-pressed={hairAssetKey === null}
             minH="32px"
             size="xs"
@@ -179,11 +179,11 @@ export function CharacterAppearanceControls({
             onClick={() => onSelectHair(null)}
           >
             Bald
-          </PalisadeButton>
+          </Button>
           {hairOptions.map((item) => {
             const isSelected = hairAssetKey === item.key;
             return (
-              <PalisadeButton
+              <Button
                 key={item.key}
                 aria-pressed={isSelected}
                 minH="32px"
@@ -192,7 +192,7 @@ export function CharacterAppearanceControls({
                 onClick={() => onSelectHair(item.key)}
               >
                 {item.label}
-              </PalisadeButton>
+              </Button>
             );
           })}
         </HStack>
@@ -208,7 +208,7 @@ export function CharacterAppearanceControls({
           Facial Hair
         </Text>
         <HStack flexWrap="wrap" gap={2}>
-          <PalisadeButton
+          <Button
             aria-pressed={facialHairAssetKey === null}
             minH="32px"
             size="xs"
@@ -216,11 +216,11 @@ export function CharacterAppearanceControls({
             onClick={() => onSelectFacialHair(null)}
           >
             None
-          </PalisadeButton>
+          </Button>
           {facialHairOptions.map((item) => {
             const isSelected = facialHairAssetKey === item.key;
             return (
-              <PalisadeButton
+              <Button
                 key={item.key}
                 aria-pressed={isSelected}
                 minH="32px"
@@ -229,7 +229,7 @@ export function CharacterAppearanceControls({
                 onClick={() => onSelectFacialHair(item.key)}
               >
                 {item.label}
-              </PalisadeButton>
+              </Button>
             );
           })}
         </HStack>
@@ -264,7 +264,7 @@ export function CharacterAppearanceControls({
           <Text color="var(--palisade-text-muted)" fontSize="xs">
             Appearance preferences save automatically.
           </Text>
-          <PalisadeButton
+          <Button
             disabled={!hasSavedOverrides}
             minH="32px"
             size="xs"
@@ -272,7 +272,7 @@ export function CharacterAppearanceControls({
             onClick={onResetAppearance}
           >
             Reset Appearance
-          </PalisadeButton>
+          </Button>
         </HStack>
       </Stack>
     </Stack>

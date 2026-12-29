@@ -182,4 +182,23 @@ describe('ModelAnimationController', () => {
 
     controller.dispose();
   });
+
+  it('shares WeakMap-cached split clips across multiple controllers using the same source clip', () => {
+    const walkClip = new THREE.AnimationClip('Walk', 1, [
+      new THREE.VectorKeyframeTrack('Hips.position', [0, 1], [0, 0, 0, 0, 0, 1]),
+    ]);
+    const atkClip = new THREE.AnimationClip('Attack_Sword_1', 1, [
+      new THREE.VectorKeyframeTrack('RightArm.position', [0, 1], [0, 0, 0, 1, 0, 0]),
+    ]);
+    const a = new ModelAnimationController(new THREE.Group(), [walkClip, atkClip]);
+    const b = new ModelAnimationController(new THREE.Group(), [walkClip, atkClip]);
+
+    expect(a.playLayered('Walk', 'Attack_Sword_1')).toBe(true);
+    expect(b.playLayered('Walk', 'Attack_Sword_1')).toBe(true);
+    expect(a.isLayered()).toBe(true);
+    expect(b.isLayered()).toBe(true);
+
+    a.dispose();
+    b.dispose();
+  });
 });

@@ -145,16 +145,7 @@ export const CORE_STRUCTURES: readonly StructureDefinition[] = [
 export const PLAYER_BUILDABLE_STRUCTURES: readonly StructureDefinition[] =
   CORE_STRUCTURES.filter((def) => def.buildableByPlayer !== false);
 
-/**
- * Extra multi-cell structures used by Developer Studio Playground to test
- * even/odd footprint snapping and extensible BuildPalette catalogs.
- */
-export const SANDBOX_STRUCTURES: readonly StructureDefinition[] = [];
-
-export const PLAYGROUND_STRUCTURES: readonly StructureDefinition[] = [
-  ...CORE_STRUCTURES,
-  ...SANDBOX_STRUCTURES,
-];
+export const PLAYGROUND_STRUCTURES: readonly StructureDefinition[] = [...CORE_STRUCTURES];
 
 export const PLAYGROUND_BUILDABLE_STRUCTURES: readonly StructureDefinition[] =
   PLAYGROUND_STRUCTURES.filter((def) => def.buildableByPlayer !== false);

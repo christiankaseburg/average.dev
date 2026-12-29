@@ -24,8 +24,8 @@ describe('GameSessionContext', () => {
       result.current.setActiveRoom(room);
     });
 
-    expect(result.current.consumeRoomIfMatches('room-1')).toBe(room);
-    expect(result.current.consumeRoomIfMatches('room-2')).toBeNull();
+    expect(result.current.getRoomIfMatches('room-1')).toBe(room);
+    expect(result.current.getRoomIfMatches('room-2')).toBeNull();
   });
 
   it('closes any previous room when replacing it with a different active room', () => {

@@ -33,6 +33,8 @@ export interface CameraMovementContext {
 export interface CameraModeCapabilities {
   readonly showCrosshair: boolean;
   readonly usesPointerLock: boolean;
+  readonly showGroundAimReticle: boolean;
+  readonly aimMode: 'crosshair' | 'ground-pointer';
   getControlsHint(context: { isPointerLocked: boolean; prefix?: string }): string;
 }
 
@@ -53,6 +55,7 @@ export interface CameraMode {
   getAimPitch?(): number;
   getMovementContext(): CameraMovementContext;
   setInputSuspended?(suspended: boolean): void;
+  setBuildModeActive?(active: boolean): void;
   isPointerLocked?(): boolean;
   exitPointerLock?(): void;
   reset(target: CameraTarget | null): void;

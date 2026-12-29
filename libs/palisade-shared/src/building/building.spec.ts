@@ -478,4 +478,44 @@ describe('structureSpec and building math', () => {
       { structureId: 'wood_tower', reason: 'overlap' },
     ]);
   });
+
+  it('rejects placements overlapping indexed blockedRanges in both wall drags and batch validation', () => {
+    const blockedRanges = [{ minX: 2, maxX: 4, minZ: 0, maxZ: 1 }];
+    const drag = computeWallLinePlacements(
+      wall,
+      { x: 0.5, z: 0.5 },
+      { x: 4.5, z: 0.5 },
+      0,
+      [],
+      32,
+      getStructureDefinition,
+      'line',
+      blockedRanges
+    );
+    expect(drag.map((p) => p.status)).toEqual([
+      'valid',
+      'valid',
+      'blocked',
+      'blocked',
+      'valid',
+    ]);
+
+    const batch = applyValidatedPlacements(
+      [
+        { structureId: 'wood_wall', x: 1.5, z: 0.5, rotationY: 0 },
+        { structureId: 'wood_wall', x: 2.5, z: 0.5, rotationY: 0 },
+        { structureId: 'wood_wall', x: 3.5, z: 0.5, rotationY: 0 },
+        { structureId: 'wood_wall', x: 4.5, z: 0.5, rotationY: 0 },
+      ],
+      [],
+      getCoreStructureDefinition,
+      32,
+      blockedRanges
+    );
+    expect(batch.accepted.map((p) => p.x)).toEqual([1.5, 4.5]);
+    expect(batch.rejected).toEqual([
+      { structureId: 'wood_wall', reason: 'blocked_by_map' },
+      { structureId: 'wood_wall', reason: 'blocked_by_map' },
+    ]);
+  });
 });

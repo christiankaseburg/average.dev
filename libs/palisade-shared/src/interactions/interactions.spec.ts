@@ -59,6 +59,9 @@ describe('interactions registry', () => {
     expect(nearest).not.toBeNull();
     expect(nearest?.objectId).toBe('gate-near');
     expect(nearest?.verb).toBe('Close');
+    expect(nearest?.hotkeyCode).toBe('KeyE');
+    expect(nearest?.hotkey).toBe('E');
+    expect(nearest?.promptLabel).toBe('Close Wood Gate');
 
     const farCheck = canInteractWithStructure(
       { x: -10, z: -10 },

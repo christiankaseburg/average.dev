@@ -18,7 +18,6 @@ describe('GameLobbyView', () => {
         <ThemeProvider>
           <GameLobbyView
             playerName="Alden"
-            gameName="North Keep"
             joinInput="room-99"
             games={[
               {
@@ -33,14 +32,12 @@ describe('GameLobbyView', () => {
                 createdAt: 1,
               },
             ]}
-            serverStatus="online"
             isLoadingGames={false}
             isCreating={false}
             error=""
             onBackToMenu={onBackToMenu}
             onOpenJoinCode={onOpenJoinCode}
             onPlayerNameChange={vi.fn()}
-            onGameNameChange={vi.fn()}
             onJoinInputChange={vi.fn()}
             onCreateGame={onCreateGame}
             onJoinSubmit={(e) => e.preventDefault()}
@@ -75,16 +72,13 @@ describe('GameLobbyView', () => {
       <ChakraProvider value={system}>
         <GameLobbyView
           playerName="Alden"
-          gameName="North Keep"
           joinInput=""
           games={[]}
-          serverStatus="online"
           activeTab="friends"
           isLoadingGames={false}
           isCreating={false}
           error=""
           onPlayerNameChange={vi.fn()}
-          onGameNameChange={vi.fn()}
           onJoinInputChange={vi.fn()}
           onCreateGame={vi.fn()}
           onJoinSubmit={(e) => e.preventDefault()}

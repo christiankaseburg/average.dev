@@ -53,7 +53,10 @@ describe('MapLayer', () => {
     expect(stats.instancedBatchCount).toBeGreaterThan(0);
 
     const root = ctx.scene.getObjectByName('MapLayer')!;
-    const grid = root.getObjectByName('TerrainBuildGridOverlay')!;
+    const groundGroup = root.getObjectByName('MapGroundGroup')!;
+    const objectsGroup = root.getObjectByName('MapObjectsGroup')!;
+    const grid = groundGroup.getObjectByName('TerrainBuildGridOverlay')!;
+    const initialTerrainMesh = groundGroup.getObjectByName('TerrainGround_greek_wilderness')!;
     expect(grid.visible).toBe(false);
 
     layer.onStateChange(new Set(['showBuildGrid']), {
@@ -64,7 +67,7 @@ describe('MapLayer', () => {
     });
     expect(grid.visible).toBe(true);
 
-    // Simulate a GLB asset arriving and confirm live upgrade runs cleanly
+    // Simulate a GLB asset arriving and confirm live upgrade runs WITHOUT rebuilding ground texture
     const mockGeo = new THREE.BoxGeometry(1, 2, 1);
     const mockMat = new THREE.MeshStandardMaterial({ color: '#556b34' });
     const mockScene = new THREE.Group();
@@ -79,8 +82,11 @@ describe('MapLayer', () => {
     });
     assetListener?.();
     expect(layer.getMapRenderStats().instancedBatchCount).toBeGreaterThan(0);
+    expect(groundGroup.getObjectByName('TerrainGround_greek_wilderness')).toBe(
+      initialTerrainMesh
+    );
 
-    // Depleting a resource swaps its batch cleanly
+    // Depleting a resource swaps its batch cleanly WITHOUT rebuilding ground texture
     const depletedResources = resources.map((r, idx) =>
       idx === 0 ? { ...r, remaining: 0 } : r
     );
@@ -89,10 +95,13 @@ describe('MapLayer', () => {
       mapId: 'greek_wilderness',
       resources: depletedResources,
     });
-    const hasStumpBatch = root.children.some((child) =>
+    const hasStumpBatch = objectsGroup.children.some((child) =>
       child.name.startsWith('MapBatch_tree_stump_')
     );
     expect(hasStumpBatch).toBe(true);
+    expect(groundGroup.getObjectByName('TerrainGround_greek_wilderness')).toBe(
+      initialTerrainMesh
+    );
 
     layer.dispose();
     expect(ctx.scene.children.length).toBe(0);
@@ -109,5 +118,35 @@ describe('MapLayer', () => {
     layer.init(createContext());
     layer.dispose();
     expect(unsub).toHaveBeenCalledTimes(1);
+  });
+
+  it('disposes InstancedMesh buffers when clearing or disposing the map', () => {
+    const ctx = createContext();
+    const layer = new MapLayer({
+      getLoadedAsset: () => null,
+      subscribeAssetChanges: () => () => undefined,
+    });
+    layer.init(ctx);
+
+    const wilderness = getMapDefinition('greek_wilderness')!;
+    const resources = createInitialResourceSnapshots(wilderness);
+    layer.onStateChange(new Set(['mapId', 'resources']), {
+      players: [],
+      mapId: 'greek_wilderness',
+      resources,
+    });
+
+    const root = ctx.scene.getObjectByName('MapLayer')!;
+    const objectsGroup = root.getObjectByName('MapObjectsGroup')!;
+    const instancedMeshes = objectsGroup.children.filter(
+      (child): child is THREE.InstancedMesh => child instanceof THREE.InstancedMesh
+    );
+    expect(instancedMeshes.length).toBeGreaterThan(0);
+    const spies = instancedMeshes.map((mesh) => vi.spyOn(mesh, 'dispose'));
+
+    layer.dispose();
+    for (const spy of spies) {
+      expect(spy).toHaveBeenCalledTimes(1);
+    }
   });
 });

@@ -12,12 +12,14 @@ import {
 } from '@chakra-ui/react';
 import { Check, Copy, Crown, Lock, LogOut, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
+import { copyTextToClipboard } from '../../../../utils/dom';
 import {
   CHARACTER_BUILD_PROFILES,
   DEFAULT_GAME_MAP_ID,
   DEFAULT_GAME_MODE,
   MAP_CATALOG,
   MAX_PLAYERS,
+  getGameModeDescriptor,
   getMapDefinition,
   type CharacterBuildType,
   type GameModeId,
@@ -26,11 +28,11 @@ import {
 } from '@average.dev/palisade-shared';
 import { ConnectionBadge } from '../../../../components/combat/ConnectionBadge';
 import {
-  PalisadeButton,
-  PalisadeInfoBox,
-  PalisadePageLayout,
-  PalisadePanel,
-  PalisadeSelect,
+  Button,
+  InfoBox,
+  PageLayout,
+  Panel,
+  Select,
   SwordGladiusIcon,
   TowerShieldIcon,
   TrowelBrickIcon,
@@ -95,12 +97,10 @@ export function RoomLobbyScreen({
 
   const handleCopyQuickLink = async (): Promise<void> => {
     const shareUrl = `${window.location.origin}/game/${roomId}`;
-    try {
-      await navigator.clipboard.writeText(shareUrl);
-      setCopied(true);
+    const ok = await copyTextToClipboard(shareUrl);
+    setCopied(ok);
+    if (ok) {
       window.setTimeout(() => setCopied(false), 1800);
-    } catch {
-      setCopied(false);
     }
   };
 
@@ -134,7 +134,7 @@ export function RoomLobbyScreen({
   ];
 
   return (
-    <PalisadePageLayout
+    <PageLayout
       backLabel="Back to Menu"
       scrimOpacity={0.2}
       showThemeToggle={true}
@@ -152,7 +152,7 @@ export function RoomLobbyScreen({
             mt={2}
           >
             {/* Left Panel: Players Roster */}
-            <PalisadePanel
+            <Panel
               variant="stone"
               title={`Players (${players.length}/${maxPlayers})`}
               showLaurels={true}
@@ -216,7 +216,7 @@ export function RoomLobbyScreen({
 
                           <td data-label="Class">
                             {isSelf ? (
-                              <PalisadeSelect
+                              <Select
                                 ariaLabel="Choose class"
                                 value={selectedBuild}
                                 options={classOptions}
@@ -264,12 +264,12 @@ export function RoomLobbyScreen({
                           <td data-label="Actions">
                             {isLeader && !isSelf ? (
                               <HStack gap={1.5} justify="flex-end">
-                                <PalisadeInfoBox
+                                <InfoBox
                                   triggerOnClick={false}
                                   content="Promote to Party Leader"
                                   placement="top"
                                 >
-                                  <PalisadeButton
+                                  <Button
                                     type="button"
                                     size="xs"
                                     variant="gold"
@@ -280,14 +280,14 @@ export function RoomLobbyScreen({
                                     onClick={() => onTransferLeader(player.sessionId)}
                                   >
                                     <Crown size={14} aria-hidden="true" />
-                                  </PalisadeButton>
-                                </PalisadeInfoBox>
-                                <PalisadeInfoBox
+                                  </Button>
+                                </InfoBox>
+                                <InfoBox
                                   triggerOnClick={false}
                                   content="Kick Player"
                                   placement="top"
                                 >
-                                  <PalisadeButton
+                                  <Button
                                     type="button"
                                     size="xs"
                                     variant="crimson"
@@ -298,8 +298,8 @@ export function RoomLobbyScreen({
                                     onClick={() => onKickPlayer(player.sessionId)}
                                   >
                                     <X size={14} aria-hidden="true" />
-                                  </PalisadeButton>
-                                </PalisadeInfoBox>
+                                  </Button>
+                                </InfoBox>
                               </HStack>
                             ) : (
                               <Text fontSize="xs" color="var(--palisade-text-muted)">
@@ -313,10 +313,10 @@ export function RoomLobbyScreen({
                   </tbody>
                 </table>
               </Box>
-            </PalisadePanel>
+            </Panel>
 
             {/* Right Panel: Match Settings */}
-            <PalisadePanel
+            <Panel
               variant="stone"
               title="Match Settings"
               showLaurels={true}
@@ -436,10 +436,11 @@ export function RoomLobbyScreen({
 
                   <SimpleGrid columns={activeMap.supportedModes.length > 1 ? 2 : 1} gap={2.5}>
                     {activeMap.supportedModes.map((mode) => {
+                      const descriptor = getGameModeDescriptor(mode);
                       const isSelected = mode === gameMode;
-                      const isSurvivor = mode === 'survivor';
+                      const isWaveMode = descriptor.capabilities.hasWaves;
                       return (
-                        <PalisadeButton
+                        <Button
                           key={mode}
                           type="button"
                           variant={isSelected ? 'gold' : 'stone'}
@@ -450,13 +451,13 @@ export function RoomLobbyScreen({
                           gap={2}
                           onClick={() => handleModeSelect(mode)}
                         >
-                          {isSurvivor ? (
+                          {isWaveMode ? (
                             <TowerShieldIcon size={18} />
                           ) : (
                             <TrowelBrickIcon size={18} />
                           )}
-                          {isSurvivor ? 'Survivor' : 'Sandbox'}
-                        </PalisadeButton>
+                          {descriptor.label}
+                        </Button>
                       );
                     })}
                   </SimpleGrid>
@@ -484,7 +485,7 @@ export function RoomLobbyScreen({
                     </Text>
                   </Stack>
 
-                  <PalisadeButton
+                  <Button
                     type="button"
                     variant="stone"
                     size="xs"
@@ -498,14 +499,14 @@ export function RoomLobbyScreen({
                       <Copy size={13} aria-hidden="true" />
                     )}
                     {copied ? 'Copied' : 'Copy Link'}
-                  </PalisadeButton>
+                  </Button>
                 </Flex>
               </Stack>
-            </PalisadePanel>
+            </Panel>
           </Grid>
 
           {/* Bottom Carved Stone Action Bar (matches Players & Match Settings borders) */}
-          <PalisadePanel
+          <Panel
             variant="stone"
             p={{ base: 3, md: 3.5 }}
             showRivets={true}
@@ -519,7 +520,7 @@ export function RoomLobbyScreen({
             >
               <HStack gap={2.5} flexWrap="wrap">
                 {isLeader && onDisbandLobby && (
-                  <PalisadeButton
+                  <Button
                     type="button"
                     variant="stone"
                     size="sm"
@@ -527,9 +528,9 @@ export function RoomLobbyScreen({
                   >
                     <Trash2 size={15} aria-hidden="true" />
                     Disband Party
-                  </PalisadeButton>
+                  </Button>
                 )}
-                <PalisadeButton
+                <Button
                   type="button"
                   variant="stone"
                   size="sm"
@@ -537,11 +538,11 @@ export function RoomLobbyScreen({
                 >
                   <LogOut size={15} aria-hidden="true" />
                   Leave Party
-                </PalisadeButton>
+                </Button>
               </HStack>
 
               <HStack gap={3} flexWrap="wrap" justify={{ base: 'stretch', sm: 'flex-end' }}>
-                <PalisadeButton
+                <Button
                   type="button"
                   variant={isReady ? 'stone' : 'emerald'}
                   size="md"
@@ -550,15 +551,15 @@ export function RoomLobbyScreen({
                 >
                   <Check size={16} aria-hidden="true" />
                   {isReady ? 'Cancel Ready' : 'Ready Up'}
-                </PalisadeButton>
+                </Button>
 
                 {isLeader ? (
-                  <PalisadeInfoBox
+                  <InfoBox
                     enabled={!allPlayersReady}
                     content="Waiting for every player to Ready Up."
                     placement="top"
                   >
-                    <PalisadeButton
+                    <Button
                       type="button"
                       variant="gold"
                       size="lg"
@@ -568,8 +569,8 @@ export function RoomLobbyScreen({
                     >
                       <SwordGladiusIcon size={18} />
                       Start Game
-                    </PalisadeButton>
-                  </PalisadeInfoBox>
+                    </Button>
+                  </InfoBox>
                 ) : (
                   <Text fontSize="xs" fontWeight="600" color="var(--palisade-text-muted)">
                     Waiting for party leader to start…
@@ -577,8 +578,8 @@ export function RoomLobbyScreen({
                 )}
               </HStack>
             </Flex>
-          </PalisadePanel>
+          </Panel>
       </Stack>
-    </PalisadePageLayout>
+    </PageLayout>
   );
 }

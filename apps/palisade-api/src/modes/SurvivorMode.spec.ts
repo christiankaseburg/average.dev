@@ -5,7 +5,7 @@ import {
   SERVER_EVENTS,
   getNpcArchetype,
 } from '@average.dev/palisade-shared';
-import { PalisadeRoom } from '../rooms/PalisadeRoom';
+import { GameRoom } from '../rooms/GameRoom';
 
 type MessageHandler = (client: Client, payload?: unknown) => void;
 
@@ -24,7 +24,7 @@ function createMockClient(sessionId: string): Client & {
 }
 
 function createTestableSurvivorRoom() {
-  const room = new PalisadeRoom();
+  const room = new GameRoom();
   const handlers = new Map<string, MessageHandler>();
   let simulationCallback: ((deltaMs: number) => void) | null = null;
   const broadcastSpy = vi.fn();
@@ -74,8 +74,7 @@ function createTestableSurvivorRoom() {
       (s) => s.structureId === 'medieval_keep'
     );
 
-  const getCtx = () =>
-    (room as unknown as { createModeContext: () => ReturnType<PalisadeRoom['createModeContext' & keyof PalisadeRoom]> }).createModeContext();
+  const getCtx = () => room.getModeContext();
 
   return { room, host, ally, sendMessage, tick, broadcastSpy, getKeep, getCtx };
 }
@@ -89,11 +88,11 @@ describe('SurvivorMode & NpcAiSystem', () => {
     expect(keep?.x).toBe(0.5);
     expect(keep?.z).toBe(0.5);
     expect(keep?.hp).toBe(1000);
-    expect(room.state.baseHp).toBe(1000);
-    expect(room.state.baseMaxHp).toBe(1000);
-    expect(room.state.wavePhase).toBe('prep');
-    expect(room.state.waveNumber).toBe(1);
-    expect(room.state.waveTimerSeconds).toBeGreaterThan(0);
+    expect(room.state.survivor.baseHp).toBe(1000);
+    expect(room.state.survivor.baseMaxHp).toBe(1000);
+    expect(room.state.survivor.wavePhase).toBe('prep');
+    expect(room.state.survivor.waveNumber).toBe(1);
+    expect(room.state.survivor.waveTimerSeconds).toBeGreaterThan(0);
 
     const hostState = room.state.players.get('host-1');
     const allyState = room.state.players.get('ally-1');
@@ -143,12 +142,12 @@ describe('SurvivorMode & NpcAiSystem', () => {
     const { room, host, ally, sendMessage, tick } = createTestableSurvivorRoom();
 
     sendMessage(CLIENT_COMMANDS.WAVE_START_EARLY, ally, {});
-    expect(room.state.wavePhase).toBe('prep');
+    expect(room.state.survivor.wavePhase).toBe('prep');
 
     sendMessage(CLIENT_COMMANDS.WAVE_START_EARLY, host, {});
-    expect(room.state.wavePhase).toBe('active');
-    expect(room.state.waveNumber).toBe(1);
-    expect(room.state.enemiesRemaining).toBeGreaterThan(0);
+    expect(room.state.survivor.wavePhase).toBe('active');
+    expect(room.state.survivor.waveNumber).toBe(1);
+    expect(room.state.survivor.enemiesRemaining).toBeGreaterThan(0);
 
     tick(50, 10); // 0.5s -> initial spawn queue releases first NPC
     const hostiles = Array.from(room.state.npcs.values()).filter(
@@ -237,7 +236,7 @@ describe('SurvivorMode & NpcAiSystem', () => {
   });
 
   it('aggros nearby players and deals melee damage', () => {
-    const { room, tick, getCtx } = createTestableSurvivorRoom();
+    const { room, tick, broadcastSpy, getCtx } = createTestableSurvivorRoom();
     const hostState = room.state.players.get('host-1')!;
     hostState.x = 12;
     hostState.z = 0;
@@ -251,7 +250,10 @@ describe('SurvivorMode & NpcAiSystem', () => {
 
     tick(50, 45); // approaches and strikes player
     expect(hostState.hp).toBeLessThan(initialHp);
-    expect(room.state.npcs.get(goblin!.id)?.targetId).toBe('host-1');
+    expect(broadcastSpy).toHaveBeenCalledWith(
+      SERVER_EVENTS.NPC_ATTACK,
+      expect.objectContaining({ npcId: goblin!.id, targetId: 'host-1' })
+    );
   });
 
   it('auto-garrisons npc_tower_archer on wood_tower, fires arrows clearing the tower AABB, and removes archer on tower deletion', () => {
@@ -328,8 +330,8 @@ describe('SurvivorMode & NpcAiSystem', () => {
 
     // Destroy the Keep -> defeat
     ctx.damageStructure(keep.id, 9999, boss!.id);
-    expect(room.state.wavePhase).toBe('defeat');
-    expect(room.state.baseHp).toBe(0);
+    expect(room.state.survivor.wavePhase).toBe('defeat');
+    expect(room.state.survivor.baseHp).toBe(0);
     expect(broadcastSpy).toHaveBeenCalledWith(
       SERVER_EVENTS.STRUCTURE_DESTROYED,
       expect.objectContaining({ structureId: keep.id, isCenterBase: true })
@@ -359,5 +361,98 @@ describe('SurvivorMode & NpcAiSystem', () => {
 
     expect(goblinState.action).toBe('move');
     expect(goblinState.x).toBeLessThan(xAfterSwing);
+  });
+
+  it('clears wave queue, AI state, and keepStructureId when ending a match mid-wave', () => {
+    const { room, host, sendMessage, tick } = createTestableSurvivorRoom();
+    const keepCountBefore = Array.from(room.state.structures.values()).length;
+    expect(keepCountBefore).toBeGreaterThanOrEqual(1);
+
+    // Trigger wave start so waveDirector & aiSystem have active state
+    sendMessage(CLIENT_COMMANDS.WAVE_START_EARLY, host, {});
+    tick(100, 10);
+    expect(room.state.survivor.wavePhase).toBe('active');
+
+    // End game via room handler -> must call onMatchEnd and clear stale survivor state
+    sendMessage(CLIENT_COMMANDS.LOBBY_END_GAME, host, {});
+
+    expect(room.state.phase).toBe('lobby');
+    expect(room.state.survivor.wavePhase).toBe('idle');
+    expect(room.state.survivor.waveNumber).toBe(0);
+    expect(room.state.survivor.enemiesRemaining).toBe(0);
+    expect(room.state.survivor.baseHp).toBe(0);
+    expect(room.state.npcs.size).toBe(0);
+    expect(room.state.structures.size).toBe(0);
+  });
+
+  it('steps 4 players, 48 hostile NPCs, and ~200 structures with 6 archer towers well within 25ms avg tick', () => {
+    const { room, sendMessage, tick, getCtx } = createTestableSurvivorRoom();
+
+    // Add 2 more players (4 total)
+    const p3 = createMockClient('ally-2');
+    const p4 = createMockClient('ally-3');
+    room.onJoin(p3, { playerName: 'Odysseus' });
+    room.onJoin(p4, { playerName: 'Athena' });
+    sendMessage(CLIENT_COMMANDS.LOBBY_READY, p3, { buildType: 'regular', ready: true });
+    sendMessage(CLIENT_COMMANDS.LOBBY_READY, p4, { buildType: 'mage', ready: true });
+
+    const ctx = getCtx();
+    // Place ~200 structures: perimeter walls + 6 archer towers + gate
+    const placements: Array<{ structureId: string; x: number; z: number; rotationY: number }> = [];
+    for (let i = -20; i <= 20; i += 1) {
+      placements.push({ structureId: 'wood_wall', x: i + 0.5, z: 12.5, rotationY: 0 });
+      placements.push({ structureId: 'wood_wall', x: i + 0.5, z: -12.5, rotationY: 0 });
+    }
+    for (let j = -11; j <= 11; j += 1) {
+      placements.push({ structureId: 'wood_wall', x: 20.5, z: j + 0.5, rotationY: Math.PI / 2 });
+      placements.push({ structureId: 'wood_wall', x: -20.5, z: j + 0.5, rotationY: Math.PI / 2 });
+    }
+    for (let i = -18; i <= 18; i += 1) {
+      if (i >= -1 && i <= 1) continue;
+      placements.push({ structureId: 'wood_wall', x: i + 0.5, z: 16.5, rotationY: 0 });
+      placements.push({ structureId: 'wood_wall', x: i + 0.5, z: -16.5, rotationY: 0 });
+    }
+    const towerCoords: Array<[number, number]> = [
+      [-6.5, 6.5],
+      [6.5, 6.5],
+      [-6.5, -6.5],
+      [6.5, -6.5],
+      [0.5, 8.5],
+      [0.5, -8.5],
+    ];
+    for (const [tx, tz] of towerCoords) {
+      const tower = ctx.spawnStructure({ structureId: 'wood_tower', x: tx, z: tz, rotationY: 0 });
+      expect(tower).not.toBeNull();
+    }
+    for (const p of placements) {
+      ctx.spawnStructure({
+        structureId: p.structureId,
+        x: p.x,
+        z: p.z,
+        rotationY: p.rotationY,
+      });
+    }
+    expect(room.state.structures.size).toBeGreaterThanOrEqual(190);
+
+    // Spawn 48 hostile NPCs in a ring around the perimeter
+    for (let i = 0; i < 48; i += 1) {
+      const angle = (i / 48) * Math.PI * 2;
+      const r = 24;
+      ctx.spawnNpc({
+        archetypeId: 'npc_raider_goblin',
+        x: Math.cos(angle) * r,
+        y: 0.5,
+        z: Math.sin(angle) * r,
+      });
+    }
+
+    // Warm-up tick (initial flow field build + spatial index build)
+    tick(50, 2);
+
+    const startMs = performance.now();
+    tick(50, 40);
+    const avgTickMs = (performance.now() - startMs) / 40;
+
+    expect(avgTickMs).toBeLessThan(25);
   });
 });

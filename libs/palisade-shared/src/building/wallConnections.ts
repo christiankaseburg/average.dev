@@ -50,7 +50,7 @@ export interface OccupiedCellEntry {
   def: StructureDefinition;
 }
 
-export type OccupiedCellMap = ReadonlyMap<string, OccupiedCellEntry>;
+export type OccupiedCellMap = ReadonlyMap<number, OccupiedCellEntry>;
 
 interface ShapeRotationEntry {
   shape: WallShapeKind;
@@ -132,8 +132,10 @@ const CARDINAL_NEIGHBORS: readonly CardinalNeighborStep[] = [
   { side: 'west', bit: WALL_CONNECTION_MASK.WEST, dirX: -1, dirZ: 0 },
 ];
 
-export function toCellKey(cellX: number, cellZ: number): string {
-  return `${cellX},${cellZ}`;
+const CELL_KEY_BIAS = 32768;
+
+export function toCellKey(cellX: number, cellZ: number): number {
+  return ((cellX + CELL_KEY_BIAS) << 16) | ((cellZ + CELL_KEY_BIAS) & 0xffff);
 }
 
 export function getStructureCellCoord(
@@ -158,7 +160,7 @@ export function isAutoTilingWallDefinition(
 
 /**
  * Computes the procedural inset (meters) an adjacent wall arm should bridge to meet `def` flush.
- * Returns `0` for walls, disabled configs, `mode: 'model'` (default when `modelUrl` is set),
+ * Returns `0` for walls, disabled configs, `mode: 'model'` (default when `assetKey` is set),
  * or when `options.autoBridgeStructures` is explicitly `false`.
  */
 export function resolveEffectiveEdgeInset(
@@ -172,7 +174,7 @@ export function resolveEffectiveEdgeInset(
   if (options?.autoBridgeStructures === false) {
     return 0;
   }
-  const mode = config.mode ?? (def.modelUrl ? 'model' : 'auto');
+  const mode = config.mode ?? (def.assetKey ? 'model' : 'auto');
   return mode === 'auto' ? Math.max(0, config.edgeInsetMeters) : 0;
 }
 
@@ -217,7 +219,7 @@ export function buildOccupiedCellMap(
   structures: readonly StructureFootprintRef[],
   resolveDefinition: StructureDefinitionResolver = getStructureDefinition
 ): OccupiedCellMap {
-  const cellMap = new Map<string, OccupiedCellEntry>();
+  const cellMap = new Map<number, OccupiedCellEntry>();
 
   for (const ref of structures) {
     const def = resolveDefinition(ref.structureId);

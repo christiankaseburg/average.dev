@@ -22,6 +22,7 @@ export interface LoadedModelAsset {
   animations: THREE.AnimationClip[];
   clipNames: string[];
   boundingBox: THREE.Box3;
+  hasSkinnedMesh: boolean;
   bytes?: number;
 }
 

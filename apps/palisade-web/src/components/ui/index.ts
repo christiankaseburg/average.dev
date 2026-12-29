@@ -1,20 +1,24 @@
 export {
-  PalisadeBackdrop,
-  type PalisadeBackdropProps,
-} from './PalisadeBackdrop';
+  OrnateModalFrame,
+  type OrnateModalFrameProps,
+} from './OrnateModalFrame';
 export {
-  PalisadeButton,
-  type PalisadeButtonProps,
-  type PalisadeButtonVariant,
-} from './PalisadeButton';
+  Backdrop,
+  type BackdropProps,
+} from './Backdrop';
 export {
-  PalisadeHeaderBar,
-  type PalisadeHeaderBarProps,
-} from './PalisadeHeaderBar';
+  Button,
+  type ButtonProps,
+  type ButtonVariant,
+} from './Button';
 export {
-  PalisadePageLayout,
-  type PalisadePageLayoutProps,
-} from './PalisadePageLayout';
+  HeaderBar,
+  type HeaderBarProps,
+} from './HeaderBar';
+export {
+  PageLayout,
+  type PageLayoutProps,
+} from './PageLayout';
 export {
   PalisadeCrestLogo,
   ActionBuildHammerIcon,
@@ -32,10 +36,7 @@ export {
   WeaponFistIcon,
   WeaponMageStaffIcon,
   WeaponSwordIcon,
-  AnvilHammerIcon,
-  BronzeGearIcon,
   BronzeKeyIcon,
-  CompassScrollIcon,
   CrescentMoonIcon,
   CrossedSpearsIcon,
   HangingBannerRibbonSvg,
@@ -46,39 +47,38 @@ export {
   SunCrestIcon,
   SwordGladiusIcon,
   TabLaurelFrameSvg,
-  TempleColumnIcon,
   TowerShieldIcon,
   TrowelBrickIcon,
   type HangingBannerRibbonSvgProps,
   type PalisadeCrestLogoProps,
-  type PalisadeIconProps,
+  type IconProps,
   type StoneCornerMedallionSvgProps,
   type StoneCornerPosition,
   type StoneCornerVariant,
   type TabLaurelFrameSvgProps,
-} from './PalisadeIcons';
+} from './icons';
 export {
-  PalisadeInfoBox,
-  type PalisadeInfoBoxProps,
-} from './PalisadeInfoBox';
+  InfoBox,
+  type InfoBoxProps,
+} from './InfoBox';
 export {
-  PalisadePanel,
-  type PalisadePanelProps,
-  type PalisadePanelVariant,
-} from './PalisadePanel';
+  Panel,
+  type PanelProps,
+  type PanelVariant,
+} from './Panel';
 export {
-  PalisadeSelect,
-  type PalisadeSelectOption,
-  type PalisadeSelectProps,
-} from './PalisadeSelect';
-export { PalisadeSlider, type PalisadeSliderProps } from './PalisadeSlider';
-export { PalisadeSwitch, type PalisadeSwitchProps } from './PalisadeSwitch';
+  Select,
+  type SelectOption,
+  type SelectProps,
+} from './Select';
+export { Slider, type SliderProps } from './Slider';
+export { Switch, type SwitchProps } from './Switch';
 export {
-  PalisadeTabs,
-  type PalisadeTabItem,
-  type PalisadeTabsProps,
-} from './PalisadeTabs';
+  Tabs,
+  type TabItem,
+  type TabsProps,
+} from './Tabs';
 export {
-  PalisadeThemeToggle,
-  type PalisadeThemeToggleProps,
-} from './PalisadeThemeToggle';
+  ThemeToggle,
+  type ThemeToggleProps,
+} from './ThemeToggle';

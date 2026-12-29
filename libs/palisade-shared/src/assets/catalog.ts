@@ -1,8 +1,6 @@
-import { COMBAT_WEAPON_PROFILES } from '../player/combat';
 import type {
   AssetCategory,
   AssetDefinition,
-  AttackComboStep,
   CharacterBodyRegionDefinition,
   CharacterSocketDefinition,
   ColorSwatchPreset,
@@ -162,27 +160,6 @@ export const CHARACTER_BODY_REGIONS: readonly CharacterBodyRegionDefinition[] = 
   { regionId: 'feet', meshName: 'BaseCharacter_Feet', label: 'Feet & Ankles' },
 ];
 
-export const UNARMED_PUNCH_COMBO: readonly AttackComboStep[] =
-  COMBAT_WEAPON_PROFILES.unarmed.steps.map((step) => ({
-    clipName: step.clipName,
-    comboCancelProgress: step.comboCancelProgress ?? step.moveCancelProgress,
-    crossFadeSeconds: step.crossFadeSeconds,
-  }));
-
-export const SWORD_COMBO: readonly AttackComboStep[] =
-  COMBAT_WEAPON_PROFILES.sword.steps.map((step) => ({
-    clipName: step.clipName,
-    comboCancelProgress: step.comboCancelProgress ?? step.moveCancelProgress,
-    crossFadeSeconds: step.crossFadeSeconds,
-  }));
-
-export const BOW_SHOT_CHAIN: readonly AttackComboStep[] =
-  COMBAT_WEAPON_PROFILES.bow.steps.map((step) => ({
-    clipName: step.clipName,
-    comboCancelProgress: step.comboCancelProgress ?? step.moveCancelProgress,
-    crossFadeSeconds: step.crossFadeSeconds,
-  }));
-
 export const CHARACTER_ASSETS: readonly AssetDefinition[] = [
   {
     key: DEFAULT_CHARACTER_ASSET_KEY,
@@ -236,11 +213,6 @@ export const CHARACTER_ASSETS: readonly AssetDefinition[] = [
     ],
     sockets: CHARACTER_SOCKETS,
     bodyRegions: CHARACTER_BODY_REGIONS,
-    comboChains: {
-      unarmed: UNARMED_PUNCH_COMBO,
-      sword: SWORD_COMBO,
-      bow: BOW_SHOT_CHAIN,
-    },
   },
 ];
 
@@ -453,6 +425,23 @@ export const ITEM_ASSETS: readonly AssetDefinition[] = [
     label: 'Ashwood Bow',
     description: 'Curved ashwood recurve bow with wrapped leather grip and taut bowstring.',
     targetHeightMeters: 1.15,
+    scaleArchetype: 'item_handheld',
+    expectedAnimations: [],
+    preloadInMatch: true,
+    itemAttachment: { socketName: 'HandSocket.L' },
+    equipment: {
+      slot: 'offHand',
+      mode: 'socket',
+      socketName: 'HandSocket.L',
+    },
+  },
+  {
+    key: 'weapon_bow_fire',
+    category: 'item',
+    label: 'Ember Recurve Bow',
+    description:
+      'Charred recurve bow inlaid with molten embers that ignites nocked arrows and fires explosive fire arrows.',
+    targetHeightMeters: 1.16,
     scaleArchetype: 'item_handheld',
     expectedAnimations: [],
     preloadInMatch: true,

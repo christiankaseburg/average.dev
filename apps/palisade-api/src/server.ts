@@ -15,7 +15,8 @@ import {
   type HealthResponse,
 } from '@average.dev/palisade-shared';
 import type { AppConfig } from './config/env';
-import { PalisadeRoom } from './rooms/PalisadeRoom';
+import { logger } from './observability';
+import { GameRoom } from './rooms/GameRoom';
 
 export interface PalisadeServerInstance {
   app: Express;
@@ -91,7 +92,7 @@ export function createPalisadeServer(config: AppConfig): PalisadeServerInstance 
         res.json({ games });
       })
       .catch((error: unknown) => {
-        console.error('Failed to query games:', error);
+        logger.error({ err: error }, 'Failed to query games');
         res.status(500).json({ error: 'Failed to query games' });
       });
   });
@@ -100,7 +101,7 @@ export function createPalisadeServer(config: AppConfig): PalisadeServerInstance 
   const gameServer = new Server({
     transport: new WebSocketTransport({ server: httpServer }),
   });
-  gameServer.define(PALISADE_ROOM_NAME, PalisadeRoom).enableRealtimeListing();
+  gameServer.define(PALISADE_ROOM_NAME, GameRoom).enableRealtimeListing();
 
   if (config.enableColyseusMonitor) {
     app.use('/colyseus', monitor());

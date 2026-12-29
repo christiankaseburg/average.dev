@@ -3,7 +3,7 @@ import { Flame } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { computeHeroHeightRatio } from '@average.dev/palisade-shared';
 import { ModelPreviewEngine } from '../../../engine/preview/ModelPreviewEngine';
-import { ModelViewerPanel } from './model-viewer/ModelViewerPanel';
+import { ModelViewerPanel } from '../../../components/preview/ModelViewerPanel';
 import { NPC_SCALE_REFERENCE_OPTIONS, useNpcViewer } from './useNpcViewer';
 
 interface DetailTileProps {

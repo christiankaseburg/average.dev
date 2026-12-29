@@ -3,18 +3,26 @@ import type {
   CombatHitEventPayload,
   NpcAttackEventPayload,
   NpcCombatSnapshot,
-  NpcRole,
   NpcSpecialAttackEventPayload,
+  ProjectileImpactEventPayload,
   ProjectileSnapshot,
   ResourceNodeSnapshot,
   StructureDestroyedEventPayload,
   StructureHitEventPayload,
   StructureSnapshot,
-  Vec3,
+  WeaponId,
   WeaponStyle,
 } from '@average.dev/palisade-shared';
 import type { CameraModeCapabilities, CameraModeId } from '../camera/CameraMode';
 import type { BuildPreviewState, RenderPlayerCharacter } from './SceneLayer';
+
+export type {
+  MinimapNpcMarker,
+  MinimapPlayerMarker,
+  MinimapResourceMarker,
+  MinimapSnapshot,
+  MinimapStructureMarker,
+} from '../minimap/MinimapTypes';
 
 export type LocalSimulationMode = 'none' | 'local' | 'networked';
 
@@ -30,16 +38,18 @@ export type EngineEvent =
       comboStep?: 1 | 2;
       buffered?: boolean;
       weaponStyle?: WeaponStyle;
+      weaponId?: WeaponId;
       aimYaw?: number;
     }
   | { type: 'evt:combat:hit'; payload: CombatHitEventPayload }
   | { type: 'evt:npc:attack'; payload: NpcAttackEventPayload }
   | { type: 'evt:npc:special_attack'; payload: NpcSpecialAttackEventPayload }
+  | { type: 'evt:projectile:impact'; payload: ProjectileImpactEventPayload }
   | { type: 'evt:structure:hit'; payload: StructureHitEventPayload }
   | { type: 'evt:structure:destroyed'; payload: StructureDestroyedEventPayload };
 
 /**
- * Redux-style discriminated command union accepted by PalisadeEngine.dispatch().
+ * Redux-style discriminated command union accepted by GameEngine.dispatch().
  */
 export type EngineAction =
   | { type: 'world/playersSynced'; players: RenderPlayerCharacter[] }
@@ -52,7 +62,6 @@ export type EngineAction =
     }
   | { type: 'world/projectilesSynced'; projectiles: ProjectileSnapshot[] }
   | { type: 'world/npcsSynced'; npcs: NpcCombatSnapshot[] }
-  | { type: 'world/aimPointUpdated'; point: Vec3 | null }
   | { type: 'build/previewUpdated'; preview: BuildPreviewState | null }
   | { type: 'build/structureSelected'; structureId: string | null }
   | { type: 'build/structureHovered'; structureId: string | null }
@@ -89,60 +98,8 @@ export interface EngineDebugStats {
   instancedBatchCount: number;
 }
 
-export interface MinimapPlayerMarker {
-  sessionId: string;
-  x: number;
-  z: number;
-  rotationY: number;
-  color: string;
-  alive: boolean;
-  isLocal: boolean;
-}
-
-export interface MinimapNpcMarker {
-  id: string;
-  x: number;
-  z: number;
-  alive: boolean;
-  role?: NpcRole;
-  isBoss?: boolean;
-}
-
-export interface MinimapStructureMarker {
-  id: string;
-  x: number;
-  z: number;
-  rotationY: number;
-  widthCells: number;
-  depthCells: number;
-  isCenterBase?: boolean;
-}
-
-export interface MinimapResourceMarker {
-  id: string;
-  resourceType: 'wood' | 'stone';
-  x: number;
-  z: number;
-  depleted: boolean;
-}
-
 /**
- * Lightweight 2D snapshot read at ~20Hz by the cached-canvas Minimap HUD.
- * Avoids React re-renders and adds zero WebGL draw calls.
- */
-export interface MinimapSnapshot {
-  mapId: string;
-  mapName: string;
-  mapSize: number;
-  cameraYaw: number;
-  players: MinimapPlayerMarker[];
-  npcs: MinimapNpcMarker[];
-  structures: MinimapStructureMarker[];
-  resources: MinimapResourceMarker[];
-}
-
-/**
- * Low-frequency UI state exposed by PalisadeEngine for React useSyncExternalStore consumers.
+ * Low-frequency UI state exposed by GameEngine for React useSyncExternalStore consumers.
  */
 export interface EngineUiSnapshot {
   cameraMode: CameraModeId;

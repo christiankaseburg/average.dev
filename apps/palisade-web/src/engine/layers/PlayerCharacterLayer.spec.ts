@@ -24,13 +24,23 @@ function createFakeInstance(
   overrides?: ModelInstanceOverrides
 ): InstantiatedModelAsset {
   const root = new THREE.Group();
-  if (key === 'weapon_sword_iron' || key === 'weapon_bow_wood') {
+  if (
+    key === 'weapon_sword_iron' ||
+    key === 'weapon_bow_wood' ||
+    key === 'hair_short_crop'
+  ) {
     const mesh = new THREE.Mesh(
       new THREE.BoxGeometry(0.1, 0.8, 0.1),
-      new THREE.MeshStandardMaterial({ color: '#999999' })
+      new THREE.MeshStandardMaterial({
+        name: key === 'hair_short_crop' ? 'Character_Hair' : undefined,
+        color: '#999999',
+      })
     );
     mesh.name = key;
     root.add(mesh);
+    if (overrides) {
+      applyModelOverrides(root, overrides);
+    }
     return {
       key,
       category: 'item',
@@ -53,7 +63,9 @@ function createFakeInstance(
   handR.name = 'HandSocket.R';
   const handL = new THREE.Object3D();
   handL.name = 'HandSocket.L';
-  root.add(body, cloth, handR, handL);
+  const hairSocket = new THREE.Object3D();
+  hairSocket.name = 'HairSocket';
+  root.add(body, cloth, handR, handL, hairSocket);
   if (overrides) {
     applyModelOverrides(root, overrides);
   }
@@ -580,6 +592,42 @@ describe('PlayerCharacterLayer', () => {
     expect(sharedWeaponMat.emissive.r).toBe(0);
     layer.onTick(0.2, state);
     expect(sharedWeaponMat.emissive.r).toBe(0);
+    layer.dispose();
+  });
+
+  it('mounts saved hair cosmetics into HairSocket for the local player', () => {
+    const ctx = createContext();
+    const layer = new PlayerCharacterLayer({
+      instantiateAsset: (key, overrides) => createFakeInstance(key, overrides),
+      subscribeAssetChanges: () => () => undefined,
+      getLocalCharacterOverrides: () => ({
+        materialColors: { Character_Hair: '#8A3F26' },
+      }),
+      getLocalCharacterCosmetics: () => ({
+        hairAssetKey: 'hair_short_crop',
+        facialHairAssetKey: null,
+      }),
+    });
+    layer.init(ctx);
+    layer.onStateChange(PLAYERS_KEY, {
+      players: [
+        {
+          sessionId: 'local',
+          name: 'Alice',
+          color: '#2F855A',
+          x: 0,
+          y: 0.5,
+          z: 0,
+          isLocal: true,
+        },
+      ],
+    });
+    const localGroup = ctx.scene.getObjectByName('PlayerCharacter_local')!;
+    const hairMesh = localGroup.getObjectByName('hair_short_crop') as THREE.Mesh;
+    expect(hairMesh).toBeDefined();
+    expect(
+      `#${(hairMesh.material as THREE.MeshStandardMaterial).color.getHexString()}`.toUpperCase()
+    ).toBe('#8A3F26');
     layer.dispose();
   });
 });

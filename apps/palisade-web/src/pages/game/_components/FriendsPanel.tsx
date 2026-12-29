@@ -1,7 +1,7 @@
 import { Badge, Box, Flex, HStack, Stack, Text, chakra } from '@chakra-ui/react';
 import { ChevronDown, UserPlus, Users } from 'lucide-react';
 import { useState } from 'react';
-import { PalisadeButton, PalisadePanel } from '../../../components/ui';
+import { Button, Panel } from '../../../components/ui';
 
 // TO DO: connect to backend data source
 export interface DummyFriendEntry {
@@ -44,7 +44,7 @@ export function FriendsPanel({ onPlaceholderAction }: FriendsPanelProps) {
   };
 
   return (
-    <PalisadePanel
+    <Panel
       variant="stone"
       title={`Friends (${onlineFriends.length} Online)`}
       cornerStyle="laurel"
@@ -166,7 +166,7 @@ export function FriendsPanel({ onPlaceholderAction }: FriendsPanelProps) {
                     borderTopWidth="1px"
                     borderColor="var(--palisade-panel-border)"
                   >
-                    <PalisadeButton
+                    <Button
                       size="xs"
                       variant="gold"
                       w="full"
@@ -174,8 +174,8 @@ export function FriendsPanel({ onPlaceholderAction }: FriendsPanelProps) {
                       onClick={() => notifyTodo(`Join ${friend.name}`)}
                     >
                       Join Game
-                    </PalisadeButton>
-                    <PalisadeButton
+                    </Button>
+                    <Button
                       size="xs"
                       variant="stone"
                       w="full"
@@ -183,7 +183,7 @@ export function FriendsPanel({ onPlaceholderAction }: FriendsPanelProps) {
                       onClick={() => notifyTodo(`Invite ${friend.name}`)}
                     >
                       Invite
-                    </PalisadeButton>
+                    </Button>
                   </Stack>
                 )}
               </Box>
@@ -242,7 +242,7 @@ export function FriendsPanel({ onPlaceholderAction }: FriendsPanelProps) {
           </Text>
         )}
 
-        <PalisadeButton
+        <Button
           type="button"
           variant="stone"
           size="sm"
@@ -252,8 +252,8 @@ export function FriendsPanel({ onPlaceholderAction }: FriendsPanelProps) {
         >
           <UserPlus size={15} aria-hidden="true" />
           Add Friend
-        </PalisadeButton>
+        </Button>
       </Stack>
-    </PalisadePanel>
+    </Panel>
   );
 }

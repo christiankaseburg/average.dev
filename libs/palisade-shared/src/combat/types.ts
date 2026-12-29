@@ -1,6 +1,13 @@
 import type { NpcAction, NpcRole } from '../npcs/types';
 import type { Vec3 } from '../world/types';
 
+export type WeaponId =
+  | 'weapon_unarmed'
+  | 'weapon_sword_iron'
+  | 'weapon_bow_wood'
+  | 'weapon_bow_fire'
+  | 'weapon_mage_hands';
+
 export type ProjectileMeshPreset = 'bolt' | 'orb' | 'shard';
 
 export type ProjectileTrailPreset = 'none' | 'streak' | 'ember_sparks';
@@ -30,6 +37,8 @@ export interface ProjectileVisualSpec {
   readonly spinSpeedRadPerSec: number;
   readonly trailPreset: ProjectileTrailPreset;
   readonly impactPreset: ProjectileImpactPreset;
+  readonly hasHalo?: boolean;
+  readonly impactShaderEffectId?: string;
 }
 
 /**
@@ -169,4 +178,5 @@ export interface CombatHitEventPayload {
   hitZ: number;
   projectileDefinitionId?: string;
   weaponStyle?: string;
+  weaponId?: WeaponId;
 }

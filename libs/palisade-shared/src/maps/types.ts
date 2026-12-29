@@ -1,6 +1,8 @@
-import type { ScaleArchetypeId } from '../assets/scaleStandards';
+import type { ScaleArchetypeId } from '../assets';
+import type { GameModeId } from '../world';
 
-export type GameModeId = 'survivor' | 'sandbox';
+export type { GameModeId };
+export { isGameModeId } from '../world';
 
 export type MapThemeId = 'studio_uv' | 'greek_wilderness';
 
@@ -162,8 +164,4 @@ export interface MapSummary {
   readonly recommendedMaxNpcs: number;
   readonly supportedModes: readonly GameModeId[];
   readonly defaultGameMode: GameModeId;
-}
-
-export function isGameModeId(value: unknown): value is GameModeId {
-  return value === 'survivor' || value === 'sandbox';
 }

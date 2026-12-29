@@ -10,8 +10,7 @@ All source and optimized 3D assets live inside `apps/palisade-web/assets/`:
 | --- | --- | --- | --- |
 | **Development** | `apps/palisade-web/assets/development/<category>/` | No (`.gitignore`) | Raw AI / Meshy.ai / Blender MCP `.blend` files and downloads |
 | **Staging** | `apps/palisade-web/assets/staging/<category>/` | No (`.gitignore`) | Cleaned, decimated, rigged `.blend` files alongside raw exported `.glb` files |
-| **Production** | `apps/palisade-web/assets/production/models/<category>/` | Yes | Final optimized Meshopt `.glb` files + `manifest.json` only |
-| **Public Mirror** | `apps/palisade-web/public/assets/models/` | Yes | Exact mirror of Production served statically by Vite at `/assets/models/*` |
+| **Production (Public)** | `apps/palisade-web/public/assets/models/<category>/` | Yes | Single tracked output: final optimized Meshopt `.glb` files + `manifest.json` served statically by Vite at `/assets/models/*` |
 
 Categories: `characters/`, `npcs/`, `items/`, `structures/`.
 
@@ -65,10 +64,13 @@ yarn assets:palisade:export-staged
 yarn assets:palisade
 ```
 
-## Adding a New Model
+## Add a New NPC, Weapon, or Structure in 3 Steps
 
-1. Place the raw `.blend` file in `apps/palisade-web/assets/development/<category>/` (or generate it via Blender MCP script into `development/` and `staging/`).
-2. Add entries to `apps/palisade-web/assets-src/pipeline.config.json` (`stagingEntries` and `models`) specifying `key`, `category`, `budgetKb`, and any `requiredClips` / `requiredNodes`.
-3. Register the logical key in `libs/palisade-shared/src/assets/catalog.ts` (`CHARACTER_ASSETS`, `NPC_ASSETS`, `ITEM_ASSETS`, or `STRUCTURE_ASSETS`). Set `preloadInMatch: true` for models required before entering a match.
-4. Run `yarn assets:palisade:stage` (if coming from Meshy.ai/raw `.blend`) and `yarn assets:palisade`.
-5. Inspect the model and animations in **Developer Studio → Character Viewer** (`/dev-studio/character-viewer`) or **Structure Viewer** (`/dev-studio/structure-viewer`).
+1. **Author & Stage**: Place the raw `.blend` in `apps/palisade-web/assets/development/<category>/` (or generate via Blender script directly into `staging/<category>/<key>.glb`, e.g. `build_character_gear.py -- --only weapon_bow_fire`). All Blender scripts resolve `REPO_ROOT` dynamically relative to their file path.
+2. **Configure & Register**:
+   - Add an entry in `apps/palisade-web/assets-src/pipeline.config.json` (`models`, plus `stagingEntries` if staging from a `.blend`) with `key`, `category`, `budgetKb`, `boundsCheck`, and any `requiredClips` / `requiredNodes`.
+   - Register the matching key in `libs/palisade-shared/src/assets/catalog.ts` (`CHARACTER_ASSETS`, `NPC_ASSETS`, `ITEM_ASSETS`, `STRUCTURE_ASSETS`, or `MAP_ASSETS`). Set `preloadInMatch: true` if needed before match start.
+3. **Optimize & Verify**:
+   - Run `yarn assets:palisade` to write optimized Meshopt `.glb` files and `manifest.json` directly to `apps/palisade-web/public/assets/models/`.
+   - Run `yarn nx test palisade-web` — `manifestBounds.spec.ts` automatically verifies 1:1 parity between `ASSET_CATALOG`, `manifest.json`, categories, positive bounds, and `expectedAnimations`.
+   - Inspect in **Developer Studio** (`/dev-studio/character-viewer`, `/dev-studio/npc-viewer`, or `/dev-studio/structure-viewer`).

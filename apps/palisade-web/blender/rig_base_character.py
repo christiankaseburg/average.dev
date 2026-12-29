@@ -45,7 +45,7 @@ from mathutils import Euler, Matrix, Quaternion, Vector, bvhtree
 REPO_ROOT = Path(
     os.environ.get(
         "PALISADE_REPO",
-        "/Users/christiankaseburg/Documents/projects/personal/average.dev",
+        str(Path(__file__).resolve().parents[3]),
     )
 )
 DEV_CHARS_DIR = REPO_ROOT / "apps/palisade-web/assets/development/characters"

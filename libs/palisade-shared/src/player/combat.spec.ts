@@ -107,10 +107,11 @@ describe('palisade-shared combat slowdown profiles', () => {
     expect(sanitizeWeaponStyleForBuild('regular', 'mage_hand')).toBe('unarmed');
     expect(sanitizeWeaponStyleForBuild('regular', 'bow')).toBe('bow');
 
-    expect(getAllowedProjectileIdsForStyle('bow')).toContain('wood_arrow');
-    expect(getAllowedProjectileIdsForStyle('mage_hand')).toContain('arcane_orb');
-    expect(sanitizeProjectileIdForStyle('bow', 'ember_orb')).toBe('wood_arrow');
-    expect(sanitizeProjectileIdForStyle('mage_hand', 'ember_orb')).toBe('ember_orb');
+    expect(getAllowedProjectileIdsForStyle('bow')).toEqual(['wood_arrow', 'fire_arrow']);
+    expect(getAllowedProjectileIdsForStyle('mage_hand')).toEqual(['arcane_orb']);
+    expect(sanitizeProjectileIdForStyle('bow', 'fire_arrow')).toBe('fire_arrow');
+    expect(sanitizeProjectileIdForStyle('bow', 'arcane_orb')).toBe('wood_arrow');
+    expect(sanitizeProjectileIdForStyle('mage_hand', 'fire_arrow')).toBe('arcane_orb');
     expect(sanitizeProjectileIdForStyle('sword', 'wood_arrow')).toBe('');
 
     expect(classifyConnectionQuality(42)).toBe('good');

@@ -166,12 +166,21 @@ export function findEarliestBoxHitInGrid(
 export function clampMuzzleOriginToStructures(
   actorCenter: Vec3,
   muzzleOrigin: Vec3,
-  boxes: readonly WorldBox[]
+  boxes: readonly WorldBox[],
+  boxGrid?: SpatialBoxGrid
 ): Vec3 {
-  if (boxes.length === 0) {
-    return muzzleOrigin;
+  let hitT: number | null;
+  if (boxGrid) {
+    if (boxGrid.size === 0) {
+      return muzzleOrigin;
+    }
+    hitT = findEarliestBoxHitInGrid(actorCenter, muzzleOrigin, boxGrid);
+  } else {
+    if (boxes.length === 0) {
+      return muzzleOrigin;
+    }
+    hitT = findEarliestBoxHit(actorCenter, muzzleOrigin, boxes);
   }
-  const hitT = findEarliestBoxHit(actorCenter, muzzleOrigin, boxes);
   if (hitT === null) {
     return muzzleOrigin;
   }

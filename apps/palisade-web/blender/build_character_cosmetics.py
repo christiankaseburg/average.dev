@@ -30,7 +30,7 @@ from mathutils import Vector
 REPO_ROOT = Path(
     os.environ.get(
         "PALISADE_REPO",
-        "/Users/christiankaseburg/Documents/projects/personal/average.dev",
+        str(Path(__file__).resolve().parents[3]),
     )
 )
 CHAR_BLEND = REPO_ROOT / "apps/palisade-web/assets/staging/characters/character_base.blend"

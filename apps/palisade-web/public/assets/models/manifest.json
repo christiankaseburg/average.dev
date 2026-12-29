@@ -232,6 +232,28 @@
         ]
       }
     },
+    "weapon_bow_fire": {
+      "key": "weapon_bow_fire",
+      "category": "item",
+      "file": "items/weapon_bow_fire.glb",
+      "bytes": 12920,
+      "animations": [],
+      "bounds": {
+        "width": 0.223,
+        "height": 0.519,
+        "depth": 1.082,
+        "min": [
+          -0.156,
+          -0.157,
+          -0.603
+        ],
+        "max": [
+          0.067,
+          0.362,
+          0.479
+        ]
+      }
+    },
     "gear_body_tunic": {
       "key": "gear_body_tunic",
       "category": "item",

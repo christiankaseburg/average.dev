@@ -3,6 +3,7 @@ import {
   getMapDefinition,
   type MapEnvironmentSpec,
 } from '@average.dev/palisade-shared';
+import type { AppliedGraphicsSettings } from '../core/GraphicsConfig';
 import type {
   SceneContext,
   SceneLayer,
@@ -48,6 +49,8 @@ export class EnvironmentLayer implements SceneLayer {
   private useFollowShadows = false;
   private shadowsEnabled = true;
   private shadowQualitySize: number | null = null;
+  private lastSnappedSunX = Number.NaN;
+  private lastSnappedSunZ = Number.NaN;
   private sunOffset = new THREE.Vector3(18, 28, 16);
 
   constructor(options: EnvironmentLayerOptions = {}) {
@@ -87,6 +90,7 @@ export class EnvironmentLayer implements SceneLayer {
     for (const light of this.lights) {
       scene.add(light);
     }
+    scene.add(sunLight.target);
   }
 
   onStateChange(changed: ReadonlySet<WorldStateKey>, state: WorldRenderState): void {
@@ -119,6 +123,11 @@ export class EnvironmentLayer implements SceneLayer {
     const texelSize = (FOLLOW_SHADOW_HALF_EXTENT * 2) / activeMapSize;
     const snappedX = Math.round(local.x / texelSize) * texelSize;
     const snappedZ = Math.round(local.z / texelSize) * texelSize;
+    if (snappedX === this.lastSnappedSunX && snappedZ === this.lastSnappedSunZ) {
+      return;
+    }
+    this.lastSnappedSunX = snappedX;
+    this.lastSnappedSunZ = snappedZ;
     this.sunLight.target.position.set(snappedX, 0, snappedZ);
     this.sunLight.target.updateMatrixWorld();
     this.sunLight.position.set(
@@ -126,6 +135,10 @@ export class EnvironmentLayer implements SceneLayer {
       this.sunOffset.y,
       snappedZ + this.sunOffset.z
     );
+  }
+
+  onGraphicsSettingsChanged(settings: AppliedGraphicsSettings): void {
+    this.setShadowOptions(settings.shadowsEnabled, settings.shadowMapSize);
   }
 
   getActiveMapId(): string {
@@ -157,12 +170,17 @@ export class EnvironmentLayer implements SceneLayer {
 
   dispose(): void {
     if (this.scene) {
+      if (this.sunLight) {
+        this.scene.remove(this.sunLight.target);
+      }
       for (const light of this.lights) {
         this.scene.remove(light);
         light.dispose?.();
       }
       this.scene.fog = null;
     }
+    this.lastSnappedSunX = Number.NaN;
+    this.lastSnappedSunZ = Number.NaN;
     this.lights = [];
     this.hemiLight = null;
     this.sunLight = null;
@@ -187,6 +205,8 @@ export class EnvironmentLayer implements SceneLayer {
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.target.position.set(0, 0, 0);
     this.sunLight.target.updateMatrixWorld();
+    this.lastSnappedSunX = Number.NaN;
+    this.lastSnappedSunZ = Number.NaN;
 
     this.useFollowShadows = playableSize > 32;
     const half = this.useFollowShadows ? FOLLOW_SHADOW_HALF_EXTENT : STATIC_SHADOW_HALF_EXTENT;

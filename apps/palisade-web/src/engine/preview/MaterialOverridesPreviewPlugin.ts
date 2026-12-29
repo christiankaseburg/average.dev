@@ -36,11 +36,6 @@ export class MaterialOverridesPreviewPlugin implements ModelPreviewPlugin {
     this.ctx = null;
   }
 
-  setOverridesResolver(resolver: ModelOverridesResolver): void {
-    this.resolver = resolver;
-    this.refresh();
-  }
-
   refresh(): void {
     this.applyToInstance(this.ctx?.getActiveInstance() ?? null);
   }

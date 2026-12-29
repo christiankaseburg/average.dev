@@ -1,24 +1,16 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  DEFAULT_CHARACTER_ASSET_KEY,
   NPC_ASSETS,
   getNpcArchetypeByAssetKey,
   type AssetDefinition,
   type NpcArchetypeDefinition,
 } from '@average.dev/palisade-shared';
-import { assetManager, type PalisadeAssetManager } from '../../../assets/AssetManager';
-import type { AnimationClipSummary } from '../../../engine/animation/ModelAnimationController';
-import type {
-  ModelMetadata,
-  ModelPreviewEngine,
-} from '../../../engine/preview/ModelPreviewEngine';
-import {
-  ScaleReferencePlugin,
-  type MeasuredBoundsSize,
-  type ScaleReferenceMode,
-} from '../../../engine/preview/ScaleReferencePlugin';
+import { assetManager, type AssetManager } from '../../../assets/AssetManager';
+import { useModelViewer } from '../../../components/preview/useModelViewer';
+import { useScaleReference } from '../../../components/preview/useScaleReference';
+import type { ModelPreviewEngine } from '../../../engine/preview/ModelPreviewEngine';
+import type { ScaleReferenceMode } from '../../../engine/preview/ScaleReferencePlugin';
 import { ShaderVfxPreviewPlugin } from '../../../engine/preview/ShaderVfxPreviewPlugin';
-import type { ModelViewerStatus } from './model-viewer/useModelViewer';
 
 export interface NpcScaleOption {
   mode: ScaleReferenceMode;
@@ -36,13 +28,13 @@ export interface UseNpcViewerOptions {
   assets?: readonly AssetDefinition[];
   initialAssetKey?: string;
   initialScaleReferenceMode?: ScaleReferenceMode;
-  manager?: PalisadeAssetManager;
+  manager?: AssetManager;
 }
 
 /**
  * Hook backing Developer Studio's NPC Viewer (`/dev-studio/npc-viewer`).
- * Loads rigged NPC GLBs from `NPC_ASSETS`, pairs them with `NPC_ARCHETYPE_REGISTRY`
- * stats, compares scale against the 1.70m Hero, and previews live Boss GLSL shader VFX.
+ * Composes shared `useModelViewer` + `useScaleReference` and layers on
+ * `NPC_ARCHETYPE_REGISTRY` stats plus live Boss GLSL shader VFX previews.
  */
 export function useNpcViewer({
   assets = NPC_ASSETS,
@@ -50,205 +42,62 @@ export function useNpcViewer({
   initialScaleReferenceMode = 'hero',
   manager = assetManager,
 }: UseNpcViewerOptions = {}) {
-  const defaultKey = initialAssetKey ?? assets[0]?.key ?? '';
-  const [selectedAssetKey, setSelectedAssetKey] = useState(defaultKey);
-  const [scaleReferenceMode, setScaleReferenceMode] = useState<ScaleReferenceMode>(
-    initialScaleReferenceMode
-  );
-  const [measuredDimensions, setMeasuredDimensions] =
-    useState<MeasuredBoundsSize | null>(null);
-  const [status, setStatus] = useState<ModelViewerStatus>('loading');
-  const [error, setError] = useState('');
-  const [availableClips, setAvailableClips] = useState<AnimationClipSummary[]>([]);
-  const [modelMetadata, setModelMetadata] = useState<ModelMetadata | null>(null);
-  const [selectedClip, setSelectedClip] = useState<string | null>(null);
-  const [isPlaying, setIsPlaying] = useState(false);
-  const [isLooping, setIsLooping] = useState(true);
-  const [reloadToken, setReloadToken] = useState(0);
   const [engine, setEngine] = useState<ModelPreviewEngine | null>(null);
-
   const engineRef = useRef<ModelPreviewEngine | null>(null);
-  const scalePluginRef = useRef<ScaleReferencePlugin | null>(null);
   const shaderPluginRef = useRef<ShaderVfxPreviewPlugin | null>(null);
-  const isLoopingRef = useRef(isLooping);
-  isLoopingRef.current = isLooping;
 
-  const selectedAsset = useMemo(
-    () => assets.find((item) => item.key === selectedAssetKey) ?? assets[0] ?? null,
-    [assets, selectedAssetKey]
-  );
+  const viewer = useModelViewer({
+    assets,
+    initialAssetKey,
+    autoPlayClip: 'Idle',
+    manager,
+  });
+  const scaleRef = useScaleReference({
+    initialMode: initialScaleReferenceMode,
+    footprint: { widthCells: 1, depthCells: 1 },
+    manager,
+  });
 
   const selectedArchetype = useMemo<NpcArchetypeDefinition | null>(
     () =>
-      selectedAsset ? getNpcArchetypeByAssetKey(selectedAsset.key) ?? null : null,
-    [selectedAsset]
+      viewer.selectedAsset
+        ? (getNpcArchetypeByAssetKey(viewer.selectedAsset.key) ?? null)
+        : null,
+    [viewer.selectedAsset]
   );
 
-  const attachEngine = useCallback((nextEngine: ModelPreviewEngine | null) => {
-    engineRef.current = nextEngine;
-    setEngine(nextEngine);
-  }, []);
+  const attachEngine = useCallback(
+    (nextEngine: ModelPreviewEngine | null) => {
+      engineRef.current = nextEngine;
+      setEngine(nextEngine);
+      viewer.attachEngine(nextEngine);
+    },
+    [viewer]
+  );
 
   useEffect(() => {
     if (!engine) {
-      scalePluginRef.current = null;
+      scaleRef.pluginRef.current = null;
       shaderPluginRef.current = null;
       return;
     }
-    const scalePlugin = new ScaleReferencePlugin({
-      mode: scaleReferenceMode,
-      footprint: { widthCells: 1, depthCells: 1 },
-      instantiateAsset: (key) => manager.instantiateAsset(key),
-      onBoundsMeasured: (nextSize) => {
-        setMeasuredDimensions((prev) => {
-          if (!nextSize) {
-            return prev === null ? prev : null;
-          }
-          if (
-            prev &&
-            Math.abs(prev.width - nextSize.width) < 0.001 &&
-            Math.abs(prev.height - nextSize.height) < 0.001 &&
-            Math.abs(prev.depth - nextSize.depth) < 0.001
-          ) {
-            return prev;
-          }
-          return nextSize;
-        });
-      },
-    });
+    const scalePlugin = scaleRef.createPlugin();
     const shaderPlugin = new ShaderVfxPreviewPlugin();
-    scalePluginRef.current = scalePlugin;
     shaderPluginRef.current = shaderPlugin;
     engine.setPreviewPlugins([scalePlugin, shaderPlugin]);
     return () => {
-      scalePluginRef.current = null;
+      scaleRef.pluginRef.current = null;
       shaderPluginRef.current = null;
       engine.setPreviewPlugins([]);
     };
+    // Attach once per engine instance; mode updates flow via useScaleReference.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [engine, manager]);
 
-  useEffect(() => {
-    scalePluginRef.current?.setMode(scaleReferenceMode);
-  }, [scaleReferenceMode]);
-
-  useEffect(() => {
-    if (!engine || scaleReferenceMode === 'off' || scaleReferenceMode === 'ruler') {
-      return;
-    }
-    const neededKeys =
-      scaleReferenceMode === 'hero_and_fence'
-        ? [DEFAULT_CHARACTER_ASSET_KEY, 'wood_wall_straight']
-        : [DEFAULT_CHARACTER_ASSET_KEY];
-    let cancelled = false;
-    void Promise.allSettled(neededKeys.map((key) => manager.loadAsset(key))).then(() => {
-      if (!cancelled) {
-        scalePluginRef.current?.refreshReferences();
-      }
-    });
-    return () => {
-      cancelled = true;
-    };
-  }, [engine, manager, scaleReferenceMode]);
-
-  useEffect(() => {
-    if (!engine) {
-      return;
-    }
-    return engine.subscribe(() => {
-      const snap = engine.getSnapshot();
-      setAvailableClips(snap.availableClips);
-      setModelMetadata(snap.metadata ?? null);
-      setIsPlaying(snap.isPlaying);
-      if (snap.activeClip) {
-        setSelectedClip(snap.activeClip);
-      }
-      setIsLooping(snap.loop);
-    });
-  }, [engine]);
-
-  useEffect(() => {
-    if (!selectedAsset || !engine) {
-      return;
-    }
-    let cancelled = false;
-    setStatus('loading');
-    setError('');
-
-    const load = async (): Promise<void> => {
-      try {
-        await manager.loadAsset(selectedAsset.key);
-        if (cancelled) {
-          return;
-        }
-        const activeEngine = engineRef.current;
-        if (!activeEngine) {
-          return;
-        }
-        const instance = manager.instantiateAsset(selectedAsset.key);
-        if (!instance) {
-          throw new Error(`Unable to instantiate NPC asset "${selectedAsset.key}".`);
-        }
-        activeEngine.setAsset(instance, selectedAsset.preview);
-        const snap = activeEngine.getSnapshot();
-        setModelMetadata(snap.metadata ?? null);
-        setAvailableClips(snap.availableClips);
-        const idleClip =
-          snap.availableClips.find((c) => c.name.toLowerCase() === 'idle')?.name ??
-          snap.availableClips[0]?.name ??
-          null;
-        setSelectedClip(idleClip);
-        if (idleClip) {
-          activeEngine.playClip(idleClip, true, true);
-        }
-        setStatus('ready');
-      } catch (err: unknown) {
-        if (cancelled) {
-          return;
-        }
-        setStatus('error');
-        setError(err instanceof Error ? err.message : 'Unable to load NPC model.');
-      }
-    };
-
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [engine, manager, reloadToken, selectedAsset]);
-
-  const selectAsset = useCallback((key: string) => {
-    setSelectedAssetKey(key);
-  }, []);
-
-  const selectScaleReferenceMode = useCallback((mode: ScaleReferenceMode) => {
-    setScaleReferenceMode(mode);
-  }, []);
-
-  const selectClip = useCallback((clipName: string) => {
-    setSelectedClip(clipName);
-    engineRef.current?.playClip(clipName, isLoopingRef.current, true);
-  }, []);
-
-  const play = useCallback(() => {
-    const targetClip = selectedClip ?? availableClips[0]?.name ?? null;
-    if (!targetClip) {
-      return;
-    }
-    setSelectedClip(targetClip);
-    engineRef.current?.playClip(targetClip, isLoopingRef.current, true);
-  }, [availableClips, selectedClip]);
-
   const stop = useCallback(() => {
     shaderPluginRef.current?.clearEffects();
-    engineRef.current?.stop();
-  }, []);
-
-  const toggleLoop = useCallback(() => {
-    const next = !isLoopingRef.current;
-    setIsLooping(next);
-    engineRef.current?.setLoop(next);
-  }, []);
+    viewer.stop();
+  }, [viewer]);
 
   const triggerSpecialAttackPreview = useCallback(() => {
     const spec = selectedArchetype?.specialAttack;
@@ -269,37 +118,29 @@ export function useNpcViewer({
     });
   }, [selectedArchetype]);
 
-  const resetCamera = useCallback(() => {
-    engineRef.current?.resetCamera();
-  }, []);
-
-  const retry = useCallback(() => {
-    setReloadToken((t) => t + 1);
-  }, []);
-
   return {
     assets,
-    selectedAsset,
-    selectedAssetKey,
+    selectedAsset: viewer.selectedAsset,
+    selectedAssetKey: viewer.selectedAssetKey,
     selectedArchetype,
-    scaleReferenceMode,
-    measuredDimensions,
-    status,
-    error,
-    availableClips,
-    modelMetadata,
-    selectedClip,
-    isPlaying,
-    isLooping,
+    scaleReferenceMode: scaleRef.scaleReferenceMode,
+    measuredDimensions: scaleRef.measuredDimensions,
+    status: viewer.status,
+    error: viewer.error,
+    availableClips: viewer.availableClips,
+    modelMetadata: viewer.modelMetadata,
+    selectedClip: viewer.selectedClip,
+    isPlaying: viewer.isPlaying,
+    isLooping: viewer.isLooping,
     attachEngine,
-    selectAsset,
-    selectScaleReferenceMode,
-    selectClip,
-    play,
+    selectAsset: viewer.selectAsset,
+    selectScaleReferenceMode: scaleRef.setScaleReferenceMode,
+    selectClip: viewer.selectClip,
+    play: viewer.play,
     stop,
-    toggleLoop,
+    toggleLoop: viewer.toggleLoop,
     triggerSpecialAttackPreview,
-    resetCamera,
-    retry,
+    resetCamera: viewer.resetCamera,
+    retry: viewer.retry,
   };
 }

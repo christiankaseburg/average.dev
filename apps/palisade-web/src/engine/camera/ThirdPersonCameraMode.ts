@@ -7,6 +7,7 @@ import type {
   CameraMovementContext,
   CameraTarget,
 } from './CameraMode';
+import { clamp } from '../utils/threeUtils';
 import { clampPointerDelta } from './cameraDomUtils';
 
 export interface ThirdPersonLookInput {
@@ -27,10 +28,6 @@ const OTS_LOOK_PITCH_SENSITIVITY = 0.0022;
 const FOLLOW_DAMPING = 18;
 const LOOK_AHEAD_DISTANCE = 20;
 
-function clamp(value: number, min: number, max: number): number {
-  return Math.max(min, Math.min(max, value));
-}
-
 /**
  * Over-the-shoulder third-person shooter camera.
  * Owns its Pointer Lock and mouse-delta DOM listeners exclusively.
@@ -40,6 +37,8 @@ export class ThirdPersonCameraMode implements CameraMode {
   readonly capabilities: CameraModeCapabilities = {
     showCrosshair: true,
     usesPointerLock: true,
+    showGroundAimReticle: false,
+    aimMode: 'crosshair',
     getControlsHint: ({ isPointerLocked, prefix }) => {
       const body = isPointerLocked
         ? 'Mouse to look · WASD strafe · Click attack · B build · Esc unlock'
@@ -60,6 +59,7 @@ export class ThirdPersonCameraMode implements CameraMode {
   private pointerLookDeltaY = 0;
   private pointerLocked = false;
   private inputSuspended = false;
+  private buildModeActive = false;
   private cleanupListeners: (() => void) | null = null;
 
   activate(ctx: CameraModeContext, target: CameraTarget | null): void {
@@ -68,7 +68,7 @@ export class ThirdPersonCameraMode implements CameraMode {
 
     if (ctx.enableControls !== false && ctx.domElement && typeof window !== 'undefined') {
       this.attachListeners(ctx.domElement);
-      if (!this.inputSuspended) {
+      if (!this.isLookBlocked()) {
         this.requestPointerLock();
       }
     }
@@ -151,10 +151,22 @@ export class ThirdPersonCameraMode implements CameraMode {
 
   setInputSuspended(suspended: boolean): void {
     this.inputSuspended = suspended;
-    if (suspended) {
+    if (this.isLookBlocked()) {
       this.resetDeltas();
       this.exitPointerLock();
     }
+  }
+
+  setBuildModeActive(active: boolean): void {
+    this.buildModeActive = active;
+    if (this.isLookBlocked()) {
+      this.resetDeltas();
+      this.exitPointerLock();
+    }
+  }
+
+  private isLookBlocked(): boolean {
+    return this.inputSuspended || this.buildModeActive;
   }
 
   isPointerLocked(): boolean {
@@ -165,7 +177,7 @@ export class ThirdPersonCameraMode implements CameraMode {
   }
 
   requestPointerLock(): void {
-    if (this.inputSuspended || !this.ctx?.domElement) {
+    if (this.isLookBlocked() || !this.ctx?.domElement) {
       return;
     }
     const dom = this.ctx.domElement;
@@ -255,7 +267,7 @@ export class ThirdPersonCameraMode implements CameraMode {
     };
 
     const onMouseMove = (event: MouseEvent): void => {
-      if (this.inputSuspended || !this.isPointerLocked()) {
+      if (this.isLookBlocked() || !this.isPointerLocked()) {
         return;
       }
       this.pointerLookDeltaX += clampPointerDelta(event.movementX);
@@ -263,7 +275,7 @@ export class ThirdPersonCameraMode implements CameraMode {
     };
 
     const onCanvasClick = (): void => {
-      if (!this.inputSuspended && !this.isPointerLocked()) {
+      if (!this.isLookBlocked() && !this.isPointerLocked()) {
         this.requestPointerLock();
       }
     };

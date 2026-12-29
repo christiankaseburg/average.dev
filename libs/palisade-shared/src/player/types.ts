@@ -1,3 +1,4 @@
+import type { WeaponId } from '../combat/types';
 import type { CharacterBuildType, ConnectionQuality, WeaponStyle } from './combat';
 
 export type PlayerAction = 'idle' | 'move' | 'attack' | 'downed';
@@ -39,7 +40,7 @@ export interface PlayerBoxSnapshot {
   buildType: CharacterBuildType;
   ready: boolean;
   hasChosenBuild: boolean;
-  selectedProjectileId: string;
+  weaponId?: WeaponId;
   pingMs: number;
   connectionQuality: ConnectionQuality;
   lastInputSeq: number;

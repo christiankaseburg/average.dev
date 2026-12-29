@@ -2,7 +2,7 @@ import type {
   EquipmentSlotId,
   ModelInstanceOverrides,
 } from '@average.dev/palisade-shared';
-import { assetManager, type PalisadeAssetManager } from '../../assets/AssetManager';
+import { assetManager, type AssetManager } from '../../assets/AssetManager';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
 import { CharacterEquipmentController } from '../character/CharacterEquipmentController';
 import type { ModelPreviewContext, ModelPreviewPlugin } from './ModelPreviewEngine';
@@ -10,7 +10,7 @@ import type { ModelPreviewContext, ModelPreviewPlugin } from './ModelPreviewEngi
 export type CharacterLoadoutState = Readonly<Partial<Record<EquipmentSlotId, string | null>>>;
 
 export interface CharacterEquipmentPreviewPluginOptions {
-  manager?: PalisadeAssetManager;
+  manager?: AssetManager;
   getOverrides?: () => ModelInstanceOverrides | undefined;
 }
 
@@ -22,7 +22,7 @@ export interface CharacterEquipmentPreviewPluginOptions {
 export class CharacterEquipmentPreviewPlugin implements ModelPreviewPlugin {
   readonly id = 'character-equipment';
 
-  private readonly manager: PalisadeAssetManager;
+  private readonly manager: AssetManager;
   private readonly getOverrides: () => ModelInstanceOverrides | undefined;
   private controller: CharacterEquipmentController | null = null;
   private desiredLoadout: CharacterLoadoutState = {};

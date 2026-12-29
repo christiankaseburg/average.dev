@@ -1,12 +1,13 @@
 import type { StructureSnapshot } from '../building';
-import { findEarliestBoxHitInGrid, type SpatialBoxGrid, type WorldBox } from '../collision';
-import type { Vec3 } from '../world';
 import {
-  buildStructureAabbs,
-  findEarliestStructureHit,
-  intersectSegmentTargetCapsule,
-  type WorldAabb,
-} from './geometry';
+  buildStructureColliders,
+  findEarliestBoxHit,
+  findEarliestBoxHitInGrid,
+  intersectSegmentVerticalCapsule,
+  type SpatialBoxGrid,
+  type WorldBox,
+} from '../collision';
+import type { Vec3 } from '../world';
 import type {
   ActiveProjectileState,
   CombatantTarget,
@@ -48,32 +49,7 @@ export const PROJECTILE_DEFINITIONS: Readonly<Record<string, ProjectileDefinitio
       spinSpeedRadPerSec: 0,
       trailPreset: 'streak',
       impactPreset: 'sparks',
-    },
-  },
-  heavy_bolt: {
-    id: 'heavy_bolt',
-    displayName: 'Heavy Bolt',
-    physics: {
-      speedMetersPerSec: 28,
-      gravityMetersPerSec2: 3.5,
-      hitRadiusMeters: 0.2,
-      maxRangeMeters: 40,
-      maxLifetimeSeconds: 2.2,
-      pierceCount: 0,
-      splashRadiusMeters: 0,
-    },
-    damage: {
-      baseDamage: 34,
-      knockbackSpeed: 4.5,
-    },
-    visual: {
-      meshPreset: 'bolt',
-      primaryColor: '#CBD5E1',
-      emissiveColor: '#EAB308',
-      scale: 1.15,
-      spinSpeedRadPerSec: 0,
-      trailPreset: 'streak',
-      impactPreset: 'sparks',
+      hasHalo: false,
     },
   },
   fire_arrow: {
@@ -100,6 +76,8 @@ export const PROJECTILE_DEFINITIONS: Readonly<Record<string, ProjectileDefinitio
       spinSpeedRadPerSec: 0,
       trailPreset: 'ember_sparks',
       impactPreset: 'burst_ring',
+      hasHalo: true,
+      impactShaderEffectId: 'fire_arrow_burst',
     },
   },
   arcane_orb: {
@@ -126,58 +104,8 @@ export const PROJECTILE_DEFINITIONS: Readonly<Record<string, ProjectileDefinitio
       spinSpeedRadPerSec: 6.0,
       trailPreset: 'ember_sparks',
       impactPreset: 'burst_ring',
-    },
-  },
-  ember_orb: {
-    id: 'ember_orb',
-    displayName: 'Ember Orb',
-    physics: {
-      speedMetersPerSec: 16,
-      gravityMetersPerSec2: 0,
-      hitRadiusMeters: 0.28,
-      maxRangeMeters: 24,
-      maxLifetimeSeconds: 2.0,
-      pierceCount: 0,
-      splashRadiusMeters: 1.45,
-    },
-    damage: {
-      baseDamage: 24,
-      knockbackSpeed: 3.2,
-    },
-    visual: {
-      meshPreset: 'orb',
-      primaryColor: '#F97316',
-      emissiveColor: '#FDE047',
-      scale: 1.15,
-      spinSpeedRadPerSec: 8.5,
-      trailPreset: 'ember_sparks',
-      impactPreset: 'burst_ring',
-    },
-  },
-  frost_shard: {
-    id: 'frost_shard',
-    displayName: 'Frost Shard',
-    physics: {
-      speedMetersPerSec: 23,
-      gravityMetersPerSec2: 0,
-      hitRadiusMeters: 0.2,
-      maxRangeMeters: 28,
-      maxLifetimeSeconds: 1.8,
-      pierceCount: 1,
-      splashRadiusMeters: 0,
-    },
-    damage: {
-      baseDamage: 16,
-      knockbackSpeed: 1.5,
-    },
-    visual: {
-      meshPreset: 'shard',
-      primaryColor: '#67E8F9',
-      emissiveColor: '#E0F2FE',
-      scale: 1.05,
-      spinSpeedRadPerSec: 10.0,
-      trailPreset: 'streak',
-      impactPreset: 'sparks',
+      hasHalo: true,
+      impactShaderEffectId: 'arcane_orb_burst',
     },
   },
 };
@@ -311,15 +239,13 @@ function findEarliestTargetHit(
     }
     const bottomY = target.y - 0.5;
     const topY = bottomY + target.height;
-    const hitT = intersectSegmentTargetCapsule(
-      start,
-      end,
-      target.x,
+    const hitT = intersectSegmentVerticalCapsule(start, end, {
+      x: target.x,
       bottomY,
       topY,
-      target.z,
-      target.radius + proj.hitRadiusMeters
-    );
+      z: target.z,
+      radius: target.radius + proj.hitRadiusMeters,
+    });
     if (hitT === null || hitT > maxT) {
       continue;
     }
@@ -359,7 +285,7 @@ function stepSingleProjectile(
 
   let envT: number | null = solidBoxGrid
     ? findEarliestBoxHitInGrid(start, end, solidBoxGrid, PROJECTILE_GRID_SCRATCH)
-    : findEarliestStructureHit(start, end, boxes as readonly WorldAabb[]);
+    : findEarliestBoxHit(start, end, boxes);
   let envSurface: 'structure' | 'ground' = 'structure';
   if (end.y <= 0.02 && start.y > 0.02) {
     const groundT = (start.y - 0.02) / (start.y - end.y);
@@ -443,7 +369,7 @@ export function stepProjectileSimulation(
   } else if (cachedSolidBoxes) {
     boxes = cachedSolidBoxes;
   } else {
-    const structureBoxes = structures.length > 0 ? buildStructureAabbs(structures) : [];
+    const structureBoxes = structures.length > 0 ? buildStructureColliders(structures) : [];
     boxes =
       environmentBoxes.length > 0
         ? [...structureBoxes, ...environmentBoxes]

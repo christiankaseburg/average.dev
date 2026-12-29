@@ -1,11 +1,11 @@
-import { Box, Button, Flex, Heading, HStack, Stack, Text } from '@chakra-ui/react';
+import { Box, Button as ChakraButton, Flex, Heading, HStack, Stack, Text } from '@chakra-ui/react';
 import { ArrowLeft, Box as BoxIcon, Castle, Menu, User, Wrench } from 'lucide-react';
-import type { StudioToolDefinition, StudioToolId } from '@average.dev/palisade-shared';
+import type { StudioToolDefinition, StudioToolId } from './types';
 import {
   LaurelBranchSvg,
-  PalisadeButton,
+  Button,
   PalisadeCrestLogo,
-  PalisadeThemeToggle,
+  ThemeToggle,
   SpartanHelmetIcon,
   StoneCornerMedallionSvg,
 } from '../../../components/ui';
@@ -91,7 +91,7 @@ export function StudioSideNav({
       <Stack gap={5} flex="1" minH="0" overflowY="auto">
         {onClose && (
           <Flex justify="flex-start" mb={-2}>
-            <Button
+            <ChakraButton
               size="sm"
               w="44px"
               h="44px"
@@ -110,7 +110,7 @@ export function StudioSideNav({
               onClick={onClose}
             >
               <Menu size={20} aria-hidden="true" />
-            </Button>
+            </ChakraButton>
           </Flex>
         )}
 
@@ -179,7 +179,7 @@ export function StudioSideNav({
             {tools.map((tool) => {
               const isSelected = tool.id === activeTool;
               return (
-                <Button
+                <ChakraButton
                   key={tool.id}
                   type="button"
                   w="100%"
@@ -245,7 +245,7 @@ export function StudioSideNav({
                       {tool.name}
                     </Text>
                   </HStack>
-                </Button>
+                </ChakraButton>
               );
             })}
           </Stack>
@@ -260,8 +260,8 @@ export function StudioSideNav({
         borderTopWidth="1px"
         borderColor="var(--palisade-panel-border)"
       >
-        <PalisadeThemeToggle showLabel={true} />
-        <PalisadeButton
+        <ThemeToggle showLabel={true} />
+        <Button
           w="100%"
           size="sm"
           variant="stone"
@@ -271,7 +271,7 @@ export function StudioSideNav({
         >
           <ArrowLeft size={16} aria-hidden="true" />
           Back to Menu
-        </PalisadeButton>
+        </Button>
       </Stack>
     </Flex>
   );

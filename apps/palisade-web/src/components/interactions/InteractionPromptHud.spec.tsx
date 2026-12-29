@@ -20,11 +20,18 @@ describe('InteractionPromptHud', () => {
           candidate={{
             objectId: 'gate_1',
             kind: 'structure',
-            interactionId: 'wooden_gate_toggle',
+            structureId: 'wood_gate',
+            label: 'Wood Gate',
+            verb: 'Open',
+            hotkeyCode: 'KeyE',
             hotkey: 'E',
             promptLabel: 'Open Wood Gate',
+            interactionId: 'wooden_gate_toggle',
             currentState: 'closed',
             distanceMeters: 2.1,
+            x: 0,
+            y: 0,
+            z: 0,
           }}
           onInteract={onInteract}
         />

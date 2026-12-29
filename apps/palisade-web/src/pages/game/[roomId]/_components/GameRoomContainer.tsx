@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { memo, useState, useSyncExternalStore } from 'react';
 import { Box, Stack, Text } from '@chakra-ui/react';
 import type { CharacterBuildType } from '@average.dev/palisade-shared';
 import { BuildChoiceCards } from '../../../../components/combat/BuildChoiceCards';
@@ -9,12 +9,14 @@ import { InteractionPromptHud } from '../../../../components/interactions/Intera
 import { GamePauseMenu } from '../../../../components/scene/GamePauseMenu';
 import { MobileLandscapeGate } from '../../../../components/scene/MobileLandscapeGate';
 import { MobileTouchOverlay } from '../../../../components/scene/MobileTouchOverlay';
-import { PalisadeCanvas } from '../../../../components/scene/PalisadeCanvas';
+import { GameCanvas } from '../../../../components/scene/GameCanvas';
 import { usePerformanceDebug } from '../../../../components/scene/usePerformanceDebug';
 import { MatchOutcomeOverlay } from '../../../../components/survivor/MatchOutcomeOverlay';
 import { WaveStatusHud } from '../../../../components/survivor/WaveStatusHud';
-import { PalisadeButton, PalisadePanel } from '../../../../components/ui';
-import { PalisadeViewportProvider } from '../../../../context/PalisadeViewportContext';
+import { Button, Panel } from '../../../../components/ui';
+import { ViewportProvider } from '../../../../context/ViewportContext';
+import { useIsTouchDevice } from '../../../../hooks/useIsTouchDevice';
+import type { RoomBridge } from '../../../../network/RoomBridge';
 import { GameRoomView } from './GameRoomView';
 import { RoomLobbyScreen } from './RoomLobbyScreen';
 import { useGameRoom } from './useGameRoom';
@@ -23,30 +25,48 @@ export interface GameRoomContainerProps {
   roomId: string;
 }
 
-function detectTouchLayout(): boolean {
-  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-    return false;
+const RoomWaveStatusHud = memo(function RoomWaveStatusHud({
+  bridge,
+  isLeader,
+  onStartWaveEarly,
+}: {
+  bridge: RoomBridge;
+  isLeader: boolean;
+  onStartWaveEarly: () => void;
+}) {
+  const wave = useSyncExternalStore(
+    bridge.subscribeWave,
+    bridge.getWaveSnapshot,
+    bridge.getWaveSnapshot
+  );
+  if (wave.wavePhase === 'idle') {
+    return null;
   }
-  return window.matchMedia('(pointer: coarse)').matches;
-}
+  return (
+    <WaveStatusHud
+      baseHp={wave.baseHp}
+      baseMaxHp={wave.baseMaxHp}
+      enemiesRemaining={wave.enemiesRemaining}
+      isLeader={isLeader}
+      waveNumber={wave.waveNumber}
+      wavePhase={wave.wavePhase}
+      waveTimerSeconds={wave.waveTimerSeconds}
+      onStartWaveEarly={onStartWaveEarly}
+    />
+  );
+});
 
 export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
   const room = useGameRoom(roomId);
   const { uiSnapshot } = room.viewport;
   const perfDebug = usePerformanceDebug(room.viewport.engine, true);
   const [lateJoinBuild, setLateJoinBuild] = useState<CharacterBuildType>('regular');
-  const [isTouchLayout, setIsTouchLayout] = useState<boolean>(detectTouchLayout);
-
-  useEffect(() => {
-    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
-      return;
-    }
-    const mq = window.matchMedia('(pointer: coarse)');
-    const handleChange = (): void => setIsTouchLayout(mq.matches);
-    handleChange();
-    mq.addEventListener?.('change', handleChange);
-    return () => mq.removeEventListener?.('change', handleChange);
-  }, []);
+  const isTouchLayout = useIsTouchDevice();
+  const ping = useSyncExternalStore(
+    room.bridge.subscribePing,
+    room.bridge.getPingSnapshot,
+    room.bridge.getPingSnapshot
+  );
 
   if (room.state.status === 'connected' && room.state.phase === 'lobby') {
     return (
@@ -80,23 +100,23 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
 
   const lateJoinModal = room.needsBuildChoice ? (
     <Box
-      aria-label="Choose your build to enter the match"
-      bg="rgba(10, 11, 14, 0.72)"
-      backdropFilter="blur(6px)"
-      display="flex"
       alignItems="center"
-      justifyContent="center"
+      aria-label="Choose your build to enter the match"
+      backdropFilter="blur(6px)"
+      bg="rgba(10, 11, 14, 0.72)"
+      display="flex"
       inset={0}
+      justifyContent="center"
       overflowY="auto"
-      pt="max(1rem, env(safe-area-inset-top, 0px))"
-      pr="max(1rem, env(safe-area-inset-right, 0px))"
       pb="max(1rem, env(safe-area-inset-bottom, 0px))"
       pl="max(1rem, env(safe-area-inset-left, 0px))"
       position="fixed"
+      pr="max(1rem, env(safe-area-inset-right, 0px))"
+      pt="max(1rem, env(safe-area-inset-top, 0px))"
       role="dialog"
       zIndex={45}
     >
-      <PalisadePanel
+      <Panel
         cornerStyle="meander"
         maxW="lg"
         my="auto"
@@ -114,22 +134,23 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
             selectedBuild={lateJoinBuild}
             onSelectBuild={setLateJoinBuild}
           />
-          <PalisadeButton
+          <Button
             size="lg"
             variant="gold"
             w="full"
             onClick={() => room.handleLobbyReady(lateJoinBuild, true)}
           >
             Spawn Into Match
-          </PalisadeButton>
+          </Button>
         </Stack>
-      </PalisadePanel>
+      </Panel>
     </Box>
   ) : null;
 
   return (
-    <PalisadeViewportProvider controller={room.viewport}>
+    <ViewportProvider controller={room.viewport}>
       <GameRoomView
+        allowBuilding={room.modeCapabilities.allowBuilding}
         buildCatalog={room.buildCatalog}
         buildNotice={room.state.notice}
         buildRotationDeg={room.buildMode.rotationDeg}
@@ -138,8 +159,8 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         canDeleteSelectedStructure={room.buildMode.canDeleteSelectedStructure}
         chatFilter={room.state.chatFilter}
         chatMessages={room.state.chatMessages}
-        connectionQuality={room.localPlayer?.connectionQuality ?? 'good'}
-        debugPingMs={room.localPlayer?.pingMs ?? null}
+        connectionQuality={ping.connectionQuality}
+        debugPingMs={ping.pingMs}
         error={room.state.error}
         gameName={room.state.gameName}
         healthBarSlot={
@@ -161,12 +182,12 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
           <>
             <MobileLandscapeGate active={isPlayingHudReady} />
             {isPlayingHudReady &&
-              !room.buildMode.isBuildMode &&
               localAlive &&
               !room.needsBuildChoice &&
               !room.isPauseOpen &&
               !room.waveEnded && (
                 <MobileTouchOverlay
+                  allowBuilding={room.modeCapabilities.allowBuilding}
                   hasInteractable={Boolean(room.interaction.candidate)}
                   interactLabel={room.interaction.candidate?.verb ?? 'Use'}
                   isBuildMode={room.buildMode.isBuildMode}
@@ -200,13 +221,14 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
               onTogglePerfDebug={perfDebug.toggleOpen}
             />
             <EliminatedOverlay
+              allowRespawn={room.modeCapabilities.allowPlayerRespawn}
               canResetRound={room.isLeader}
               visible={room.showDowned}
               onLeaveGame={() => void room.handleLeaveGame()}
               onResetRound={room.handleResetRound}
               onRespawn={room.handleRespawn}
             />
-            {room.state.gameMode === 'survivor' && (
+            {room.modeCapabilities.hasWaves && room.modeCapabilities.hasCenterBase && (
               <MatchOutcomeOverlay
                 baseHp={room.state.baseHp}
                 canResetRound={room.isLeader}
@@ -220,37 +242,30 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         }
         perfDebug={perfDebug}
         placedCount={room.state.structures.length}
-        players={room.state.players}
         preload={room.preload}
         roomId={room.roomId}
         selectedPlacedStructureId={room.buildMode.selectedPlacedStructureId}
         selectedStructureId={room.buildMode.selectedStructureId}
         status={room.state.status}
+        unreadChatCount={room.state.unreadChatCount}
         topCenterSlot={
-          room.state.gameMode === 'survivor' &&
-          room.state.phase === 'playing' &&
-          room.state.wavePhase !== 'idle' ? (
-            <WaveStatusHud
-              baseHp={room.state.baseHp}
-              baseMaxHp={room.state.baseMaxHp}
-              enemiesRemaining={room.state.enemiesRemaining}
+          room.modeCapabilities.hasWaves && room.state.phase === 'playing' ? (
+            <RoomWaveStatusHud
+              bridge={room.bridge}
               isLeader={room.isLeader}
-              waveNumber={room.state.waveNumber}
-              wavePhase={room.state.wavePhase}
-              waveTimerSeconds={room.state.waveTimerSeconds}
               onStartWaveEarly={room.handleEarlyStartWave}
             />
           ) : undefined
         }
         viewport={
-          <PalisadeCanvas
+          <GameCanvas
             ariaLabel="Palisade game viewport"
             movementInputProvider={room.getMovementInput}
           />
         }
         weaponBarSlot={
           <CombatWeaponBar
-            activeStyle={room.localWeaponStyle}
+            activeWeaponId={room.localWeaponId}
             buildType={room.localBuildType}
             disabled={
               room.buildMode.isBuildMode ||
@@ -259,9 +274,7 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
               room.isPauseOpen
             }
             isTouchLayout={isTouchLayout}
-            selectedProjectileId={room.localProjectileId}
-            onSelectProjectile={room.handleSelectProjectile}
-            onSelectStyle={room.handleSelectWeaponStyle}
+            onSelectWeapon={room.handleSelectWeapon}
           />
         }
         onBackToLobby={room.handleBackToLobby}
@@ -277,6 +290,6 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         onToggleBuildMode={room.buildMode.toggleBuildMode}
         onToggleChat={room.handleToggleChat}
       />
-    </PalisadeViewportProvider>
+    </ViewportProvider>
   );
 }
