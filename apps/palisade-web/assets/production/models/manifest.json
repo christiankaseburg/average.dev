@@ -408,6 +408,157 @@
         ]
       }
     },
+    "wood_gate": {
+      "key": "wood_gate",
+      "category": "structure",
+      "file": "structures/wood_gate.glb",
+      "bytes": 25652,
+      "animations": [],
+      "bounds": {
+        "width": 2.03,
+        "height": 2.5,
+        "depth": 0.478,
+        "min": [
+          -1.015,
+          0,
+          -0.239
+        ],
+        "max": [
+          1.015,
+          2.5,
+          0.239
+        ]
+      }
+    },
+    "medieval_keep": {
+      "key": "medieval_keep",
+      "category": "structure",
+      "file": "structures/medieval_keep.glb",
+      "bytes": 37392,
+      "animations": [],
+      "bounds": {
+        "width": 2.98,
+        "height": 4.49,
+        "depth": 3.11,
+        "min": [
+          -1.49,
+          0,
+          -1.49
+        ],
+        "max": [
+          1.49,
+          4.49,
+          1.62
+        ]
+      }
+    },
+    "npc_tower_archer": {
+      "key": "npc_tower_archer",
+      "category": "npc",
+      "file": "npcs/npc_tower_archer.glb",
+      "bytes": 239636,
+      "animations": [
+        "Idle",
+        "Attack_Bow_Shot"
+      ],
+      "bounds": {
+        "width": 0.802,
+        "height": 1.774,
+        "depth": 1.061,
+        "min": [
+          -0.401,
+          -0.013,
+          -0.544
+        ],
+        "max": [
+          0.401,
+          1.761,
+          0.517
+        ]
+      }
+    },
+    "npc_raider_goblin": {
+      "key": "npc_raider_goblin",
+      "category": "npc",
+      "file": "npcs/npc_raider_goblin.glb",
+      "bytes": 114868,
+      "animations": [
+        "Idle",
+        "Run",
+        "Attack_1",
+        "Death"
+      ],
+      "bounds": {
+        "width": 0.719,
+        "height": 1.496,
+        "depth": 0.684,
+        "min": [
+          -0.359,
+          0,
+          -0.111
+        ],
+        "max": [
+          0.359,
+          1.496,
+          0.574
+        ]
+      }
+    },
+    "npc_siege_brute": {
+      "key": "npc_siege_brute",
+      "category": "npc",
+      "file": "npcs/npc_siege_brute.glb",
+      "bytes": 113864,
+      "animations": [
+        "Idle",
+        "Run",
+        "Attack_1",
+        "Death"
+      ],
+      "bounds": {
+        "width": 1.105,
+        "height": 1.945,
+        "depth": 0.986,
+        "min": [
+          -0.555,
+          0,
+          -0.185
+        ],
+        "max": [
+          0.55,
+          1.945,
+          0.801
+        ]
+      }
+    },
+    "npc_minotaur_boss": {
+      "key": "npc_minotaur_boss",
+      "category": "npc",
+      "file": "npcs/npc_minotaur_boss.glb",
+      "bytes": 137684,
+      "animations": [
+        "Idle",
+        "Run",
+        "Attack_1",
+        "Special_Attack",
+        "Death"
+      ],
+      "bounds": {
+        "width": 1.532,
+        "height": 2.897,
+        "depth": 1.624,
+        "min": [
+          -0.766,
+          0,
+          -0.34
+        ],
+        "max": [
+          0.766,
+          2.897,
+          1.284
+        ]
+      }
+    },
     "tree_olive": {
       "key": "tree_olive",
       "category": "map",

@@ -68,7 +68,13 @@ describe('StructureViewerTool', () => {
     expect(screen.getByRole('heading', { name: 'Structure Viewer' })).toBeInTheDocument();
     expect(screen.getByRole('img', { name: 'Structure 3D preview' })).toBeInTheDocument();
 
-    for (const name of [/^Wall$/i, /^Wood Wall$/i, /^Wood Tower$/i]) {
+    for (const name of [
+      /^Wall$/i,
+      /^Wood Wall$/i,
+      /^Wood Gate$/i,
+      /^Wood Tower$/i,
+      /^Medieval Keep$/i,
+    ]) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
 

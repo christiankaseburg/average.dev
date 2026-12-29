@@ -5,7 +5,10 @@ import { BuildChoiceCards } from '../../../../components/combat/BuildChoiceCards
 import { CombatWeaponBar } from '../../../../components/combat/CombatWeaponBar';
 import { EliminatedOverlay } from '../../../../components/combat/EliminatedOverlay';
 import { PlayerHealthHud } from '../../../../components/combat/PlayerHealthHud';
+import { InteractionPromptHud } from '../../../../components/interactions/InteractionPromptHud';
 import { PalisadeCanvas } from '../../../../components/scene/PalisadeCanvas';
+import { MatchOutcomeOverlay } from '../../../../components/survivor/MatchOutcomeOverlay';
+import { WaveStatusHud } from '../../../../components/survivor/WaveStatusHud';
 import { PalisadeViewportProvider } from '../../../../context/PalisadeViewportContext';
 import { GameRoomView } from './GameRoomView';
 import { RoomLobbyScreen } from './RoomLobbyScreen';
@@ -126,6 +129,22 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         isBuildMode={room.buildMode.isBuildMode}
         isChatOpen={room.state.isChatOpen}
         canDeleteSelectedStructure={room.buildMode.canDeleteSelectedStructure}
+        topCenterSlot={
+          room.state.gameMode === 'survivor' &&
+          room.state.phase === 'playing' &&
+          room.state.wavePhase !== 'idle' ? (
+            <WaveStatusHud
+              waveNumber={room.state.waveNumber}
+              wavePhase={room.state.wavePhase}
+              waveTimerSeconds={room.state.waveTimerSeconds}
+              enemiesRemaining={room.state.enemiesRemaining}
+              baseHp={room.state.baseHp}
+              baseMaxHp={room.state.baseMaxHp}
+              isLeader={room.isLeader}
+              onStartWaveEarly={room.handleEarlyStartWave}
+            />
+          ) : undefined
+        }
         healthBarSlot={
           <PlayerHealthHud
             hp={localHp}
@@ -146,6 +165,10 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         }
         overlaySlot={
           <>
+            <InteractionPromptHud
+              candidate={room.interaction.candidate}
+              onInteract={room.interaction.triggerInteract}
+            />
             {lateJoinModal}
             <EliminatedOverlay
               visible={showDowned}
@@ -153,6 +176,16 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
               onRespawn={room.handleRespawn}
               onResetRound={room.handleResetRound}
             />
+            {room.state.gameMode === 'survivor' && (
+              <MatchOutcomeOverlay
+                wavePhase={room.state.wavePhase}
+                waveNumber={room.state.waveNumber}
+                baseHp={room.state.baseHp}
+                canResetRound={room.isLeader}
+                onResetRound={room.handleResetRound}
+                onBackToLobby={room.handleBackToLobby}
+              />
+            )}
           </>
         }
         viewport={

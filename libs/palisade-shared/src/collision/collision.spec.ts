@@ -143,4 +143,27 @@ describe('shared reusable collision module', () => {
     );
     expect(clamped.z).toBeLessThan(0.33);
   });
+
+  it('blocks center passage on closed wood_gate and leaves archway open when toggled open', () => {
+    const closedGate = buildStructureColliders([
+      {
+        ...makeStructure('g1', 'wood_gate', 0, 0.5, 0),
+        interactionState: 'closed',
+      },
+    ]);
+    expect(closedGate).toHaveLength(1);
+    const blockedEnd = stepSweptCircleMovement(0, -1.0, 0, 2.0, 0.38, closedGate, []);
+    expect(blockedEnd.z).toBeLessThan(0.26);
+
+    const openGate = buildStructureColliders([
+      {
+        ...makeStructure('g1', 'wood_gate', 0, 0.5, 0),
+        interactionState: 'open',
+      },
+    ]);
+    expect(openGate).toHaveLength(2);
+    const passEnd = stepSweptCircleMovement(0, -1.0, 0, 2.0, 0.38, openGate, []);
+    expect(passEnd.x).toBeCloseTo(0, 4);
+    expect(passEnd.z).toBeCloseTo(2.0, 4);
+  });
 });

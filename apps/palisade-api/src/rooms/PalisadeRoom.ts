@@ -16,6 +16,7 @@ import {
   assignPlayerColor,
   buildMapColliders,
   buildStructureColliders,
+  canInteractWithStructure,
   clampMuzzleOriginToStructures,
   classifyConnectionQuality,
   computeAimDirectionFromYawPitch,
@@ -29,10 +30,11 @@ import {
   getDefaultGameMapDefinition,
   getDefaultProjectileIdForStyle,
   getMapDefinition,
+  getNextInteractionState,
+  getNpcArchetype,
   getProjectileDefinition,
   isCharacterBuildType,
   isGameModeId,
-  isValidStructureId,
   isWeaponStyle,
   normalizeYaw,
   resetCombatSlowdownState,
@@ -61,6 +63,7 @@ import {
   type LobbyTargetPayload,
   type MapCollisionData,
   type MapDefinition,
+  type ObjectInteractPayload,
   type PlayerAttackPayload,
   type PlayerInputPayload,
   type PlayerPongPayload,
@@ -77,8 +80,16 @@ import {
   type WeaponStyle,
   type WorldBox,
 } from '@average.dev/palisade-shared';
-import { createGameModeHandler, type GameModeContext, type GameModeHandler } from '../modes';
 import {
+  createGameModeHandler,
+  type GameModeContext,
+  type GameModeHandler,
+  type SpawnNpcParams,
+  type SpawnProjectileParams,
+  type SpawnStructureParams,
+} from '../modes';
+import {
+  NpcSchema,
   PalisadeState,
   PlayerSchema,
   ProjectileSchema,
@@ -114,10 +125,11 @@ function describePlacementRejection(rejected: RejectedPlacement): {
   message: string;
 } {
   if (rejected.reason === 'unknown_structure') {
-    if (isValidStructureId(rejected.structureId)) {
+    const coreDef = getCoreStructureDefinition(rejected.structureId);
+    if (coreDef?.buildableByPlayer === false) {
       return {
         reason: 'disallowed_structure',
-        message: `Structure "${rejected.structureId}" is not allowed in multiplayer rooms.`,
+        message: `Structure "${rejected.structureId}" cannot be placed by players.`,
       };
     }
     return {
@@ -195,8 +207,10 @@ export class PalisadeRoom extends Room<{
 
   private nextJoinOrder = 0;
   private nextStructureSeq = 0;
+  private nextNpcSeq = 0;
   private nextChatSeq = 0;
   private nextProjectileSeq = 0;
+  private readonly lastInteractionAtMs = new Map<string, number>();
   private metadataKey = '';
   private createdAt = Date.now();
   private simTimeMs = 0;
@@ -220,6 +234,7 @@ export class PalisadeRoom extends Room<{
     this.simTimeMs = 0;
     this.nextJoinOrder = 0;
     this.nextStructureSeq = 0;
+    this.nextNpcSeq = 0;
     this.nextChatSeq = 0;
     this.nextProjectileSeq = 0;
     this.cachedStructureColliders = [];
@@ -267,7 +282,11 @@ export class PalisadeRoom extends Room<{
     this.nextJoinOrder += 1;
 
     const isLobby = this.state.phase === 'lobby';
-    const spawn = computeMapPlayerSpawnPosition(this.activeMap, joinOrder);
+    const spawn = computeMapPlayerSpawnPosition(
+      this.activeMap,
+      joinOrder,
+      this.getPlayerSpawnMinRadius()
+    );
     const player = new PlayerSchema();
     player.sessionId = client.sessionId;
     player.name = sanitizeDisplayName(options.playerName, `${DEFAULT_PLAYER_NAME} ${joinOrder + 1}`);
@@ -360,6 +379,7 @@ export class PalisadeRoom extends Room<{
     this.pendingStrikes.length = 0;
     this.activeProjectiles = [];
     this.pingTrackers.clear();
+    this.lastInteractionAtMs.clear();
   }
 
   private registerCommandHandlers(): void {
@@ -401,6 +421,12 @@ export class PalisadeRoom extends Room<{
     });
     this.onMessage(CLIENT_COMMANDS.BUILD_REMOVE, (client, payload: unknown) => {
       this.handleRemoveStructure(client, payload);
+    });
+    this.onMessage(CLIENT_COMMANDS.OBJECT_INTERACT, (client, payload: unknown) => {
+      this.handleObjectInteract(client, payload);
+    });
+    this.onMessage(CLIENT_COMMANDS.WAVE_START_EARLY, (client) => {
+      this.modeHandler.onEarlyStartWave?.(this.createModeContext(), client.sessionId);
     });
     this.onMessage(CLIENT_COMMANDS.CHAT_SEND, (client, payload: unknown) => {
       this.handleChatSend(client, payload);
@@ -518,7 +544,11 @@ export class PalisadeRoom extends Room<{
     }
 
     // Mid-match late joiner spawning after choosing build
-    const spawn = computeMapPlayerSpawnPosition(this.activeMap, player.joinOrder);
+    const spawn = computeMapPlayerSpawnPosition(
+      this.activeMap,
+      player.joinOrder,
+      this.getPlayerSpawnMinRadius()
+    );
     player.ready = true;
     player.hp = PLAYER_MAX_HP;
     player.maxHp = PLAYER_MAX_HP;
@@ -660,7 +690,11 @@ export class PalisadeRoom extends Room<{
         player.alive = false;
         return;
       }
-      const spawn = computeMapPlayerSpawnPosition(this.activeMap, player.joinOrder);
+      const spawn = computeMapPlayerSpawnPosition(
+        this.activeMap,
+        player.joinOrder,
+        this.getPlayerSpawnMinRadius()
+      );
       player.x = spawn.x;
       player.y = spawn.y;
       player.z = spawn.z;
@@ -690,7 +724,11 @@ export class PalisadeRoom extends Room<{
       return;
     }
 
-    const spawn = computeMapPlayerSpawnPosition(this.activeMap, player.joinOrder);
+    const spawn = computeMapPlayerSpawnPosition(
+      this.activeMap,
+      player.joinOrder,
+      this.getPlayerSpawnMinRadius()
+    );
     player.x = spawn.x;
     player.y = spawn.y;
     player.z = spawn.z;
@@ -916,7 +954,10 @@ export class PalisadeRoom extends Room<{
     const { accepted, rejected } = applyValidatedPlacements(
       placements,
       existing,
-      getCoreStructureDefinition,
+      (id) => {
+        const def = getCoreStructureDefinition(id);
+        return def && def.buildableByPlayer !== false ? def : undefined;
+      },
       this.activeMap.playableSize,
       this.mapCollision.buildBlockerRanges
     );
@@ -946,7 +987,9 @@ export class PalisadeRoom extends Room<{
     const cappedAccepted = accepted.slice(0, remainingCapacity);
 
     const now = Date.now();
+    const modeCtx = this.createModeContext();
     for (const item of cappedAccepted) {
+      const def = getCoreStructureDefinition(item.structureId);
       this.nextStructureSeq += 1;
       const schema = new StructureSchema();
       schema.id = `struct_${this.nextStructureSeq}`;
@@ -957,11 +1000,55 @@ export class PalisadeRoom extends Room<{
       schema.rotationY = item.rotationY;
       schema.ownerSessionId = client.sessionId;
       schema.createdAt = now;
+      schema.hp = def?.maxHp ?? 180;
+      schema.maxHp = def?.maxHp ?? 180;
+      schema.interactionState = def?.interaction?.defaultState ?? '';
       this.state.structures.set(schema.id, schema);
+      this.modeHandler.onStructurePlaced?.(modeCtx, schema);
     }
     if (cappedAccepted.length > 0) {
       this.structureCollidersDirty = true;
     }
+  }
+
+  private handleObjectInteract(client: Client, payload: unknown): void {
+    const player = this.state.players.get(client.sessionId);
+    if (!player || !player.alive || typeof payload !== 'object' || payload === null) {
+      return;
+    }
+    const record = payload as Partial<ObjectInteractPayload>;
+    if (typeof record.objectId !== 'string' || record.objectId.trim().length === 0) {
+      return;
+    }
+    const structure = this.state.structures.get(record.objectId.trim());
+    if (!structure) {
+      return;
+    }
+    const snapshot = this.toStructureSnapshot(structure);
+    const check = canInteractWithStructure(player, snapshot, getCoreStructureDefinition);
+    if (!check.allowed) {
+      return;
+    }
+    const now = Date.now();
+    const key = `${client.sessionId}:${structure.id}`;
+    const last = this.lastInteractionAtMs.get(key) ?? 0;
+    if (now - last < check.interaction.cooldownMs) {
+      return;
+    }
+    const nextState = getNextInteractionState(check.interaction.id, check.currentState);
+    if (!nextState) {
+      return;
+    }
+    this.lastInteractionAtMs.set(key, now);
+    structure.interactionState = nextState;
+    this.structureCollidersDirty = true;
+    this.broadcastEvent(SERVER_EVENTS.OBJECT_INTERACTED, {
+      objectId: structure.id,
+      kind: check.interaction.kind,
+      interactionState: nextState,
+      actorSessionId: client.sessionId,
+    });
+    this.modeHandler.onStructureInteracted?.(this.createModeContext(), structure);
   }
 
   private handleRemoveStructure(client: Client, payload: unknown): void {
@@ -988,6 +1075,15 @@ export class PalisadeRoom extends Room<{
       return;
     }
 
+    if (getCoreStructureDefinition(structure.structureId)?.isCenterBase) {
+      this.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: 'disallowed_structure',
+        message: 'The Medieval Keep cannot be removed.',
+        structureId: sanitized.structureId,
+      });
+      return;
+    }
+
     if (structure.ownerSessionId !== client.sessionId) {
       this.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
         reason: 'not_owner',
@@ -999,6 +1095,7 @@ export class PalisadeRoom extends Room<{
 
     this.state.structures.delete(sanitized.structureId);
     this.structureCollidersDirty = true;
+    this.modeHandler.onStructureRemoved?.(this.createModeContext(), structure);
   }
 
   private getStructureColliders(): readonly WorldBox[] {
@@ -1025,6 +1122,18 @@ export class PalisadeRoom extends Room<{
         radius: PLAYER_COLLISION_RADIUS,
       });
     });
+    this.state.npcs.forEach((npc) => {
+      if (!npc.alive || npc.role === 'defender') {
+        return;
+      }
+      const arch = getNpcArchetype(npc.archetypeId);
+      out.push({
+        id: npc.id,
+        x: npc.x,
+        z: npc.z,
+        radius: arch?.collisionRadius ?? 0.42,
+      });
+    });
     return out;
   }
 
@@ -1036,25 +1145,57 @@ export class PalisadeRoom extends Room<{
     }
   }
 
+  private toStructureSnapshot(s: StructureSchema): StructureSnapshot {
+    return {
+      id: s.id,
+      structureId: s.structureId,
+      x: s.x,
+      y: s.y,
+      z: s.z,
+      rotationY: s.rotationY,
+      ownerSessionId: s.ownerSessionId,
+      createdAt: s.createdAt,
+      hp: s.hp,
+      maxHp: s.maxHp,
+      interactionState: s.interactionState,
+    };
+  }
+
   private collectStructureSnapshots(): StructureSnapshot[] {
     const out: StructureSnapshot[] = [];
     this.state.structures.forEach((s) => {
+      out.push(this.toStructureSnapshot(s));
+    });
+    return out;
+  }
+
+  private collectHostileNpcTargets(): CombatantTarget[] {
+    const out: CombatantTarget[] = [];
+    this.state.npcs.forEach((npc) => {
+      if (!npc.alive || npc.role === 'defender') {
+        return;
+      }
+      const arch = getNpcArchetype(npc.archetypeId);
       out.push({
-        id: s.id,
-        structureId: s.structureId,
-        x: s.x,
-        y: s.y,
-        z: s.z,
-        rotationY: s.rotationY,
-        ownerSessionId: s.ownerSessionId,
-        createdAt: s.createdAt,
+        id: npc.id,
+        kind: 'npc',
+        x: npc.x,
+        y: npc.y,
+        z: npc.z,
+        radius: arch?.hitRadius ?? 0.52,
+        height: arch?.hitHeight ?? 1.7,
+        alive: npc.alive,
       });
     });
     return out;
   }
 
   private collectCombatantTargets(): CombatantTarget[] {
-    const out: CombatantTarget[] = [];
+    const out: CombatantTarget[] = this.collectHostileNpcTargets();
+    if (this.state.gameMode === 'survivor') {
+      // Friendly fire disabled in cooperative Survivor wave defense.
+      return out;
+    }
     this.state.players.forEach((p) => {
       out.push({
         id: p.sessionId,
@@ -1080,11 +1221,59 @@ export class PalisadeRoom extends Room<{
     projectileDefinitionId?: string;
     weaponStyle?: WeaponStyle;
   }): void {
+    const roundedDamage = Math.max(1, Math.round(params.damage));
+    const npcVictim = this.state.npcs.get(params.targetId);
+    if (npcVictim) {
+      if (!npcVictim.alive || npcVictim.role === 'defender') {
+        return;
+      }
+      const nextHp = Math.max(0, npcVictim.hp - roundedDamage);
+      npcVictim.hp = nextHp;
+      const eliminated = nextHp === 0;
+
+      this.broadcastEvent(SERVER_EVENTS.COMBAT_HIT, {
+        attackerId: params.attackerId,
+        targetId: npcVictim.id,
+        targetKind: 'npc',
+        damage: roundedDamage,
+        remainingHp: nextHp,
+        maxHp: npcVictim.maxHp,
+        eliminated,
+        hitX: params.hitX,
+        hitY: params.hitY,
+        hitZ: params.hitZ,
+        projectileDefinitionId: params.projectileDefinitionId,
+        weaponStyle: params.weaponStyle,
+      });
+
+      if (!eliminated) {
+        return;
+      }
+      npcVictim.alive = false;
+      npcVictim.action = 'downed';
+      const attackerName =
+        this.state.players.get(params.attackerId)?.name ??
+        this.state.npcs.get(params.attackerId)?.name ??
+        'Defenders';
+      this.broadcastEvent(SERVER_EVENTS.COMBAT_ELIMINATED, {
+        targetId: npcVictim.id,
+        attackerId: params.attackerId,
+        targetName: npcVictim.name,
+        attackerName,
+      });
+      this.modeHandler.onNpcKilled?.(
+        this.createModeContext(),
+        npcVictim.id,
+        params.attackerId
+      );
+      return;
+    }
+
     const victim = this.state.players.get(params.targetId);
     if (!victim || !victim.alive) {
       return;
     }
-    const nextHp = Math.max(0, victim.hp - Math.max(1, Math.round(params.damage)));
+    const nextHp = Math.max(0, victim.hp - roundedDamage);
     victim.hp = nextHp;
     const eliminated = nextHp === 0;
 
@@ -1092,7 +1281,7 @@ export class PalisadeRoom extends Room<{
       attackerId: params.attackerId,
       targetId: params.targetId,
       targetKind: 'player',
-      damage: Math.max(1, Math.round(params.damage)),
+      damage: roundedDamage,
       remainingHp: nextHp,
       maxHp: victim.maxHp,
       eliminated,
@@ -1116,7 +1305,8 @@ export class PalisadeRoom extends Room<{
     resetCombatSlowdownState(combatState);
 
     const attacker = this.state.players.get(params.attackerId);
-    const attackerName = attacker?.name ?? 'Unknown';
+    const npcAttacker = this.state.npcs.get(params.attackerId);
+    const attackerName = attacker?.name ?? npcAttacker?.name ?? 'Unknown';
     this.broadcastEvent(SERVER_EVENTS.COMBAT_ELIMINATED, {
       targetId: victim.sessionId,
       attackerId: params.attackerId,
@@ -1231,8 +1421,8 @@ export class PalisadeRoom extends Room<{
       return;
     }
 
-    const structureColliders = this.getStructureColliders();
     this.modeHandler.step(this.createModeContext(), dtSeconds, nowMs);
+    const structureColliders = this.getStructureColliders();
     this.state.players.forEach((player, sessionId) => {
       this.simulatePlayer(player, sessionId, dtSeconds, nowMs, structureColliders);
     });
@@ -1249,25 +1439,65 @@ export class PalisadeRoom extends Room<{
       return;
     }
 
-    const stepResult = stepProjectileSimulation(
-      this.activeProjectiles,
-      structures,
-      targets,
-      dtSeconds,
-      this.mapCollision.projectileBoxes
-    );
-    this.activeProjectiles = stepResult.active;
+    const defenderProjectiles: ActiveProjectileState[] = [];
+    const standardProjectiles: ActiveProjectileState[] = [];
+    for (const proj of this.activeProjectiles) {
+      if (this.state.npcs.get(proj.ownerId)?.role === 'defender') {
+        defenderProjectiles.push(proj);
+      } else {
+        standardProjectiles.push(proj);
+      }
+    }
 
-    for (const removedId of stepResult.removedIds) {
+    const nextActive: ActiveProjectileState[] = [];
+    const removedIds: string[] = [];
+    const targetImpacts: Array<{
+      ownerId: string;
+      targetId: string;
+      damage: number;
+      hitPosition: Vec3;
+      definitionId: string;
+    }> = [];
+
+    if (standardProjectiles.length > 0) {
+      const stdResult = stepProjectileSimulation(
+        standardProjectiles,
+        structures,
+        targets,
+        dtSeconds,
+        this.mapCollision.projectileBoxes
+      );
+      nextActive.push(...stdResult.active);
+      removedIds.push(...stdResult.removedIds);
+      targetImpacts.push(...stdResult.targetImpacts);
+    }
+
+    if (defenderProjectiles.length > 0) {
+      const defTargets = this.collectHostileNpcTargets();
+      const defResult = stepProjectileSimulation(
+        defenderProjectiles,
+        structures,
+        defTargets,
+        dtSeconds,
+        this.mapCollision.projectileBoxes
+      );
+      nextActive.push(...defResult.active);
+      removedIds.push(...defResult.removedIds);
+      targetImpacts.push(...defResult.targetImpacts);
+    }
+
+    this.activeProjectiles = nextActive;
+
+    for (const removedId of removedIds) {
       this.state.projectiles.delete(removedId);
     }
-    for (const active of stepResult.active) {
+    for (const active of nextActive) {
       const schema = this.state.projectiles.get(active.id);
       if (schema) {
         syncProjectileSchema(schema, active);
       }
     }
-    for (const impact of stepResult.targetImpacts) {
+    for (const impact of targetImpacts) {
       this.applyDamageToTarget({
         attackerId: impact.ownerId,
         targetId: impact.targetId,
@@ -1353,6 +1583,10 @@ export class PalisadeRoom extends Room<{
     queue.length = 0;
   }
 
+  private getPlayerSpawnMinRadius(): number {
+    return this.modeHandler.getPlayerSpawnMinRadius?.() ?? 0;
+  }
+
   private createModeContext(): GameModeContext {
     return {
       state: this.state,
@@ -1360,6 +1594,129 @@ export class PalisadeRoom extends Room<{
       syncMapResources: () => this.syncMapResources(),
       broadcastSystemMessage: (text: string) =>
         this.broadcastChatEntry({ kind: 'system', text }),
+      broadcastEvent: (event, payload) => this.broadcastEvent(event, payload),
+      spawnStructure: (params: SpawnStructureParams) => {
+        const def = getCoreStructureDefinition(params.structureId);
+        if (!def) {
+          return null;
+        }
+        this.nextStructureSeq += 1;
+        const schema = new StructureSchema();
+        schema.id = `struct_${this.nextStructureSeq}`;
+        schema.structureId = params.structureId;
+        schema.x = params.x;
+        schema.y = 0;
+        schema.z = params.z;
+        schema.rotationY = params.rotationY ?? 0;
+        schema.ownerSessionId = params.ownerSessionId ?? 'system';
+        schema.createdAt = Date.now();
+        schema.hp = def.maxHp;
+        schema.maxHp = def.maxHp;
+        schema.interactionState = def.interaction?.defaultState ?? '';
+        this.state.structures.set(schema.id, schema);
+        this.structureCollidersDirty = true;
+        return schema;
+      },
+      damageStructure: (structureId: string, damage: number, attackerId: string) => {
+        const struct = this.state.structures.get(structureId);
+        if (!struct) {
+          return false;
+        }
+        const dmg = Math.max(1, Math.round(damage));
+        const nextHp = Math.max(0, struct.hp - dmg);
+        struct.hp = nextHp;
+        const def = getCoreStructureDefinition(struct.structureId);
+        this.broadcastEvent(SERVER_EVENTS.STRUCTURE_HIT, {
+          structureId: struct.id,
+          attackerId,
+          damage: dmg,
+          remainingHp: nextHp,
+          maxHp: struct.maxHp,
+          x: struct.x,
+          y: 1.0,
+          z: struct.z,
+        });
+        if (nextHp <= 0) {
+          this.state.structures.delete(structureId);
+          this.structureCollidersDirty = true;
+          this.broadcastEvent(SERVER_EVENTS.STRUCTURE_DESTROYED, {
+            structureId: struct.id,
+            structureTypeId: struct.structureId,
+            x: struct.x,
+            y: 0,
+            z: struct.z,
+            isCenterBase: Boolean(def?.isCenterBase),
+          });
+          this.modeHandler.onStructureRemoved?.(this.createModeContext(), struct);
+          return true;
+        }
+        return false;
+      },
+      spawnNpc: (params: SpawnNpcParams) => {
+        const arch = getNpcArchetype(params.archetypeId);
+        if (!arch) {
+          return null;
+        }
+        this.nextNpcSeq += 1;
+        const schema = new NpcSchema();
+        schema.id = `npc_${this.nextNpcSeq}`;
+        schema.name = params.name ?? arch.name;
+        schema.kind = arch.role === 'dummy' ? 'training_dummy' : 'npc';
+        schema.archetypeId = arch.id;
+        schema.role = arch.role;
+        schema.action = 'idle';
+        schema.targetId = '';
+        schema.isBoss = arch.role === 'boss';
+        schema.x = params.x;
+        schema.y = params.y ?? 0.5;
+        schema.z = params.z;
+        schema.rotationY = params.rotationY ?? 0;
+        schema.hp = arch.maxHp;
+        schema.maxHp = arch.maxHp;
+        schema.alive = true;
+        this.state.npcs.set(schema.id, schema);
+        return schema;
+      },
+      removeNpc: (npcId: string) => {
+        this.state.npcs.delete(npcId);
+      },
+      spawnProjectile: (params: SpawnProjectileParams) => {
+        const def = getProjectileDefinition(params.definitionId);
+        if (!def) {
+          return;
+        }
+        this.nextProjectileSeq += 1;
+        const projId = `proj_${this.nextProjectileSeq}`;
+        const state = createProjectileState({
+          id: projId,
+          ownerId: params.ownerId,
+          origin: params.origin,
+          direction: params.direction,
+          definition: def,
+          createdAtMs: this.simTimeMs,
+          overrides:
+            params.damageOverride !== undefined
+              ? { baseDamage: params.damageOverride }
+              : undefined,
+        });
+        this.activeProjectiles.push(state);
+        const schema = new ProjectileSchema();
+        syncProjectileSchema(schema, state);
+        this.state.projectiles.set(projId, schema);
+      },
+      damagePlayer: (targetSessionId, damage, attackerId, hitPos) => {
+        this.applyDamageToTarget({
+          attackerId,
+          targetId: targetSessionId,
+          damage,
+          hitX: hitPos.x,
+          hitY: hitPos.y,
+          hitZ: hitPos.z,
+        });
+      },
+      getStructureColliders: () => this.getStructureColliders(),
+      getMapCollision: () => this.mapCollision,
+      collectStructureSnapshots: () => this.collectStructureSnapshots(),
     };
   }
 

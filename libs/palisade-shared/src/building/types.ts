@@ -2,7 +2,11 @@ export type StructureCategory = 'defense' | 'support' | 'structure' | 'test';
 
 export type PlacementMode = 'single' | 'line';
 
-export type StructurePrimitiveKind = 'wall_box' | 'tower_block';
+export type StructurePrimitiveKind =
+  | 'wall_box'
+  | 'tower_block'
+  | 'gate_frame'
+  | 'keep_citadel';
 
 export interface StructureGridFootprint {
   widthCells: number;
@@ -47,6 +51,19 @@ export interface StructureWallConnectionConfig {
   edgeInsetMeters: number;
 }
 
+export interface StructureAutoGarrisonSpec {
+  readonly archetypeId: string;
+  readonly deckHeightMeters: number;
+}
+
+export interface StructureInteractionSpec {
+  readonly interactionId: string;
+  readonly defaultState: string;
+  readonly blocksMovementWhenOpen?: boolean;
+  readonly blocksProjectilesWhenOpen?: boolean;
+  readonly openPostWidthMeters?: number;
+}
+
 export interface StructureDefinition {
   id: string;
   name: string;
@@ -60,6 +77,12 @@ export interface StructureDefinition {
   assetKey?: string;
   wallAssetKeys?: WallAssetKeys;
   modelUrl?: string;
+  maxHp: number;
+  buildableByPlayer?: boolean;
+  isCenterBase?: boolean;
+  pathCostWeight?: number;
+  autoGarrison?: StructureAutoGarrisonSpec;
+  interaction?: StructureInteractionSpec;
 }
 
 export interface StructureSnapshot {
@@ -71,6 +94,9 @@ export interface StructureSnapshot {
   rotationY: number;
   ownerSessionId: string;
   createdAt: number;
+  hp?: number;
+  maxHp?: number;
+  interactionState?: string;
 }
 
 export interface StructurePlacementInput {

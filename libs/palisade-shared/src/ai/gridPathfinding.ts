@@ -1,0 +1,424 @@
+import {
+  computeOccupiedCellRange,
+  getStructureDefinition,
+  type StructureDefinitionResolver,
+  type StructureSnapshot,
+} from '../building';
+import type { CircleCollider2D, WorldBox } from '../collision';
+import { WORLD_GRID_CONFIG } from '../world';
+
+export const CELL_WALKABLE = 0;
+export const CELL_MAP_BLOCKED = 1;
+export const CELL_STRUCTURE = 2;
+export const CELL_GOAL = 3;
+
+export type FlowGuidanceMode = 'maze' | 'breach' | 'at_goal';
+
+export interface FlowGuidance {
+  readonly mode: FlowGuidanceMode;
+  readonly dirX: number;
+  readonly dirZ: number;
+  readonly blockingStructureId: string | null;
+}
+
+export interface FlowFieldInput {
+  readonly mapSize: number;
+  readonly movementBoxes?: readonly WorldBox[];
+  readonly movementCircles?: readonly CircleCollider2D[];
+  readonly structures: readonly StructureSnapshot[];
+  readonly resolveDefinition?: StructureDefinitionResolver;
+  readonly targetX?: number;
+  readonly targetZ?: number;
+}
+
+export interface FlowFieldResult {
+  readonly gridSize: number;
+  readonly halfExtent: number;
+  readonly cellType: Uint8Array;
+  readonly walkableDist: Float32Array;
+  readonly walkableNextCell: Int32Array;
+  readonly breachDist: Float32Array;
+  readonly breachNextCell: Int32Array;
+  readonly blockingStructureAtCell: ReadonlyMap<number, string>;
+  worldToCell(worldX: number, worldZ: number): { cx: number; cz: number; idx: number };
+  cellCenterWorld(idx: number): { x: number; z: number };
+  sampleGuidance(worldX: number, worldZ: number): FlowGuidance;
+}
+
+const SQRT2 = Math.SQRT2;
+const DIRS_8: readonly [number, number, number][] = [
+  [0, -1, 1],
+  [1, 0, 1],
+  [0, 1, 1],
+  [-1, 0, 1],
+  [1, -1, SQRT2],
+  [1, 1, SQRT2],
+  [-1, 1, SQRT2],
+  [-1, -1, SQRT2],
+];
+
+class MinHeap {
+  private readonly nodes: number[] = [];
+  private readonly priorities: number[] = [];
+
+  get size(): number {
+    return this.nodes.length;
+  }
+
+  push(node: number, priority: number): void {
+    let i = this.nodes.length;
+    this.nodes.push(node);
+    this.priorities.push(priority);
+    while (i > 0) {
+      const parent = (i - 1) >> 1;
+      if (this.priorities[parent] <= this.priorities[i]) {
+        break;
+      }
+      this.swap(i, parent);
+      i = parent;
+    }
+  }
+
+  pop(): { node: number; priority: number } | null {
+    if (this.nodes.length === 0) {
+      return null;
+    }
+    const topNode = this.nodes[0];
+    const topPriority = this.priorities[0];
+    const lastNode = this.nodes.pop()!;
+    const lastPriority = this.priorities.pop()!;
+    if (this.nodes.length > 0) {
+      this.nodes[0] = lastNode;
+      this.priorities[0] = lastPriority;
+      this.siftDown(0);
+    }
+    return { node: topNode, priority: topPriority };
+  }
+
+  private siftDown(i: number): void {
+    const n = this.nodes.length;
+    while (true) {
+      const left = (i << 1) + 1;
+      const right = left + 1;
+      let smallest = i;
+      if (left < n && this.priorities[left] < this.priorities[smallest]) {
+        smallest = left;
+      }
+      if (right < n && this.priorities[right] < this.priorities[smallest]) {
+        smallest = right;
+      }
+      if (smallest === i) {
+        break;
+      }
+      this.swap(i, smallest);
+      i = smallest;
+    }
+  }
+
+  private swap(a: number, b: number): void {
+    const tn = this.nodes[a];
+    this.nodes[a] = this.nodes[b];
+    this.nodes[b] = tn;
+    const tp = this.priorities[a];
+    this.priorities[a] = this.priorities[b];
+    this.priorities[b] = tp;
+  }
+}
+
+function runDijkstra(
+  gridSize: number,
+  goalIndices: readonly number[],
+  cellType: Uint8Array,
+  traversalCost: Float32Array,
+  allowStructures: boolean
+): { dist: Float32Array; next: Int32Array } {
+  const total = gridSize * gridSize;
+  const dist = new Float32Array(total);
+  const next = new Int32Array(total);
+  dist.fill(Infinity);
+  next.fill(-1);
+
+  const heap = new MinHeap();
+  for (const gIdx of goalIndices) {
+    dist[gIdx] = 0;
+    next[gIdx] = gIdx;
+    heap.push(gIdx, 0);
+  }
+
+  while (heap.size > 0) {
+    const popped = heap.pop();
+    if (!popped) {
+      break;
+    }
+    const { node: currIdx, priority: currDist } = popped;
+    if (currDist > dist[currIdx]) {
+      continue;
+    }
+
+    const cx = currIdx % gridSize;
+    const cz = (currIdx - cx) / gridSize;
+
+    for (const [dx, dz, stepLen] of DIRS_8) {
+      const nx = cx + dx;
+      const nz = cz + dz;
+      if (nx < 0 || nz < 0 || nx >= gridSize || nz >= gridSize) {
+        continue;
+      }
+      const nIdx = nz * gridSize + nx;
+      const nType = cellType[nIdx];
+      if (nType === CELL_MAP_BLOCKED) {
+        continue;
+      }
+      if (!allowStructures && nType === CELL_STRUCTURE) {
+        continue;
+      }
+
+      // Guard against diagonal corner-cutting across walls or map blockers
+      if (dx !== 0 && dz !== 0) {
+        const adjA = cellType[cz * gridSize + nx];
+        const adjB = cellType[nz * gridSize + cx];
+        const blockedA = adjA === CELL_MAP_BLOCKED || (!allowStructures && adjA === CELL_STRUCTURE);
+        const blockedB = adjB === CELL_MAP_BLOCKED || (!allowStructures && adjB === CELL_STRUCTURE);
+        if (blockedA || blockedB) {
+          continue;
+        }
+      }
+
+      const nextCost = currDist + stepLen + traversalCost[nIdx];
+      if (nextCost < dist[nIdx]) {
+        dist[nIdx] = nextCost;
+        next[nIdx] = currIdx;
+        heap.push(nIdx, nextCost);
+      }
+    }
+  }
+
+  return { dist, next };
+}
+
+/**
+ * Builds a deterministic dual-pass 1m × 1m Dijkstra flow field targeting the center base
+ * (or specified target coordinate).
+ *
+ * - Pass 1 (`walkableDist`): strictly unobstructed walkable cells (including open gates).
+ *   If ANY maze/corridor path exists, NPCs follow it cleanly without attacking walls.
+ * - Pass 2 (`breachDist`): traverses destructible structures weighted by `pathCostWeight`
+ *   so when completely walled off, NPCs naturally converge on closed gates (lower cost)
+ *   or the shortest breach point through walls.
+ */
+export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
+  const cellSize = WORLD_GRID_CONFIG.cellSize;
+  const gridSize = Math.max(8, Math.round(input.mapSize / cellSize));
+  const halfExtent = gridSize / 2;
+  const total = gridSize * gridSize;
+
+  const cellType = new Uint8Array(total);
+  const traversalCost = new Float32Array(total);
+  const blockingStructureAtCell = new Map<number, string>();
+  const resolveDef = input.resolveDefinition ?? getStructureDefinition;
+
+  const toGridIdx = (ix: number, iz: number): number => {
+    const cx = Math.max(0, Math.min(gridSize - 1, ix + halfExtent));
+    const cz = Math.max(0, Math.min(gridSize - 1, iz + halfExtent));
+    return cz * gridSize + cx;
+  };
+
+  const worldToCell = (worldX: number, worldZ: number) => {
+    const ix = Math.floor(worldX / cellSize);
+    const iz = Math.floor(worldZ / cellSize);
+    const cx = Math.max(0, Math.min(gridSize - 1, ix + halfExtent));
+    const cz = Math.max(0, Math.min(gridSize - 1, iz + halfExtent));
+    return { cx, cz, idx: cz * gridSize + cx };
+  };
+
+  const cellCenterWorld = (idx: number) => {
+    const cx = idx % gridSize;
+    const cz = (idx - cx) / gridSize;
+    return {
+      x: (cx - halfExtent + 0.5) * cellSize,
+      z: (cz - halfExtent + 0.5) * cellSize,
+    };
+  };
+
+  // 1. Mark static map obstacles
+  for (const box of input.movementBoxes ?? []) {
+    const minIx = Math.floor(box.minX / cellSize);
+    const maxIx = Math.ceil(box.maxX / cellSize) - 1;
+    const minIz = Math.floor(box.minZ / cellSize);
+    const maxIz = Math.ceil(box.maxZ / cellSize) - 1;
+    for (let iz = minIz; iz <= maxIz; iz += 1) {
+      for (let ix = minIx; ix <= maxIx; ix += 1) {
+        if (ix >= -halfExtent && ix < halfExtent && iz >= -halfExtent && iz < halfExtent) {
+          cellType[toGridIdx(ix, iz)] = CELL_MAP_BLOCKED;
+        }
+      }
+    }
+  }
+
+  for (const circle of input.movementCircles ?? []) {
+    const rPad = Math.max(0.25, circle.radius);
+    const minIx = Math.floor((circle.x - rPad) / cellSize);
+    const maxIx = Math.ceil((circle.x + rPad) / cellSize) - 1;
+    const minIz = Math.floor((circle.z - rPad) / cellSize);
+    const maxIz = Math.ceil((circle.z + rPad) / cellSize) - 1;
+    for (let iz = minIz; iz <= maxIz; iz += 1) {
+      for (let ix = minIx; ix <= maxIx; ix += 1) {
+        if (ix < -halfExtent || ix >= halfExtent || iz < -halfExtent || iz >= halfExtent) {
+          continue;
+        }
+        const cellX = (ix + 0.5) * cellSize;
+        const cellZ = (iz + 0.5) * cellSize;
+        if (Math.hypot(cellX - circle.x, cellZ - circle.z) <= rPad + 0.25) {
+          cellType[toGridIdx(ix, iz)] = CELL_MAP_BLOCKED;
+        }
+      }
+    }
+  }
+
+  // 2. Mark structures & identify center base goal cells
+  const goalIndices: number[] = [];
+  for (const structure of input.structures) {
+    const def = resolveDef(structure.structureId);
+    if (!def) {
+      continue;
+    }
+
+    const range = computeOccupiedCellRange(def, structure.x, structure.z, structure.rotationY);
+    if (def.isCenterBase) {
+      for (let iz = range.minZ; iz < range.maxZ; iz += 1) {
+        for (let ix = range.minX; ix < range.maxX; ix += 1) {
+          if (ix < -halfExtent || ix >= halfExtent || iz < -halfExtent || iz >= halfExtent) {
+            continue;
+          }
+          const idx = toGridIdx(ix, iz);
+          cellType[idx] = CELL_GOAL;
+          traversalCost[idx] = 0;
+          blockingStructureAtCell.set(idx, structure.id);
+          goalIndices.push(idx);
+        }
+      }
+      continue;
+    }
+
+    // Open gates leave their cells fully walkable so NPCs rush straight through!
+    const isOpenGate =
+      Boolean(def.interaction) &&
+      structure.interactionState === 'open' &&
+      def.interaction?.blocksMovementWhenOpen === false;
+    if (isOpenGate) {
+      continue;
+    }
+
+    const weight = Math.max(2, def.pathCostWeight ?? 20);
+    for (let iz = range.minZ; iz < range.maxZ; iz += 1) {
+      for (let ix = range.minX; ix < range.maxX; ix += 1) {
+        if (ix < -halfExtent || ix >= halfExtent || iz < -halfExtent || iz >= halfExtent) {
+          continue;
+        }
+        const idx = toGridIdx(ix, iz);
+        if (cellType[idx] === CELL_GOAL) {
+          continue;
+        }
+        cellType[idx] = CELL_STRUCTURE;
+        traversalCost[idx] = weight;
+        blockingStructureAtCell.set(idx, structure.id);
+      }
+    }
+  }
+
+  // Fallback goal cell if no center base structure is placed yet
+  if (goalIndices.length === 0) {
+    const targetCell = worldToCell(input.targetX ?? 0, input.targetZ ?? 0);
+    cellType[targetCell.idx] = CELL_GOAL;
+    traversalCost[targetCell.idx] = 0;
+    goalIndices.push(targetCell.idx);
+  }
+
+  // Pass 1: unobstructed maze pathfinding
+  const walkable = runDijkstra(gridSize, goalIndices, cellType, traversalCost, false);
+  // Pass 2: weighted breach pathfinding through destructible structures
+  const breach = runDijkstra(gridSize, goalIndices, cellType, traversalCost, true);
+
+  const sampleGuidance = (worldX: number, worldZ: number): FlowGuidance => {
+    const { idx } = worldToCell(worldX, worldZ);
+    if (cellType[idx] === CELL_GOAL) {
+      return {
+        mode: 'at_goal',
+        dirX: 0,
+        dirZ: 0,
+        blockingStructureId: blockingStructureAtCell.get(idx) ?? null,
+      };
+    }
+
+    // If standing inside an unreachable cell (rare edge case next to map cliff), check nearest walkable/breach neighbor
+    let nextIdx = -1;
+    let mode: FlowGuidanceMode = 'maze';
+    if (Number.isFinite(walkable.dist[idx])) {
+      mode = 'maze';
+      nextIdx = walkable.next[idx];
+    } else if (Number.isFinite(breach.dist[idx])) {
+      mode = 'breach';
+      nextIdx = breach.next[idx];
+    }
+
+    if (nextIdx === -1) {
+      const tx = input.targetX ?? 0;
+      const tz = input.targetZ ?? 0;
+      const dx = tx - worldX;
+      const dz = tz - worldZ;
+      const len = Math.hypot(dx, dz) || 1;
+      return { mode: 'breach', dirX: dx / len, dirZ: dz / len, blockingStructureId: null };
+    }
+
+    // Follow breach chain forward up to the first blocking structure so NPCs attack it directly
+    let blockingStructureId: string | null = null;
+    if (mode === 'breach') {
+      let probe = nextIdx;
+      for (let hops = 0; hops < gridSize && probe !== -1; hops += 1) {
+        const sId = blockingStructureAtCell.get(probe);
+        if (sId) {
+          blockingStructureId = sId;
+          break;
+        }
+        if (breach.next[probe] === probe) {
+          break;
+        }
+        probe = breach.next[probe];
+      }
+    }
+
+    const targetPt = cellCenterWorld(nextIdx);
+    const dx = targetPt.x - worldX;
+    const dz = targetPt.z - worldZ;
+    const len = Math.hypot(dx, dz);
+    if (len < 1e-4) {
+      return {
+        mode: cellType[nextIdx] === CELL_GOAL ? 'at_goal' : mode,
+        dirX: 0,
+        dirZ: 0,
+        blockingStructureId,
+      };
+    }
+
+    return {
+      mode,
+      dirX: dx / len,
+      dirZ: dz / len,
+      blockingStructureId,
+    };
+  };
+
+  return {
+    gridSize,
+    halfExtent,
+    cellType,
+    walkableDist: walkable.dist,
+    walkableNextCell: walkable.next,
+    breachDist: breach.dist,
+    breachNextCell: breach.next,
+    blockingStructureAtCell,
+    worldToCell,
+    cellCenterWorld,
+    sampleGuidance,
+  };
+}

@@ -9,6 +9,7 @@ import {
 } from '@average.dev/palisade-shared';
 import { assetManager } from '../../assets/AssetManager';
 import type { InstantiatedModelAsset } from '../../assets/AssetTypes';
+import type { EngineEvent } from '../core/EngineActions';
 import type {
   SceneContext,
   SceneLayer,
@@ -35,7 +36,16 @@ interface StructureEntry {
   renderKind: 'model' | 'primitive';
   highlightOutline: THREE.LineSegments | null;
   disposeModel: (() => void) | null;
+  doorLeft: THREE.Object3D | null;
+  doorRight: THREE.Object3D | null;
+  currentDoorAngle: number;
+  targetDoorAngle: number;
+  hitFlashSeconds: number;
 }
+
+const GATE_OPEN_ANGLE_RAD = 1.48;
+const GATE_SWING_SPEED_RAD = 6.5;
+const STRUCTURE_HIT_FLASH_SECONDS = 0.16;
 
 /**
  * Renders placed structures grounded at Y = 0 and diffs `WorldRenderState.structures` by ID.
@@ -50,6 +60,7 @@ export class StructureLayer implements SceneLayer {
     'selectedStructureId',
     'hoveredStructureId',
   ] as const;
+  readonly subscribedEvents = ['evt:structure:hit', 'evt:structure:destroyed'] as const;
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
@@ -116,6 +127,60 @@ export class StructureLayer implements SceneLayer {
       this.lastSelectedId = state.selectedStructureId ?? null;
       this.lastHoveredId = state.hoveredStructureId ?? null;
       this.syncHighlights(this.lastSelectedId, this.lastHoveredId);
+    }
+  }
+
+  onEvent(event: EngineEvent): void {
+    if (event.type !== 'evt:structure:hit') {
+      return;
+    }
+    const entry = this.entries.get(event.payload.structureId);
+    if (!entry) {
+      return;
+    }
+    entry.hitFlashSeconds = STRUCTURE_HIT_FLASH_SECONDS;
+    this.setEntryHighlight(entry, 'hovered');
+  }
+
+  onTick(dtSeconds: number): void {
+    if (dtSeconds <= 0) {
+      return;
+    }
+    for (const [id, entry] of this.entries) {
+      if (entry.doorLeft || entry.doorRight) {
+        const diff = entry.targetDoorAngle - entry.currentDoorAngle;
+        if (Math.abs(diff) > 0.002) {
+          const step = Math.min(Math.abs(diff), GATE_SWING_SPEED_RAD * dtSeconds);
+          entry.currentDoorAngle += Math.sign(diff) * step;
+          if (entry.doorLeft) {
+            entry.doorLeft.rotation.y = -entry.currentDoorAngle;
+          }
+          if (entry.doorRight) {
+            entry.doorRight.rotation.y = entry.currentDoorAngle;
+          }
+        } else if (entry.currentDoorAngle !== entry.targetDoorAngle) {
+          entry.currentDoorAngle = entry.targetDoorAngle;
+          if (entry.doorLeft) {
+            entry.doorLeft.rotation.y = -entry.currentDoorAngle;
+          }
+          if (entry.doorRight) {
+            entry.doorRight.rotation.y = entry.currentDoorAngle;
+          }
+        }
+      }
+
+      if (entry.hitFlashSeconds > 0) {
+        entry.hitFlashSeconds = Math.max(0, entry.hitFlashSeconds - dtSeconds);
+        if (entry.hitFlashSeconds === 0) {
+          const state: StructureHighlightState =
+            id === this.lastSelectedId
+              ? 'selected'
+              : id === this.lastHoveredId
+                ? 'hovered'
+                : 'none';
+          this.setEntryHighlight(entry, state);
+        }
+      }
     }
   }
 
@@ -255,6 +320,10 @@ export class StructureLayer implements SceneLayer {
     const hasModelConfig = Boolean(def.assetKey || def.wallAssetKeys);
     const shouldAttemptUpgrade =
       existing?.renderKind === 'primitive' && hasModelConfig;
+    const targetDoorAngle =
+      def.interaction && structure.interactionState === 'open'
+        ? GATE_OPEN_ANGLE_RAD
+        : 0;
 
     if (
       existing &&
@@ -264,6 +333,7 @@ export class StructureLayer implements SceneLayer {
     ) {
       existing.group.position.set(structure.x, structure.y, structure.z);
       existing.group.rotation.y = visualRotationY;
+      existing.targetDoorAngle = targetDoorAngle;
       return;
     }
 
@@ -279,9 +349,11 @@ export class StructureLayer implements SceneLayer {
     ) {
       existing.group.position.set(structure.x, structure.y, structure.z);
       existing.group.rotation.y = visualRotationY;
+      existing.targetDoorAngle = targetDoorAngle;
       return;
     }
 
+    const prevDoorAngle = existing?.currentDoorAngle ?? targetDoorAngle;
     if (existing) {
       this.removeEntry(structure.id, existing);
     }
@@ -306,6 +378,15 @@ export class StructureLayer implements SceneLayer {
       group = this.meshCache.createInstance(def, wallProfile);
     }
 
+    const doorLeft = def.interaction ? group.getObjectByName('Gate_Door_L') ?? null : null;
+    const doorRight = def.interaction ? group.getObjectByName('Gate_Door_R') ?? null : null;
+    if (doorLeft) {
+      doorLeft.rotation.y = -prevDoorAngle;
+    }
+    if (doorRight) {
+      doorRight.rotation.y = prevDoorAngle;
+    }
+
     group.name = `Structure_${structure.id}`;
     group.userData.structureInstanceId = structure.id;
     group.position.set(structure.x, structure.y, structure.z);
@@ -319,6 +400,11 @@ export class StructureLayer implements SceneLayer {
       renderKind,
       highlightOutline,
       disposeModel,
+      doorLeft,
+      doorRight,
+      currentDoorAngle: prevDoorAngle,
+      targetDoorAngle,
+      hitFlashSeconds: 0,
     });
   }
 

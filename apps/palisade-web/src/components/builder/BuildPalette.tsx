@@ -24,6 +24,42 @@ function StructureIcon({ kind }: { kind: StructurePrimitiveKind }) {
           <path d="M3 10h18M3 14h18M9 6v4M15 6v4M12 10v4M8 14v4M16 14v4" />
         </svg>
       );
+    case 'gate_frame':
+      return (
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M3 20V5h3v15M18 20V5h3v15M3 7h18" />
+          <path d="M6 20V11a6 6 0 0 1 12 0v9M12 5v15" />
+          <circle cx="10" cy="14" r="0.6" fill="currentColor" />
+          <circle cx="14" cy="14" r="0.6" fill="currentColor" />
+        </svg>
+      );
+    case 'keep_citadel':
+      return (
+        <svg
+          width="24"
+          height="24"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.9"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+        >
+          <path d="M4 20h16M5 20V9l7-5 7 5v11" />
+          <path d="M10 20v-5a2 2 0 0 1 4 0v5M8 10h2M14 10h2" />
+        </svg>
+      );
     case 'tower_block':
     default:
       return (

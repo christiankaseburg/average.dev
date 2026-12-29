@@ -244,7 +244,76 @@ export const CHARACTER_ASSETS: readonly AssetDefinition[] = [
   },
 ];
 
-export const NPC_ASSETS: readonly AssetDefinition[] = [];
+export const NPC_ASSETS: readonly AssetDefinition[] = [
+  {
+    key: 'npc_tower_archer',
+    category: 'npc',
+    label: 'Tower Archer',
+    description:
+      'Garrisoned watchtower defender built on the 52-bone base character rig with fitted tunic, helm, quiver, and bow draw animations.',
+    targetHeightMeters: 1.77,
+    scaleArchetype: 'npc_humanoid',
+    expectedAnimations: ['Idle', 'Attack_Bow_Shot'],
+    preloadInMatch: true,
+    preview: {
+      cameraDistance: 3.5,
+      targetHeightRatio: 0.52,
+      pedestalSize: 1.25,
+      showFacingArrow: true,
+    },
+  },
+  {
+    key: 'npc_raider_goblin',
+    category: 'npc',
+    label: 'Goblin Raider',
+    description:
+      'Fast low-poly horned raider with bronze cleaver built for swarming open mazes.',
+    targetHeightMeters: 1.5,
+    scaleArchetype: 'npc_humanoid',
+    expectedAnimations: ['Idle', 'Run', 'Attack_1', 'Death'],
+    preloadInMatch: true,
+    preview: {
+      cameraDistance: 3.2,
+      targetHeightRatio: 0.5,
+      pedestalSize: 1.2,
+      showFacingArrow: true,
+    },
+  },
+  {
+    key: 'npc_siege_brute',
+    category: 'npc',
+    label: 'Siege Brute',
+    description:
+      'Armored battering-maul breacher with heavy shield built to smash gates and walls.',
+    targetHeightMeters: 1.95,
+    scaleArchetype: 'npc_humanoid',
+    expectedAnimations: ['Idle', 'Run', 'Attack_1', 'Death'],
+    preloadInMatch: true,
+    preview: {
+      cameraDistance: 3.8,
+      targetHeightRatio: 0.52,
+      pedestalSize: 1.35,
+      showFacingArrow: true,
+    },
+  },
+  {
+    key: 'npc_minotaur_boss',
+    category: 'npc',
+    label: 'Minotaur Warlord',
+    description:
+      'Towering 2.9m horned boss with obsidian greataxe and Molten Seismic Slam special attack.',
+    targetHeightMeters: 2.9,
+    scaleArchetype: 'npc_boss',
+    expectedAnimations: ['Idle', 'Run', 'Attack_1', 'Special_Attack', 'Death'],
+    preloadInMatch: true,
+    preview: {
+      cameraDistance: 5.8,
+      targetHeightRatio: 0.5,
+      pedestalSize: 2.1,
+      showFacingArrow: true,
+    },
+  },
+];
 
 export const ITEM_ASSETS: readonly AssetDefinition[] = [
   // Hairstyles & Facial Hair (share Character_Hair material)
@@ -518,6 +587,40 @@ export const STRUCTURE_ASSETS: readonly AssetDefinition[] = [
     preloadInMatch: true,
     preview: {
       cameraDistance: 8.8,
+      targetHeightRatio: 0.48,
+      pedestalSize: 3.6,
+      showFacingArrow: true,
+    },
+  },
+  {
+    key: 'wood_gate',
+    category: 'structure',
+    label: 'Wood Gate',
+    description:
+      '2×1 wooden palisade gate with interactive hinged double doors that snap seamlessly between wood walls.',
+    targetHeightMeters: 2.5,
+    scaleArchetype: 'gatehouse',
+    expectedAnimations: [],
+    preloadInMatch: true,
+    preview: {
+      cameraDistance: 4.5,
+      targetHeightRatio: 0.5,
+      pedestalSize: 2.2,
+      showFacingArrow: true,
+    },
+  },
+  {
+    key: 'medieval_keep',
+    category: 'structure',
+    label: 'Medieval Keep',
+    description:
+      '3×3 limestone-and-timber citadel centerpiece defended by players in Survivor mode.',
+    targetHeightMeters: 4.49,
+    scaleArchetype: 'building_1_story',
+    expectedAnimations: [],
+    preloadInMatch: true,
+    preview: {
+      cameraDistance: 7.4,
       targetHeightRatio: 0.48,
       pedestalSize: 3.6,
       showFacingArrow: true,

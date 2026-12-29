@@ -160,13 +160,13 @@ export class MinimapRenderer {
     }
 
     // Placed structures
-    ctx.fillStyle = '#b4783c';
-    ctx.strokeStyle = 'rgba(20, 16, 12, 0.85)';
-    ctx.lineWidth = 0.75;
     for (const s of snapshot.structures) {
       const pt = worldToMinimapPoint(s.x, s.z, snapshot.mapSize, size);
-      const w = Math.max(2.5, s.widthCells * scale);
-      const d = Math.max(2.5, s.depthCells * scale);
+      const w = Math.max(s.isCenterBase ? 6 : 2.5, s.widthCells * scale);
+      const d = Math.max(s.isCenterBase ? 6 : 2.5, s.depthCells * scale);
+      ctx.fillStyle = s.isCenterBase ? '#d69e2e' : '#b4783c';
+      ctx.strokeStyle = s.isCenterBase ? '#fef3c7' : 'rgba(20, 16, 12, 0.85)';
+      ctx.lineWidth = s.isCenterBase ? 1.4 : 0.75;
       ctx.save();
       ctx.translate(pt.x, pt.y);
       ctx.rotate(-s.rotationY);
@@ -175,15 +175,35 @@ export class MinimapRenderer {
       ctx.restore();
     }
 
-    // Alive NPCs
-    ctx.fillStyle = '#ef4444';
-    ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
-    ctx.lineWidth = 1;
+    // Alive NPCs (distinguish defenders, regular hostiles, and bosses)
     for (const npc of snapshot.npcs) {
       if (!npc.alive) {
         continue;
       }
       const pt = worldToMinimapPoint(npc.x, npc.z, snapshot.mapSize, size);
+      if (npc.role === 'defender') {
+        ctx.fillStyle = '#38bdf8';
+        ctx.strokeStyle = 'rgba(15, 23, 42, 0.85)';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 2.5, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        continue;
+      }
+      if (npc.isBoss) {
+        ctx.fillStyle = '#dc2626';
+        ctx.strokeStyle = '#f59e0b';
+        ctx.lineWidth = 1.6;
+        ctx.beginPath();
+        ctx.arc(pt.x, pt.y, 4.8, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+        continue;
+      }
+      ctx.fillStyle = '#ef4444';
+      ctx.strokeStyle = 'rgba(0, 0, 0, 0.7)';
+      ctx.lineWidth = 1;
       ctx.beginPath();
       ctx.arc(pt.x, pt.y, 3, 0, Math.PI * 2);
       ctx.fill();

@@ -2,8 +2,8 @@ import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'r
 import {
   MAP_CATALOG,
   MATCH_PRELOAD_ASSET_KEYS,
+  PLAYGROUND_BUILDABLE_STRUCTURES,
   PLAYGROUND_DEFAULT_MAP_ID,
-  PLAYGROUND_STRUCTURES,
   PLAYER_MAX_HP,
   applyValidatedPlacements,
   assignPlayerColor,
@@ -17,6 +17,7 @@ import {
   getCombatAttackStep,
   getDefaultProjectileIdForStyle,
   getMapDefinition,
+  getNextInteractionState,
   getPlaygroundDefaultMapDefinition,
   getProjectileDefinition,
   getRequiredMapAssetKeys,
@@ -42,6 +43,7 @@ import {
 import { assetManager } from '../../../assets/AssetManager';
 import { useBuildMode } from '../../../components/builder/useBuildMode';
 import { useAttackInput, type AttackAimInfo } from '../../../components/combat/useAttackInput';
+import { useObjectInteraction } from '../../../components/interactions/useObjectInteraction';
 import { usePalisadeViewportController } from '../../../context/PalisadeViewportContext';
 import type { CameraModeId } from '../../../engine/camera/CameraMode';
 import type { RenderPlayerCharacter } from '../../../engine/core/SceneLayer';
@@ -68,6 +70,12 @@ export const STUDIO_TOOLS: readonly StudioToolDefinition[] = [
     name: 'Structure Viewer',
     description: 'Inspect all buildable structures, 3D models, and modular wall shapes.',
     badge: 'Structures',
+  },
+  {
+    id: 'npc-viewer',
+    name: 'NPC Viewer',
+    description: 'Inspect wave monsters, tower archers, boss shaders, and animations.',
+    badge: 'NPCs',
   },
 ];
 
@@ -125,6 +133,7 @@ type DevStudioAction =
       blockedRanges: readonly GridCellRange[];
     }
   | { type: 'STRUCTURE_REMOVED'; payload: string }
+  | { type: 'STRUCTURE_INTERACTION_TOGGLED'; payload: string }
   | { type: 'STRUCTURES_CLEARED' }
   | { type: 'NAV_OPENED' }
   | { type: 'NAV_CLOSED' }
@@ -151,6 +160,7 @@ function applyLocalPlacements(
   const now = Date.now();
   const added: StructureSnapshot[] = accepted.map((item) => {
     seq += 1;
+    const def = getStructureDefinition(item.structureId);
     return {
       id: `playground_struct_${seq}`,
       structureId: item.structureId,
@@ -160,6 +170,9 @@ function applyLocalPlacements(
       rotationY: item.rotationY,
       ownerSessionId: 'playground-0',
       createdAt: now,
+      hp: def?.maxHp ?? 180,
+      maxHp: def?.maxHp ?? 180,
+      interactionState: def?.interaction?.defaultState ?? '',
     };
   });
 
@@ -185,6 +198,22 @@ function devStudioReducer(state: DevStudioState, action: DevStudioAction): DevSt
       return {
         ...state,
         structures: state.structures.filter((item) => item.id !== action.payload),
+      };
+    case 'STRUCTURE_INTERACTION_TOGGLED':
+      return {
+        ...state,
+        structures: state.structures.map((item) => {
+          if (item.id !== action.payload) {
+            return item;
+          }
+          const def = getStructureDefinition(item.structureId);
+          if (!def?.interaction) {
+            return item;
+          }
+          const current = item.interactionState || def.interaction.defaultState;
+          const next = getNextInteractionState(def.interaction.interactionId, current);
+          return next ? { ...item, interactionState: next } : item;
+        }),
       };
     case 'STRUCTURES_CLEARED':
       return { ...state, structures: [] };
@@ -635,8 +664,12 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     dispatch({ type: 'STRUCTURES_CLEARED' });
   }, []);
 
+  const toggleStructureInteraction = useCallback((structureId: string) => {
+    dispatch({ type: 'STRUCTURE_INTERACTION_TOGGLED', payload: structureId });
+  }, []);
+
   const buildMode = useBuildMode({
-    catalog: PLAYGROUND_STRUCTURES,
+    catalog: PLAYGROUND_BUILDABLE_STRUCTURES,
     structures: state.structures,
     engine: viewport.engine,
     localSessionId: 'playground-0',
@@ -645,6 +678,14 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     enabled: state.activeTool === 'playground' && localHp > 0,
     onPlaceStructures: handlePlaceStructures,
     onRemoveStructure: removeStructure,
+  });
+
+  const interaction = useObjectInteraction({
+    engine: viewport.engine,
+    structures: state.structures,
+    enabled: state.activeTool === 'playground' && localHp > 0,
+    isBuildMode: buildMode.isBuildMode,
+    onInteract: toggleStructureInteraction,
   });
 
   useAttackInput({
@@ -668,8 +709,9 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     isLoadingMap,
     selectMap: (id: string) => void selectMap(id),
     placedCount: state.structures.length,
-    buildCatalog: PLAYGROUND_STRUCTURES,
+    buildCatalog: PLAYGROUND_BUILDABLE_STRUCTURES,
     buildMode,
+    interaction,
     buildType,
     setBuildType,
     weaponStyle,

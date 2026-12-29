@@ -167,6 +167,42 @@ export function buildStructureColliders(
     const cellD = def.gridFootprint.depthCells * cellSize;
     const halfW = Math.max(0.1, Math.min(def.dimensions.width, cellW - 2 * inset)) / 2;
     const halfD = Math.max(0.1, Math.min(def.dimensions.depth, cellD - 2 * inset)) / 2;
+    const rot = snapRotation90(structure.rotationY);
+
+    // Open interactive gates emit only thin outer post colliders so players, NPCs, and projectiles pass through.
+    const isOpenGate =
+      Boolean(def.interaction) &&
+      structure.interactionState === 'open' &&
+      def.interaction?.blocksMovementWhenOpen === false;
+    if (isOpenGate) {
+      const postW = Math.min(halfW * 0.85, def.interaction?.openPostWidthMeters ?? 0.24);
+      boxes.push(
+        rotateLocalXzRectToWorldBox(
+          structure.x,
+          structure.z,
+          -halfW,
+          -halfW + postW,
+          0,
+          maxY,
+          -halfD,
+          halfD,
+          rot
+        ),
+        rotateLocalXzRectToWorldBox(
+          structure.x,
+          structure.z,
+          halfW - postW,
+          halfW,
+          0,
+          maxY,
+          -halfD,
+          halfD,
+          rot
+        )
+      );
+      continue;
+    }
+
     boxes.push(
       rotateLocalXzRectToWorldBox(
         structure.x,
@@ -177,7 +213,7 @@ export function buildStructureColliders(
         maxY,
         -halfD,
         halfD,
-        snapRotation90(structure.rotationY)
+        rot
       )
     );
   }

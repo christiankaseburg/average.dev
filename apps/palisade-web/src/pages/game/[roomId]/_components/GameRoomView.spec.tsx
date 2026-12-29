@@ -134,7 +134,9 @@ describe('GameRoomView', () => {
     expect(screen.getByRole('toolbar', { name: 'Build palette' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Wall\b/i })).toHaveAttribute('aria-pressed', 'true');
     expect(screen.getByRole('button', { name: /Wood Wall/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Wood Gate/i })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /Wood Tower/i })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Medieval Keep/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Wood Tower/i }));
     expect(onSelectStructure).toHaveBeenCalledWith('wood_tower');
     expect(screen.queryByRole('button', { name: /^Pillar\b/i })).not.toBeInTheDocument();

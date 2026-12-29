@@ -1,5 +1,9 @@
 import * as THREE from 'three';
-import type { Vec3 } from '@average.dev/palisade-shared';
+import {
+  getNpcArchetype,
+  getStructureDefinition,
+  type Vec3,
+} from '@average.dev/palisade-shared';
 import type { EngineEvent } from '../core/EngineActions';
 import type {
   SceneContext,
@@ -17,6 +21,8 @@ interface HealthBarTarget {
   hp: number;
   maxHp: number;
   alive: boolean;
+  isBoss?: boolean;
+  isCenterBase?: boolean;
 }
 
 interface HealthBarEntry {
@@ -98,6 +104,7 @@ function createTextTexture(
 
 export interface OverheadHealthBarLayerOptions {
   getPlayerVisualPosition?: (sessionId: string) => Vec3 | null;
+  getNpcVisualPosition?: (npcId: string) => Vec3 | null;
 }
 
 /**
@@ -106,13 +113,14 @@ export interface OverheadHealthBarLayerOptions {
  */
 export class OverheadHealthBarLayer implements SceneLayer {
   readonly id = 'overhead-health-bars';
-  readonly subscribedStates = ['players', 'npcs'] as const;
-  readonly subscribedEvents = ['evt:combat:hit'] as const;
+  readonly subscribedStates = ['players', 'npcs', 'structures'] as const;
+  readonly subscribedEvents = ['evt:combat:hit', 'evt:structure:hit'] as const;
 
   private scene: THREE.Scene | null = null;
   private camera: THREE.PerspectiveCamera | null = null;
   private root: THREE.Group | null = null;
   private readonly getPlayerVisualPosition?: (sessionId: string) => Vec3 | null;
+  private readonly getNpcVisualPosition?: (npcId: string) => Vec3 | null;
   private readonly entries = new Map<string, HealthBarEntry>();
   private readonly floatingNumbers: FloatingDamageEntry[] = [];
   private bgGeo: THREE.PlaneGeometry | null = null;
@@ -122,6 +130,7 @@ export class OverheadHealthBarLayer implements SceneLayer {
 
   constructor(options: OverheadHealthBarLayerOptions = {}) {
     this.getPlayerVisualPosition = options.getPlayerVisualPosition;
+    this.getNpcVisualPosition = options.getNpcVisualPosition;
   }
 
   init({ scene, camera }: SceneContext): void {
@@ -158,10 +167,41 @@ export class OverheadHealthBarLayer implements SceneLayer {
   }
 
   onEvent(event: EngineEvent): void {
-    if (event.type !== 'evt:combat:hit' || !this.root) {
+    if (!this.root) {
       return;
     }
-    const texture = createTextTexture(`-${event.payload.damage}`, '#fca5a5', 42, false);
+    if (event.type === 'evt:combat:hit') {
+      this.spawnFloatingDamage(
+        event.payload.damage,
+        event.payload.hitX,
+        event.payload.hitY + 0.75,
+        event.payload.hitZ,
+        '#fca5a5'
+      );
+      return;
+    }
+    if (event.type === 'evt:structure:hit') {
+      this.spawnFloatingDamage(
+        event.payload.damage,
+        event.payload.x,
+        event.payload.y + 1.35,
+        event.payload.z,
+        '#fde68a'
+      );
+    }
+  }
+
+  private spawnFloatingDamage(
+    damage: number,
+    x: number,
+    startY: number,
+    z: number,
+    color: string
+  ): void {
+    if (!this.root) {
+      return;
+    }
+    const texture = createTextTexture(`-${damage}`, color, 42, false);
     if (!texture) {
       return;
     }
@@ -171,8 +211,7 @@ export class OverheadHealthBarLayer implements SceneLayer {
       depthTest: false,
     });
     const sprite = new THREE.Sprite(material);
-    const startY = event.payload.hitY + 0.75;
-    sprite.position.set(event.payload.hitX, startY, event.payload.hitZ);
+    sprite.position.set(x, startY, z);
     sprite.scale.set(1.9, 0.28, 1);
     this.root.add(sprite);
     this.floatingNumbers.push({
@@ -247,7 +286,7 @@ export class OverheadHealthBarLayer implements SceneLayer {
         id: player.sessionId,
         name: player.name,
         x: visual?.x ?? player.x,
-        y: visual?.y ?? player.y,
+        y: (visual?.y ?? player.y) + BAR_OFFSET_Y,
         z: visual?.z ?? player.z,
         hp: player.hp ?? 100,
         maxHp: Math.max(1, player.maxHp ?? 100),
@@ -255,15 +294,45 @@ export class OverheadHealthBarLayer implements SceneLayer {
       });
     }
     for (const npc of state.npcs ?? []) {
+      if (npc.role === 'defender' && npc.hp >= npc.maxHp) {
+        continue;
+      }
+      const arch = npc.archetypeId ? getNpcArchetype(npc.archetypeId) : undefined;
+      const height = arch?.hitHeight ?? 1.7;
+      const visual = this.getNpcVisualPosition?.(npc.id);
       out.push({
         id: npc.id,
         name: npc.name,
-        x: npc.x,
-        y: npc.y,
-        z: npc.z,
+        x: visual?.x ?? npc.x,
+        y: (visual?.y ?? npc.y) - 0.5 + height + 0.45,
+        z: visual?.z ?? npc.z,
         hp: npc.hp,
         maxHp: Math.max(1, npc.maxHp),
         alive: npc.alive,
+        isBoss: npc.isBoss,
+      });
+    }
+    for (const structure of state.structures ?? []) {
+      const def = getStructureDefinition(structure.structureId);
+      const maxHp = structure.maxHp ?? def?.maxHp ?? 0;
+      const hp = structure.hp ?? maxHp;
+      if (maxHp <= 0) {
+        continue;
+      }
+      const isCenterBase = Boolean(def?.isCenterBase);
+      if (!isCenterBase && hp >= maxHp) {
+        continue;
+      }
+      out.push({
+        id: `struct_${structure.id}`,
+        name: def?.name ?? structure.structureId,
+        x: structure.x,
+        y: (def?.dimensions.height ?? 2.0) + 0.48,
+        z: structure.z,
+        hp,
+        maxHp,
+        alive: hp > 0,
+        isCenterBase,
       });
     }
     return out;
@@ -298,15 +367,20 @@ export class OverheadHealthBarLayer implements SceneLayer {
       entry.trailMesh.scale.x = Math.max(0.001, entry.trailRatio);
       entry.trailMesh.visible = entry.trailRatio > ratio + 0.005;
 
-      const labelKey = `${target.name}|${Math.round(target.hp)}|${target.alive}`;
+      const scale = target.isBoss || target.isCenterBase ? 1.45 : 1.0;
+      entry.group.scale.setScalar(scale);
+      const labelKey = `${target.name}|${Math.round(target.hp)}|${target.alive}|${target.isBoss ? 1 : 0}|${target.isCenterBase ? 1 : 0}`;
       if (labelKey !== entry.labelKey) {
-        const text = target.alive ? `${target.name} · ${Math.round(target.hp)}` : `${target.name} (Downed)`;
-        const nextTex = createTextTexture(
-          text,
-          target.alive ? '#f4efe6' : '#fca5a5',
-          26,
-          true
-        );
+        const prefix = target.isBoss ? '★ ' : '';
+        const text = target.alive
+          ? `${prefix}${target.name} · ${Math.round(target.hp)}/${Math.round(target.maxHp)}`
+          : `${target.name} (Downed)`;
+        const labelColor = !target.alive
+          ? '#fca5a5'
+          : target.isBoss || target.isCenterBase
+            ? '#fbbf24'
+            : '#f4efe6';
+        const nextTex = createTextTexture(text, labelColor, 26, true);
         if (nextTex) {
           entry.labelTexture?.dispose();
           entry.labelTexture = nextTex;
@@ -316,7 +390,7 @@ export class OverheadHealthBarLayer implements SceneLayer {
         entry.labelKey = labelKey;
       }
 
-      entry.group.position.set(target.x, target.y + BAR_OFFSET_Y, target.z);
+      entry.group.position.set(target.x, target.y, target.z);
       if (this.camera) {
         entry.group.quaternion.copy(this.camera.quaternion);
       }

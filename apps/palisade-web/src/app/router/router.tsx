@@ -2,6 +2,7 @@ import { useEffect, useRef } from 'react';
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom';
 import { useGameSession } from '../../context/GameSessionContext';
 import DevStudioCharacterViewerPage from '../../pages/dev-studio/character-viewer/page';
+import DevStudioNpcViewerPage from '../../pages/dev-studio/npc-viewer/page';
 import DevStudioPage from '../../pages/dev-studio/page';
 import DevStudioPlaygroundPage from '../../pages/dev-studio/playground/page';
 import DevStudioStructureViewerPage from '../../pages/dev-studio/structure-viewer/page';
@@ -49,6 +50,10 @@ export function AppRouter() {
         <Route
           path="/dev-studio/structure-viewer"
           element={<DevStudioStructureViewerPage />}
+        />
+        <Route
+          path="/dev-studio/npc-viewer"
+          element={<DevStudioNpcViewerPage />}
         />
       </Route>
 

@@ -158,24 +158,40 @@ describe('asset catalog', () => {
     );
   });
 
-  it('registers structure assets for the wood wall kit and wood tower with preload enabled', () => {
+  it('registers structure assets for the wood wall kit, tower, gate, and medieval keep with preload enabled', () => {
     expect(STRUCTURE_ASSETS.map((a) => a.key)).toEqual([
       'wood_wall_straight',
       'wood_wall_arm',
       'wood_wall_post',
       'wood_tower',
+      'wood_gate',
+      'medieval_keep',
     ]);
     for (const key of [
       'wood_wall_straight',
       'wood_wall_arm',
       'wood_wall_post',
       'wood_tower',
+      'wood_gate',
+      'medieval_keep',
     ]) {
       const def = getAssetDefinition(key);
       expect(def?.category).toBe('structure');
       expect(def?.expectedAnimations).toEqual([]);
       expect(def?.preloadInMatch).toBe(true);
       expect(MATCH_PRELOAD_ASSET_KEYS).toContain(key);
+    }
+
+    expect(NPC_ASSETS.map((a) => a.key)).toEqual([
+      'npc_tower_archer',
+      'npc_raider_goblin',
+      'npc_siege_brute',
+      'npc_minotaur_boss',
+    ]);
+    for (const npc of NPC_ASSETS) {
+      expect(npc.category).toBe('npc');
+      expect(npc.preloadInMatch).toBe(true);
+      expect(MATCH_PRELOAD_ASSET_KEYS).toContain(npc.key);
     }
   });
 

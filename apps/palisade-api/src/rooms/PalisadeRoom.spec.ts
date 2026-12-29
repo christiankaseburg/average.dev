@@ -162,7 +162,7 @@ describe('PalisadeRoom', () => {
 
   it('moves players on simulation ticks from sanitized cmd:player:input messages', () => {
     const { room, sendMessage, tick, readyAndStart } = createTestableRoom();
-    room.onCreate({ gameName: 'Move Keep' });
+    room.onCreate({ gameName: 'Move Keep', gameMode: 'sandbox' });
 
     const alice = createMockClient('sess-1');
     const bob = createMockClient('sess-2');
@@ -267,7 +267,7 @@ describe('PalisadeRoom', () => {
 
   it('steps multiple queued inputs sequentially within a single simulation tick', () => {
     const { room, sendMessage, tick, readyAndStart } = createTestableRoom();
-    room.onCreate({ gameName: 'Queue Keep' });
+    room.onCreate({ gameName: 'Queue Keep', gameMode: 'sandbox' });
 
     const alice = createMockClient('sess-1');
     room.onJoin(alice, { playerName: 'Alice' });
@@ -302,7 +302,7 @@ describe('PalisadeRoom', () => {
 
   it('replicates aimRotationY facing while strafing or standing idle in OTS mode', () => {
     const { room, sendMessage, tick, readyAndStart } = createTestableRoom();
-    room.onCreate({ gameName: 'OTS Keep' });
+    room.onCreate({ gameName: 'OTS Keep', gameMode: 'sandbox' });
 
     const alice = createMockClient('sess-1');
     room.onJoin(alice, { playerName: 'Alice' });
@@ -679,7 +679,7 @@ describe('PalisadeRoom', () => {
   it('resolves mage orb hits, eliminates at 0 HP, blocks downed input, and respawns cleanly', () => {
     const { room, joinClient, sendMessage, tick, readyAndStart, broadcastSpy } =
       createTestableRoom();
-    room.onCreate({ gameName: 'Arena Keep' });
+    room.onCreate({ gameName: 'Arena Keep', gameMode: 'sandbox' });
 
     const mage = createMockClient('mage-1');
     const target = createMockClient('reg-1');
@@ -786,7 +786,7 @@ describe('PalisadeRoom', () => {
 
   it('enforces structure and alive player collisions, allows walking over downed players, pushes idle players out of built walls, and blocks wall-hugging shots', () => {
     const { room, joinClient, sendMessage, tick, readyAndStart } = createTestableRoom();
-    room.onCreate({ gameName: 'Collision Keep' });
+    room.onCreate({ gameName: 'Collision Keep', gameMode: 'sandbox' });
 
     const alice = createMockClient('alice-1');
     const bob = createMockClient('bob-1');

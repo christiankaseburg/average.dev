@@ -25,6 +25,8 @@ export const CORE_STRUCTURES: readonly StructureDefinition[] = [
       mode: 'auto',
       edgeInsetMeters: 0,
     },
+    maxHp: 180,
+    pathCostWeight: 22,
   },
   {
     id: 'wood_wall',
@@ -53,13 +55,46 @@ export const CORE_STRUCTURES: readonly StructureDefinition[] = [
       arm: 'wood_wall_arm',
       post: 'wood_wall_post',
     },
+    maxHp: 180,
+    pathCostWeight: 22,
+  },
+  {
+    id: 'wood_gate',
+    name: 'Wood Gate',
+    category: 'defense',
+    description:
+      '2×1 wooden palisade gate matching Wood Wall. Press [E] nearby to open or close.',
+    gridFootprint: { widthCells: 2, depthCells: 1 },
+    dimensions: { width: 2.0, height: 2.5, depth: 0.48 },
+    placementMode: 'single',
+    primitive: {
+      kind: 'gate_frame',
+      primaryColor: '#6f4a2a',
+      accentColor: '#4f331c',
+    },
+    wallConnection: {
+      enabled: true,
+      sides: 'x_ends',
+      mode: 'auto',
+      edgeInsetMeters: 0,
+    },
+    assetKey: 'wood_gate',
+    maxHp: 220,
+    pathCostWeight: 8,
+    interaction: {
+      interactionId: 'wooden_gate_toggle',
+      defaultState: 'closed',
+      blocksMovementWhenOpen: false,
+      blocksProjectilesWhenOpen: false,
+      openPostWidthMeters: 0.24,
+    },
   },
   {
     id: 'wood_tower',
     name: 'Wood Tower',
     category: 'defense',
     description:
-      '3×3 wooden watchtower with front ladder. Walls connect cleanly to its three non-ladder sides.',
+      '3×3 wooden watchtower garrisoned with an archer NPC who shoots incoming monsters.',
     gridFootprint: { widthCells: 3, depthCells: 3 },
     dimensions: { width: 2.93, height: 5.5, depth: 3.61 },
     placementMode: 'single',
@@ -75,8 +110,40 @@ export const CORE_STRUCTURES: readonly StructureDefinition[] = [
       edgeInsetMeters: 0.22,
     },
     assetKey: 'wood_tower',
+    maxHp: 320,
+    pathCostWeight: 35,
+    autoGarrison: {
+      archetypeId: 'npc_tower_archer',
+      deckHeightMeters: 2.8,
+    },
+  },
+  {
+    id: 'medieval_keep',
+    name: 'Medieval Keep',
+    category: 'structure',
+    description:
+      '3×3 fortified limestone-and-timber citadel centerpiece. Defend it against incoming waves!',
+    gridFootprint: { widthCells: 3, depthCells: 3 },
+    dimensions: { width: 2.98, height: 4.49, depth: 3.11 },
+    placementMode: 'single',
+    primitive: {
+      kind: 'keep_citadel',
+      primaryColor: '#c9bea6',
+      accentColor: '#9e4733',
+    },
+    assetKey: 'medieval_keep',
+    maxHp: 1000,
+    buildableByPlayer: false,
+    isCenterBase: true,
+    pathCostWeight: 1,
   },
 ];
+
+/**
+ * Player-buildable structures exposed inside BuildPalette in multiplayer Game rooms.
+ */
+export const PLAYER_BUILDABLE_STRUCTURES: readonly StructureDefinition[] =
+  CORE_STRUCTURES.filter((def) => def.buildableByPlayer !== false);
 
 /**
  * Extra multi-cell structures used by Developer Studio Playground to test
@@ -88,6 +155,9 @@ export const PLAYGROUND_STRUCTURES: readonly StructureDefinition[] = [
   ...CORE_STRUCTURES,
   ...SANDBOX_STRUCTURES,
 ];
+
+export const PLAYGROUND_BUILDABLE_STRUCTURES: readonly StructureDefinition[] =
+  PLAYGROUND_STRUCTURES.filter((def) => def.buildableByPlayer !== false);
 
 export const ALL_STRUCTURES: readonly StructureDefinition[] = PLAYGROUND_STRUCTURES;
 

@@ -1,9 +1,14 @@
 import type {
   BuildRejectedEventPayload,
   CombatHitEventPayload,
+  NpcAttackEventPayload,
   NpcCombatSnapshot,
+  NpcRole,
+  NpcSpecialAttackEventPayload,
   ProjectileSnapshot,
   ResourceNodeSnapshot,
+  StructureDestroyedEventPayload,
+  StructureHitEventPayload,
   StructureSnapshot,
   Vec3,
   WeaponStyle,
@@ -27,7 +32,11 @@ export type EngineEvent =
       weaponStyle?: WeaponStyle;
       aimYaw?: number;
     }
-  | { type: 'evt:combat:hit'; payload: CombatHitEventPayload };
+  | { type: 'evt:combat:hit'; payload: CombatHitEventPayload }
+  | { type: 'evt:npc:attack'; payload: NpcAttackEventPayload }
+  | { type: 'evt:npc:special_attack'; payload: NpcSpecialAttackEventPayload }
+  | { type: 'evt:structure:hit'; payload: StructureHitEventPayload }
+  | { type: 'evt:structure:destroyed'; payload: StructureDestroyedEventPayload };
 
 /**
  * Redux-style discriminated command union accepted by PalisadeEngine.dispatch().
@@ -90,6 +99,8 @@ export interface MinimapNpcMarker {
   x: number;
   z: number;
   alive: boolean;
+  role?: NpcRole;
+  isBoss?: boolean;
 }
 
 export interface MinimapStructureMarker {
@@ -99,6 +110,7 @@ export interface MinimapStructureMarker {
   rotationY: number;
   widthCells: number;
   depthCells: number;
+  isCenterBase?: boolean;
 }
 
 export interface MinimapResourceMarker {

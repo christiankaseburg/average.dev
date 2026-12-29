@@ -58,16 +58,22 @@ describe('structureSpec and building math', () => {
     expect(CORE_STRUCTURES.map((s) => s.id)).toEqual([
       'wall',
       'wood_wall',
+      'wood_gate',
       'wood_tower',
+      'medieval_keep',
     ]);
     expect(PLAYGROUND_STRUCTURES.map((s) => s.id)).toEqual([
       'wall',
       'wood_wall',
+      'wood_gate',
       'wood_tower',
+      'medieval_keep',
     ]);
     expect(isValidStructureId('wall')).toBe(true);
     expect(isValidStructureId('wood_wall')).toBe(true);
+    expect(isValidStructureId('wood_gate')).toBe(true);
     expect(isValidStructureId('wood_tower')).toBe(true);
+    expect(isValidStructureId('medieval_keep')).toBe(true);
     expect(isValidStructureId('pillar')).toBe(false);
     expect(isValidStructureId('gate_2x1')).toBe(false);
     expect(isValidStructureId('watchtower_2x2')).toBe(false);

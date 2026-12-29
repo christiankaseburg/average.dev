@@ -21,4 +21,8 @@ export class SandboxMode implements GameModeHandler {
   step(_ctx: GameModeContext, _dtSeconds: number, _nowMs: number): void {
     // Sandbox mode performs no wave simulation.
   }
+
+  getPlayerSpawnMinRadius(): number {
+    return 0;
+  }
 }

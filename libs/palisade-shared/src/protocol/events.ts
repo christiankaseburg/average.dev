@@ -1,5 +1,6 @@
 import type { ChatMessageEventPayload } from '../chat';
 import type { CombatHitEventPayload } from '../combat';
+import type { InteractableKind } from '../interactions';
 import type { WeaponStyle } from '../player';
 
 /**
@@ -14,6 +15,11 @@ export const SERVER_EVENTS = {
   COMBAT_RESPAWN: 'evt:combat:respawn',
   LOBBY_KICKED: 'evt:lobby:kicked',
   PLAYER_PING: 'evt:player:ping',
+  NPC_ATTACK: 'evt:npc:attack',
+  NPC_SPECIAL_ATTACK: 'evt:npc:special_attack',
+  STRUCTURE_HIT: 'evt:structure:hit',
+  STRUCTURE_DESTROYED: 'evt:structure:destroyed',
+  OBJECT_INTERACTED: 'evt:object:interacted',
 } as const;
 
 export type ServerEventName = (typeof SERVER_EVENTS)[keyof typeof SERVER_EVENTS];
@@ -67,6 +73,57 @@ export interface PlayerPingEventPayload {
   seq: number;
 }
 
+export interface NpcAttackEventPayload {
+  npcId: string;
+  archetypeId: string;
+  targetId: string;
+  aimYaw: number;
+  clipName: string;
+}
+
+export interface NpcSpecialAttackEventPayload {
+  npcId: string;
+  archetypeId: string;
+  effectId: string;
+  clipName: string;
+  x: number;
+  y: number;
+  z: number;
+  radiusMeters: number;
+  windupSeconds: number;
+  durationSeconds: number;
+  aimYaw: number;
+  colorPrimary: string;
+  colorSecondary: string;
+}
+
+export interface StructureHitEventPayload {
+  structureId: string;
+  attackerId: string;
+  damage: number;
+  remainingHp: number;
+  maxHp: number;
+  x: number;
+  y: number;
+  z: number;
+}
+
+export interface StructureDestroyedEventPayload {
+  structureId: string;
+  structureTypeId: string;
+  x: number;
+  y: number;
+  z: number;
+  isCenterBase: boolean;
+}
+
+export interface ObjectInteractedEventPayload {
+  objectId: string;
+  kind: InteractableKind;
+  interactionState: string;
+  actorSessionId: string;
+}
+
 export interface ServerEventPayloads {
   [SERVER_EVENTS.BUILD_REJECTED]: BuildRejectedEventPayload;
   [SERVER_EVENTS.CHAT_MESSAGE]: ChatMessageEventPayload;
@@ -76,4 +133,9 @@ export interface ServerEventPayloads {
   [SERVER_EVENTS.COMBAT_RESPAWN]: CombatRespawnEventPayload;
   [SERVER_EVENTS.LOBBY_KICKED]: LobbyKickedEventPayload;
   [SERVER_EVENTS.PLAYER_PING]: PlayerPingEventPayload;
+  [SERVER_EVENTS.NPC_ATTACK]: NpcAttackEventPayload;
+  [SERVER_EVENTS.NPC_SPECIAL_ATTACK]: NpcSpecialAttackEventPayload;
+  [SERVER_EVENTS.STRUCTURE_HIT]: StructureHitEventPayload;
+  [SERVER_EVENTS.STRUCTURE_DESTROYED]: StructureDestroyedEventPayload;
+  [SERVER_EVENTS.OBJECT_INTERACTED]: ObjectInteractedEventPayload;
 }

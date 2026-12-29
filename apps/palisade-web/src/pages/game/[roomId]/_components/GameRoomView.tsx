@@ -12,7 +12,7 @@ import {
 import { Check, Copy, LogOut } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
-  CORE_STRUCTURES,
+  PLAYER_BUILDABLE_STRUCTURES,
   type ChatMessageEventPayload,
   type StructureDefinition,
 } from '@average.dev/palisade-shared';
@@ -63,6 +63,7 @@ export interface GameRoomViewProps {
   isBuildMode?: boolean;
   isChatOpen?: boolean;
   canDeleteSelectedStructure?: boolean;
+  topCenterSlot?: ReactNode;
   healthBarSlot?: ReactNode;
   weaponBarSlot?: ReactNode;
   overlaySlot?: ReactNode;
@@ -93,7 +94,7 @@ export function GameRoomView({
   shareUrl,
   players,
   placedCount = 0,
-  buildCatalog = CORE_STRUCTURES,
+  buildCatalog = PLAYER_BUILDABLE_STRUCTURES,
   selectedStructureId = null,
   selectedPlacedStructureId = null,
   buildRotationDeg = 0,
@@ -111,6 +112,7 @@ export function GameRoomView({
   isBuildMode = false,
   isChatOpen = true,
   canDeleteSelectedStructure = false,
+  topCenterSlot,
   healthBarSlot,
   weaponBarSlot,
   overlaySlot,
@@ -371,6 +373,7 @@ export function GameRoomView({
         selectedBlueprintId={selectedStructureId}
         selectedPlacedStructureId={selectedPlacedStructureId}
         topLeftSlot={roomInfoCard}
+        topCenterSlot={topCenterSlot}
         topRightExtraSlot={roomActions}
         healthBarSlot={healthBarSlot}
         weaponBarSlot={weaponBarSlot}

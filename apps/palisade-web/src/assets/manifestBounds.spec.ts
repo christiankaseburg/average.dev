@@ -4,6 +4,7 @@ import { describe, expect, it } from 'vitest';
 import {
   ITEM_ASSETS,
   MAP_ASSETS,
+  NPC_ASSETS,
   PALISADE_SCALE_ANCHORS,
   STRUCTURE_REGISTRY,
 } from '@average.dev/palisade-shared';
@@ -101,5 +102,24 @@ describe('public asset manifest bounds parity', () => {
     expect(towerBounds.min[2]).toBeGreaterThanOrEqual(-towerDef.gridFootprint.depthCells / 2);
     // Watchtower reads decisively taller than the palisade fence
     expect(towerBounds.height).toBeGreaterThan(fenceBounds.height * 2.5);
+  });
+
+  it('includes wood_gate, medieval_keep, and all 4 animated NPC assets in the manifest', () => {
+    const manifest = loadManifest();
+    expect(manifest.assets.wood_gate).toBeDefined();
+    expect(manifest.assets.wood_gate.bounds!.width).toBeGreaterThanOrEqual(1.9);
+    expect(manifest.assets.medieval_keep).toBeDefined();
+    expect(manifest.assets.medieval_keep.bounds!.height).toBeGreaterThan(4.0);
+
+    expect(NPC_ASSETS.length).toBe(4);
+    for (const npcAsset of NPC_ASSETS) {
+      const entry = manifest.assets[npcAsset.key];
+      expect(entry).toBeDefined();
+      expect(entry.category).toBe('npc');
+      expect(entry.bounds!.height).toBeGreaterThan(1.0);
+      expect(entry.animations).toEqual(
+        expect.arrayContaining(npcAsset.expectedAnimations)
+      );
+    }
   });
 });

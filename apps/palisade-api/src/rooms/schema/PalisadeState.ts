@@ -7,9 +7,12 @@ import {
   type CharacterBuildType,
   type ConnectionQuality,
   type GameModeId,
+  type NpcAction,
+  type NpcRole,
   type PlayerAction,
   type ResourceType,
   type RoomPhase,
+  type WavePhase,
   type WeaponStyle,
 } from '@average.dev/palisade-shared';
 
@@ -48,6 +51,9 @@ export class StructureSchema extends Schema {
   @type('float32') rotationY = 0;
   @type('string') ownerSessionId = '';
   @type('float64') createdAt = 0;
+  @type('uint16') hp = 0;
+  @type('uint16') maxHp = 0;
+  @type('string') interactionState = '';
 }
 
 export class ProjectileSchema extends Schema {
@@ -67,12 +73,17 @@ export class NpcSchema extends Schema {
   @type('string') id = '';
   @type('string') name = '';
   @type('string') kind: 'training_dummy' | 'npc' = 'npc';
+  @type('string') archetypeId = 'training_dummy';
+  @type('string') role: NpcRole = 'dummy';
+  @type('string') action: NpcAction = 'idle';
+  @type('string') targetId = '';
+  @type('boolean') isBoss = false;
   @type('float32') x = 0;
   @type('float32') y = 0.5;
   @type('float32') z = 0;
   @type('float32') rotationY = 0;
-  @type('uint8') hp = PLAYER_MAX_HP;
-  @type('uint8') maxHp = PLAYER_MAX_HP;
+  @type('uint16') hp = PLAYER_MAX_HP;
+  @type('uint16') maxHp = PLAYER_MAX_HP;
   @type('boolean') alive = true;
 }
 
@@ -90,8 +101,6 @@ export class ResourceNodeSchema extends Schema {
 
 /**
  * Authoritative room state synced via Colyseus deltas.
- * Phase 2 Survivor wave fields (`wavePhase`, `waveTimerSeconds`, `enemiesRemaining`)
- * and `StructureSchema` HP fields (`hp`, `maxHp`) attach here without changing map wiring.
  */
 export class PalisadeState extends Schema {
   @type('string') gameName = '';
@@ -101,6 +110,12 @@ export class PalisadeState extends Schema {
   @type('uint16') mapSize: number = MAP_GAME_LIMITS.defaultSurvivorMapSize;
   @type('string') phase: RoomPhase = 'lobby';
   @type('uint16') roundNumber = 1;
+  @type('uint16') waveNumber = 0;
+  @type('string') wavePhase: WavePhase = 'idle';
+  @type('float32') waveTimerSeconds = 0;
+  @type('uint16') enemiesRemaining = 0;
+  @type('uint16') baseHp = 0;
+  @type('uint16') baseMaxHp = 0;
   @type('float64') createdAt = 0;
   @type({ map: PlayerSchema }) players = new MapSchema<PlayerSchema>();
   @type({ map: StructureSchema }) structures = new MapSchema<StructureSchema>();

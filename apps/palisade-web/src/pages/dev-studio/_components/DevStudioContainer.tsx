@@ -6,10 +6,12 @@ import type { StudioToolId, WeaponStyle } from '@average.dev/palisade-shared';
 import { CombatWeaponBar } from '../../../components/combat/CombatWeaponBar';
 import { EliminatedOverlay } from '../../../components/combat/EliminatedOverlay';
 import { PlayerHealthHud } from '../../../components/combat/PlayerHealthHud';
+import { InteractionPromptHud } from '../../../components/interactions/InteractionPromptHud';
 import { PalisadeCanvas } from '../../../components/scene/PalisadeCanvas';
 import { PalisadeViewportProvider } from '../../../context/PalisadeViewportContext';
 import { CharacterViewerTool } from './CharacterViewerTool';
 import { DevStudioView } from './DevStudioView';
+import { NpcViewerTool } from './NpcViewerTool';
 import { StructureViewerTool } from './StructureViewerTool';
 import { useDevStudio } from './useDevStudio';
 
@@ -17,6 +19,7 @@ const STUDIO_TOOL_ROUTES: Readonly<Record<StudioToolId, string>> = {
   playground: '/dev-studio/playground',
   'character-viewer': '/dev-studio/character-viewer',
   'structure-viewer': '/dev-studio/structure-viewer',
+  'npc-viewer': '/dev-studio/npc-viewer',
 };
 
 function renderStudioToolContent(activeTool: StudioToolId): ReactNode {
@@ -25,6 +28,8 @@ function renderStudioToolContent(activeTool: StudioToolId): ReactNode {
       return <CharacterViewerTool />;
     case 'structure-viewer':
       return <StructureViewerTool />;
+    case 'npc-viewer':
+      return <NpcViewerTool />;
     default:
       return undefined;
   }
@@ -206,10 +211,16 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
           />
         }
         overlaySlot={
-          <EliminatedOverlay
-            visible={studio.localHp <= 0}
-            onRespawn={studio.healLocalPlayer}
-          />
+          <>
+            <InteractionPromptHud
+              candidate={studio.interaction.candidate}
+              onInteract={studio.interaction.triggerInteract}
+            />
+            <EliminatedOverlay
+              visible={studio.localHp <= 0}
+              onRespawn={studio.healLocalPlayer}
+            />
+          </>
         }
         viewport={
           <PalisadeCanvas

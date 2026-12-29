@@ -5,5 +5,8 @@ export * from './collision';
 export * from './player';
 export * from './combat';
 export * from './building';
+export * from './interactions';
+export * from './npcs';
+export * from './ai';
 export * from './chat';
 export * from './protocol';

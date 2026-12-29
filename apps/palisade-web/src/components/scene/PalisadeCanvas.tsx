@@ -14,6 +14,7 @@ import { NpcTargetLayer } from '../../engine/layers/NpcTargetLayer';
 import { OverheadHealthBarLayer } from '../../engine/layers/OverheadHealthBarLayer';
 import { PlayerCharacterLayer } from '../../engine/layers/PlayerCharacterLayer';
 import { ProjectileLayer } from '../../engine/layers/ProjectileLayer';
+import { ShaderVfxLayer } from '../../engine/layers/ShaderVfxLayer';
 import { StructureLayer } from '../../engine/layers/StructureLayer';
 
 export interface PalisadeCanvasProps {
@@ -48,18 +49,21 @@ export function PalisadeCanvas({
 
     const activeController = controllerRef.current;
     const playerLayer = new PlayerCharacterLayer();
+    const npcLayer = new NpcTargetLayer();
     const engine = new PalisadeEngine({
       container,
       layers: [
         new EnvironmentLayer(environmentOptionsRef.current),
         new MapLayer(),
         playerLayer,
-        new NpcTargetLayer(),
+        npcLayer,
         new StructureLayer(),
         new ProjectileLayer(),
+        new ShaderVfxLayer(),
         new OverheadHealthBarLayer({
           getPlayerVisualPosition: (sessionId) =>
             playerLayer.getVisualPosition(sessionId),
+          getNpcVisualPosition: (npcId) => npcLayer.getVisualPosition(npcId),
         }),
         new BuildPreviewLayer(),
         new CollisionDebugLayer(),

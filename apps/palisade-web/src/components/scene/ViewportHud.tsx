@@ -23,6 +23,7 @@ export interface ViewportHudProps {
   buildRotationDeg: number;
   controlsHintPrefix?: string;
   topLeftSlot?: ReactNode;
+  topCenterSlot?: ReactNode;
   topRightExtraSlot?: ReactNode;
   healthBarSlot?: ReactNode;
   weaponBarSlot?: ReactNode;
@@ -54,6 +55,7 @@ export function ViewportHud({
   selectedPlacedStructureId,
   controlsHintPrefix,
   topLeftSlot,
+  topCenterSlot,
   topRightExtraSlot,
   healthBarSlot,
   weaponBarSlot,
@@ -111,6 +113,12 @@ export function ViewportHud({
         pr="max(0.75rem, env(safe-area-inset-right, 0px))"
       >
         <Box>{topLeftSlot}</Box>
+
+        {topCenterSlot && (
+          <Flex justify="center" flex="1" minW="0" pointerEvents="none">
+            {topCenterSlot}
+          </Flex>
+        )}
 
         <Stack align="flex-end" gap={2} pointerEvents="none">
           <HStack

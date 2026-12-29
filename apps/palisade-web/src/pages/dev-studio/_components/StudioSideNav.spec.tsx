@@ -27,6 +27,7 @@ describe('StudioSideNav', () => {
     expect(toolButtons[0]).toHaveAttribute('aria-current', 'page');
     expect(toolButtons[1]).toHaveTextContent('Character Viewer');
     expect(toolButtons[2]).toHaveTextContent('Structure Viewer');
+    expect(toolButtons[3]).toHaveTextContent('NPC Viewer');
     expect(screen.queryByText('Client-side')).not.toBeInTheDocument();
     expect(screen.queryByText(STUDIO_TOOLS[0].description)).not.toBeInTheDocument();
 
@@ -38,6 +39,9 @@ describe('StudioSideNav', () => {
 
     fireEvent.click(toolButtons[2]);
     expect(onSelectTool).toHaveBeenCalledWith('structure-viewer');
+
+    fireEvent.click(toolButtons[3]);
+    expect(onSelectTool).toHaveBeenCalledWith('npc-viewer');
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to Menu' }));
     expect(onBack).toHaveBeenCalledTimes(1);

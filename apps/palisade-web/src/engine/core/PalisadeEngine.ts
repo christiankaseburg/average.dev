@@ -8,6 +8,7 @@ import {
   computeMapPlayerSpawnPosition,
   createInitialResourceSnapshots,
   getMapDefinition,
+  getNpcArchetype,
   getPlaygroundDefaultMapDefinition,
   getStructureDefinition,
   normalizeYaw,
@@ -628,6 +629,8 @@ export class PalisadeEngine {
         x: n.x,
         z: n.z,
         alive: n.alive,
+        role: n.role,
+        isBoss: n.isBoss,
       })),
       structures: (state.structures ?? []).map((s) => {
         const def = getStructureDefinition(s.structureId);
@@ -638,6 +641,7 @@ export class PalisadeEngine {
           rotationY: s.rotationY,
           widthCells: def?.gridFootprint.widthCells ?? 1,
           depthCells: def?.gridFootprint.depthCells ?? 1,
+          isCenterBase: Boolean(def?.isCenterBase),
         };
       }),
       resources: resources.map((r) => ({
@@ -974,14 +978,15 @@ export class PalisadeEngine {
       });
     }
     for (const npc of this.worldState.npcs ?? []) {
-      if (!npc.alive) {
+      if (!npc.alive || npc.role === 'defender') {
         continue;
       }
+      const arch = npc.archetypeId ? getNpcArchetype(npc.archetypeId) : undefined;
       actors.push({
         id: npc.id,
         x: npc.x,
         z: npc.z,
-        radius: NPC_COLLISION_RADIUS,
+        radius: arch?.collisionRadius ?? NPC_COLLISION_RADIUS,
       });
     }
     this.localPredictor.setActorColliders(actors);

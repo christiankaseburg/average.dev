@@ -62,6 +62,30 @@ function computeStructureBoxParts(def: StructureDefinition): StructureBoxPartSpe
       ];
     }
 
+    case 'gate_frame': {
+      const postW = 0.24;
+      const postX = Math.max(0.2, width / 2 - postW / 2);
+      const lintelH = 0.24;
+      const doorH = Math.max(0.5, height - lintelH);
+      return [
+        makePart(postW, height, depth, height / 2, accentColor, -postX, 0),
+        makePart(postW, height, depth, height / 2, accentColor, postX, 0),
+        makePart(width, lintelH, depth + 0.04, height - lintelH / 2, accentColor, 0, 0),
+        makePart(Math.max(0.2, width - postW * 2), doorH, depth * 0.55, doorH / 2, primaryColor, 0, 0),
+      ];
+    }
+
+    case 'keep_citadel': {
+      const baseH = height * 0.62;
+      const parapetH = height * 0.14;
+      const roofH = Math.max(0.2, height - baseH - parapetH);
+      return [
+        makePart(width * 0.9, baseH, depth * 0.9, baseH / 2, primaryColor),
+        makePart(width, parapetH, depth, baseH + parapetH / 2, primaryColor),
+        makePart(width * 0.82, roofH, depth * 0.82, baseH + parapetH + roofH / 2, accentColor),
+      ];
+    }
+
     case 'tower_block':
     default: {
       const baseHeight = height * 0.72;

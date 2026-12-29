@@ -150,10 +150,13 @@ export function buildMapColliders(
 
 /**
  * Computes a deterministic player spawn position centered around the map's playerSpawnCenter.
+ * Pass `minSpawnRadiusMeters` when a center Keep structure occupies `(cx, cz)` so players
+ * spawn cleanly outside the Keep doorway.
  */
 export function computeMapPlayerSpawnPosition(
   map: MapDefinition,
-  joinOrder: number
+  joinOrder: number,
+  minSpawnRadiusMeters = 0
 ): Vec3 {
   const normalizedOrder = Math.max(0, Math.floor(joinOrder));
   const halfBound = Math.max(0, map.playableSize / 2 - PLAYER_BOX_CONFIG.width);
@@ -162,6 +165,13 @@ export function computeMapPlayerSpawnPosition(
 
   const { x: cx, z: cz } = map.playerSpawnCenter;
   if (normalizedOrder === 0) {
+    if (minSpawnRadiusMeters > 0) {
+      return {
+        x: round(clamp(cx)),
+        y: PLAYER_BOX_CONFIG.yOffset,
+        z: round(clamp(cz + minSpawnRadiusMeters)),
+      };
+    }
     return { x: round(clamp(cx)), y: PLAYER_BOX_CONFIG.yOffset, z: round(clamp(cz)) };
   }
 
@@ -169,9 +179,10 @@ export function computeMapPlayerSpawnPosition(
   const ringIndex = Math.floor((normalizedOrder - 1) / ringCapacity) + 1;
   const slotInRing = (normalizedOrder - 1) % ringCapacity;
   const angle = (slotInRing / ringCapacity) * Math.PI * 2;
+  const baseRadius = Math.max(PLAYER_BOX_CONFIG.spawnRadius * ringIndex, minSpawnRadiusMeters);
   const radius = Math.min(
-    PLAYER_BOX_CONFIG.spawnRadius * ringIndex,
-    Math.max(PLAYER_BOX_CONFIG.spawnRadius, map.playerSpawnCenter.safeRadius - 1.5)
+    baseRadius,
+    Math.max(baseRadius, map.playerSpawnCenter.safeRadius - 1.5)
   );
 
   return {

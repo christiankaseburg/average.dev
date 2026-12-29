@@ -82,6 +82,22 @@
       "keepRig": false
     },
     {
+      "id": "medieval_keep",
+      "category": "structure",
+      "sourceBlend": "apps/palisade-web/assets/development/structures/medieval_keep.blend",
+      "outputFile": "structures/medieval_keep.glb",
+      "targetTris": 2500,
+      "scaleMode": "uniform_by_anchor",
+      "scaleAnchorNode": "ScaleAnchor_Eaves",
+      "targetFeatureHeight": 2.5,
+      "centerMode": "anchor_xy",
+      "originAnchorNode": "OriginAnchor",
+      "groundAlign": "bottom",
+      "rotationZDeg": 0,
+      "flatShading": true,
+      "keepRig": false
+    },
+    {
       "id": "tree_olive",
       "category": "map",
       "packId": "greek_wilderness",
@@ -440,6 +456,82 @@
       "boundsCheck": {
         "heightRange": [5.1, 5.9],
         "maxWidth": 3.05
+      }
+    },
+    {
+      "key": "wood_gate",
+      "category": "structure",
+      "file": "structures/wood_gate.glb",
+      "out": "structures/wood_gate.glb",
+      "budgetKb": 200,
+      "skinned": false,
+      "requiredNodes": ["Gate_Frame", "Gate_Door_L", "Gate_Door_R"],
+      "boundsCheck": {
+        "heightRange": [2.25, 2.7],
+        "widthRange": [1.9, 2.15]
+      }
+    },
+    {
+      "key": "medieval_keep",
+      "category": "structure",
+      "file": "structures/medieval_keep.glb",
+      "out": "structures/medieval_keep.glb",
+      "budgetKb": 250,
+      "skinned": false,
+      "boundsCheck": {
+        "heightRange": [4.1, 4.9],
+        "widthRange": [2.75, 3.2],
+        "depthRange": [2.75, 3.35]
+      }
+    },
+    {
+      "key": "npc_tower_archer",
+      "category": "npc",
+      "file": "npcs/npc_tower_archer.glb",
+      "out": "npcs/npc_tower_archer.glb",
+      "budgetKb": 650,
+      "maxTextureSize": 512,
+      "webpQuality": 84,
+      "skinned": true,
+      "requiredClips": ["Idle", "Attack_Bow_Shot"],
+      "boundsCheck": {
+        "heightRange": [1.62, 1.9]
+      }
+    },
+    {
+      "key": "npc_raider_goblin",
+      "category": "npc",
+      "file": "npcs/npc_raider_goblin.glb",
+      "out": "npcs/npc_raider_goblin.glb",
+      "budgetKb": 250,
+      "skinned": true,
+      "requiredClips": ["Idle", "Run", "Attack_1", "Death"],
+      "boundsCheck": {
+        "heightRange": [1.35, 1.65]
+      }
+    },
+    {
+      "key": "npc_siege_brute",
+      "category": "npc",
+      "file": "npcs/npc_siege_brute.glb",
+      "out": "npcs/npc_siege_brute.glb",
+      "budgetKb": 280,
+      "skinned": true,
+      "requiredClips": ["Idle", "Run", "Attack_1", "Death"],
+      "boundsCheck": {
+        "heightRange": [1.75, 2.1]
+      }
+    },
+    {
+      "key": "npc_minotaur_boss",
+      "category": "npc",
+      "file": "npcs/npc_minotaur_boss.glb",
+      "out": "npcs/npc_minotaur_boss.glb",
+      "budgetKb": 450,
+      "skinned": true,
+      "requiredClips": ["Idle", "Run", "Attack_1", "Special_Attack", "Death"],
+      "boundsCheck": {
+        "heightRange": [2.5, 3.1]
       }
     },
     {

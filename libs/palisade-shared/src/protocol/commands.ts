@@ -1,5 +1,6 @@
 import type { PlaceStructuresPayload, RemoveStructurePayload } from '../building';
 import type { ChatSendPayload } from '../chat';
+import type { InteractableKind } from '../interactions';
 import type { CharacterBuildType, PlayerInputPayload, WeaponStyle } from '../player';
 
 export interface PlayerAttackPayload {
@@ -31,6 +32,11 @@ export interface PlayerPongPayload {
   seq: number;
 }
 
+export interface ObjectInteractPayload {
+  objectId: string;
+  kind: InteractableKind;
+}
+
 /**
  * Client-to-server directional commands validated and executed authoritatively by PalisadeRoom.
  */
@@ -48,6 +54,8 @@ export const CLIENT_COMMANDS = {
   LOBBY_RESET_ROUND: 'cmd:lobby:reset_round',
   BUILD_PLACE: 'cmd:build:place',
   BUILD_REMOVE: 'cmd:build:remove',
+  OBJECT_INTERACT: 'cmd:object:interact',
+  WAVE_START_EARLY: 'cmd:wave:start_early',
   CHAT_SEND: 'cmd:chat:send',
 } as const;
 
@@ -67,5 +75,7 @@ export interface ClientCommandPayloads {
   [CLIENT_COMMANDS.LOBBY_RESET_ROUND]: Record<string, never>;
   [CLIENT_COMMANDS.BUILD_PLACE]: PlaceStructuresPayload;
   [CLIENT_COMMANDS.BUILD_REMOVE]: RemoveStructurePayload;
+  [CLIENT_COMMANDS.OBJECT_INTERACT]: ObjectInteractPayload;
+  [CLIENT_COMMANDS.WAVE_START_EARLY]: Record<string, never>;
   [CLIENT_COMMANDS.CHAT_SEND]: ChatSendPayload;
 }

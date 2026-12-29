@@ -49,7 +49,11 @@ export interface HealthResponse {
   timestamp: string;
 }
 
-export type StudioToolId = 'playground' | 'character-viewer' | 'structure-viewer';
+export type StudioToolId =
+  | 'playground'
+  | 'character-viewer'
+  | 'npc-viewer'
+  | 'structure-viewer';
 
 export interface StudioToolDefinition {
   id: StudioToolId;

@@ -1,3 +1,4 @@
+import type { NpcAction, NpcRole } from '../npcs/types';
 import type { Vec3 } from '../world/types';
 
 export type ProjectileMeshPreset = 'bolt' | 'orb' | 'shard';
@@ -104,6 +105,11 @@ export interface NpcCombatSnapshot {
   hp: number;
   maxHp: number;
   alive: boolean;
+  archetypeId?: string;
+  role?: NpcRole;
+  action?: NpcAction;
+  targetId?: string;
+  isBoss?: boolean;
 }
 
 export interface ProjectileTargetImpact {

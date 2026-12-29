@@ -1,11 +1,11 @@
 import type { Room } from '@colyseus/sdk';
 import {
   CLIENT_COMMANDS,
-  CORE_STRUCTURES,
   DEFAULT_GAME_MAP_ID,
   DEFAULT_GAME_MODE,
   MATCH_PRELOAD_ASSET_KEYS,
   MAX_CHAT_HISTORY,
+  PLAYER_BUILDABLE_STRUCTURES,
   PLAYER_MAX_HP,
   SERVER_EVENTS,
   SIM_RATE_HZ,
@@ -29,6 +29,11 @@ import {
   type ConnectionQuality,
   type GameModeId,
   type LobbyKickedEventPayload,
+  type NpcAction,
+  type NpcAttackEventPayload,
+  type NpcCombatSnapshot,
+  type NpcRole,
+  type NpcSpecialAttackEventPayload,
   type PlayerAction,
   type PlayerAttackEventPayload,
   type PlayerBoxSnapshot,
@@ -37,8 +42,11 @@ import {
   type ProjectileSnapshot,
   type ResourceNodeSnapshot,
   type RoomPhase,
+  type StructureDestroyedEventPayload,
+  type StructureHitEventPayload,
   type StructurePlacementInput,
   type StructureSnapshot,
+  type WavePhase,
   type WeaponStyle,
 } from '@average.dev/palisade-shared';
 import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
@@ -46,6 +54,7 @@ import { useNavigate } from 'react-router-dom';
 import { useAssetPreloader } from '../../../../assets/useAssetPreloader';
 import { useBuildMode } from '../../../../components/builder/useBuildMode';
 import { useAttackInput, type AttackAimInfo } from '../../../../components/combat/useAttackInput';
+import { useObjectInteraction } from '../../../../components/interactions/useObjectInteraction';
 import type { ChatFilter } from '../../../../components/chat/ChatBox';
 import type { CameraModeId } from '../../../../engine/camera/CameraMode';
 import type { RenderPlayerCharacter } from '../../../../engine/core/SceneLayer';
@@ -105,6 +114,27 @@ interface RawStructureState {
   rotationY?: number;
   ownerSessionId?: string;
   createdAt?: number;
+  hp?: number;
+  maxHp?: number;
+  interactionState?: string;
+}
+
+interface RawNpcState {
+  id?: string;
+  name?: string;
+  kind?: string;
+  archetypeId?: string;
+  role?: string;
+  action?: string;
+  targetId?: string;
+  isBoss?: boolean;
+  x?: number;
+  y?: number;
+  z?: number;
+  rotationY?: number;
+  hp?: number;
+  maxHp?: number;
+  alive?: boolean;
 }
 
 interface RawResourceState {
@@ -126,6 +156,12 @@ interface RawPalisadeState {
   gameMode?: string;
   phase?: string;
   roundNumber?: number;
+  waveNumber?: number;
+  wavePhase?: string;
+  waveTimerSeconds?: number;
+  enemiesRemaining?: number;
+  baseHp?: number;
+  baseMaxHp?: number;
   players?: Iterable<RawPlayerBoxState> & {
     forEach?: (cb: (player: RawPlayerBoxState, key: string) => void) => void;
   };
@@ -138,6 +174,67 @@ interface RawPalisadeState {
   projectiles?: Iterable<RawProjectileState> & {
     forEach?: (cb: (proj: RawProjectileState, key: string) => void) => void;
   };
+  npcs?: Iterable<RawNpcState> & {
+    forEach?: (cb: (npc: RawNpcState, key: string) => void) => void;
+  };
+}
+
+function extractNpcs(room: Room): NpcCombatSnapshot[] {
+  const rawState = room.state as RawPalisadeState | undefined;
+  if (!rawState?.npcs) {
+    return [];
+  }
+  const out: NpcCombatSnapshot[] = [];
+  const collect = (item: RawNpcState, key: string): void => {
+    const id = item.id || key;
+    if (!id) {
+      return;
+    }
+    const role: NpcRole =
+      item.role === 'attacker' ||
+      item.role === 'boss' ||
+      item.role === 'defender' ||
+      item.role === 'dummy'
+        ? item.role
+        : item.kind === 'training_dummy'
+          ? 'dummy'
+          : 'attacker';
+    const action: NpcAction =
+      item.action === 'idle' ||
+      item.action === 'move' ||
+      item.action === 'attack' ||
+      item.action === 'special_attack' ||
+      item.action === 'downed'
+        ? item.action
+        : 'idle';
+    out.push({
+      id,
+      name: item.name || 'NPC',
+      kind: item.kind === 'training_dummy' ? 'training_dummy' : 'npc',
+      archetypeId: typeof item.archetypeId === 'string' ? item.archetypeId : undefined,
+      role,
+      action,
+      targetId: typeof item.targetId === 'string' ? item.targetId : undefined,
+      isBoss: Boolean(item.isBoss),
+      x: typeof item.x === 'number' ? item.x : 0,
+      y: typeof item.y === 'number' ? item.y : 0.5,
+      z: typeof item.z === 'number' ? item.z : 0,
+      rotationY: typeof item.rotationY === 'number' ? item.rotationY : 0,
+      hp: typeof item.hp === 'number' ? item.hp : 0,
+      maxHp: typeof item.maxHp === 'number' ? item.maxHp : 100,
+      alive: item.alive !== false,
+    });
+  };
+  if (typeof rawState.npcs.forEach === 'function') {
+    rawState.npcs.forEach(collect);
+  } else {
+    let idx = 0;
+    for (const item of rawState.npcs) {
+      collect(item, item.id || String(idx));
+      idx += 1;
+    }
+  }
+  return out;
 }
 
 function extractResources(room: Room): ResourceNodeSnapshot[] {
@@ -217,7 +314,10 @@ function extractProjectiles(room: Room): ProjectileSnapshot[] {
 
 function buildStructuresSignature(structures: StructureSnapshot[]): string {
   return structures
-    .map((s) => `${s.id}:${s.structureId}:${s.x}:${s.z}:${s.rotationY}`)
+    .map(
+      (s) =>
+        `${s.id}:${s.structureId}:${s.x}:${s.z}:${s.rotationY}:${s.hp ?? ''}:${s.interactionState ?? ''}`
+    )
     .join('|');
 }
 
@@ -242,6 +342,11 @@ function extractStructures(room: Room): StructureSnapshot[] {
       rotationY: typeof item.rotationY === 'number' ? item.rotationY : 0,
       ownerSessionId: item.ownerSessionId || '',
       createdAt: typeof item.createdAt === 'number' ? item.createdAt : 0,
+      ...(typeof item.hp === 'number' ? { hp: item.hp } : {}),
+      ...(typeof item.maxHp === 'number' ? { maxHp: item.maxHp } : {}),
+      ...(typeof item.interactionState === 'string'
+        ? { interactionState: item.interactionState }
+        : {}),
     });
   };
 
@@ -459,6 +564,12 @@ interface GameRoomState {
   mapId: string;
   gameMode: GameModeId;
   roundNumber: number;
+  waveNumber: number;
+  wavePhase: WavePhase;
+  waveTimerSeconds: number;
+  enemiesRemaining: number;
+  baseHp: number;
+  baseMaxHp: number;
   gameName: string;
   players: RenderPlayerCharacter[];
   lobbyPlayers: PlayerBoxSnapshot[];
@@ -486,6 +597,17 @@ type GameRoomAction =
         roundNumber: number;
         players: RenderPlayerCharacter[];
         lobbyPlayers: PlayerBoxSnapshot[];
+      };
+    }
+  | {
+      type: 'WAVE_SYNCED';
+      payload: {
+        waveNumber: number;
+        wavePhase: WavePhase;
+        waveTimerSeconds: number;
+        enemiesRemaining: number;
+        baseHp: number;
+        baseMaxHp: number;
       };
     }
   | { type: 'STRUCTURES_SYNCED'; payload: StructureSnapshot[] }
@@ -529,6 +651,16 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
       };
     case 'STRUCTURES_SYNCED':
       return { ...state, structures: action.payload };
+    case 'WAVE_SYNCED':
+      return {
+        ...state,
+        waveNumber: action.payload.waveNumber,
+        wavePhase: action.payload.wavePhase,
+        waveTimerSeconds: action.payload.waveTimerSeconds,
+        enemiesRemaining: action.payload.enemiesRemaining,
+        baseHp: action.payload.baseHp,
+        baseMaxHp: action.payload.baseMaxHp,
+      };
     case 'RESOURCES_SYNCED':
       return { ...state, resources: action.payload };
     case 'CHAT_MESSAGE_ADDED':
@@ -581,6 +713,7 @@ export function useGameRoom(roomId: string) {
   const rosterSignatureRef = useRef('');
   const structuresSignatureRef = useRef('');
   const resourcesSignatureRef = useRef('');
+  const waveSignatureRef = useRef('');
   const inputSeqRef = useRef(0);
   const lastSentYawRef = useRef(0);
   const lastSentHasAimRef = useRef(false);
@@ -599,6 +732,12 @@ export function useGameRoom(roomId: string) {
     mapId: DEFAULT_GAME_MAP_ID,
     gameMode: DEFAULT_GAME_MODE,
     roundNumber: 1,
+    waveNumber: 0,
+    wavePhase: 'idle',
+    waveTimerSeconds: 0,
+    enemiesRemaining: 0,
+    baseHp: 0,
+    baseMaxHp: 0,
     gameName: 'Palisade Game',
     players: [],
     lobbyPlayers: [],
@@ -681,6 +820,7 @@ export function useGameRoom(roomId: string) {
     rosterSignatureRef.current = '';
     structuresSignatureRef.current = '';
     resourcesSignatureRef.current = '';
+    waveSignatureRef.current = '';
 
     const syncSnapshot = (room: Room, forceRosterSync: boolean): void => {
       const rawState = room.state as RawPalisadeState | undefined;
@@ -696,10 +836,44 @@ export function useGameRoom(roomId: string) {
       const structures = extractStructures(room);
       const resources = extractResources(room);
       const projectiles = extractProjectiles(room);
+      const npcs = extractNpcs(room);
 
-      // Push continuous transforms & projectiles directly to the 3D engine (zero React churn).
+      // Push continuous transforms, projectiles, and NPCs directly to the 3D engine (zero React churn).
       dispatchViewport({ type: 'world/playersSynced', players: renderPlayers });
       dispatchViewport({ type: 'world/projectilesSynced', projectiles });
+      dispatchViewport({ type: 'world/npcsSynced', npcs });
+
+      const waveNumber = typeof rawState?.waveNumber === 'number' ? rawState.waveNumber : 0;
+      const rawWavePhase = rawState?.wavePhase;
+      const wavePhase: WavePhase =
+        rawWavePhase === 'prep' ||
+        rawWavePhase === 'active' ||
+        rawWavePhase === 'intermission' ||
+        rawWavePhase === 'victory' ||
+        rawWavePhase === 'defeat'
+          ? rawWavePhase
+          : 'idle';
+      const waveTimerSeconds =
+        typeof rawState?.waveTimerSeconds === 'number' ? rawState.waveTimerSeconds : 0;
+      const enemiesRemaining =
+        typeof rawState?.enemiesRemaining === 'number' ? rawState.enemiesRemaining : 0;
+      const baseHp = typeof rawState?.baseHp === 'number' ? rawState.baseHp : 0;
+      const baseMaxHp = typeof rawState?.baseMaxHp === 'number' ? rawState.baseMaxHp : 0;
+      const nextWaveSig = `${waveNumber}:${wavePhase}:${Math.ceil(waveTimerSeconds)}:${enemiesRemaining}:${baseHp}:${baseMaxHp}`;
+      if (forceRosterSync || nextWaveSig !== waveSignatureRef.current) {
+        waveSignatureRef.current = nextWaveSig;
+        dispatch({
+          type: 'WAVE_SYNCED',
+          payload: {
+            waveNumber,
+            wavePhase,
+            waveTimerSeconds: Math.ceil(waveTimerSeconds),
+            enemiesRemaining,
+            baseHp,
+            baseMaxHp,
+          },
+        });
+      }
 
       const nextResourcesSig = buildResourcesSignature(mapId, resources);
       if (forceRosterSync || nextResourcesSig !== resourcesSignatureRef.current) {
@@ -827,6 +1001,58 @@ export function useGameRoom(roomId: string) {
             event: {
               type: 'evt:combat:hit',
               payload: rawPayload as CombatHitEventPayload,
+            },
+          });
+        });
+
+        room.onMessage(SERVER_EVENTS.NPC_ATTACK, (rawPayload: unknown) => {
+          if (cancelled || typeof rawPayload !== 'object' || rawPayload === null) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: {
+              type: 'evt:npc:attack',
+              payload: rawPayload as NpcAttackEventPayload,
+            },
+          });
+        });
+
+        room.onMessage(SERVER_EVENTS.NPC_SPECIAL_ATTACK, (rawPayload: unknown) => {
+          if (cancelled || typeof rawPayload !== 'object' || rawPayload === null) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: {
+              type: 'evt:npc:special_attack',
+              payload: rawPayload as NpcSpecialAttackEventPayload,
+            },
+          });
+        });
+
+        room.onMessage(SERVER_EVENTS.STRUCTURE_HIT, (rawPayload: unknown) => {
+          if (cancelled || typeof rawPayload !== 'object' || rawPayload === null) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: {
+              type: 'evt:structure:hit',
+              payload: rawPayload as StructureHitEventPayload,
+            },
+          });
+        });
+
+        room.onMessage(SERVER_EVENTS.STRUCTURE_DESTROYED, (rawPayload: unknown) => {
+          if (cancelled || typeof rawPayload !== 'object' || rawPayload === null) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: {
+              type: 'evt:structure:destroyed',
+              payload: rawPayload as StructureDestroyedEventPayload,
             },
           });
         });
@@ -1067,7 +1293,7 @@ export function useGameRoom(roomId: string) {
   const isConnected = Boolean(activeRoomRef) && state.status === 'connected';
   const isAssetsReady = preload.status === 'ready';
   const buildMode = useBuildMode({
-    catalog: CORE_STRUCTURES,
+    catalog: PLAYER_BUILDABLE_STRUCTURES,
     structures: state.structures,
     engine: viewport.engine,
     localSessionId: activeRoomRef?.sessionId ?? null,
@@ -1077,6 +1303,28 @@ export function useGameRoom(roomId: string) {
     onPlaceStructures: handlePlaceStructures,
     onRemoveStructure: handleRemoveStructure,
     onPlacementBlocked: pushLocalChatWarning,
+  });
+
+  const handleObjectInteract = useCallback(
+    (objectId: string): void => {
+      if (!activeRoomRef || !objectId) {
+        return;
+      }
+      activeRoomRef.send(CLIENT_COMMANDS.OBJECT_INTERACT, { objectId });
+    },
+    [activeRoomRef]
+  );
+
+  const handleEarlyStartWave = useCallback((): void => {
+    activeRoomRef?.send(CLIENT_COMMANDS.WAVE_START_EARLY, {});
+  }, [activeRoomRef]);
+
+  const interaction = useObjectInteraction({
+    engine: viewport.engine,
+    structures: state.structures,
+    enabled: isConnected && isAssetsReady && isPlaying && isLocalAlive && !needsBuildChoice,
+    isBuildMode: buildMode.isBuildMode,
+    onInteract: handleObjectInteract,
   });
 
   const handleSelectWeaponStyle = useCallback(
@@ -1217,11 +1465,14 @@ export function useGameRoom(roomId: string) {
     viewport,
     preload,
     isConnected,
-    buildCatalog: CORE_STRUCTURES,
+    buildCatalog: PLAYER_BUILDABLE_STRUCTURES,
     buildMode,
+    interaction,
     localWeaponStyle,
     handleSelectWeaponStyle,
     handleSelectProjectile,
+    handleEarlyStartWave,
+    handleObjectInteract,
     handleLobbyReady,
     handleLobbyStart,
     handleTransferLeader,
