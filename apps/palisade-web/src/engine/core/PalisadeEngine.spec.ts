@@ -533,6 +533,12 @@ describe('PalisadeEngine', () => {
     expect(stats.textures).toBe(5);
     expect(stats.programs).toBe(2);
 
+    const minimap = engine.getMinimapSnapshot();
+    expect(minimap.mapId).toBe('greek_wilderness');
+    expect(minimap.mapName).toBe('Greek Wilderness');
+    expect(minimap.mapSize).toBe(80);
+    expect(minimap.resources.length).toBeGreaterThan(0);
+
     engine.dispose();
   });
 });

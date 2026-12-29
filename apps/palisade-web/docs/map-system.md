@@ -76,3 +76,10 @@ Map assets set `preloadInMatch: false` inside `MAP_ASSETS`. `getRequiredMapAsset
 - `PalisadeRoom.onCreate({ mapId, gameMode })` resolves the map, validates `gameMode` against `map.supportedModes`, caps `maxClients = Math.min(MAP_GAME_LIMITS.hardMaxPlayers, map.maxPlayers)`, and initializes a **`GameModeHandler`** (`SurvivorMode` or `SandboxMode`).
 - `PalisadeState` syncs `mapId`, `gameMode`, `mapSize`, and `resources` (`MapSchema<ResourceNodeSchema>`).
 - **Phase 2 Survivor Mode Hooks** attach cleanly inside `apps/palisade-api/src/modes/SurvivorMode.ts`: prep countdown timers, queued monster wave spawns (capped by `MAP_GAME_LIMITS.recommendedMaxActiveNpcs`), resource harvesting decrementing `ResourceNodeSchema.remaining`, and `StructureSchema` HP / destructible walls.
+
+## 6. Top-Right 2D Minimap HUD
+
+- `MinimapHud` (`apps/palisade-web/src/components/scene/MinimapHud.tsx`) renders in the top-right corner of `ViewportHud` (both Game Rooms and Playground) using `MinimapRenderer` (`src/engine/minimap/MinimapRenderer.ts`).
+- Bakes the static map backdrop once per map change onto an offscreen canvas and stamps live players (with local camera view-cone & facing chevron), structures, resources, and alive NPCs at `20 Hz` directly onto the `<canvas>` ref (**`0` extra WebGL draw calls** and **zero per-tick React re-renders**).
+- Toggle collapse/expand via its header button or the **`M`** hotkey.
+

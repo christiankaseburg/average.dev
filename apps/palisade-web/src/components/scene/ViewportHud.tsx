@@ -9,6 +9,7 @@ import type {
 } from '../../engine/camera/CameraMode';
 import { BuildPalette } from '../builder/BuildPalette';
 import { CameraModeToggle } from './CameraModeToggle';
+import { MinimapHud } from './MinimapHud';
 import { PerformanceDebugOverlay } from './PerformanceDebugOverlay';
 import { usePerformanceDebug } from './usePerformanceDebug';
 
@@ -111,54 +112,60 @@ export function ViewportHud({
       >
         <Box>{topLeftSlot}</Box>
 
-        <HStack
-          pointerEvents="auto"
-          gap={2}
-          p={2}
-          borderRadius="xl"
-          bg="rgba(18, 19, 21, 0.88)"
-          borderWidth="1px"
-          borderColor="whiteAlpha.200"
-          backdropFilter="blur(10px)"
-          flexWrap="wrap"
-        >
-          <CameraModeToggle activeMode={cameraMode} onChangeMode={onChangeCameraMode} />
-          {topRightExtraSlot}
-          <Button
-            size="sm"
-            variant="outline"
-            borderColor={perfDebug.isOpen ? 'banner.400' : 'whiteAlpha.300'}
-            bg={perfDebug.isOpen ? 'rgba(214, 158, 46, 0.2)' : 'transparent'}
-            color={perfDebug.isOpen ? 'banner.400' : 'stone.50'}
-            aria-label="Toggle performance debug"
-            aria-pressed={perfDebug.isOpen}
-            onClick={perfDebug.toggleOpen}
+        <Stack align="flex-end" gap={2} pointerEvents="none">
+          <HStack
+            pointerEvents="auto"
+            gap={2}
+            p={2}
+            borderRadius="xl"
+            bg="rgba(18, 19, 21, 0.88)"
+            borderWidth="1px"
+            borderColor="whiteAlpha.200"
+            backdropFilter="blur(10px)"
+            flexWrap="wrap"
           >
-            <Activity size={15} aria-hidden="true" />
-          </Button>
-          <Button
-            size="sm"
-            variant="outline"
-            borderColor="whiteAlpha.300"
-            color="stone.50"
-            aria-label="Reset camera"
-            onClick={onResetCamera}
-          >
-            <RotateCcw size={15} aria-hidden="true" />
-          </Button>
-        </HStack>
-      </Flex>
+            <CameraModeToggle activeMode={cameraMode} onChangeMode={onChangeCameraMode} />
+            {topRightExtraSlot}
+            <Button
+              size="sm"
+              variant="outline"
+              borderColor={perfDebug.isOpen ? 'banner.400' : 'whiteAlpha.300'}
+              bg={perfDebug.isOpen ? 'rgba(214, 158, 46, 0.2)' : 'transparent'}
+              color={perfDebug.isOpen ? 'banner.400' : 'stone.50'}
+              aria-label="Toggle performance debug"
+              aria-pressed={perfDebug.isOpen}
+              onClick={perfDebug.toggleOpen}
+            >
+              <Activity size={15} aria-hidden="true" />
+            </Button>
+            <Button
+              size="sm"
+              variant="outline"
+              borderColor="whiteAlpha.300"
+              color="stone.50"
+              aria-label="Reset camera"
+              onClick={onResetCamera}
+            >
+              <RotateCcw size={15} aria-hidden="true" />
+            </Button>
+          </HStack>
 
-      <PerformanceDebugOverlay
-        isOpen={perfDebug.isOpen}
-        stats={perfDebug.stats}
-        pingMs={debugPingMs}
-        showBuildGrid={perfDebug.showBuildGrid}
-        showCollisionDebug={perfDebug.showCollisionDebug}
-        onToggleBuildGrid={perfDebug.toggleBuildGrid}
-        onToggleCollisionDebug={perfDebug.toggleCollisionDebug}
-        onClose={perfDebug.close}
-      />
+          <Flex align="flex-start" justify="flex-end" gap={2} pointerEvents="none" flexWrap="wrap">
+            <PerformanceDebugOverlay
+              isOpen={perfDebug.isOpen}
+              stats={perfDebug.stats}
+              pingMs={debugPingMs}
+              inline={true}
+              showBuildGrid={perfDebug.showBuildGrid}
+              showCollisionDebug={perfDebug.showCollisionDebug}
+              onToggleBuildGrid={perfDebug.toggleBuildGrid}
+              onToggleCollisionDebug={perfDebug.toggleCollisionDebug}
+              onClose={perfDebug.close}
+            />
+            <MinimapHud engine={viewportCtx?.engine ?? null} />
+          </Flex>
+        </Stack>
+      </Flex>
 
       {/* Bottom controls hint, build palette, and optional footer slot */}
       <Stack

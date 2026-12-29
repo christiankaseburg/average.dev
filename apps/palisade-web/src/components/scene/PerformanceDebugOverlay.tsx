@@ -7,6 +7,7 @@ export interface PerformanceDebugOverlayProps {
   isOpen: boolean;
   stats: EngineDebugStats | null;
   pingMs?: number | null;
+  inline?: boolean;
   showBuildGrid: boolean;
   showCollisionDebug: boolean;
   onToggleBuildGrid: () => void;
@@ -65,6 +66,7 @@ export function PerformanceDebugOverlay({
   isOpen,
   stats,
   pingMs = null,
+  inline = false,
   showBuildGrid,
   showCollisionDebug,
   onToggleBuildGrid,
@@ -85,9 +87,9 @@ export function PerformanceDebugOverlay({
     <Box
       role="region"
       aria-label="Performance debug window"
-      position="absolute"
-      top="max(4.5rem, env(safe-area-inset-top, 0px))"
-      right="max(0.75rem, env(safe-area-inset-right, 0px))"
+      position={inline ? 'relative' : 'absolute'}
+      top={inline ? undefined : 'max(4.5rem, env(safe-area-inset-top, 0px))'}
+      right={inline ? undefined : 'max(0.75rem, env(safe-area-inset-right, 0px))'}
       w="268px"
       maxW="calc(100vw - 1.5rem)"
       p={3}
@@ -98,6 +100,7 @@ export function PerformanceDebugOverlay({
       backdropFilter="blur(10px)"
       boxShadow="0 16px 40px rgba(0, 0, 0, 0.55)"
       pointerEvents="auto"
+      flexShrink={0}
       zIndex={25}
       onPointerDown={(event) => event.stopPropagation()}
       onPointerUp={(event) => event.stopPropagation()}

@@ -6,6 +6,7 @@ import {
   buildMapColliders,
   buildStructureColliders,
   computeMapPlayerSpawnPosition,
+  createInitialResourceSnapshots,
   getMapDefinition,
   getPlaygroundDefaultMapDefinition,
   getStructureDefinition,
@@ -33,6 +34,7 @@ import type {
   EngineEvent,
   EngineUiSnapshot,
   LocalSimulationMode,
+  MinimapSnapshot,
 } from './EngineActions';
 import type {
   RenderPlayerCharacter,
@@ -601,6 +603,51 @@ export class PalisadeEngine {
 
   getActiveMapId(): string {
     return this.activeMap.id;
+  }
+
+  getMinimapSnapshot(): MinimapSnapshot {
+    const state = this.getRenderWorldState();
+    const resources = state.resources ?? createInitialResourceSnapshots(this.activeMap);
+
+    return {
+      mapId: this.activeMap.id,
+      mapName: this.activeMap.name,
+      mapSize: this.activeMap.playableSize,
+      cameraYaw: this.cameraRig.getCameraYaw(),
+      players: state.players.map((p) => ({
+        sessionId: p.sessionId,
+        x: p.x,
+        z: p.z,
+        rotationY: p.rotationY ?? 0,
+        color: p.color,
+        alive: p.alive !== false && p.action !== 'downed',
+        isLocal: Boolean(p.isLocal),
+      })),
+      npcs: (state.npcs ?? []).map((n) => ({
+        id: n.id,
+        x: n.x,
+        z: n.z,
+        alive: n.alive,
+      })),
+      structures: (state.structures ?? []).map((s) => {
+        const def = getStructureDefinition(s.structureId);
+        return {
+          id: s.id,
+          x: s.x,
+          z: s.z,
+          rotationY: s.rotationY,
+          widthCells: def?.gridFootprint.widthCells ?? 1,
+          depthCells: def?.gridFootprint.depthCells ?? 1,
+        };
+      }),
+      resources: resources.map((r) => ({
+        id: r.id,
+        resourceType: r.resourceType,
+        x: r.x,
+        z: r.z,
+        depleted: r.remaining <= 0,
+      })),
+    };
   }
 
   getDebugStats(): EngineDebugStats {
