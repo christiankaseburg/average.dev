@@ -2,7 +2,11 @@ import { describe, expect, it } from 'vitest';
 import { buildStructureColliders } from '../collision';
 import type { StructureSnapshot } from '../building';
 import { UV_MAP_CONFIG, normalizeYaw } from '../world';
-import { PLAYER_COLLISION_RADIUS, PLAYER_MOVEMENT_CONFIG } from './constants';
+import {
+  PLAYER_COLLISION_RADIUS,
+  PLAYER_JUMP_CONFIG,
+  PLAYER_MOVEMENT_CONFIG,
+} from './constants';
 import {
   EMPTY_PLAYER_INPUT,
   clampPlayerToMap,
@@ -10,6 +14,7 @@ import {
   getMapMovementHalfBound,
   sanitizePlayerInput,
   stepPlayerMovement,
+  stepPlayerVerticalJump,
   type MovablePlayerState,
 } from './movement';
 
@@ -303,5 +308,67 @@ describe('palisade-shared movement helpers', () => {
       { actorColliders: [{ id: 'other', x: 1.5, z: 0, radius: PLAYER_COLLISION_RADIUS }] }
     );
     expect(runner.x).toBeCloseTo(1.5 - PLAYER_COLLISION_RADIUS * 2, 4);
+  });
+
+  it('sanitizes and supports analog moveX/moveZ axes while preserving boolean WASD fallback', () => {
+    expect(
+      sanitizePlayerInput({
+        forward: false,
+        cameraYaw: 0,
+        moveX: 2.5,
+        moveZ: -1.5,
+      })
+    ).toEqual({
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+      moveX: 1,
+      moveZ: -1,
+    });
+
+    const halfAnalog = computeCameraRelativeDirection({
+      ...EMPTY_PLAYER_INPUT,
+      cameraYaw: 0,
+      moveX: 0.5,
+      moveZ: 0,
+    });
+    expect(halfAnalog.isMoving).toBe(true);
+    expect(halfAnalog.dx).toBeCloseTo(0.5, 5);
+    expect(halfAnalog.dz).toBeCloseTo(0, 5);
+
+    const deadzoneFallback = computeCameraRelativeDirection({
+      ...EMPTY_PLAYER_INPUT,
+      forward: true,
+      cameraYaw: 0,
+      moveX: 0.01,
+      moveZ: 0.01,
+    });
+    expect(deadzoneFallback.isMoving).toBe(true);
+    expect(deadzoneFallback.dx).toBeCloseTo(0, 5);
+    expect(deadzoneFallback.dz).toBeCloseTo(-1, 5);
+  });
+
+  it('sanitizes jump flag and integrates parabolic vertical jump without double-jumping', () => {
+    expect(sanitizePlayerInput({ forward: false, cameraYaw: 0, jump: 1 }).jump).toBe(true);
+    expect(sanitizePlayerInput({ forward: false, cameraYaw: 0, jump: false }).jump).toBeUndefined();
+
+    const entity = createEntity({ y: PLAYER_JUMP_CONFIG.baseY, verticalVelocity: 0 });
+    stepPlayerMovement(entity, { ...EMPTY_PLAYER_INPUT, jump: true }, 0.05);
+    expect(entity.y!).toBeGreaterThan(PLAYER_JUMP_CONFIG.baseY);
+    const vyAfterFirst = entity.verticalVelocity!;
+    expect(vyAfterFirst).toBeGreaterThan(0);
+
+    // Mid-air jump request must NOT reset upward velocity (no double-jump)
+    stepPlayerVerticalJump(entity as { y: number; verticalVelocity?: number }, true, 0.05);
+    expect(entity.verticalVelocity!).toBeLessThan(vyAfterFirst);
+
+    // Simulate until landing cleanly at baseY
+    for (let i = 0; i < 40; i += 1) {
+      stepPlayerMovement(entity, EMPTY_PLAYER_INPUT, 0.05);
+    }
+    expect(entity.y).toBe(PLAYER_JUMP_CONFIG.baseY);
+    expect(entity.verticalVelocity).toBe(0);
   });
 });

@@ -1,6 +1,16 @@
 import { type ReactNode, useCallback, useEffect } from 'react';
-import { Button, HStack } from '@chakra-ui/react';
-import { Heart, Map as MapIcon, RotateCcw, Sparkles, Sword } from 'lucide-react';
+import { HStack } from '@chakra-ui/react';
+import {
+  Castle,
+  Grid as GridIcon,
+  Heart,
+  Map as MapIcon,
+  RotateCcw,
+  Shield,
+  Sparkles,
+  Sword,
+  User,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import type { StudioToolId, WeaponStyle } from '@average.dev/palisade-shared';
 import { CombatWeaponBar } from '../../../components/combat/CombatWeaponBar';
@@ -8,6 +18,12 @@ import { EliminatedOverlay } from '../../../components/combat/EliminatedOverlay'
 import { PlayerHealthHud } from '../../../components/combat/PlayerHealthHud';
 import { InteractionPromptHud } from '../../../components/interactions/InteractionPromptHud';
 import { PalisadeCanvas } from '../../../components/scene/PalisadeCanvas';
+import { usePerformanceDebug } from '../../../components/scene/usePerformanceDebug';
+import {
+  PalisadeButton,
+  PalisadeInfoBox,
+  SpartanHelmetIcon,
+} from '../../../components/ui';
 import { PalisadeViewportProvider } from '../../../context/PalisadeViewportContext';
 import { CharacterViewerTool } from './CharacterViewerTool';
 import { DevStudioView } from './DevStudioView';
@@ -44,6 +60,10 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
   const studio = useDevStudio(initialTool);
   const { isNavOpen, closeNav, selectTool } = studio;
   const { uiSnapshot } = studio.viewport;
+  const perfDebug = usePerformanceDebug(
+    studio.viewport.engine,
+    studio.activeTool === 'playground'
+  );
 
   const handleSelectTool = useCallback(
     (toolId: StudioToolId) => {
@@ -67,149 +87,223 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
   }, [isNavOpen, closeNav]);
 
   const playgroundControls = (
-    <HStack
-      gap={1.5}
-      pointerEvents="auto"
-      flexWrap="wrap"
-      justify="flex-end"
-    >
-      {/* Map switcher (keeps UV Playground as default while loading wilderness/future maps) */}
+    <HStack flexWrap="wrap" gap={1.5} justify="flex-end" pointerEvents="auto">
+      {/* Map switcher */}
       <HStack
-        role="group"
         aria-label="Playground map selector"
-        gap={0.5}
-        p={0.5}
+        bg="var(--palisade-panel-recessed)"
+        borderColor="var(--palisade-panel-border)"
         borderRadius="lg"
-        bg="rgba(18, 20, 24, 0.88)"
-        borderWidth="1px"
-        borderColor="whiteAlpha.200"
+        borderWidth="1.5px"
+        gap={1}
+        p={1}
+        role="group"
       >
-        <MapIcon size={12} color="#d6c8b0" style={{ marginLeft: 4, marginRight: 2 }} aria-hidden="true" />
+        <MapIcon aria-hidden="true" color="currentColor" size={12} style={{ marginLeft: 3 }} />
         {studio.availableMaps.map((map) => {
           const isActive = map.id === studio.activeMapId;
           return (
-            <Button
+            <PalisadeButton
               key={map.id}
-              size="xs"
-              bg={isActive ? 'meadow.600' : 'transparent'}
-              color={isActive ? 'white' : 'stone.200'}
-              disabled={studio.isLoadingMap}
               aria-pressed={isActive}
+              disabled={studio.isLoadingMap}
+              minH="30px"
+              px={2.5}
+              size="xs"
+              variant={isActive ? 'emerald' : 'stone'}
               onClick={() => studio.selectMap(map.id)}
             >
               {map.id === 'uv_playground' ? 'UV' : map.name} ({map.playableSize}m)
-            </Button>
+            </PalisadeButton>
           );
         })}
       </HStack>
 
-      {/* Easy Regular <-> Mage build switch */}
+      {/* Class toggle */}
       <HStack
-        role="group"
         aria-label="Playground build switch"
-        gap={0.5}
-        p={0.5}
+        bg="var(--palisade-panel-recessed)"
+        borderColor="var(--palisade-panel-border)"
         borderRadius="lg"
-        bg="rgba(18, 20, 24, 0.88)"
-        borderWidth="1px"
-        borderColor="whiteAlpha.200"
+        borderWidth="1.5px"
+        gap={1}
+        p={1}
+        role="group"
       >
-        <Button
-          size="xs"
-          bg={studio.buildType === 'regular' ? 'banner.500' : 'transparent'}
-          color={studio.buildType === 'regular' ? 'stone.900' : 'stone.200'}
+        <PalisadeButton
           aria-pressed={studio.buildType === 'regular'}
+          minH="30px"
+          px={2.5}
+          size="xs"
+          variant={studio.buildType === 'regular' ? 'gold' : 'stone'}
           onClick={() => studio.setBuildType('regular')}
         >
-          <Sword size={12} aria-hidden="true" />
+          <Sword aria-hidden="true" size={12} />
           Regular
-        </Button>
-        <Button
-          size="xs"
-          bg={studio.buildType === 'mage' ? '#0284c7' : 'transparent'}
-          color={studio.buildType === 'mage' ? 'white' : 'stone.200'}
+        </PalisadeButton>
+        <PalisadeButton
           aria-pressed={studio.buildType === 'mage'}
+          minH="30px"
+          px={2.5}
+          size="xs"
+          variant={studio.buildType === 'mage' ? 'gold' : 'stone'}
           onClick={() => studio.setBuildType('mage')}
         >
-          <Sparkles size={12} aria-hidden="true" />
+          <Sparkles aria-hidden="true" size={12} />
           Mage
-        </Button>
+        </PalisadeButton>
       </HStack>
 
-      <Button
-        size="xs"
-        variant="outline"
-        borderColor="whiteAlpha.300"
-        bg="rgba(18, 20, 24, 0.85)"
-        color="stone.100"
-        onClick={studio.resetDummies}
-      >
-        <RotateCcw size={12} aria-hidden="true" />
-        Reset Dummies
-      </Button>
+      {/* Quick Combat Controls */}
+      <HStack gap={1} flexWrap="wrap">
+        <PalisadeButton minH="32px" px={2.5} size="xs" variant="stone" onClick={studio.resetDummies}>
+          <RotateCcw aria-hidden="true" size={12} />
+          Reset Dummies
+        </PalisadeButton>
 
-      <Button
-        size="xs"
-        variant="outline"
-        borderColor="red.400/50"
-        bg="rgba(18, 20, 24, 0.85)"
-        color="red.300"
-        onClick={() => studio.applySelfDamageTest(25)}
-      >
-        -25 HP
-      </Button>
-
-      {studio.localHp < studio.localMaxHp && (
-        <Button
+        <PalisadeButton
+          minH="32px"
+          px={2.5}
           size="xs"
-          variant="outline"
-          borderColor="meadow.500"
-          bg="rgba(18, 20, 24, 0.85)"
-          color="meadow.400"
-          onClick={studio.healLocalPlayer}
+          variant="crimson"
+          onClick={() => studio.applySelfDamageTest(25)}
         >
-          <Heart size={12} aria-hidden="true" />
-          Heal
-        </Button>
-      )}
+          -25 HP
+        </PalisadeButton>
+
+        {studio.localHp < studio.localMaxHp && (
+          <PalisadeButton
+            minH="32px"
+            px={2.5}
+            size="xs"
+            variant="emerald"
+            onClick={studio.healLocalPlayer}
+          >
+            <Heart aria-hidden="true" size={12} />
+            Heal
+          </PalisadeButton>
+        )}
+      </HStack>
+
+      {/* Quick Developer Tools (Grid, Colliders, and 1-click viewer jumps) */}
+      <HStack
+        aria-label="Quick developer tools"
+        bg="var(--palisade-panel-recessed)"
+        borderColor="var(--palisade-panel-border)"
+        borderRadius="lg"
+        borderWidth="1.5px"
+        gap={1}
+        p={1}
+        role="group"
+      >
+        <PalisadeInfoBox content="Toggle Build Grid" placement="bottom" triggerOnClick={false}>
+          <PalisadeButton
+            aria-label="Toggle build grid"
+            aria-pressed={perfDebug.showBuildGrid}
+            minH="30px"
+            minW="30px"
+            px={2}
+            size="xs"
+            variant={perfDebug.showBuildGrid ? 'gold' : 'stone'}
+            onClick={perfDebug.toggleBuildGrid}
+          >
+            <GridIcon aria-hidden="true" size={13} />
+          </PalisadeButton>
+        </PalisadeInfoBox>
+
+        <PalisadeInfoBox
+          content="Toggle Collision Debug"
+          placement="bottom"
+          triggerOnClick={false}
+        >
+          <PalisadeButton
+            aria-label="Toggle collision debug"
+            aria-pressed={perfDebug.showCollisionDebug}
+            minH="30px"
+            minW="30px"
+            px={2}
+            size="xs"
+            variant={perfDebug.showCollisionDebug ? 'gold' : 'stone'}
+            onClick={perfDebug.toggleCollisionDebug}
+          >
+            <Shield aria-hidden="true" size={13} />
+          </PalisadeButton>
+        </PalisadeInfoBox>
+
+        <PalisadeInfoBox
+          content="Open Character Viewer"
+          placement="bottom"
+          triggerOnClick={false}
+        >
+          <PalisadeButton
+            aria-label="Open Character Viewer"
+            minH="30px"
+            minW="30px"
+            px={2}
+            size="xs"
+            variant="stone"
+            onClick={() => handleSelectTool('character-viewer')}
+          >
+            <User aria-hidden="true" size={13} />
+          </PalisadeButton>
+        </PalisadeInfoBox>
+
+        <PalisadeInfoBox
+          content="Open Structure Viewer"
+          placement="bottom"
+          triggerOnClick={false}
+        >
+          <PalisadeButton
+            aria-label="Open Structure Viewer"
+            minH="30px"
+            minW="30px"
+            px={2}
+            size="xs"
+            variant="stone"
+            onClick={() => handleSelectTool('structure-viewer')}
+          >
+            <Castle aria-hidden="true" size={13} />
+          </PalisadeButton>
+        </PalisadeInfoBox>
+
+        <PalisadeInfoBox content="Open NPC Viewer" placement="bottom" triggerOnClick={false}>
+          <PalisadeButton
+            aria-label="Open NPC Viewer"
+            minH="30px"
+            minW="30px"
+            px={2}
+            size="xs"
+            variant="stone"
+            onClick={() => handleSelectTool('npc-viewer')}
+          >
+            <SpartanHelmetIcon size={14} />
+          </PalisadeButton>
+        </PalisadeInfoBox>
+      </HStack>
     </HStack>
   );
 
   return (
     <PalisadeViewportProvider controller={studio.viewport}>
       <DevStudioView
-        tools={studio.tools}
         activeTool={studio.activeTool}
-        placedCount={studio.placedCount}
         buildCatalog={studio.buildCatalog}
-        selectedStructureId={studio.buildMode.selectedStructureId}
-        selectedPlacedStructureId={studio.buildMode.selectedPlacedStructureId}
         buildRotationDeg={studio.buildMode.rotationDeg}
-        cameraMode={uiSnapshot.cameraMode}
         cameraCapabilities={uiSnapshot.cameraCapabilities}
-        isPointerLocked={uiSnapshot.isPointerLocked}
-        isBuildMode={studio.buildMode.isBuildMode}
+        cameraMode={uiSnapshot.cameraMode}
         canDeleteSelectedStructure={studio.buildMode.canDeleteSelectedStructure}
-        isNavOpen={studio.isNavOpen}
-        topRightExtraSlot={playgroundControls}
         healthBarSlot={
           <PlayerHealthHud
+            alive={studio.localHp > 0}
+            buildType={studio.buildType}
             hp={studio.localHp}
             maxHp={studio.localMaxHp}
-            buildType={studio.buildType}
-            alive={studio.localHp > 0}
+            playerName="Studio Hero"
           />
         }
-        weaponBarSlot={
-          <CombatWeaponBar
-            buildType={studio.buildType}
-            activeStyle={studio.weaponStyle}
-            selectedProjectileId={studio.selectedProjectileId}
-            disabled={studio.buildMode.isBuildMode || studio.localHp <= 0}
-            onSelectStyle={(style: WeaponStyle) => studio.setWeaponStyle(style)}
-            onSelectProjectile={studio.setSelectedProjectileId}
-          />
-        }
+        isBuildMode={studio.buildMode.isBuildMode}
+        isNavOpen={studio.isNavOpen}
+        isPointerLocked={uiSnapshot.isPointerLocked}
         overlaySlot={
           <>
             <InteractionPromptHud
@@ -222,24 +316,40 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
             />
           </>
         }
+        perfDebug={perfDebug}
+        placedCount={studio.placedCount}
+        selectedPlacedStructureId={studio.buildMode.selectedPlacedStructureId}
+        selectedStructureId={studio.buildMode.selectedStructureId}
+        toolContent={renderStudioToolContent(studio.activeTool)}
+        tools={studio.tools}
+        topRightExtraSlot={playgroundControls}
         viewport={
           <PalisadeCanvas
             ariaLabel="Developer Studio Playground viewport"
             movementInputProvider={studio.getMovementInput}
           />
         }
-        toolContent={renderStudioToolContent(studio.activeTool)}
-        onToggleBuildMode={studio.buildMode.toggleBuildMode}
-        onSelectStructure={studio.buildMode.selectStructure}
-        onRotateBuild={studio.buildMode.rotate}
-        onDeleteSelectedStructure={studio.buildMode.deleteSelectedStructure}
-        onClearStructures={studio.clearStructures}
-        onSelectTool={handleSelectTool}
-        onResetCamera={studio.resetCamera}
-        onChangeCameraMode={studio.changeCameraMode}
-        onOpenNav={studio.openNav}
-        onCloseNav={studio.closeNav}
+        weaponBarSlot={
+          <CombatWeaponBar
+            activeStyle={studio.weaponStyle}
+            buildType={studio.buildType}
+            disabled={studio.buildMode.isBuildMode || studio.localHp <= 0}
+            selectedProjectileId={studio.selectedProjectileId}
+            onSelectProjectile={studio.setSelectedProjectileId}
+            onSelectStyle={(style: WeaponStyle) => studio.setWeaponStyle(style)}
+          />
+        }
         onBack={() => navigate('/')}
+        onChangeCameraMode={studio.changeCameraMode}
+        onClearStructures={studio.clearStructures}
+        onCloseNav={studio.closeNav}
+        onDeleteSelectedStructure={studio.buildMode.deleteSelectedStructure}
+        onOpenNav={studio.openNav}
+        onResetCamera={studio.resetCamera}
+        onRotateBuild={studio.buildMode.rotate}
+        onSelectStructure={studio.buildMode.selectStructure}
+        onSelectTool={handleSelectTool}
+        onToggleBuildMode={studio.buildMode.toggleBuildMode}
       />
     </PalisadeViewportProvider>
   );

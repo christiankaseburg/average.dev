@@ -45,10 +45,10 @@ interface StatRowProps {
   valueColor?: string;
 }
 
-function StatRow({ label, value, valueColor = 'stone.100' }: StatRowProps) {
+function StatRow({ label, value, valueColor = '#f5ead4' }: StatRowProps) {
   return (
     <Flex justify="space-between" align="center" gap={4}>
-      <Text fontSize="11px" color="stone.400">
+      <Text fontSize="11px" color="#cbbda2">
         {label}
       </Text>
       <Text fontSize="11px" fontWeight="600" fontFamily="mono" color={valueColor}>
@@ -94,11 +94,11 @@ export function PerformanceDebugOverlay({
       maxW="calc(100vw - 1.5rem)"
       p={3}
       borderRadius="xl"
-      bg="rgba(12, 13, 16, 0.9)"
-      borderWidth="1px"
-      borderColor="whiteAlpha.250"
+      bg="rgba(26, 21, 16, 0.92)"
+      borderWidth="2px"
+      borderColor="#9f8154"
       backdropFilter="blur(10px)"
-      boxShadow="0 16px 40px rgba(0, 0, 0, 0.55)"
+      boxShadow="0 16px 40px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 228, 178, 0.16)"
       pointerEvents="auto"
       flexShrink={0}
       zIndex={25}
@@ -115,14 +115,14 @@ export function PerformanceDebugOverlay({
               fontWeight="700"
               letterSpacing="0.08em"
               textTransform="uppercase"
-              color="stone.100"
+              color="#f5ead4"
             >
               Perf Debug
             </Text>
             <Badge
               size="xs"
-              bg="whiteAlpha.150"
-              color="stone.300"
+              bg="rgba(185, 147, 89, 0.24)"
+              color="#f2d28a"
               px={1.5}
               borderRadius="sm"
             >
@@ -133,7 +133,7 @@ export function PerformanceDebugOverlay({
             type="button"
             size="2xs"
             variant="ghost"
-            color="stone.300"
+            color="#d9cbb3"
             aria-label="Close performance debug"
             onClick={onClose}
           >
@@ -142,12 +142,12 @@ export function PerformanceDebugOverlay({
         </Flex>
 
         {!stats ? (
-          <Text fontSize="xs" color="stone.400">
+          <Text fontSize="xs" color="#cbbda2">
             Waiting for WebGL frame stats…
           </Text>
         ) : (
           <>
-            <Stack gap={1} pb={2} borderBottomWidth="1px" borderColor="whiteAlpha.150">
+            <Stack gap={1} pb={2} borderBottomWidth="1px" borderColor="rgba(185, 147, 89, 0.3)">
               <StatRow
                 label="FPS / Avg / Max"
                 value={`${stats.fps} · ${stats.frameTimeMs.toFixed(1)}ms · ${stats.maxFrameTimeMs.toFixed(1)}ms`}
@@ -171,7 +171,7 @@ export function PerformanceDebugOverlay({
               />
             </Stack>
 
-            <Stack gap={1} pb={2} borderBottomWidth="1px" borderColor="whiteAlpha.150">
+            <Stack gap={1} pb={2} borderBottomWidth="1px" borderColor="rgba(185, 147, 89, 0.3)">
               <StatRow
                 label="GPU Geo / Tex / Prog"
                 value={`${stats.geometries} / ${stats.textures} / ${stats.programs}`}

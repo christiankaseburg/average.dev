@@ -3,6 +3,7 @@ import {
   Box,
   Button,
   Flex,
+  Grid,
   Heading,
   HStack,
   Spinner,
@@ -14,6 +15,12 @@ import type { ReactNode } from 'react';
 import type { AssetDefinition } from '@average.dev/palisade-shared';
 import type { AnimationClipSummary } from '../../../../engine/animation/ModelAnimationController';
 import type { ModelMetadata } from '../../../../engine/preview/ModelPreviewEngine';
+import {
+  LaurelBranchSvg,
+  PalisadeButton,
+  PalisadePanel,
+  StoneCornerMedallionSvg,
+} from '../../../../components/ui';
 import type { ModelViewerStatus } from './useModelViewer';
 
 export interface ModelViewerPanelProps {
@@ -110,76 +117,125 @@ export function ModelViewerPanel({
   const badgeText =
     statusBadgeText ?? (selectedClip ? `${selectedClip} · ${playbackLabel}` : playbackLabel);
   const badgeColor = isPlaying
-    ? 'meadow.400'
-    : statusBadgeText
-      ? 'stone.100'
-      : 'stone.200';
+    ? '#7ed99b'
+    : '#e2dac8';
   const showAnimations = !hideAnimationsWhenEmpty || availableClips.length > 0;
 
   return (
-    <Box
-      w="100%"
+    <Flex
+      bg="var(--palisade-studio-bg)"
+      color="var(--palisade-text)"
+      direction="column"
       h="100%"
-      overflowY="auto"
-      bg="radial-gradient(circle at 30% 0%, #24262b 0%, #151619 72%)"
-      px={{ base: 4, md: 8 }}
-      py={{ base: 16, md: 8 }}
+      overflow={{ base: 'auto', lg: 'hidden' }}
+      px={{ base: 4, md: 7 }}
+      py={{ base: 14, md: 6 }}
+      w="100%"
     >
-      <Stack maxW="1040px" mx="auto" gap={6}>
+      <Flex
+        direction="column"
+        flex={{ base: 'none', lg: '1' }}
+        gap={4}
+        maxW="1800px"
+        minH={{ base: 'auto', lg: '0' }}
+        mx="auto"
+        w="full"
+      >
         {/* Header */}
-        <Flex justify="space-between" align="flex-end" gap={4} flexWrap="wrap">
-          <Stack gap={1}>
-            <Text
-              fontSize="xs"
-              fontWeight="700"
-              letterSpacing="0.16em"
+        <Stack flexShrink={0} gap={0.5}>
+          <Text
+            fontSize="xs"
+            fontWeight="700"
+            letterSpacing="0.18em"
+            textTransform="uppercase"
+            color="var(--palisade-heading-accent)"
+          >
+            Developer Studio
+          </Text>
+          <HStack gap={2.5} align="center" flexWrap="wrap">
+            <Heading
+              as="h1"
+              size="xl"
+              color="var(--palisade-heading)"
               textTransform="uppercase"
-              color="banner.400"
+              letterSpacing="0.06em"
             >
-              Developer Studio
-            </Text>
-            <Heading as="h1" size="xl" color="stone.50">
               {title}
             </Heading>
-            <Text fontSize="sm" color="stone.200">
-              {description}
-            </Text>
-          </Stack>
-          {activeAsset && (
-            <Badge
-              variant="plain"
-              bg="rgba(29, 31, 34, 0.92)"
-              color="stone.100"
-              borderWidth="1px"
-              borderColor="whiteAlpha.200"
-              px={3}
-              py={1}
-              borderRadius="full"
-            >
-              {activeAsset.label} · {activeAsset.targetHeightMeters.toFixed(2)}m
-            </Badge>
-          )}
-        </Flex>
+            <Box color="#c9963f" display="inline-flex">
+              <LaurelBranchSvg />
+            </Box>
+            {activeAsset && (
+              <Badge
+                variant="plain"
+                bg="var(--palisade-panel-bg-strong)"
+                color="var(--palisade-text)"
+                borderWidth="1.5px"
+                borderColor="var(--palisade-panel-border)"
+                px={3}
+                py={1}
+                borderRadius="full"
+                fontSize="xs"
+                fontWeight="600"
+              >
+                {activeAsset.label} · {activeAsset.targetHeightMeters.toFixed(2)}m
+              </Badge>
+            )}
+          </HStack>
+          <Text fontSize="sm" color="var(--palisade-text-muted)">
+            {description}
+          </Text>
+        </Stack>
 
-        {/* Square Preview + Controls */}
-        <Flex
-          direction={{ base: 'column', lg: 'row' }}
-          align={{ base: 'center', lg: 'flex-start' }}
-          gap={6}
+        {/* Wide Preview + Independently Scrollable Controls Side Box */}
+        <Grid
+          alignItems={{ base: 'start', lg: 'stretch' }}
+          flex={{ base: 'none', lg: '1' }}
+          gap={5}
+          minH={{ base: 'auto', lg: '0' }}
+          templateColumns={{
+            base: '1fr',
+            lg: 'minmax(0, 1fr) minmax(380px, 430px)',
+            xl: 'minmax(0, 1fr) minmax(420px, 470px)',
+          }}
+          w="full"
         >
-          {/* Square 3D Viewport */}
-          <Stack gap={3} align="center" flexShrink={0}>
+          {/* Wide 3D Viewport with Bronze Filigree Corner Medallions */}
+          <Flex
+            align="center"
+            direction="column"
+            gap={2}
+            h={{ base: 'auto', lg: '100%' }}
+            minH="0"
+            minW="0"
+            w="full"
+          >
             <Box
-              w={{ base: 'min(92vw, 380px)', md: '440px', xl: '480px' }}
-              aspectRatio="1"
-              position="relative"
-              borderRadius="2xl"
-              borderWidth="1px"
-              borderColor="whiteAlpha.250"
-              bg="#18191b"
+              bg="#151b24"
+              borderColor="var(--palisade-panel-border-strong)"
+              borderRadius="lg"
+              borderWidth="2px"
+              boxShadow="var(--palisade-panel-shadow)"
+              flex={{ base: 'none', lg: '1' }}
+              h={{ base: '340px', sm: '400px', md: '440px', lg: '100%' }}
+              minH={{ base: '320px', lg: '360px' }}
               overflow="hidden"
-              boxShadow="0 24px 60px -24px rgba(0, 0, 0, 0.8)"
+              position="relative"
+              w="full"
             >
+              {/* Ornate bronze filigree corner medallions */}
+              <Box aria-hidden="true" position="absolute" top="0" left="0" zIndex={3} pointerEvents="none">
+                <StoneCornerMedallionSvg corner="tl" variant="filigree" isDark={true} />
+              </Box>
+              <Box aria-hidden="true" position="absolute" top="0" right="0" zIndex={3} pointerEvents="none">
+                <StoneCornerMedallionSvg corner="tr" variant="filigree" isDark={true} />
+              </Box>
+              <Box aria-hidden="true" position="absolute" bottom="0" left="0" zIndex={3} pointerEvents="none">
+                <StoneCornerMedallionSvg corner="bl" variant="filigree" isDark={true} />
+              </Box>
+              <Box aria-hidden="true" position="absolute" bottom="0" right="0" zIndex={3} pointerEvents="none">
+                <StoneCornerMedallionSvg corner="br" variant="filigree" isDark={true} />
+              </Box>
               {viewport}
 
               {status === 'loading' && (
@@ -193,7 +249,7 @@ export function ModelViewerPanel({
                   gap={3}
                 >
                   <Spinner size="lg" color="banner.400" />
-                  <Text fontSize="sm" color="stone.200">
+                  <Text fontSize="sm" color="#d8d1c2">
                     Loading model…
                   </Text>
                 </Flex>
@@ -255,7 +311,7 @@ export function ModelViewerPanel({
                     variant="outline"
                     bg="rgba(18, 19, 21, 0.82)"
                     borderColor="whiteAlpha.300"
-                    color="stone.50"
+                    color="#f7f4ec"
                     aria-label="Reset camera"
                     onClick={onResetCamera}
                   >
@@ -285,33 +341,33 @@ export function ModelViewerPanel({
                     fontWeight="700"
                     letterSpacing="0.1em"
                     textTransform="uppercase"
-                    color="stone.400"
+                    color="#c9c2b2"
                     mb={0.5}
                   >
                     Model Metadata
                   </Text>
                   <Stack gap={0} fontSize="11px" lineHeight="1.35" fontFamily="mono">
                     <HStack justify="space-between" gap={3}>
-                      <Text color="stone.400">Tris</Text>
-                      <Text color="stone.100" fontWeight="600">
+                      <Text color="#c9c2b2">Tris</Text>
+                      <Text color="#f7f4ec" fontWeight="600">
                         {formatCount(modelMetadata.triangles)}
                       </Text>
                     </HStack>
                     <HStack justify="space-between" gap={3}>
-                      <Text color="stone.400">Verts</Text>
-                      <Text color="stone.100" fontWeight="600">
+                      <Text color="#c9c2b2">Verts</Text>
+                      <Text color="#f7f4ec" fontWeight="600">
                         {formatCount(modelMetadata.vertices)}
                       </Text>
                     </HStack>
                     <HStack justify="space-between" gap={3}>
-                      <Text color="stone.400">Size</Text>
-                      <Text color="stone.100" fontWeight="600">
+                      <Text color="#c9c2b2">Size</Text>
+                      <Text color="#f7f4ec" fontWeight="600">
                         {formatDimensions(modelMetadata.dimensions)}
                       </Text>
                     </HStack>
                     <HStack justify="space-between" gap={3}>
-                      <Text color="stone.400">File</Text>
-                      <Text color="stone.100" fontWeight="600">
+                      <Text color="#c9c2b2">File</Text>
+                      <Text color="#f7f4ec" fontWeight="600">
                         {formatFileSize(modelMetadata.fileBytes)}
                       </Text>
                     </HStack>
@@ -320,24 +376,31 @@ export function ModelViewerPanel({
               )}
             </Box>
 
-            <Text fontSize="xs" color="stone.300" textAlign="center">
+            <Text color="var(--palisade-text-muted)" flexShrink={0} fontSize="xs" textAlign="center">
               {viewportCaption}
             </Text>
-          </Stack>
+          </Flex>
 
-          {/* Controls Panel */}
-          <Stack
-            flex="1"
-            w="full"
+          {/* Controls Side Box (scrolls independently on desktop, bounded height on mobile) */}
+          <PalisadePanel
+            display="flex"
+            flexDirection="column"
+            h={{ base: 'auto', lg: '100%' }}
+            minH="0"
             minW="0"
-            maxW={{ base: 'min(92vw, 480px)', lg: 'none' }}
-            gap={5}
-            p={{ base: 5, md: 6 }}
-            borderRadius="2xl"
-            bg="rgba(29, 31, 34, 0.9)"
-            borderWidth="1px"
-            borderColor="whiteAlpha.200"
+            p={{ base: 4, md: 5 }}
+            showRivets={true}
+            variant="studio"
+            w="full"
           >
+            <Box
+              flex="1"
+              maxH={{ base: '420px', sm: '460px', lg: 'none' }}
+              minH="0"
+              overflowY="auto"
+              pr={1.5}
+            >
+              <Stack gap={4}>
             {assets.length > 1 && (
               <Stack gap={2}>
                 <Text
@@ -345,7 +408,7 @@ export function ModelViewerPanel({
                   fontWeight="700"
                   letterSpacing="0.12em"
                   textTransform="uppercase"
-                  color="stone.300"
+                  color="var(--palisade-text-muted)"
                 >
                   {assetSectionLabel}
                 </Text>
@@ -353,16 +416,16 @@ export function ModelViewerPanel({
                   {assets.map((asset) => {
                     const isActive = asset.key === selectedAssetKey;
                     return (
-                      <Button
+                      <PalisadeButton
                         key={asset.key}
-                        size="sm"
-                        bg={isActive ? 'banner.500' : 'whiteAlpha.100'}
-                        color={isActive ? 'stone.900' : 'stone.100'}
+                        size="xs"
+                        minH="34px"
+                        variant={isActive ? 'gold' : 'stone'}
                         aria-pressed={isActive}
                         onClick={() => onSelectAsset(asset.key)}
                       >
                         {asset.label}
-                      </Button>
+                      </PalisadeButton>
                     );
                   })}
                 </HStack>
@@ -378,40 +441,53 @@ export function ModelViewerPanel({
                     fontWeight="700"
                     letterSpacing="0.12em"
                     textTransform="uppercase"
-                    color="stone.300"
+                    color="var(--palisade-text-muted)"
                   >
                     Available Animations ({availableClips.length})
                   </Text>
                   {availableClips.length === 0 ? (
-                    <Text fontSize="sm" color="stone.300">
+                    <Text fontSize="sm" color="var(--palisade-text-muted)">
                       {status === 'loading'
                         ? 'Inspecting model clips…'
                         : 'No animation clips found on this model.'}
                     </Text>
                   ) : (
-                    <Stack gap={2}>
+                    <Stack gap={1.5}>
                       {availableClips.map((clip) => {
                         const isSelected = clip.name === selectedClip;
                         return (
                           <Button
                             key={clip.name}
                             w="full"
+                            h="auto"
+                            minH="34px"
+                            py={1.5}
                             justifyContent="space-between"
-                            px={4}
-                            borderWidth="1px"
-                            borderColor={isSelected ? 'banner.400' : 'whiteAlpha.200'}
-                            bg={isSelected ? 'rgba(214, 158, 46, 0.18)' : 'stone.900'}
-                            color={isSelected ? 'stone.50' : 'stone.200'}
+                            px={3.5}
+                            borderRadius="md"
+                            borderWidth={isSelected ? '2px' : '1px'}
+                            borderColor={
+                              isSelected
+                                ? 'var(--palisade-gold-top)'
+                                : 'var(--palisade-panel-border)'
+                            }
+                            bg={
+                              isSelected
+                                ? 'linear-gradient(180deg, rgba(217, 147, 38, 0.24), rgba(168, 104, 20, 0.14))'
+                                : 'var(--palisade-panel-recessed)'
+                            }
+                            color="var(--palisade-text)"
                             _hover={{
-                              bg: isSelected ? 'rgba(214, 158, 46, 0.25)' : 'whiteAlpha.100',
+                              borderColor: 'var(--palisade-gold-top)',
+                              bg: 'var(--palisade-row-hover)',
                             }}
                             aria-pressed={isSelected}
                             onClick={() => onSelectClip(clip.name)}
                           >
-                            <Text as="span" fontWeight="600">
+                            <Text as="span" fontSize="xs" fontWeight="600">
                               {clip.name}
                             </Text>
-                            <Text as="span" fontSize="xs" color="stone.300">
+                            <Text as="span" fontSize="xs" color="var(--palisade-text-muted)">
                               {formatDuration(clip.duration)}
                             </Text>
                           </Button>
@@ -428,58 +504,55 @@ export function ModelViewerPanel({
                     fontWeight="700"
                     letterSpacing="0.12em"
                     textTransform="uppercase"
-                    color="stone.300"
+                    color="var(--palisade-text-muted)"
                   >
                     Playback Controls
                   </Text>
                   <HStack gap={2.5} flexWrap="wrap">
-                    <Button
+                    <PalisadeButton
                       flex="1"
                       minW="110px"
-                      bg="meadow.500"
-                      color="white"
-                      _hover={{ bg: 'meadow.600' }}
+                      size="sm"
+                      variant="emerald"
                       disabled={availableClips.length === 0}
                       onClick={onPlay}
                     >
                       <Play size={16} aria-hidden="true" />
                       Start
-                    </Button>
-                    <Button
+                    </PalisadeButton>
+                    <PalisadeButton
                       flex="1"
                       minW="110px"
-                      variant="outline"
-                      borderColor="whiteAlpha.300"
-                      color="stone.100"
-                      _hover={{ bg: 'whiteAlpha.100' }}
+                      size="sm"
+                      variant="crimson"
                       disabled={availableClips.length === 0}
                       onClick={onStop}
                     >
                       <Square size={15} aria-hidden="true" />
                       Stop
-                    </Button>
-                    <Button
+                    </PalisadeButton>
+                    <PalisadeButton
                       flex="1"
                       minW="110px"
-                      borderWidth="1px"
-                      borderColor={isLooping ? 'banner.400' : 'whiteAlpha.300'}
-                      bg={isLooping ? 'rgba(214, 158, 46, 0.22)' : 'transparent'}
-                      color={isLooping ? 'banner.400' : 'stone.200'}
+                      size="sm"
+                      variant={isLooping ? 'gold' : 'stone'}
                       aria-pressed={isLooping}
                       onClick={onToggleLoop}
                     >
                       <Repeat size={15} aria-hidden="true" />
                       Loop: {isLooping ? 'On' : 'Off'}
-                    </Button>
+                    </PalisadeButton>
                   </HStack>
                 </Stack>
               </>
             )}
 
             {extraControlsSlot}
-          </Stack>
-        </Flex>
-      </Stack>
-    </Box>
+              </Stack>
+            </Box>
+          </PalisadePanel>
+        </Grid>
+      </Flex>
+    </Flex>
   );
 }

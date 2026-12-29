@@ -8,6 +8,7 @@ import {
   type StudioToolId,
 } from '@average.dev/palisade-shared';
 import { ViewportHud } from '../../../components/scene/ViewportHud';
+import type { UsePerformanceDebugResult } from '../../../components/scene/usePerformanceDebug';
 import type {
   CameraModeCapabilities,
   CameraModeId,
@@ -27,6 +28,7 @@ export interface DevStudioViewProps {
   isPointerLocked?: boolean;
   isBuildMode?: boolean;
   canDeleteSelectedStructure?: boolean;
+  perfDebug?: UsePerformanceDebugResult;
   isNavOpen: boolean;
   topRightExtraSlot?: ReactNode;
   healthBarSlot?: ReactNode;
@@ -60,6 +62,7 @@ export function DevStudioView({
   isPointerLocked = false,
   isBuildMode = false,
   canDeleteSelectedStructure = true,
+  perfDebug,
   isNavOpen,
   topRightExtraSlot,
   healthBarSlot,
@@ -84,20 +87,23 @@ export function DevStudioView({
       <Button
         display={{ base: 'inline-flex', md: 'none' }}
         size="sm"
+        w="44px"
+        h="44px"
+        minW="44px"
         minH="44px"
-        px={3}
-        bg="rgba(18, 19, 21, 0.88)"
-        borderWidth="1px"
-        borderColor="whiteAlpha.200"
-        backdropFilter="blur(10px)"
-        color="stone.50"
-        _hover={{ bg: 'rgba(34, 36, 40, 0.95)' }}
+        p={0}
+        borderRadius="lg"
+        bg="var(--palisade-panel-bg-strong)"
+        borderWidth="2px"
+        borderColor="var(--palisade-panel-border-strong)"
+        color="var(--palisade-heading)"
+        boxShadow="0 4px 12px rgba(0, 0, 0, 0.28), inset 0 1px 0 var(--palisade-panel-highlight)"
+        _hover={{ borderColor: 'var(--palisade-gold-top)' }}
         aria-label="Open tools navigation"
         aria-expanded={isNavOpen}
         onClick={onOpenNav}
       >
-        <Menu size={18} aria-hidden="true" />
-        Tools
+        <Menu size={20} aria-hidden="true" />
       </Button>
     </Box>
   );
@@ -110,9 +116,9 @@ export function DevStudioView({
         w="260px"
         h="100%"
         flexShrink={0}
-        borderRightWidth="1px"
-        borderColor="whiteAlpha.200"
-        zIndex={10}
+      borderRightWidth="2px"
+      borderColor="var(--palisade-panel-border-strong)"
+      zIndex={10}
       >
         <StudioSideNav
           tools={tools}
@@ -176,28 +182,30 @@ export function DevStudioView({
           <>
             {viewport}
             <ViewportHud
-              cameraMode={cameraMode}
-              cameraCapabilities={cameraCapabilities}
               buildCatalog={buildCatalog}
-              placedCount={placedCount}
               buildRotationDeg={buildRotationDeg}
+              cameraCapabilities={cameraCapabilities}
+              cameraMode={cameraMode}
+              canDeleteSelectedStructure={canDeleteSelectedStructure}
+              controlsHintPrefix="Playground"
+              healthBarSlot={healthBarSlot}
+              isBuildMode={isBuildMode}
+              isPointerLocked={isPointerLocked}
+              perfDebug={perfDebug}
+              placedCount={placedCount}
               selectedBlueprintId={selectedStructureId}
               selectedPlacedStructureId={selectedPlacedStructureId}
-              controlsHintPrefix="Playground"
+              showDevToolbar={true}
               topLeftSlot={mobileMenuButton}
               topRightExtraSlot={topRightExtraSlot}
-              healthBarSlot={healthBarSlot}
               weaponBarSlot={weaponBarSlot}
-              isPointerLocked={isPointerLocked}
-              isBuildMode={isBuildMode}
-              canDeleteSelectedStructure={canDeleteSelectedStructure}
               onChangeCameraMode={onChangeCameraMode}
-              onResetCamera={onResetCamera}
-              onToggleBuildMode={onToggleBuildMode}
-              onSelectBlueprint={onSelectStructure}
-              onRotateBuild={onRotateBuild}
-              onDeleteSelectedStructure={onDeleteSelectedStructure}
               onClearStructures={onClearStructures}
+              onDeleteSelectedStructure={onDeleteSelectedStructure}
+              onResetCamera={onResetCamera}
+              onRotateBuild={onRotateBuild}
+              onSelectBlueprint={onSelectStructure}
+              onToggleBuildMode={onToggleBuildMode}
             />
             {overlaySlot}
           </>

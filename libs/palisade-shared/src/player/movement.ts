@@ -5,15 +5,21 @@ import {
   type WorldBox,
 } from '../collision';
 import { UV_MAP_CONFIG, normalizeYaw } from '../world';
-import { PLAYER_COLLISION_RADIUS, PLAYER_MOVEMENT_CONFIG } from './constants';
+import {
+  PLAYER_COLLISION_RADIUS,
+  PLAYER_JUMP_CONFIG,
+  PLAYER_MOVEMENT_CONFIG,
+} from './constants';
 import type { PlayerAction, PlayerInputPayload } from './types';
 
 export interface MovablePlayerState {
   x: number;
+  y?: number;
   z: number;
   rotationY: number;
   vx: number;
   vz: number;
+  verticalVelocity?: number;
   action: PlayerAction;
 }
 
@@ -44,6 +50,18 @@ export function sanitizePlayerInput(raw: unknown): PlayerInputPayload {
         ? normalizeYaw(record.cameraYaw)
         : 0,
   };
+
+  if (typeof record.moveX === 'number' && Number.isFinite(record.moveX)) {
+    sanitized.moveX = Math.max(-1, Math.min(1, record.moveX));
+  }
+
+  if (typeof record.moveZ === 'number' && Number.isFinite(record.moveZ)) {
+    sanitized.moveZ = Math.max(-1, Math.min(1, record.moveZ));
+  }
+
+  if (record.jump) {
+    sanitized.jump = true;
+  }
 
   if (typeof record.aimRotationY === 'number' && Number.isFinite(record.aimRotationY)) {
     sanitized.aimRotationY = normalizeYaw(record.aimRotationY);
@@ -95,8 +113,26 @@ export function computeCameraRelativeDirection(input: PlayerInputPayload): {
   dz: number;
   isMoving: boolean;
 } {
-  const forwardAxis = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
-  const strafeAxis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+  const hasAnalog =
+    (typeof input.moveX === 'number' && Number.isFinite(input.moveX)) ||
+    (typeof input.moveZ === 'number' && Number.isFinite(input.moveZ));
+  let forwardAxis = (input.forward ? 1 : 0) - (input.backward ? 1 : 0);
+  let strafeAxis = (input.right ? 1 : 0) - (input.left ? 1 : 0);
+
+  if (hasAnalog) {
+    const analogX =
+      typeof input.moveX === 'number' && Number.isFinite(input.moveX)
+        ? Math.max(-1, Math.min(1, input.moveX))
+        : 0;
+    const analogZ =
+      typeof input.moveZ === 'number' && Number.isFinite(input.moveZ)
+        ? Math.max(-1, Math.min(1, input.moveZ))
+        : 0;
+    if (Math.hypot(analogX, analogZ) > 0.05) {
+      strafeAxis = analogX;
+      forwardAxis = analogZ;
+    }
+  }
 
   if (forwardAxis === 0 && strafeAxis === 0) {
     return { dx: 0, dz: 0, isMoving: false };
@@ -111,9 +147,11 @@ export function computeCameraRelativeDirection(input: PlayerInputPayload): {
     return { dx: 0, dz: 0, isMoving: false };
   }
 
+  const scale = hasAnalog && length < 1 ? 1 : 1 / length;
+
   return {
-    dx: rawX / length,
-    dz: rawZ / length,
+    dx: rawX * scale,
+    dz: rawZ * scale,
     isMoving: true,
   };
 }
@@ -138,6 +176,45 @@ export interface StepPlayerMovementOptions {
 const MIN_MOVING_SPEED_EPSILON = 0.05;
 
 /**
+ * Integrates deterministic parabolic vertical jump physics anchored at `PLAYER_JUMP_CONFIG.baseY`.
+ * Prevents mid-air double-jumps and clamps landing cleanly to the ground plane.
+ */
+export function stepPlayerVerticalJump(
+  entity: { y: number; verticalVelocity?: number },
+  jumpRequested: boolean,
+  dtSeconds: number
+): void {
+  if (dtSeconds <= 0 || !Number.isFinite(dtSeconds)) {
+    return;
+  }
+  const baseY = PLAYER_JUMP_CONFIG.baseY;
+  let vy =
+    typeof entity.verticalVelocity === 'number' && Number.isFinite(entity.verticalVelocity)
+      ? entity.verticalVelocity
+      : 0;
+  const isGrounded = entity.y <= baseY + 0.001 && vy <= 0;
+
+  if (isGrounded) {
+    entity.y = baseY;
+    vy = 0;
+    if (jumpRequested) {
+      vy = PLAYER_JUMP_CONFIG.jumpVelocity;
+    }
+  }
+
+  if (entity.y > baseY || vy > 0) {
+    entity.y += vy * dtSeconds;
+    vy -= PLAYER_JUMP_CONFIG.gravity * dtSeconds;
+    if (entity.y <= baseY) {
+      entity.y = baseY;
+      vy = 0;
+    }
+  }
+
+  entity.verticalVelocity = vy;
+}
+
+/**
  * Advances a player entity's horizontal position, velocity, facing yaw, and action
  * for a single simulation step, resolving solid structure/map/actor collisions when provided.
  */
@@ -149,6 +226,14 @@ export function stepPlayerMovement(
 ): void {
   if (dtSeconds <= 0 || !Number.isFinite(dtSeconds)) {
     return;
+  }
+
+  if (typeof entity.y === 'number') {
+    stepPlayerVerticalJump(
+      entity as { y: number; verticalVelocity?: number },
+      Boolean(input.jump),
+      dtSeconds
+    );
   }
 
   const hasAimRotation =

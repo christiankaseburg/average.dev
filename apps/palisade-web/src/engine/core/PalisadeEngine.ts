@@ -126,6 +126,7 @@ export class PalisadeEngine {
   private lastPointerClientPos: { x: number; y: number } | null = null;
   private lastAimPoint: Vec3 | null = null;
   private buildInputActive = false;
+  private uiInputSuspended = false;
   private structureColliders: readonly WorldBox[] = [];
   private activeMap: MapDefinition;
   private mapCollision: MapCollisionData;
@@ -371,7 +372,15 @@ export class PalisadeEngine {
         if (action.active) {
           this.aimReticle.visible = false;
         }
-        this.cameraRig.setInputSuspended(action.active);
+        this.cameraRig.setInputSuspended(this.buildInputActive || this.uiInputSuspended);
+        break;
+
+      case 'ui/inputSuspendedSet':
+        this.uiInputSuspended = action.suspended;
+        if (action.suspended) {
+          this.aimReticle.visible = false;
+        }
+        this.cameraRig.setInputSuspended(this.buildInputActive || this.uiInputSuspended);
         break;
 
       case 'camera/modeSet':
@@ -558,6 +567,7 @@ export class PalisadeEngine {
   private updateGroundAimReticle(): void {
     if (
       this.buildInputActive ||
+      this.uiInputSuspended ||
       this.cameraRig.getModeId() !== 'three-quarter' ||
       !this.lastPointerClientPos
     ) {
@@ -765,6 +775,43 @@ export class PalisadeEngine {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+  }
+
+  applyGraphicsSettings(settings: {
+    graphicsQuality: 'low' | 'medium' | 'high';
+    resolutionScale: '100' | '85' | '70';
+    shadowsEnabled: boolean;
+  }): void {
+    if (this.disposed) {
+      return;
+    }
+    const qualityRatioCap =
+      settings.graphicsQuality === 'low'
+        ? 1
+        : settings.graphicsQuality === 'medium'
+          ? 1.5
+          : 2;
+    const scaleFactor = Number(settings.resolutionScale) / 100;
+    const safeScale = Number.isFinite(scaleFactor) ? Math.max(0.5, Math.min(1, scaleFactor)) : 1;
+    const deviceRatio = typeof window !== 'undefined' ? window.devicePixelRatio || 1 : 1;
+    const pixelRatio = Math.max(0.75, Math.min(deviceRatio, qualityRatioCap) * safeScale);
+
+    this.renderer.setPixelRatio(pixelRatio);
+    this.renderer.shadowMap.enabled = settings.shadowsEnabled;
+    this.renderer.shadowMap.needsUpdate = true;
+
+    const shadowMapSize =
+      settings.graphicsQuality === 'low'
+        ? 512
+        : settings.graphicsQuality === 'medium'
+          ? 1024
+          : 2048;
+
+    const envLayer = this.layers.find((layer) => layer.id === 'environment') as
+      | (SceneLayer & { setShadowOptions?: (enabled: boolean, size?: number) => void })
+      | undefined;
+    envLayer?.setShadowOptions?.(settings.shadowsEnabled, shadowMapSize);
+    this.handleResize();
   }
 
   renderFrame(dtSeconds: number): void {
@@ -1048,6 +1095,7 @@ export class PalisadeEngine {
         backward: keys.backward,
         left: keys.left,
         right: keys.right,
+        jump: Boolean(keys.jump),
         cameraYaw: movementContext.cameraYaw,
         // [CAMERA_VIEW: third-person]
         aimRotationY: movementContext.facingYawOverride,

@@ -12,18 +12,18 @@ const threeQuarterCapabilities: CameraModeCapabilities = {
 };
 
 describe('GameRoomView', () => {
-  it('renders connected players, viewport slot, share link action, and leave button', () => {
-    const onCopyShareLink = vi.fn();
-    const onLeaveGame = vi.fn();
-    const onChangeCameraMode = vi.fn();
+  it('renders clean gameplay HUD without room clutter and opens pause menu from minimap rim button', () => {
+    const onOpenPauseMenu = vi.fn();
+    const onResetCamera = vi.fn();
 
     render(
       <ChakraProvider value={system}>
         <GameRoomView
-          status="connected"
-          roomId="abc-123"
+          cameraCapabilities={threeQuarterCapabilities}
+          cameraMode="three-quarter"
+          debugPingMs={24}
+          error=""
           gameName="Iron Gate"
-          shareUrl="http://192.168.1.10:4203/game/abc-123"
           players={[
             {
               sessionId: 's1',
@@ -34,42 +34,33 @@ describe('GameRoomView', () => {
               z: 0,
               isLocal: true,
             },
-            {
-              sessionId: 's2',
-              name: 'Bob',
-              color: '#D69E2E',
-              x: 3.5,
-              y: 0.5,
-              z: 0,
-            },
           ]}
-          error=""
-          copied={false}
-          cameraMode="three-quarter"
-          cameraCapabilities={threeQuarterCapabilities}
+          roomId="abc-123"
+          status="connected"
           viewport={<div data-testid="palisade-canvas" />}
-          onChangeCameraMode={onChangeCameraMode}
-          onCopyShareLink={onCopyShareLink}
-          onLeaveGame={onLeaveGame}
-          onResetCamera={vi.fn()}
           onBackToLobby={vi.fn()}
+          onChangeCameraMode={vi.fn()}
+          onOpenPauseMenu={onOpenPauseMenu}
+          onResetCamera={onResetCamera}
         />
       </ChakraProvider>
     );
 
-    expect(screen.getByText('Iron Gate')).toBeInTheDocument();
-    expect(screen.getByText('2 online')).toBeInTheDocument();
-    expect(screen.getByText('Alice (You)')).toBeInTheDocument();
-    expect(screen.getByText('Bob')).toBeInTheDocument();
     expect(screen.getByTestId('palisade-canvas')).toBeInTheDocument();
+    expect(screen.getByText(/Press \[B\] to open Build Interface/i)).toBeInTheDocument();
+    expect(screen.getByText('24 ms')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: '3rd Person' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Copy Link' }));
-    fireEvent.click(screen.getByRole('button', { name: 'Leave' }));
+    // Cluttered top-HUD room info, share link, leave button, and roster pill are removed from active play
+    expect(screen.queryByRole('button', { name: 'Copy Link' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Leave' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '3rd Person' })).not.toBeInTheDocument();
+    expect(screen.queryByText('Alice (You)')).not.toBeInTheDocument();
 
-    expect(onChangeCameraMode).toHaveBeenCalledWith('third-person');
-    expect(onCopyShareLink).toHaveBeenCalledTimes(1);
-    expect(onLeaveGame).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button', { name: 'Open game menu' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Reset camera' }));
+
+    expect(onOpenPauseMenu).toHaveBeenCalledTimes(1);
+    expect(onResetCamera).toHaveBeenCalledTimes(1);
   });
 
   it('renders error state when room could not be joined', () => {
@@ -78,20 +69,16 @@ describe('GameRoomView', () => {
     render(
       <ChakraProvider value={system}>
         <GameRoomView
-          status="error"
-          roomId="missing"
-          gameName="Palisade"
-          shareUrl=""
-          players={[]}
-          error="Room not found"
-          copied={false}
-          cameraMode="three-quarter"
           cameraCapabilities={threeQuarterCapabilities}
-          onChangeCameraMode={vi.fn()}
-          onCopyShareLink={vi.fn()}
-          onLeaveGame={vi.fn()}
-          onResetCamera={vi.fn()}
+          cameraMode="three-quarter"
+          error="Room not found"
+          gameName="Palisade"
+          players={[]}
+          roomId="missing"
+          status="error"
           onBackToLobby={onBackToLobby}
+          onChangeCameraMode={vi.fn()}
+          onResetCamera={vi.fn()}
         />
       </ChakraProvider>
     );
@@ -108,25 +95,21 @@ describe('GameRoomView', () => {
     render(
       <ChakraProvider value={system}>
         <GameRoomView
-          status="connected"
-          roomId="abc-123"
-          gameName="Iron Gate"
-          shareUrl="http://localhost:4203/game/abc-123"
-          players={[]}
-          placedCount={2}
-          selectedStructureId="wall"
-          error=""
-          copied={false}
-          cameraMode="three-quarter"
           cameraCapabilities={threeQuarterCapabilities}
+          cameraMode="three-quarter"
+          error=""
+          gameName="Iron Gate"
           isBuildMode={true}
-          onToggleBuildMode={onToggleBuildMode}
-          onSelectStructure={onSelectStructure}
-          onChangeCameraMode={vi.fn()}
-          onCopyShareLink={vi.fn()}
-          onLeaveGame={vi.fn()}
-          onResetCamera={vi.fn()}
+          placedCount={2}
+          players={[]}
+          roomId="abc-123"
+          selectedStructureId="wall"
+          status="connected"
           onBackToLobby={vi.fn()}
+          onChangeCameraMode={vi.fn()}
+          onResetCamera={vi.fn()}
+          onSelectStructure={onSelectStructure}
+          onToggleBuildMode={onToggleBuildMode}
         />
       </ChakraProvider>
     );
@@ -148,21 +131,17 @@ describe('GameRoomView', () => {
     render(
       <ChakraProvider value={system}>
         <GameRoomView
-          status="connected"
-          roomId="abc-123"
-          gameName="Iron Gate"
-          shareUrl="http://localhost:4203/game/abc-123"
-          players={[]}
-          error=""
           buildNotice="Only the creator can remove this structure."
-          copied={false}
-          cameraMode="three-quarter"
           cameraCapabilities={threeQuarterCapabilities}
-          onChangeCameraMode={vi.fn()}
-          onCopyShareLink={vi.fn()}
-          onLeaveGame={vi.fn()}
-          onResetCamera={vi.fn()}
+          cameraMode="three-quarter"
+          error=""
+          gameName="Iron Gate"
+          players={[]}
+          roomId="abc-123"
+          status="connected"
           onBackToLobby={vi.fn()}
+          onChangeCameraMode={vi.fn()}
+          onResetCamera={vi.fn()}
         />
       </ChakraProvider>
     );
@@ -178,27 +157,23 @@ describe('GameRoomView', () => {
     render(
       <ChakraProvider value={system}>
         <GameRoomView
-          status="connected"
-          roomId="abc-123"
-          gameName="Iron Gate"
-          shareUrl="http://localhost:4203/game/abc-123"
-          players={[]}
+          cameraCapabilities={threeQuarterCapabilities}
+          cameraMode="three-quarter"
           chatMessages={[
             { id: 'c1', kind: 'system', text: 'Alice joined the realm.', timestamp: 1 },
           ]}
-          localPlayerName="Alice"
           error=""
-          copied={false}
-          cameraMode="three-quarter"
-          cameraCapabilities={threeQuarterCapabilities}
+          gameName="Iron Gate"
           isChatOpen={true}
-          onToggleChat={onToggleChat}
-          onSendChatMessage={onSendChatMessage}
-          onChangeCameraMode={vi.fn()}
-          onCopyShareLink={vi.fn()}
-          onLeaveGame={vi.fn()}
-          onResetCamera={vi.fn()}
+          localPlayerName="Alice"
+          players={[]}
+          roomId="abc-123"
+          status="connected"
           onBackToLobby={vi.fn()}
+          onChangeCameraMode={vi.fn()}
+          onResetCamera={vi.fn()}
+          onSendChatMessage={onSendChatMessage}
+          onToggleChat={onToggleChat}
         />
       </ChakraProvider>
     );
@@ -214,16 +189,37 @@ describe('GameRoomView', () => {
     expect(onToggleChat).toHaveBeenCalledTimes(1);
   });
 
+  it('shows the touch build prompt on touch layouts', () => {
+    render(
+      <ChakraProvider value={system}>
+        <GameRoomView
+          cameraCapabilities={threeQuarterCapabilities}
+          cameraMode="three-quarter"
+          error=""
+          gameName="Iron Gate"
+          isTouchLayout={true}
+          players={[]}
+          roomId="abc-123"
+          status="connected"
+          onBackToLobby={vi.fn()}
+          onChangeCameraMode={vi.fn()}
+          onResetCamera={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByText(/Tap \[Build\] to open Build Interface/i)).toBeInTheDocument();
+  });
+
   it('shows the pre-match loading gate and hides the viewport until assets finish loading', () => {
     render(
       <ChakraProvider value={system}>
         <GameRoomView
-          status="connected"
-          roomId="abc-123"
-          gameName="Iron Gate"
-          shareUrl="http://localhost:4203/game/abc-123"
-          players={[]}
+          cameraCapabilities={threeQuarterCapabilities}
+          cameraMode="three-quarter"
           error=""
+          gameName="Iron Gate"
+          players={[]}
           preload={{
             status: 'loading',
             loadedCount: 0,
@@ -232,15 +228,12 @@ describe('GameRoomView', () => {
             currentAssetLabel: 'Settler',
             error: null,
           }}
-          copied={false}
-          cameraMode="three-quarter"
-          cameraCapabilities={threeQuarterCapabilities}
+          roomId="abc-123"
+          status="connected"
           viewport={<div data-testid="palisade-canvas" />}
-          onChangeCameraMode={vi.fn()}
-          onCopyShareLink={vi.fn()}
-          onLeaveGame={vi.fn()}
-          onResetCamera={vi.fn()}
           onBackToLobby={vi.fn()}
+          onChangeCameraMode={vi.fn()}
+          onResetCamera={vi.fn()}
         />
       </ChakraProvider>
     );
@@ -257,12 +250,11 @@ describe('GameRoomView', () => {
     render(
       <ChakraProvider value={system}>
         <GameRoomView
-          status="connected"
-          roomId="abc-123"
-          gameName="Iron Gate"
-          shareUrl="http://localhost:4203/game/abc-123"
-          players={[]}
+          cameraCapabilities={threeQuarterCapabilities}
+          cameraMode="three-quarter"
           error=""
+          gameName="Iron Gate"
+          players={[]}
           preload={{
             status: 'error',
             loadedCount: 0,
@@ -271,16 +263,13 @@ describe('GameRoomView', () => {
             currentAssetLabel: '',
             error: 'Network timeout',
           }}
-          copied={false}
-          cameraMode="three-quarter"
-          cameraCapabilities={threeQuarterCapabilities}
+          roomId="abc-123"
+          status="connected"
           viewport={<div data-testid="palisade-canvas" />}
-          onRetryPreload={onRetryPreload}
-          onChangeCameraMode={vi.fn()}
-          onCopyShareLink={vi.fn()}
-          onLeaveGame={vi.fn()}
-          onResetCamera={vi.fn()}
           onBackToLobby={onBackToLobby}
+          onChangeCameraMode={vi.fn()}
+          onResetCamera={vi.fn()}
+          onRetryPreload={onRetryPreload}
         />
       </ChakraProvider>
     );

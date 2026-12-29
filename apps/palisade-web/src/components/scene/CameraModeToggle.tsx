@@ -21,9 +21,9 @@ export function CameraModeToggle({ activeMode, onChangeMode }: CameraModeToggleP
       gap={1}
       p={1}
       borderRadius="lg"
-      bg="rgba(10, 11, 13, 0.72)"
-      borderWidth="1px"
-      borderColor="whiteAlpha.200"
+      bg="var(--palisade-panel-recessed)"
+      borderWidth="1.5px"
+      borderColor="var(--palisade-panel-border)"
     >
       {CAMERA_MODE_OPTIONS.map((option) => {
         const isActive = option.id === activeMode;
@@ -32,13 +32,21 @@ export function CameraModeToggle({ activeMode, onChangeMode }: CameraModeToggleP
             key={option.id}
             size="xs"
             px={2.5}
+            minH="30px"
             variant={isActive ? 'solid' : 'ghost'}
-            bg={isActive ? 'banner.500' : 'transparent'}
-            color={isActive ? 'stone.900' : 'stone.200'}
-            fontWeight={isActive ? '700' : '500'}
+            bg={
+              isActive
+                ? 'linear-gradient(180deg, var(--palisade-gold-top), var(--palisade-gold-bottom))'
+                : 'transparent'
+            }
+            color={isActive ? 'var(--palisade-gold-text)' : 'var(--palisade-text)'}
+            fontWeight={isActive ? '700' : '600'}
+            borderWidth={isActive ? '1px' : '0px'}
+            borderColor="var(--palisade-gold-border)"
             _hover={{
-              bg: isActive ? 'banner.400' : 'whiteAlpha.150',
-              color: isActive ? 'stone.900' : 'stone.50',
+              bg: isActive
+                ? 'linear-gradient(180deg, var(--palisade-gold-top), var(--palisade-gold-bottom))'
+                : 'var(--palisade-row-hover)',
             }}
             aria-pressed={isActive}
             onClick={() => onChangeMode(option.id)}

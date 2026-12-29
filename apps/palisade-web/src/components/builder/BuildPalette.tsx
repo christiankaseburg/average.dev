@@ -89,6 +89,7 @@ export interface BuildPaletteProps {
   placedCount: number;
   isBuildMode: boolean;
   canDeleteSelectedStructure?: boolean;
+  showCollapsedButton?: boolean;
   onToggleBuildMode: () => void;
   onSelectStructure: (id: string | null) => void;
   onRotate: () => void;
@@ -97,9 +98,9 @@ export interface BuildPaletteProps {
 }
 
 /**
- * Reusable, catalog-driven build mode toolbar.
- * Game rooms pass `CORE_STRUCTURES`, while Developer Studio Playground passes
- * `PLAYGROUND_STRUCTURES` (or any custom catalog) with optional `onClearAll`.
+ * Reusable, catalog-driven build mode toolbar styled in Palisade timber & bronze.
+ * Game rooms pass `CORE_STRUCTURES` (`showCollapsedButton={false}`), while Developer Studio
+ * Playground passes `PLAYGROUND_STRUCTURES` with optional `onClearAll`.
  */
 export function BuildPalette({
   catalog,
@@ -109,6 +110,7 @@ export function BuildPalette({
   placedCount,
   isBuildMode,
   canDeleteSelectedStructure = true,
+  showCollapsedButton = true,
   onToggleBuildMode,
   onSelectStructure,
   onRotate,
@@ -116,6 +118,9 @@ export function BuildPalette({
   onClearAll,
 }: BuildPaletteProps) {
   if (!isBuildMode) {
+    if (!showCollapsedButton) {
+      return null;
+    }
     return (
       <Box
         pointerEvents="auto"
@@ -125,16 +130,17 @@ export function BuildPalette({
         <Button
           type="button"
           size="sm"
-          minH="44px"
+          minH="40px"
           px={4}
-          bg="rgba(18, 19, 21, 0.88)"
-          borderWidth="1px"
-          borderColor="rgba(59, 130, 246, 0.55)"
+          bg="var(--palisade-hud-bg)"
+          borderWidth="1.5px"
+          borderColor="var(--palisade-panel-border-strong)"
           backdropFilter="blur(10px)"
-          color="stone.50"
+          color="var(--palisade-text)"
+          boxShadow="0 6px 18px rgba(0,0,0,0.3)"
           _hover={{
-            bg: 'rgba(37, 99, 235, 0.25)',
-            borderColor: '#60a5fa',
+            borderColor: 'var(--palisade-gold-top)',
+            bg: 'var(--palisade-row-hover)',
           }}
           aria-pressed={false}
           onClick={onToggleBuildMode}
@@ -167,11 +173,11 @@ export function BuildPalette({
       pointerEvents="auto"
       maxW="min(94vw, 780px)"
       p={3}
-      borderRadius="2xl"
-      bg="rgba(18, 19, 21, 0.92)"
-      borderWidth="1px"
-      borderColor="rgba(59, 130, 246, 0.5)"
-      boxShadow="0 16px 40px rgba(0, 0, 0, 0.55)"
+      borderRadius="xl"
+      bg="linear-gradient(180deg, rgba(50, 40, 30, 0.94) 0%, rgba(28, 22, 16, 0.95) 100%)"
+      borderWidth="2px"
+      borderColor="#b98f4c"
+      boxShadow="0 14px 36px rgba(0, 0, 0, 0.52), inset 0 1px 0 rgba(255, 228, 178, 0.22)"
       backdropFilter="blur(12px)"
       onPointerDown={(event) => event.stopPropagation()}
       onPointerUp={(event) => event.stopPropagation()}
@@ -180,17 +186,17 @@ export function BuildPalette({
         <Flex justify="space-between" align="center" gap={2} flexWrap="wrap">
           <HStack gap={2} flexWrap="wrap">
             <Badge
-              bg="rgba(59, 130, 246, 0.22)"
-              color="#93c5fd"
+              bg="rgba(242, 190, 84, 0.22)"
+              color="#f6cc68"
               borderWidth="1px"
-              borderColor="rgba(96, 165, 250, 0.45)"
+              borderColor="rgba(242, 190, 84, 0.55)"
               px={2}
               py={0.5}
               borderRadius="full"
             >
               Build Mode
             </Badge>
-            <Text fontSize="xs" color="stone.200">
+            <Text fontSize="xs" color="#e3d5bc">
               {placedCount} built · {rotationDeg}°
             </Text>
           </HStack>
@@ -258,11 +264,11 @@ export function BuildPalette({
               size="xs"
               minH="36px"
               px={2.5}
-              bg="rgba(59, 130, 246, 0.24)"
+              bg="linear-gradient(180deg, #b8822b 0%, #7d5113 100%)"
               borderWidth="1px"
-              borderColor="rgba(96, 165, 250, 0.55)"
-              color="stone.50"
-              _hover={{ bg: 'rgba(59, 130, 246, 0.36)' }}
+              borderColor="#f2be54"
+              color="#fff6e0"
+              _hover={{ filter: 'brightness(1.08)' }}
               aria-label="Exit build mode"
               aria-pressed={true}
               onClick={onToggleBuildMode}
@@ -297,14 +303,18 @@ export function BuildPalette({
                 gap={1}
                 borderRadius="xl"
                 borderWidth={isSelected ? '2px' : '1px'}
-                borderColor={isSelected ? '#60a5fa' : 'whiteAlpha.200'}
-                bg={isSelected ? 'rgba(37, 99, 235, 0.26)' : 'rgba(255, 255, 255, 0.04)'}
-                color={isSelected ? 'white' : 'stone.100'}
+                borderColor={isSelected ? '#f2be54' : 'rgba(185, 147, 89, 0.4)'}
+                bg={
+                  isSelected
+                    ? 'linear-gradient(180deg, rgba(217, 147, 38, 0.34), rgba(138, 84, 20, 0.34))'
+                    : 'rgba(255, 245, 224, 0.05)'
+                }
+                color={isSelected ? '#fff6de' : '#e7dac2'}
                 _hover={{
-                  borderColor: '#60a5fa',
+                  borderColor: '#f2be54',
                   bg: isSelected
-                    ? 'rgba(37, 99, 235, 0.32)'
-                    : 'rgba(59, 130, 246, 0.14)',
+                    ? 'rgba(217, 147, 38, 0.4)'
+                    : 'rgba(217, 147, 38, 0.14)',
                 }}
                 aria-pressed={isSelected}
                 onClick={() => onSelectStructure(isSelected ? null : item.id)}
@@ -320,7 +330,7 @@ export function BuildPalette({
                     py={0}
                     borderRadius="sm"
                     bg="blackAlpha.500"
-                    color="stone.200"
+                    color="#e5d9c0"
                   >
                     {item.gridFootprint.widthCells}×{item.gridFootprint.depthCells}
                   </Badge>
@@ -331,10 +341,10 @@ export function BuildPalette({
                     borderRadius="sm"
                     bg={
                       item.placementMode === 'line'
-                        ? 'rgba(59, 130, 246, 0.25)'
+                        ? 'rgba(217, 147, 38, 0.25)'
                         : 'whiteAlpha.150'
                     }
-                    color={item.placementMode === 'line' ? '#93c5fd' : 'stone.200'}
+                    color={item.placementMode === 'line' ? '#f6cc68' : '#e5d9c0'}
                   >
                     {item.placementMode === 'line' ? 'Line' : 'Single'}
                   </Badge>
@@ -344,7 +354,7 @@ export function BuildPalette({
           })}
         </HStack>
 
-        <Text fontSize="11px" color="stone.300" textAlign="center">
+        <Text fontSize="11px" color="#d4c6ab" textAlign="center">
           {paletteHint}
         </Text>
       </Stack>

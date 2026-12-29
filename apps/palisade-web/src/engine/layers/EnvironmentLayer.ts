@@ -46,6 +46,8 @@ export class EnvironmentLayer implements SceneLayer {
   private lights: THREE.Light[] = [];
   private activeMapId = '';
   private useFollowShadows = false;
+  private shadowsEnabled = true;
+  private shadowQualitySize: number | null = null;
   private sunOffset = new THREE.Vector3(18, 28, 16);
 
   constructor(options: EnvironmentLayerOptions = {}) {
@@ -130,6 +132,25 @@ export class EnvironmentLayer implements SceneLayer {
     return this.useFollowShadows;
   }
 
+  setShadowOptions(enabled: boolean, mapSize?: number): void {
+    this.shadowsEnabled = enabled;
+    if (typeof mapSize === 'number' && Number.isFinite(mapSize)) {
+      this.shadowQualitySize = mapSize;
+    }
+    if (!this.sunLight) {
+      return;
+    }
+    this.sunLight.castShadow = enabled;
+    const targetSize =
+      this.shadowQualitySize ??
+      (this.useFollowShadows ? FOLLOW_SHADOW_MAP_SIZE : STATIC_SHADOW_MAP_SIZE);
+    if (this.sunLight.shadow.mapSize.x !== targetSize) {
+      this.sunLight.shadow.mapSize.set(targetSize, targetSize);
+      this.sunLight.shadow.map?.dispose();
+      this.sunLight.shadow.map = null;
+    }
+  }
+
   dispose(): void {
     if (this.scene) {
       for (const light of this.lights) {
@@ -158,13 +179,16 @@ export class EnvironmentLayer implements SceneLayer {
     this.sunOffset.set(spec.sunPosition[0], spec.sunPosition[1], spec.sunPosition[2]);
     this.sunLight.color.set(spec.sunColor);
     this.sunLight.intensity = spec.sunIntensity;
+    this.sunLight.castShadow = this.shadowsEnabled;
     this.sunLight.position.copy(this.sunOffset);
     this.sunLight.target.position.set(0, 0, 0);
     this.sunLight.target.updateMatrixWorld();
 
     this.useFollowShadows = playableSize > 32;
     const half = this.useFollowShadows ? FOLLOW_SHADOW_HALF_EXTENT : STATIC_SHADOW_HALF_EXTENT;
-    const mapSize = this.useFollowShadows ? FOLLOW_SHADOW_MAP_SIZE : STATIC_SHADOW_MAP_SIZE;
+    const mapSize =
+      this.shadowQualitySize ??
+      (this.useFollowShadows ? FOLLOW_SHADOW_MAP_SIZE : STATIC_SHADOW_MAP_SIZE);
     if (this.sunLight.shadow.mapSize.x !== mapSize) {
       this.sunLight.shadow.mapSize.set(mapSize, mapSize);
       this.sunLight.shadow.map?.dispose();

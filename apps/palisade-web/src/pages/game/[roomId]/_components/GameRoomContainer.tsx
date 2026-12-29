@@ -1,14 +1,19 @@
-import { useState } from 'react';
-import { Box, Button, Heading, Stack, Text } from '@chakra-ui/react';
+import { useEffect, useState } from 'react';
+import { Box, Stack, Text } from '@chakra-ui/react';
 import type { CharacterBuildType } from '@average.dev/palisade-shared';
 import { BuildChoiceCards } from '../../../../components/combat/BuildChoiceCards';
 import { CombatWeaponBar } from '../../../../components/combat/CombatWeaponBar';
 import { EliminatedOverlay } from '../../../../components/combat/EliminatedOverlay';
 import { PlayerHealthHud } from '../../../../components/combat/PlayerHealthHud';
 import { InteractionPromptHud } from '../../../../components/interactions/InteractionPromptHud';
+import { GamePauseMenu } from '../../../../components/scene/GamePauseMenu';
+import { MobileLandscapeGate } from '../../../../components/scene/MobileLandscapeGate';
+import { MobileTouchOverlay } from '../../../../components/scene/MobileTouchOverlay';
 import { PalisadeCanvas } from '../../../../components/scene/PalisadeCanvas';
+import { usePerformanceDebug } from '../../../../components/scene/usePerformanceDebug';
 import { MatchOutcomeOverlay } from '../../../../components/survivor/MatchOutcomeOverlay';
 import { WaveStatusHud } from '../../../../components/survivor/WaveStatusHud';
+import { PalisadeButton, PalisadePanel } from '../../../../components/ui';
 import { PalisadeViewportProvider } from '../../../../context/PalisadeViewportContext';
 import { GameRoomView } from './GameRoomView';
 import { RoomLobbyScreen } from './RoomLobbyScreen';
@@ -18,24 +23,49 @@ export interface GameRoomContainerProps {
   roomId: string;
 }
 
+function detectTouchLayout(): boolean {
+  if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+    return false;
+  }
+  return window.matchMedia('(pointer: coarse)').matches;
+}
+
 export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
   const room = useGameRoom(roomId);
   const { uiSnapshot } = room.viewport;
+  const perfDebug = usePerformanceDebug(room.viewport.engine, true);
   const [lateJoinBuild, setLateJoinBuild] = useState<CharacterBuildType>('regular');
+  const [isTouchLayout, setIsTouchLayout] = useState<boolean>(detectTouchLayout);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') {
+      return;
+    }
+    const mq = window.matchMedia('(pointer: coarse)');
+    const handleChange = (): void => setIsTouchLayout(mq.matches);
+    handleChange();
+    mq.addEventListener?.('change', handleChange);
+    return () => mq.removeEventListener?.('change', handleChange);
+  }, []);
 
   if (room.state.status === 'connected' && room.state.phase === 'lobby') {
     return (
       <RoomLobbyScreen
-        roomId={room.roomId}
+        gameMode={room.state.gameMode}
         gameName={room.state.gameName}
-        players={room.state.lobbyPlayers}
-        localSessionId={room.localSessionId}
         hostSessionId={room.state.hostSessionId}
+        localSessionId={room.localSessionId}
+        mapId={room.state.mapId}
+        maxPlayers={room.activeMap.maxPlayers}
+        players={room.state.lobbyPlayers}
+        roomId={room.roomId}
+        onDisbandLobby={room.handleDisbandLobby}
+        onKickPlayer={room.handleKickPlayer}
+        onLeaveLobby={() => void room.handleLeaveGame()}
         onSetReady={room.handleLobbyReady}
         onStartGame={room.handleLobbyStart}
         onTransferLeader={room.handleTransferLeader}
-        onKickPlayer={room.handleKickPlayer}
-        onLeaveLobby={() => void room.handleLeaveGame()}
+        onUpdateSettings={room.handleUpdateLobbySettings}
       />
     );
   }
@@ -43,150 +73,168 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
   const localHp = room.localPlayer?.hp ?? 100;
   const localMaxHp = room.localPlayer?.maxHp ?? 100;
   const localAlive = room.localPlayer?.alive ?? true;
-  const showDowned =
+  const isPlayingHudReady =
     room.state.status === 'connected' &&
     room.state.phase === 'playing' &&
-    Boolean(room.localPlayer?.hasChosenBuild) &&
-    !localAlive &&
-    localHp <= 0;
+    room.preload.status === 'ready';
 
   const lateJoinModal = room.needsBuildChoice ? (
     <Box
-      role="dialog"
       aria-label="Choose your build to enter the match"
-      position="fixed"
-      inset={0}
-      zIndex={45}
+      bg="rgba(10, 11, 14, 0.72)"
+      backdropFilter="blur(6px)"
       display="flex"
       alignItems="center"
       justifyContent="center"
-      bg="rgba(10, 11, 14, 0.72)"
-      backdropFilter="blur(6px)"
+      inset={0}
       p={4}
+      position="fixed"
+      role="dialog"
+      zIndex={45}
     >
-      <Stack
-        gap={5}
+      <PalisadePanel
+        cornerStyle="meander"
         maxW="lg"
-        w="full"
         p={6}
-        borderRadius="2xl"
-        bg="rgba(29, 31, 34, 0.96)"
-        borderWidth="1px"
-        borderColor="whiteAlpha.200"
+        title="Choose Your Build"
+        variant="stone"
+        w="full"
       >
-        <Stack gap={1}>
-          <Heading as="h2" size="lg" color="stone.50">
-            Choose Your Build
-          </Heading>
-          <Text fontSize="sm" color="stone.300">
+        <Stack gap={5}>
+          <Text color="var(--palisade-text-muted)" fontSize="sm" textAlign="center">
             This match is already underway. Pick your class before spawning in.
           </Text>
+          <BuildChoiceCards
+            selectedBuild={lateJoinBuild}
+            onSelectBuild={setLateJoinBuild}
+          />
+          <PalisadeButton
+            size="lg"
+            variant="gold"
+            w="full"
+            onClick={() => room.handleLobbyReady(lateJoinBuild, true)}
+          >
+            Spawn Into Match
+          </PalisadeButton>
         </Stack>
-        <BuildChoiceCards
-          selectedBuild={lateJoinBuild}
-          onSelectBuild={setLateJoinBuild}
-        />
-        <Button
-          size="lg"
-          bg="meadow.500"
-          color="white"
-          onClick={() => room.handleLobbyReady(lateJoinBuild, true)}
-        >
-          Spawn Into Match
-        </Button>
-      </Stack>
+      </PalisadePanel>
     </Box>
   ) : null;
 
   return (
     <PalisadeViewportProvider controller={room.viewport}>
       <GameRoomView
-        status={room.state.status}
-        roomId={room.roomId}
-        gameName={room.state.gameName}
-        mapName={room.activeMap.name}
-        mapSize={room.activeMap.playableSize}
-        gameMode={room.state.gameMode}
-        debugPingMs={room.localPlayer?.pingMs ?? null}
-        shareUrl={room.shareUrl}
-        players={room.state.players}
-        placedCount={room.state.structures.length}
         buildCatalog={room.buildCatalog}
-        selectedStructureId={room.buildMode.selectedStructureId}
-        selectedPlacedStructureId={room.buildMode.selectedPlacedStructureId}
-        buildRotationDeg={room.buildMode.rotationDeg}
-        chatMessages={room.state.chatMessages}
-        localPlayerName={room.localPlayerName}
-        chatFilter={room.state.chatFilter}
-        unreadChatCount={room.state.unreadChatCount}
-        error={room.state.error}
         buildNotice={room.state.notice}
-        preload={room.preload}
-        copied={room.state.copied}
-        cameraMode={uiSnapshot.cameraMode}
+        buildRotationDeg={room.buildMode.rotationDeg}
         cameraCapabilities={uiSnapshot.cameraCapabilities}
-        isPointerLocked={uiSnapshot.isPointerLocked}
-        isBuildMode={room.buildMode.isBuildMode}
-        isChatOpen={room.state.isChatOpen}
+        cameraMode={uiSnapshot.cameraMode}
         canDeleteSelectedStructure={room.buildMode.canDeleteSelectedStructure}
-        topCenterSlot={
-          room.state.gameMode === 'survivor' &&
-          room.state.phase === 'playing' &&
-          room.state.wavePhase !== 'idle' ? (
-            <WaveStatusHud
-              waveNumber={room.state.waveNumber}
-              wavePhase={room.state.wavePhase}
-              waveTimerSeconds={room.state.waveTimerSeconds}
-              enemiesRemaining={room.state.enemiesRemaining}
-              baseHp={room.state.baseHp}
-              baseMaxHp={room.state.baseMaxHp}
-              isLeader={room.isLeader}
-              onStartWaveEarly={room.handleEarlyStartWave}
-            />
-          ) : undefined
-        }
+        chatFilter={room.state.chatFilter}
+        chatMessages={room.state.chatMessages}
+        connectionQuality={room.localPlayer?.connectionQuality ?? 'good'}
+        debugPingMs={room.localPlayer?.pingMs ?? null}
+        error={room.state.error}
+        gameName={room.state.gameName}
         healthBarSlot={
           <PlayerHealthHud
+            alive={localAlive}
+            buildType={room.localBuildType}
             hp={localHp}
             maxHp={localMaxHp}
-            buildType={room.localBuildType}
-            alive={localAlive}
+            playerName={room.localPlayerName}
           />
         }
-        weaponBarSlot={
-          <CombatWeaponBar
-            buildType={room.localBuildType}
-            activeStyle={room.localWeaponStyle}
-            selectedProjectileId={room.localProjectileId}
-            disabled={room.buildMode.isBuildMode || !localAlive || room.needsBuildChoice}
-            onSelectStyle={room.handleSelectWeaponStyle}
-            onSelectProjectile={room.handleSelectProjectile}
-          />
-        }
+        isBuildMode={room.buildMode.isBuildMode}
+        isChatOpen={room.state.isChatOpen}
+        isPauseOpen={room.isPauseOpen}
+        isPointerLocked={uiSnapshot.isPointerLocked}
+        isTouchLayout={isTouchLayout}
+        localPlayerName={room.localPlayerName}
         overlaySlot={
           <>
+            <MobileLandscapeGate active={isPlayingHudReady} />
+            {isPlayingHudReady &&
+              !room.buildMode.isBuildMode &&
+              localAlive &&
+              !room.needsBuildChoice &&
+              !room.isPauseOpen &&
+              !room.waveEnded && (
+                <MobileTouchOverlay
+                  hasInteractable={Boolean(room.interaction.candidate)}
+                  interactLabel={room.interaction.candidate?.verb ?? 'Use'}
+                  isBuildMode={room.buildMode.isBuildMode}
+                  isChatOpen={room.state.isChatOpen}
+                  onInteract={room.interaction.triggerInteract}
+                  onJump={room.handleJump}
+                  onMoveVectorChange={room.handleTouchMoveChange}
+                  onToggleBuildMode={room.buildMode.toggleBuildMode}
+                />
+              )}
             <InteractionPromptHud
               candidate={room.interaction.candidate}
               onInteract={room.interaction.triggerInteract}
             />
             {lateJoinModal}
+            <GamePauseMenu
+              cameraMode={uiSnapshot.cameraMode}
+              copied={room.state.copied}
+              gameName={room.state.gameName}
+              isLeader={room.isLeader}
+              isOpen={room.isPauseOpen}
+              isPerfDebugOpen={perfDebug.isOpen}
+              isTouchLayout={isTouchLayout}
+              playerCount={room.state.players.length}
+              roomId={room.roomId}
+              onChangeCameraMode={room.handleChangeCameraMode}
+              onCopyShareLink={() => void room.handleCopyShareLink()}
+              onEndGame={room.handleEndGame}
+              onLeaveGame={() => void room.handleLeaveGame()}
+              onResume={room.handleResumeGame}
+              onTogglePerfDebug={perfDebug.toggleOpen}
+            />
             <EliminatedOverlay
-              visible={showDowned}
               canResetRound={room.isLeader}
-              onRespawn={room.handleRespawn}
+              visible={room.showDowned}
+              onLeaveGame={() => void room.handleLeaveGame()}
               onResetRound={room.handleResetRound}
+              onRespawn={room.handleRespawn}
             />
             {room.state.gameMode === 'survivor' && (
               <MatchOutcomeOverlay
-                wavePhase={room.state.wavePhase}
-                waveNumber={room.state.waveNumber}
                 baseHp={room.state.baseHp}
                 canResetRound={room.isLeader}
-                onResetRound={room.handleResetRound}
+                waveNumber={room.state.waveNumber}
+                wavePhase={room.state.wavePhase}
                 onBackToLobby={room.handleBackToLobby}
+                onResetRound={room.handleResetRound}
               />
             )}
           </>
+        }
+        perfDebug={perfDebug}
+        placedCount={room.state.structures.length}
+        players={room.state.players}
+        preload={room.preload}
+        roomId={room.roomId}
+        selectedPlacedStructureId={room.buildMode.selectedPlacedStructureId}
+        selectedStructureId={room.buildMode.selectedStructureId}
+        status={room.state.status}
+        topCenterSlot={
+          room.state.gameMode === 'survivor' &&
+          room.state.phase === 'playing' &&
+          room.state.wavePhase !== 'idle' ? (
+            <WaveStatusHud
+              baseHp={room.state.baseHp}
+              baseMaxHp={room.state.baseMaxHp}
+              enemiesRemaining={room.state.enemiesRemaining}
+              isLeader={room.isLeader}
+              waveNumber={room.state.waveNumber}
+              wavePhase={room.state.wavePhase}
+              waveTimerSeconds={room.state.waveTimerSeconds}
+              onStartWaveEarly={room.handleEarlyStartWave}
+            />
+          ) : undefined
         }
         viewport={
           <PalisadeCanvas
@@ -194,19 +242,34 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
             movementInputProvider={room.getMovementInput}
           />
         }
-        onRetryPreload={room.preload.retry}
-        onToggleBuildMode={room.buildMode.toggleBuildMode}
-        onSelectStructure={room.buildMode.selectStructure}
-        onRotateBuild={room.buildMode.rotate}
-        onDeleteSelectedStructure={room.buildMode.deleteSelectedStructure}
-        onToggleChat={room.handleToggleChat}
-        onChangeChatFilter={room.handleChangeChatFilter}
-        onSendChatMessage={room.handleSendChatMessage}
-        onChangeCameraMode={room.handleChangeCameraMode}
-        onCopyShareLink={() => void room.handleCopyShareLink()}
-        onLeaveGame={() => void room.handleLeaveGame()}
-        onResetCamera={room.handleResetCamera}
+        weaponBarSlot={
+          <CombatWeaponBar
+            activeStyle={room.localWeaponStyle}
+            buildType={room.localBuildType}
+            disabled={
+              room.buildMode.isBuildMode ||
+              !localAlive ||
+              room.needsBuildChoice ||
+              room.isPauseOpen
+            }
+            isTouchLayout={isTouchLayout}
+            selectedProjectileId={room.localProjectileId}
+            onSelectProjectile={room.handleSelectProjectile}
+            onSelectStyle={room.handleSelectWeaponStyle}
+          />
+        }
         onBackToLobby={room.handleBackToLobby}
+        onChangeCameraMode={room.handleChangeCameraMode}
+        onChangeChatFilter={room.handleChangeChatFilter}
+        onDeleteSelectedStructure={room.buildMode.deleteSelectedStructure}
+        onOpenPauseMenu={room.handleOpenPauseMenu}
+        onResetCamera={room.handleResetCamera}
+        onRetryPreload={room.preload.retry}
+        onRotateBuild={room.buildMode.rotate}
+        onSelectStructure={room.buildMode.selectStructure}
+        onSendChatMessage={room.handleSendChatMessage}
+        onToggleBuildMode={room.buildMode.toggleBuildMode}
+        onToggleChat={room.handleToggleChat}
       />
     </PalisadeViewportProvider>
   );

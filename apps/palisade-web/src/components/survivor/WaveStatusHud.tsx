@@ -1,6 +1,7 @@
-import { Badge, Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
-import { Shield, Swords, Zap } from 'lucide-react';
+import { Badge, Box, HStack, Stack, Text } from '@chakra-ui/react';
+import { Zap } from 'lucide-react';
 import type { WavePhase } from '@average.dev/palisade-shared';
+import { PalisadeButton, SwordGladiusIcon, TowerShieldIcon } from '../ui';
 
 export interface WaveStatusHudProps {
   waveNumber: number;
@@ -15,12 +16,12 @@ export interface WaveStatusHudProps {
 
 function getKeepBarColor(ratio: number): string {
   if (ratio > 0.6) {
-    return '#22c55e';
+    return '#2f855a';
   }
   if (ratio > 0.3) {
-    return '#f59e0b';
+    return '#d99326';
   }
-  return '#ef4444';
+  return '#d64541';
 }
 
 /**
@@ -63,48 +64,70 @@ export function WaveStatusHud({
       gap={1.5}
       px={3.5}
       py={2}
-      minW="230px"
-      maxW="min(92vw, 340px)"
-      borderRadius="xl"
-      bg="rgba(18, 19, 21, 0.9)"
-      borderWidth="1px"
-      borderColor={wavePhase === 'active' ? 'rgba(239, 68, 68, 0.55)' : 'rgba(214, 158, 46, 0.45)'}
-      boxShadow="0 10px 28px rgba(0, 0, 0, 0.45)"
+      minW="220px"
+      maxW="min(92vw, 330px)"
+      borderRadius="lg"
+      bg="var(--palisade-hud-bg)"
+      borderWidth="1.5px"
+      borderColor={
+        wavePhase === 'active'
+          ? 'rgba(214, 69, 65, 0.7)'
+          : 'var(--palisade-panel-border-strong)'
+      }
+      boxShadow="0 8px 24px rgba(0, 0, 0, 0.4)"
       backdropFilter="blur(10px)"
     >
       <HStack justify="space-between" gap={2}>
-        <HStack gap={1.5}>
+        <HStack gap={1.5} color={wavePhase === 'active' ? '#d64541' : 'var(--palisade-heading-accent)'}>
           {wavePhase === 'active' ? (
-            <Swords size={14} color="#f87171" aria-hidden="true" />
+            <SwordGladiusIcon size={15} />
           ) : (
-            <Shield size={14} color="#d69e2e" aria-hidden="true" />
+            <TowerShieldIcon size={15} />
           )}
           <Badge
-            bg={wavePhase === 'active' ? 'rgba(220, 38, 38, 0.25)' : 'rgba(214, 158, 46, 0.22)'}
-            color={wavePhase === 'active' ? '#fca5a5' : 'banner.400'}
+            bg={
+              wavePhase === 'active'
+                ? 'rgba(214, 69, 65, 0.22)'
+                : 'rgba(217, 147, 38, 0.22)'
+            }
+            color={wavePhase === 'active' ? '#c53030' : 'var(--palisade-heading-accent)'}
             px={2}
             py={0.5}
             borderRadius="full"
             fontSize="2xs"
+            fontWeight="700"
           >
             Wave {Math.max(1, waveNumber)}
           </Badge>
         </HStack>
-        <Text fontSize="xs" fontWeight="700" color="stone.50">
+        <Text fontSize="xs" fontWeight="700" color="var(--palisade-text)">
           {statusLabel}
         </Text>
       </HStack>
 
       <Stack gap={0.5}>
         <HStack justify="space-between">
-          <Text fontSize="2xs" color="stone.300" fontWeight="600">
+          <Text fontSize="2xs" color="var(--palisade-text-muted)" fontWeight="600">
             Keep HP
           </Text>
-          <Text fontSize="2xs" color="stone.100" fontWeight="700">
+          <Text
+            fontSize="2xs"
+            color="var(--palisade-text)"
+            fontWeight="700"
+            fontVariantNumeric="tabular-nums"
+          >
             {Math.round(baseHp)} / {Math.round(safeMax)}
           </Text>
         </HStack>
-        <Box w="full" h="7px" borderRadius="full" bg="whiteAlpha.200" overflow="hidden">
+        <Box
+          w="full"
+          h="7px"
+          borderRadius="full"
+          bg="var(--palisade-panel-recessed)"
+          borderWidth="1px"
+          borderColor="var(--palisade-panel-border)"
+          overflow="hidden"
+        >
           <Box
             h="full"
             w={`${ratio * 100}%`}
@@ -114,26 +137,23 @@ export function WaveStatusHud({
         </Box>
       </Stack>
 
-      {showQuickStart && (
-        isLeader ? (
-          <Button
+      {showQuickStart &&
+        (isLeader ? (
+          <PalisadeButton
             type="button"
             size="xs"
-            bg="banner.500"
-            color="stone.900"
-            fontWeight="700"
-            _hover={{ bg: 'banner.400' }}
+            minH="32px"
+            variant="gold"
             onClick={onStartWaveEarly}
           >
             <Zap size={13} aria-hidden="true" />
             Start Wave Now
-          </Button>
+          </PalisadeButton>
         ) : (
-          <Text fontSize="2xs" color="stone.400" textAlign="center">
+          <Text fontSize="2xs" color="var(--palisade-text-muted)" textAlign="center">
             Party leader can start wave early
           </Text>
-        )
-      )}
+        ))}
     </Stack>
   );
 }

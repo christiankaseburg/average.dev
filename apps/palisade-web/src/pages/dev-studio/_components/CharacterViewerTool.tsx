@@ -9,9 +9,10 @@ import {
   UNARMED_PUNCH_COMBO,
   getAssetDefinition,
   getItemsByEquipmentSlot,
-  type CustomizableMaterialDefinition,
   type EquipmentSlotId,
 } from '@average.dev/palisade-shared';
+import { CharacterAppearanceControls } from '../../../components/character/CharacterAppearanceControls';
+import { PalisadeButton } from '../../../components/ui';
 import {
   CharacterEquipmentPreviewPlugin,
   type CharacterLoadoutState,
@@ -55,124 +56,6 @@ const TEST_GEAR_SLOTS: ReadonlyArray<{
   { slot: 'mainHand', label: 'Main Hand', defaultKey: 'weapon_sword_iron' },
   { slot: 'offHand', label: 'Off Hand', defaultKey: 'weapon_bow_wood' },
 ];
-
-interface MaterialSlotControlProps {
-  slot: CustomizableMaterialDefinition;
-  value: string;
-  note?: string;
-  onChange: (hex: string) => void;
-  onReset: () => void;
-}
-
-function MaterialSlotControl({
-  slot,
-  value,
-  note,
-  onChange,
-  onReset,
-}: MaterialSlotControlProps) {
-  const isDefault = value.toUpperCase() === slot.defaultColor.toUpperCase();
-
-  return (
-    <Stack gap={2}>
-      <HStack justify="space-between" align="center" flexWrap="wrap" gap={2}>
-        <HStack gap={2} align="center">
-          <Text
-            fontSize="xs"
-            fontWeight="700"
-            letterSpacing="0.12em"
-            textTransform="uppercase"
-            color="stone.300"
-          >
-            {slot.label}
-          </Text>
-          {note && (
-            <Badge
-              variant="plain"
-              fontSize="10px"
-              bg="rgba(214, 158, 46, 0.16)"
-              color="banner.400"
-              px={1.5}
-              py={0.5}
-              borderRadius="sm"
-            >
-              {note}
-            </Badge>
-          )}
-        </HStack>
-        <Text fontSize="xs" fontFamily="mono" color="stone.200">
-          {value.toUpperCase()}
-        </Text>
-      </HStack>
-
-      <HStack gap={2} flexWrap="wrap">
-        {slot.presets.map((preset) => {
-          const isSelected = value.toUpperCase() === preset.hex.toUpperCase();
-          return (
-            <Button
-              key={preset.id}
-              size="xs"
-              minW="32px"
-              minH="32px"
-              p={0}
-              borderRadius="full"
-              bg={preset.hex}
-              borderWidth="2px"
-              borderColor={isSelected ? 'banner.400' : 'whiteAlpha.300'}
-              boxShadow={isSelected ? '0 0 0 2px rgba(234, 179, 8, 0.35)' : 'none'}
-              title={preset.label}
-              aria-label={`${slot.label} ${preset.label}`}
-              aria-pressed={isSelected}
-              _hover={{ transform: 'scale(1.06)', borderColor: 'stone.50' }}
-              onClick={() => onChange(preset.hex)}
-            />
-          );
-        })}
-      </HStack>
-
-      <HStack gap={3} align="center" flexWrap="wrap">
-        <Box
-          as="label"
-          display="inline-flex"
-          alignItems="center"
-          gap={2}
-          fontSize="xs"
-          color="stone.200"
-          cursor="pointer"
-        >
-          <input
-            type="color"
-            aria-label={`Custom ${slot.label.toLowerCase()}`}
-            value={value}
-            style={{
-              width: '28px',
-              height: '28px',
-              padding: 0,
-              border: '1px solid rgba(255, 255, 255, 0.25)',
-              borderRadius: '6px',
-              background: 'transparent',
-              cursor: 'pointer',
-            }}
-            onChange={(event) => onChange(event.target.value)}
-          />
-          Custom
-        </Box>
-
-        <Button
-          size="xs"
-          minH="32px"
-          variant="outline"
-          borderColor="whiteAlpha.300"
-          color="stone.100"
-          disabled={isDefault}
-          onClick={onReset}
-        >
-          Reset {slot.label}
-        </Button>
-      </HStack>
-    </Stack>
-  );
-}
 
 /**
  * Character Viewer powered by ModelViewerPanel, ModelPreviewEngine, and three
@@ -340,17 +223,17 @@ export function CharacterViewerTool() {
 
   const extraViewportActions = (
     <Button
-      size="xs"
-      minH="36px"
-      px={2.5}
-      variant="outline"
+      aria-pressed={showSockets}
       bg={showSockets ? 'rgba(214, 158, 46, 0.28)' : 'rgba(18, 19, 21, 0.82)'}
       borderColor={showSockets ? 'banner.400' : 'whiteAlpha.300'}
-      color={showSockets ? 'banner.400' : 'stone.50'}
-      aria-pressed={showSockets}
+      color={showSockets ? '#f0c45c' : '#f7f4ec'}
+      minH="36px"
+      px={2.5}
+      size="xs"
+      variant="outline"
       onClick={() => setShowSockets((prev) => !prev)}
     >
-      <Crosshair size={14} aria-hidden="true" />
+      <Crosshair aria-hidden="true" size={14} />
       {showSockets ? 'Hide Sockets' : 'Show Sockets'}
     </Button>
   );
@@ -360,298 +243,171 @@ export function CharacterViewerTool() {
       {/* Combat Animation Tests */}
       <Stack gap={2}>
         <Text
+          color="var(--palisade-text-muted)"
           fontSize="xs"
           fontWeight="700"
           letterSpacing="0.12em"
           textTransform="uppercase"
-          color="stone.300"
         >
           Combat Tests
         </Text>
-        <Button
-          w="full"
-          size="sm"
-          bg="rgba(214, 158, 46, 0.2)"
-          borderWidth="1px"
-          borderColor="banner.400"
-          color="stone.50"
-          _hover={{ bg: 'rgba(214, 158, 46, 0.3)' }}
-          onClick={playPunchCombo}
-        >
-          <Swords size={15} aria-hidden="true" />
+        <PalisadeButton minH="38px" size="sm" variant="gold" w="full" onClick={playPunchCombo}>
+          <Swords aria-hidden="true" size={15} />
           Test Punch Combo (1 → 2)
-        </Button>
+        </PalisadeButton>
         <HStack gap={2}>
-          <Button
-            flex="1"
-            size="sm"
-            bg="rgba(160, 174, 192, 0.16)"
-            borderWidth="1px"
-            borderColor="whiteAlpha.300"
-            color="stone.50"
-            _hover={{ bg: 'rgba(160, 174, 192, 0.28)' }}
+          <PalisadeButton
+            flex="1.45"
+            fontSize="11px"
+            letterSpacing="0.02em"
+            minH="34px"
+            minW="0"
+            px={2.5}
+            size="xs"
+            variant="stone"
             onClick={playSwordCombo}
           >
-            <Sword size={15} aria-hidden="true" />
+            <Sword aria-hidden="true" size={13} />
             Test Sword Combo (1 → 2)
-          </Button>
-          <Button
-            flex="1"
-            size="sm"
-            bg="rgba(72, 187, 120, 0.16)"
-            borderWidth="1px"
-            borderColor="meadow.400"
-            color="stone.50"
-            _hover={{ bg: 'rgba(72, 187, 120, 0.28)' }}
+          </PalisadeButton>
+          <PalisadeButton
+            flex="0.95"
+            fontSize="11px"
+            letterSpacing="0.02em"
+            minH="34px"
+            minW="0"
+            px={2.5}
+            size="xs"
+            variant="stone"
             onClick={playBowShot}
           >
-            <Crosshair size={15} aria-hidden="true" />
+            <Crosshair aria-hidden="true" size={13} />
             Test Bow Shot
-          </Button>
-        </HStack>
-      </Stack>
-
-      {/* Hair & Facial Hair */}
-      <Stack gap={2.5}>
-        <Text
-          fontSize="xs"
-          fontWeight="700"
-          letterSpacing="0.12em"
-          textTransform="uppercase"
-          color="stone.300"
-        >
-          Hair Style
-        </Text>
-        <HStack gap={2} flexWrap="wrap">
-          <Button
-            size="xs"
-            minH="32px"
-            bg={preferences.hairAssetKey === null ? 'banner.500' : 'whiteAlpha.100'}
-            color={preferences.hairAssetKey === null ? 'stone.900' : 'stone.100'}
-            aria-pressed={preferences.hairAssetKey === null}
-            onClick={() => setSavedHairAssetKey(null)}
-          >
-            Bald
-          </Button>
-          {hairOptions.map((item) => {
-            const isSelected = preferences.hairAssetKey === item.key;
-            return (
-              <Button
-                key={item.key}
-                size="xs"
-                minH="32px"
-                bg={isSelected ? 'banner.500' : 'whiteAlpha.100'}
-                color={isSelected ? 'stone.900' : 'stone.100'}
-                aria-pressed={isSelected}
-                onClick={() => setSavedHairAssetKey(item.key)}
-              >
-                {item.label}
-              </Button>
-            );
-          })}
-        </HStack>
-
-        <Text
-          fontSize="xs"
-          fontWeight="700"
-          letterSpacing="0.12em"
-          textTransform="uppercase"
-          color="stone.300"
-          mt={1}
-        >
-          Facial Hair
-        </Text>
-        <HStack gap={2} flexWrap="wrap">
-          <Button
-            size="xs"
-            minH="32px"
-            bg={preferences.facialHairAssetKey === null ? 'banner.500' : 'whiteAlpha.100'}
-            color={preferences.facialHairAssetKey === null ? 'stone.900' : 'stone.100'}
-            aria-pressed={preferences.facialHairAssetKey === null}
-            onClick={() => setSavedFacialHairAssetKey(null)}
-          >
-            None
-          </Button>
-          {facialHairOptions.map((item) => {
-            const isSelected = preferences.facialHairAssetKey === item.key;
-            return (
-              <Button
-                key={item.key}
-                size="xs"
-                minH="32px"
-                bg={isSelected ? 'banner.500' : 'whiteAlpha.100'}
-                color={isSelected ? 'stone.900' : 'stone.100'}
-                aria-pressed={isSelected}
-                onClick={() => setSavedFacialHairAssetKey(item.key)}
-              >
-                {item.label}
-              </Button>
-            );
-          })}
+          </PalisadeButton>
         </HStack>
       </Stack>
 
       {/* Equipment & Socket Tester */}
       <Stack gap={2.5}>
-        <HStack justify="space-between" align="center" flexWrap="wrap" gap={2}>
+        <HStack align="center" flexWrap="wrap" gap={2} justify="space-between">
           <Text
+            color="var(--palisade-text-muted)"
             fontSize="xs"
             fontWeight="700"
             letterSpacing="0.12em"
             textTransform="uppercase"
-            color="stone.300"
           >
             Equipment & Socket Tester ({equippedCount}/{TEST_GEAR_SLOTS.length})
           </Text>
           <HStack gap={2}>
-            <Button
-              size="xs"
-              minH="28px"
-              bg="whiteAlpha.150"
-              color="stone.50"
-              onClick={equipFullGearSet}
-            >
+            <PalisadeButton minH="28px" size="xs" variant="stone" onClick={equipFullGearSet}>
               Equip Full Set
-            </Button>
-            <Button
-              size="xs"
-              minH="28px"
-              variant="outline"
-              borderColor="whiteAlpha.300"
-              color="stone.200"
+            </PalisadeButton>
+            <PalisadeButton
               disabled={equippedCount === 0}
+              minH="28px"
+              size="xs"
+              variant="stone"
               onClick={unequipAllGear}
             >
               Unequip All
-            </Button>
+            </PalisadeButton>
           </HStack>
         </HStack>
 
-        <HStack gap={2} flexWrap="wrap">
+        <HStack flexWrap="wrap" gap={2}>
           {TEST_GEAR_SLOTS.map(({ slot, label, defaultKey, note }) => {
             const isEquipped = equippedGear[slot] === defaultKey;
             const itemDef = getAssetDefinition(defaultKey);
             return (
-              <Button
+              <PalisadeButton
                 key={slot}
-                size="xs"
-                minH="32px"
-                title={note ? `${itemDef?.label ?? label} — ${note}` : itemDef?.label}
                 aria-pressed={isEquipped}
-                borderWidth="1px"
-                borderColor={isEquipped ? 'meadow.400' : 'whiteAlpha.200'}
-                bg={isEquipped ? 'rgba(72, 187, 120, 0.22)' : 'stone.900'}
-                color={isEquipped ? 'stone.50' : 'stone.200'}
+                minH="32px"
+                size="xs"
+                title={note ? `${itemDef?.label ?? label} — ${note}` : itemDef?.label}
+                variant={isEquipped ? 'emerald' : 'stone'}
                 onClick={() => toggleGearSlot(slot, defaultKey)}
               >
                 {label}
-              </Button>
+              </PalisadeButton>
             );
           })}
         </HStack>
 
         {totalSocketsCount > 0 && (
-          <HStack gap={2} align="center" flexWrap="wrap">
+          <HStack align="center" flexWrap="wrap" gap={2}>
             <Badge
-              variant="plain"
+              bg="var(--palisade-panel-recessed)"
+              borderColor="var(--palisade-panel-border)"
+              borderRadius="full"
+              borderWidth="1px"
+              color="var(--palisade-text)"
               fontSize="10px"
-              bg={
-                socketReport.length > 0 && foundSocketsCount === totalSocketsCount
-                  ? 'rgba(72, 187, 120, 0.18)'
-                  : 'rgba(255, 255, 255, 0.08)'
-              }
-              color="stone.100"
               px={2}
               py={0.5}
-              borderRadius="full"
+              variant="plain"
             >
               Sockets: {socketReport.length > 0 ? foundSocketsCount : totalSocketsCount}/
               {totalSocketsCount}
             </Badge>
-            <Text fontSize="11px" color="stone.400">
+            <Text color="var(--palisade-text-muted)" fontSize="11px">
               Legs replaces default subligaculum · Helm hides hair
             </Text>
           </HStack>
         )}
       </Stack>
 
-      {/* Material Colors (Skin, Subligaculum, Hair) */}
-      <Stack gap={4}>
-        {customizableSlots.map((slot) => {
-          const currentHex =
-            activeColors[slot.materialNames[0]] ?? slot.defaultColor;
-          const note =
-            slot.slotId === 'subligaculum' && hasLegsEquipped
-              ? 'Hidden by Legs'
-              : slot.slotId === 'hair'
-                ? 'Syncs Hair + Moustache'
-                : undefined;
-          return (
-            <MaterialSlotControl
-              key={slot.slotId}
-              slot={slot}
-              value={currentHex}
-              note={note}
-              onChange={(hex) => setSavedMaterialSlotColor(slot.materialNames, hex)}
-              onReset={() =>
-                setSavedMaterialSlotColor(slot.materialNames, slot.defaultColor)
-              }
-            />
-          );
-        })}
-
-        <HStack justify="space-between" align="center" flexWrap="wrap" gap={2}>
-          <Text fontSize="xs" color="stone.300">
-            Appearance preferences save automatically.
-          </Text>
-          <Button
-            size="xs"
-            minH="32px"
-            variant="outline"
-            borderColor="whiteAlpha.300"
-            color="stone.100"
-            disabled={!hasSavedOverrides}
-            onClick={resetSavedCharacterPreferences}
-          >
-            Reset Appearance
-          </Button>
-        </HStack>
-      </Stack>
+      {/* Shared Hair, Facial Hair & Material Color Controls */}
+      <CharacterAppearanceControls
+        activeColors={activeColors}
+        customizableSlots={customizableSlots}
+        facialHairAssetKey={preferences.facialHairAssetKey}
+        facialHairOptions={facialHairOptions}
+        hairAssetKey={preferences.hairAssetKey}
+        hairOptions={hairOptions}
+        hasLegsEquipped={hasLegsEquipped}
+        hasSavedOverrides={hasSavedOverrides}
+        onResetAppearance={resetSavedCharacterPreferences}
+        onSelectFacialHair={setSavedFacialHairAssetKey}
+        onSelectHair={setSavedHairAssetKey}
+        onSelectMaterialColor={setSavedMaterialSlotColor}
+      />
     </Stack>
   ) : undefined;
 
   return (
     <ModelViewerPanel
-      title="Character Viewer"
-      description="Inspect the base character rig, test the 2-hit punch combo, preview hair & gear sockets, and customize colors."
       assets={viewer.assets}
-      selectedAssetKey={viewer.selectedAssetKey}
-      status={viewer.status}
-      error={viewer.error}
       availableClips={viewer.availableClips}
-      selectedClip={viewer.selectedClip}
+      description="Inspect the base character rig, test the 2-hit punch combo, preview hair & gear sockets, and customize colors."
+      error={viewer.error}
+      extraControlsSlot={extraControlsSlot}
+      extraViewportActions={extraViewportActions}
+      isLooping={viewer.isLooping}
+      isPlaying={viewer.isPlaying}
       modelMetadata={viewer.modelMetadata}
+      selectedAssetKey={viewer.selectedAssetKey}
+      selectedClip={viewer.selectedClip}
+      status={viewer.status}
+      title="Character Viewer"
       viewport={
         <Box
           ref={containerRef}
-          role="img"
           aria-label="Character model 3D preview"
-          w="100%"
-          h="100%"
           css={{ touchAction: 'none' }}
+          h="100%"
+          role="img"
+          w="100%"
         />
       }
-      extraViewportActions={extraViewportActions}
-      extraControlsSlot={extraControlsSlot}
-      isPlaying={viewer.isPlaying}
-      isLooping={viewer.isLooping}
-      onSelectAsset={viewer.selectAsset}
-      onSelectClip={viewer.selectClip}
       onPlay={viewer.play}
-      onStop={viewer.stop}
-      onToggleLoop={viewer.toggleLoop}
       onResetCamera={viewer.resetCamera}
       onRetry={viewer.retry}
+      onSelectAsset={viewer.selectAsset}
+      onSelectClip={viewer.selectClip}
+      onStop={viewer.stop}
+      onToggleLoop={viewer.toggleLoop}
     />
   );
 }

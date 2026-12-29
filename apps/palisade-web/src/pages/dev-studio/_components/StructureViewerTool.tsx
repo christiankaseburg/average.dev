@@ -81,9 +81,9 @@ interface StructureDetailTileProps {
 function StructureDetailTile({ label, value }: StructureDetailTileProps) {
   return (
     <Box
-      bg="stone.900"
+      bg="var(--palisade-panel-recessed)"
       borderWidth="1px"
-      borderColor="whiteAlpha.200"
+      borderColor="var(--palisade-panel-border)"
       borderRadius="lg"
       px={3}
       py={2}
@@ -93,11 +93,11 @@ function StructureDetailTile({ label, value }: StructureDetailTileProps) {
         fontWeight="700"
         letterSpacing="0.1em"
         textTransform="uppercase"
-        color="stone.400"
+        color="var(--palisade-text-muted)"
       >
         {label}
       </Text>
-      <Text fontSize="xs" fontWeight="600" color="stone.100" mt={0.5}>
+      <Text fontSize="xs" fontWeight="600" color="var(--palisade-text)" mt={0.5}>
         {value}
       </Text>
     </Box>
@@ -150,7 +150,7 @@ export function StructureViewerTool() {
           fontWeight="700"
           letterSpacing="0.12em"
           textTransform="uppercase"
-          color="stone.300"
+          color="var(--palisade-text-muted)"
         >
           Scale Reference
         </Text>
@@ -162,9 +162,9 @@ export function StructureViewerTool() {
                 key={option.mode}
                 size="sm"
                 borderWidth="1px"
-                borderColor={isSelected ? 'banner.400' : 'whiteAlpha.200'}
-                bg={isSelected ? 'rgba(214, 158, 46, 0.22)' : 'whiteAlpha.100'}
-                color={isSelected ? 'banner.400' : 'stone.100'}
+                borderColor={isSelected ? 'var(--palisade-gold-top)' : 'var(--palisade-panel-border)'}
+                bg={isSelected ? 'rgba(214, 158, 46, 0.22)' : 'var(--palisade-row-bg)'}
+                color={isSelected ? 'var(--palisade-heading-accent)' : 'var(--palisade-text)'}
                 aria-pressed={isSelected}
                 onClick={() => viewer.selectScaleReferenceMode(option.mode)}
               >
@@ -173,7 +173,7 @@ export function StructureViewerTool() {
             );
           })}
         </HStack>
-        <Text fontSize="xs" color="stone.300">
+        <Text fontSize="xs" color="var(--palisade-text-muted)">
           Compare structures side by side with the 1.70m Hero, 1.90m Wood Fence, 1m grid
           footprint, labeled W/H/D calipers, and graduated height ruler.
         </Text>
@@ -186,7 +186,7 @@ export function StructureViewerTool() {
             fontWeight="700"
             letterSpacing="0.12em"
             textTransform="uppercase"
-            color="stone.300"
+            color="var(--palisade-text-muted)"
           >
             Wall Shape
           </Text>
@@ -198,9 +198,9 @@ export function StructureViewerTool() {
                   key={option.shape}
                   size="sm"
                   borderWidth="1px"
-                  borderColor={isSelected ? 'banner.400' : 'whiteAlpha.200'}
-                  bg={isSelected ? 'rgba(214, 158, 46, 0.22)' : 'whiteAlpha.100'}
-                  color={isSelected ? 'banner.400' : 'stone.100'}
+                  borderColor={isSelected ? 'var(--palisade-gold-top)' : 'var(--palisade-panel-border)'}
+                  bg={isSelected ? 'rgba(214, 158, 46, 0.22)' : 'var(--palisade-row-bg)'}
+                  color={isSelected ? 'var(--palisade-heading-accent)' : 'var(--palisade-text)'}
                   aria-pressed={isSelected}
                   onClick={() => viewer.selectWallShape(option.shape)}
                 >
@@ -209,7 +209,7 @@ export function StructureViewerTool() {
               );
             })}
           </HStack>
-          <Text fontSize="xs" color="stone.300">
+          <Text fontSize="xs" color="var(--palisade-text-muted)">
             Preview canonical auto-tiling wall variants used when adjacent segments connect.
           </Text>
         </Stack>
@@ -222,11 +222,11 @@ export function StructureViewerTool() {
             fontWeight="700"
             letterSpacing="0.12em"
             textTransform="uppercase"
-            color="stone.300"
+            color="var(--palisade-text-muted)"
           >
             Structure Details
           </Text>
-          <Text fontSize="sm" color="stone.200">
+          <Text fontSize="sm" color="var(--palisade-text-muted)">
             {def.description}
           </Text>
           <Box

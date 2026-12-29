@@ -6,6 +6,7 @@ import {
   EMPTY_PLAYER_INPUT,
   MAP_GAME_LIMITS,
   MAX_GAME_NAME_LENGTH,
+  PLAYER_BOX_CONFIG,
   PLAYER_COLLISION_RADIUS,
   PLAYER_HIT_HEIGHT,
   PLAYER_HIT_RADIUS,
@@ -61,6 +62,7 @@ import {
   type JoinGameOptions,
   type LobbyReadyPayload,
   type LobbyTargetPayload,
+  type LobbyUpdateSettingsPayload,
   type MapCollisionData,
   type MapDefinition,
   type ObjectInteractPayload,
@@ -102,6 +104,7 @@ const MIN_ATTACK_INTERVAL_MS = 40;
 const PING_INTERVAL_MS = 2000;
 const PING_STALL_TIMEOUT_MS = 3200;
 const KICK_CLOSE_CODE = 4001;
+const DISBAND_CLOSE_CODE = 4002;
 
 interface PendingStrike {
   attackerId: string;
@@ -218,6 +221,7 @@ export class PalisadeRoom extends Room<{
   private readonly pendingPlayerInputs = new Map<string, PlayerInputPayload[]>();
   private readonly lastAttackAtMs = new Map<string, number>();
   private readonly playerCombatStates = new Map<string, CombatSlowdownState>();
+  private readonly playerVerticalVelocities = new Map<string, number>();
   private readonly attackFacingLocks = new Map<string, { yaw: number; untilMs: number }>();
   private readonly latestAimByPlayer = new Map<string, { aimYaw: number; aimPitch: number }>();
   private readonly pendingStrikes: PendingStrike[] = [];
@@ -336,6 +340,7 @@ export class PalisadeRoom extends Room<{
     this.pendingPlayerInputs.delete(client.sessionId);
     this.lastAttackAtMs.delete(client.sessionId);
     this.playerCombatStates.delete(client.sessionId);
+    this.playerVerticalVelocities.delete(client.sessionId);
     this.attackFacingLocks.delete(client.sessionId);
     this.latestAimByPlayer.delete(client.sessionId);
     this.pingTrackers.delete(client.sessionId);
@@ -374,7 +379,9 @@ export class PalisadeRoom extends Room<{
     this.pendingPlayerInputs.clear();
     this.lastAttackAtMs.clear();
     this.playerCombatStates.clear();
+    this.playerVerticalVelocities.clear();
     this.attackFacingLocks.clear();
+    this.playerVerticalVelocities.clear();
     this.latestAimByPlayer.clear();
     this.pendingStrikes.length = 0;
     this.activeProjectiles = [];
@@ -412,6 +419,15 @@ export class PalisadeRoom extends Room<{
     });
     this.onMessage(CLIENT_COMMANDS.LOBBY_KICK, (client, payload: unknown) => {
       this.handleLobbyKick(client, payload);
+    });
+    this.onMessage(CLIENT_COMMANDS.LOBBY_UPDATE_SETTINGS, (client, payload: unknown) => {
+      this.handleLobbyUpdateSettings(client, payload);
+    });
+    this.onMessage(CLIENT_COMMANDS.LOBBY_DISBAND, (client) => {
+      this.handleLobbyDisband(client);
+    });
+    this.onMessage(CLIENT_COMMANDS.LOBBY_END_GAME, (client) => {
+      this.handleLobbyEndGame(client);
     });
     this.onMessage(CLIENT_COMMANDS.LOBBY_RESET_ROUND, (client) => {
       this.handleLobbyResetRound(client);
@@ -662,6 +678,149 @@ export class PalisadeRoom extends Room<{
     });
   }
 
+  private handleLobbyUpdateSettings(client: Client, payload: unknown): void {
+    if (
+      this.state.phase !== 'lobby' ||
+      client.sessionId !== this.state.hostSessionId ||
+      typeof payload !== 'object' ||
+      payload === null
+    ) {
+      return;
+    }
+
+    const record = payload as Partial<LobbyUpdateSettingsPayload>;
+    const nextMap =
+      typeof record.mapId === 'string'
+        ? (getMapDefinition(record.mapId) ?? this.activeMap)
+        : this.activeMap;
+
+    const requestedMode = isGameModeId(record.gameMode)
+      ? record.gameMode
+      : this.state.gameMode;
+    const resolvedMode = nextMap.supportedModes.includes(requestedMode)
+      ? requestedMode
+      : nextMap.defaultGameMode;
+
+    if (typeof record.gameName === 'string') {
+      this.state.gameName = sanitizeDisplayName(
+        record.gameName,
+        DEFAULT_GAME_NAME,
+        MAX_GAME_NAME_LENGTH
+      );
+    }
+
+    this.activeMap = nextMap;
+    this.maxClients = Math.min(MAP_GAME_LIMITS.hardMaxPlayers, nextMap.maxPlayers);
+    this.state.mapId = nextMap.id;
+    this.state.mapSize = nextMap.playableSize;
+    this.state.gameMode = resolvedMode;
+    this.state.waveNumber = 0;
+    this.state.wavePhase = 'idle';
+    this.state.waveTimerSeconds = 0;
+    this.state.enemiesRemaining = 0;
+    this.state.baseHp = 0;
+    this.state.baseMaxHp = 0;
+
+    this.modeHandler = createGameModeHandler(resolvedMode);
+    this.modeHandler.onRoomCreate(this.createModeContext());
+    this.rebuildMapCollision();
+
+    this.state.players.forEach((player) => {
+      const spawn = computeMapPlayerSpawnPosition(
+        this.activeMap,
+        player.joinOrder,
+        this.getPlayerSpawnMinRadius()
+      );
+      player.x = spawn.x;
+      player.y = spawn.y;
+      player.z = spawn.z;
+      player.vx = 0;
+      player.vz = 0;
+    });
+
+    void this.refreshMetadata();
+    const modeLabel = resolvedMode === 'survivor' ? 'Survivor' : 'Sandbox';
+    this.broadcastChatEntry({
+      kind: 'system',
+      text: `Match settings updated: ${nextMap.name} (${modeLabel}).`,
+    });
+  }
+
+  private handleLobbyDisband(client: Client): void {
+    if (
+      this.state.phase !== 'lobby' ||
+      client.sessionId !== this.state.hostSessionId
+    ) {
+      return;
+    }
+
+    const host = this.state.players.get(client.sessionId);
+    const disbandedByName = host?.name ?? 'Party Leader';
+    this.broadcastEvent(SERVER_EVENTS.LOBBY_DISBANDED, { disbandedByName });
+
+    const activeClients = [...(this.clients ?? [])];
+    for (const entry of activeClients) {
+      void entry.leave(DISBAND_CLOSE_CODE, 'Party disbanded by leader');
+    }
+    void this.disconnect();
+  }
+
+  private handleLobbyEndGame(client: Client): void {
+    if (
+      this.state.phase !== 'playing' ||
+      client.sessionId !== this.state.hostSessionId
+    ) {
+      return;
+    }
+
+    this.state.phase = 'lobby';
+    this.pendingStrikes.length = 0;
+    this.activeProjectiles = [];
+    this.state.projectiles.clear();
+    this.attackFacingLocks.clear();
+    this.state.npcs.clear();
+    this.state.structures.clear();
+    this.playerVerticalVelocities.clear();
+    this.structureCollidersDirty = true;
+
+    this.state.waveNumber = 0;
+    this.state.wavePhase = 'idle';
+    this.state.waveTimerSeconds = 0;
+    this.state.enemiesRemaining = 0;
+    this.state.baseHp = 0;
+    this.state.baseMaxHp = 0;
+
+    this.modeHandler.onRoomCreate(this.createModeContext());
+    this.rebuildMapCollision();
+
+    this.state.players.forEach((player, sessionId) => {
+      const spawn = computeMapPlayerSpawnPosition(
+        this.activeMap,
+        player.joinOrder,
+        this.getPlayerSpawnMinRadius()
+      );
+      player.x = spawn.x;
+      player.y = spawn.y;
+      player.z = spawn.z;
+      player.vx = 0;
+      player.vz = 0;
+      player.rotationY = 0;
+      player.hp = PLAYER_MAX_HP;
+      player.maxHp = PLAYER_MAX_HP;
+      player.alive = true;
+      player.ready = false;
+      player.action = 'idle';
+      const combatState = this.getOrCreateCombatState(sessionId, player.weaponStyle);
+      resetCombatSlowdownState(combatState);
+    });
+
+    void this.refreshMetadata();
+    this.broadcastChatEntry({
+      kind: 'system',
+      text: 'The party leader ended the match. Returned to game lobby.',
+    });
+  }
+
   private handleLobbyResetRound(client: Client): void {
     if (
       this.state.phase !== 'playing' ||
@@ -684,6 +843,7 @@ export class PalisadeRoom extends Room<{
     this.activeProjectiles = [];
     this.state.projectiles.clear();
     this.attackFacingLocks.clear();
+    this.playerVerticalVelocities.clear();
 
     this.state.players.forEach((player, sessionId) => {
       if (this.state.phase === 'playing' && !player.hasChosenBuild) {
@@ -1521,6 +1681,8 @@ export class PalisadeRoom extends Room<{
     if (!player.alive) {
       player.vx = 0;
       player.vz = 0;
+      player.y = PLAYER_BOX_CONFIG.yOffset;
+      this.playerVerticalVelocities.delete(sessionId);
       if (queue) {
         queue.length = 0;
       }
@@ -1541,10 +1703,21 @@ export class PalisadeRoom extends Room<{
       this.attackFacingLocks.delete(sessionId);
     }
 
+    const motion = {
+      x: player.x,
+      y: player.y,
+      z: player.z,
+      rotationY: player.rotationY,
+      vx: player.vx,
+      vz: player.vz,
+      verticalVelocity: this.playerVerticalVelocities.get(sessionId) ?? 0,
+      action: player.action,
+    };
+
     if (!queue || queue.length === 0) {
       const latest = this.latestPlayerInputs.get(sessionId) ?? EMPTY_PLAYER_INPUT;
       const moveSpeedMultiplier = stepCombatSlowdown(combatState, dtSeconds);
-      stepPlayerMovement(player, latest, dtSeconds, {
+      stepPlayerMovement(motion, latest, dtSeconds, {
         moveSpeedMultiplier,
         mapSize: this.activeMap.playableSize,
         structureColliders,
@@ -1552,9 +1725,14 @@ export class PalisadeRoom extends Room<{
         mapCircles: this.mapCollision.movementCircles,
         actorColliders,
       });
-      if (lockYaw !== undefined) {
-        player.rotationY = lockYaw;
-      }
+      player.x = motion.x;
+      player.y = motion.y;
+      player.z = motion.z;
+      player.vx = motion.vx;
+      player.vz = motion.vz;
+      player.action = motion.action;
+      player.rotationY = lockYaw !== undefined ? lockYaw : motion.rotationY;
+      this.playerVerticalVelocities.set(sessionId, motion.verticalVelocity);
       if (typeof latest.seq === 'number' && latest.seq > player.lastInputSeq) {
         player.lastInputSeq = latest.seq;
       }
@@ -1564,7 +1742,7 @@ export class PalisadeRoom extends Room<{
     const subDt = dtSeconds / queue.length;
     for (const input of queue) {
       const moveSpeedMultiplier = stepCombatSlowdown(combatState, subDt);
-      stepPlayerMovement(player, input, subDt, {
+      stepPlayerMovement(motion, input, subDt, {
         moveSpeedMultiplier,
         mapSize: this.activeMap.playableSize,
         structureColliders,
@@ -1573,13 +1751,21 @@ export class PalisadeRoom extends Room<{
         actorColliders,
       });
       if (lockYaw !== undefined) {
-        player.rotationY = lockYaw;
+        motion.rotationY = lockYaw;
       }
       if (typeof input.seq === 'number' && input.seq > player.lastInputSeq) {
         player.lastInputSeq = input.seq;
       }
-      this.latestPlayerInputs.set(sessionId, input);
+      this.latestPlayerInputs.set(sessionId, { ...input, jump: false });
     }
+    player.x = motion.x;
+    player.y = motion.y;
+    player.z = motion.z;
+    player.vx = motion.vx;
+    player.vz = motion.vz;
+    player.action = motion.action;
+    player.rotationY = motion.rotationY;
+    this.playerVerticalVelocities.set(sessionId, motion.verticalVelocity);
     queue.length = 0;
   }
 

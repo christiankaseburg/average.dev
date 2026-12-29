@@ -5,7 +5,7 @@ import { system } from '../../theme/system';
 import { CombatWeaponBar } from './CombatWeaponBar';
 
 describe('CombatWeaponBar', () => {
-  it('renders Unarmed, Sword, and Bow buttons and handles clicks and 1/2/3 hotkeys', () => {
+  it('renders Fist, Sword, and Bow slots and handles clicks and 1/2/3 hotkeys', () => {
     const onSelectStyle = vi.fn();
 
     render(
@@ -14,10 +14,11 @@ describe('CombatWeaponBar', () => {
       </ChakraProvider>
     );
 
-    expect(screen.getByRole('button', { name: 'Unarmed [1]' })).toHaveAttribute(
+    expect(screen.getByRole('button', { name: 'Fist [1]' })).toHaveAttribute(
       'aria-pressed',
       'true'
     );
+    expect(screen.getByText('Quick Select: [1] Fist · [2] Sword · [3] Bow')).toBeInTheDocument();
 
     fireEvent.click(screen.getByRole('button', { name: 'Sword [2]' }));
     expect(onSelectStyle).toHaveBeenCalledWith('sword');

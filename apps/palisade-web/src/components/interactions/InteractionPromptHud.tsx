@@ -30,13 +30,13 @@ export function InteractionPromptHud({
       minH="40px"
       px={3.5}
       borderRadius="full"
-      bg="rgba(18, 19, 21, 0.92)"
-      borderWidth="1px"
-      borderColor="banner.400"
-      color="stone.50"
-      boxShadow="0 10px 26px rgba(0, 0, 0, 0.5)"
+      bg="var(--palisade-hud-bg)"
+      borderWidth="1.5px"
+      borderColor="var(--palisade-gold-top)"
+      color="var(--palisade-text)"
+      boxShadow="0 10px 26px rgba(0, 0, 0, 0.45)"
       backdropFilter="blur(8px)"
-      _hover={{ bg: 'rgba(214, 158, 46, 0.22)' }}
+      _hover={{ bg: 'var(--palisade-row-hover)' }}
       aria-label={`${candidate.promptLabel} (${candidate.hotkey})`}
       onClick={onInteract}
     >

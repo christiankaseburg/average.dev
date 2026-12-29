@@ -1,6 +1,7 @@
 import type { PlaceStructuresPayload, RemoveStructurePayload } from '../building';
 import type { ChatSendPayload } from '../chat';
 import type { InteractableKind } from '../interactions';
+import type { GameModeId } from '../maps/types';
 import type { CharacterBuildType, PlayerInputPayload, WeaponStyle } from '../player';
 
 export interface PlayerAttackPayload {
@@ -28,6 +29,12 @@ export interface LobbyTargetPayload {
   targetSessionId: string;
 }
 
+export interface LobbyUpdateSettingsPayload {
+  mapId?: string;
+  gameMode?: GameModeId;
+  gameName?: string;
+}
+
 export interface PlayerPongPayload {
   seq: number;
 }
@@ -51,6 +58,9 @@ export const CLIENT_COMMANDS = {
   LOBBY_START: 'cmd:lobby:start',
   LOBBY_TRANSFER_LEADER: 'cmd:lobby:transfer_leader',
   LOBBY_KICK: 'cmd:lobby:kick',
+  LOBBY_UPDATE_SETTINGS: 'cmd:lobby:update_settings',
+  LOBBY_DISBAND: 'cmd:lobby:disband',
+  LOBBY_END_GAME: 'cmd:lobby:end_game',
   LOBBY_RESET_ROUND: 'cmd:lobby:reset_round',
   BUILD_PLACE: 'cmd:build:place',
   BUILD_REMOVE: 'cmd:build:remove',
@@ -72,6 +82,9 @@ export interface ClientCommandPayloads {
   [CLIENT_COMMANDS.LOBBY_START]: Record<string, never>;
   [CLIENT_COMMANDS.LOBBY_TRANSFER_LEADER]: LobbyTargetPayload;
   [CLIENT_COMMANDS.LOBBY_KICK]: LobbyTargetPayload;
+  [CLIENT_COMMANDS.LOBBY_UPDATE_SETTINGS]: LobbyUpdateSettingsPayload;
+  [CLIENT_COMMANDS.LOBBY_DISBAND]: Record<string, never>;
+  [CLIENT_COMMANDS.LOBBY_END_GAME]: Record<string, never>;
   [CLIENT_COMMANDS.LOBBY_RESET_ROUND]: Record<string, never>;
   [CLIENT_COMMANDS.BUILD_PLACE]: PlaceStructuresPayload;
   [CLIENT_COMMANDS.BUILD_REMOVE]: RemoveStructurePayload;

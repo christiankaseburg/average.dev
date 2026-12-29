@@ -22,13 +22,17 @@ export interface UseAttackInputOptions {
 }
 
 const CLICK_DRAG_THRESHOLD_PX = 6;
+const TOUCH_PINCH_GRACE_MS = 45;
 
 /**
  * Reusable combat trigger shared by Playground and multiplayer Game rooms.
  * - Gates every attack via engine.tryTriggerLocalAttack so spam-clicking NEVER
  *   fires faster than the animation cadence.
- * - Supports holding down left-click in 3/4 and pointer-locked OTS views to
- *   loop smoothly through attacks/combos aimed at the live cursor/crosshair.
+ * - Desktop: hold left-click in 3/4 and pointer-locked OTS views to loop attacks
+ *   aimed at the live cursor/crosshair.
+ * - Mobile touch: 1-finger tap or press-and-hold on the canvas aims and attacks
+ *   continuously at the finger's ground coordinate (with a 45ms grace window so
+ *   2-finger pinch/orbit cancels without firing a stray shot).
  */
 export function useAttackInput({
   engine,
@@ -57,6 +61,18 @@ export function useAttackInput({
     let lastClientY: number | undefined;
     let freeOrbitDownPos: { x: number; y: number } | null = null;
     let rafId: number | null = null;
+    let touchPointerId: number | null = null;
+    let touchGraceTimer: number | null = null;
+    let touchAttackStarted = false;
+    let touchInterruptedByMulti = false;
+    const activeTouchIds = new Set<number>();
+
+    const clearTouchGrace = (): void => {
+      if (touchGraceTimer !== null) {
+        window.clearTimeout(touchGraceTimer);
+        touchGraceTimer = null;
+      }
+    };
 
     const attemptAttack = (clientX?: number, clientY?: number): void => {
       const activeStyle = weaponStyleRef.current;
@@ -78,6 +94,7 @@ export function useAttackInput({
     };
 
     const stopHoldLoop = (): void => {
+      clearTouchGrace();
       isHeld = false;
       freeOrbitDownPos = null;
       if (rafId !== null) {
@@ -100,8 +117,51 @@ export function useAttackInput({
       rafId = window.requestAnimationFrame(runHoldLoop);
     };
 
+    const onWindowTouchDown = (event: PointerEvent): void => {
+      if (event.pointerType !== 'touch') {
+        return;
+      }
+      activeTouchIds.add(event.pointerId);
+      if (activeTouchIds.size >= 2) {
+        touchInterruptedByMulti = true;
+        stopHoldLoop();
+      }
+    };
+
     const onPointerDown = (event: PointerEvent): void => {
-      if (event.button !== 0 || event.target !== canvas) {
+      if (event.target !== canvas) {
+        return;
+      }
+
+      if (event.pointerType === 'touch') {
+        activeTouchIds.add(event.pointerId);
+        if (activeTouchIds.size >= 2) {
+          touchInterruptedByMulti = true;
+          stopHoldLoop();
+          return;
+        }
+        touchPointerId = event.pointerId;
+        touchAttackStarted = false;
+        touchInterruptedByMulti = false;
+        lastClientX = event.clientX;
+        lastClientY = event.clientY;
+        clearTouchGrace();
+        touchGraceTimer = window.setTimeout(() => {
+          touchGraceTimer = null;
+          if (touchInterruptedByMulti || activeTouchIds.size !== 1 || touchPointerId === null) {
+            return;
+          }
+          touchAttackStarted = true;
+          isHeld = true;
+          attemptAttack(lastClientX, lastClientY);
+          if (rafId === null) {
+            rafId = window.requestAnimationFrame(runHoldLoop);
+          }
+        }, TOUCH_PINCH_GRACE_MS);
+        return;
+      }
+
+      if (event.button !== 0) {
         return;
       }
 
@@ -136,6 +196,14 @@ export function useAttackInput({
     };
 
     const onPointerMove = (event: PointerEvent): void => {
+      if (event.pointerType === 'touch') {
+        if (event.pointerId !== touchPointerId) {
+          return;
+        }
+        lastClientX = event.clientX;
+        lastClientY = event.clientY;
+        return;
+      }
       if (!isHeld) {
         return;
       }
@@ -144,6 +212,25 @@ export function useAttackInput({
     };
 
     const onPointerUp = (event: PointerEvent): void => {
+      if (event.pointerType === 'touch') {
+        activeTouchIds.delete(event.pointerId);
+        if (event.pointerId === touchPointerId) {
+          const wasQuickTap = !touchAttackStarted && !touchInterruptedByMulti;
+          const cx = event.clientX;
+          const cy = event.clientY;
+          touchPointerId = null;
+          touchAttackStarted = false;
+          stopHoldLoop();
+          if (wasQuickTap && activeTouchIds.size === 0) {
+            attemptAttack(cx, cy);
+          }
+        }
+        if (activeTouchIds.size === 0) {
+          touchInterruptedByMulti = false;
+        }
+        return;
+      }
+
       if (event.button !== 0) {
         return;
       }
@@ -162,8 +249,15 @@ export function useAttackInput({
       stopHoldLoop();
     };
 
-    const onBlur = (): void => stopHoldLoop();
+    const onBlur = (): void => {
+      activeTouchIds.clear();
+      touchPointerId = null;
+      touchAttackStarted = false;
+      touchInterruptedByMulti = false;
+      stopHoldLoop();
+    };
 
+    window.addEventListener('pointerdown', onWindowTouchDown, { capture: true });
     canvas.addEventListener('pointerdown', onPointerDown);
     window.addEventListener('pointermove', onPointerMove);
     window.addEventListener('pointerup', onPointerUp);
@@ -171,6 +265,8 @@ export function useAttackInput({
     window.addEventListener('blur', onBlur);
     return () => {
       stopHoldLoop();
+      activeTouchIds.clear();
+      window.removeEventListener('pointerdown', onWindowTouchDown, { capture: true });
       canvas.removeEventListener('pointerdown', onPointerDown);
       window.removeEventListener('pointermove', onPointerMove);
       window.removeEventListener('pointerup', onPointerUp);

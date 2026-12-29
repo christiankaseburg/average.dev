@@ -38,6 +38,7 @@ interface PlayerCharacterEntry {
   modelInstance: InstantiatedModelAsset;
   equipmentController: CharacterEquipmentController;
   animationController: ModelAnimationController;
+  ringMesh: THREE.Mesh | null;
   ringMaterial: THREE.MeshBasicMaterial | null;
   currentX: number;
   currentY: number;
@@ -477,6 +478,7 @@ export class PlayerCharacterLayer implements SceneLayer {
     instance.root.position.set(0, -PLAYER_BOX_CONFIG.yOffset, 0);
     group.add(instance.root);
 
+    let ringMesh: THREE.Mesh | null = null;
     let ringMaterial: THREE.MeshBasicMaterial | null = null;
     if (this.sharedRingGeometry) {
       ringMaterial = new THREE.MeshBasicMaterial({
@@ -488,8 +490,9 @@ export class PlayerCharacterLayer implements SceneLayer {
       const ring = new THREE.Mesh(this.sharedRingGeometry, ringMaterial);
       ring.name = `PlayerRing_${player.sessionId}`;
       ring.rotation.x = -Math.PI / 2;
-      ring.position.y = -PLAYER_BOX_CONFIG.yOffset + 0.02;
+      ring.position.y = -player.y + 0.02;
       group.add(ring);
+      ringMesh = ring;
     }
 
     const equipmentController = new CharacterEquipmentController(
@@ -515,6 +518,7 @@ export class PlayerCharacterLayer implements SceneLayer {
       modelInstance: instance,
       equipmentController,
       animationController,
+      ringMesh,
       ringMaterial,
       currentX: player.x,
       currentY: player.y,
@@ -578,6 +582,13 @@ export class PlayerCharacterLayer implements SceneLayer {
 
     entry.group.position.set(entry.currentX, entry.currentY, entry.currentZ);
     entry.group.rotation.y = entry.currentRotationY;
+    if (entry.ringMesh) {
+      // Keep the ground locator ring anchored on the terrain while the hero jumps.
+      entry.ringMesh.position.y = -entry.currentY + 0.02;
+      const airHeight = Math.max(0, entry.currentY - PLAYER_BOX_CONFIG.yOffset);
+      const ringScale = Math.max(0.68, 1 - airHeight * 0.22);
+      entry.ringMesh.scale.set(ringScale, ringScale, 1);
+    }
 
     const nextOverridesSig = serializeModelOverrides(overrides);
     if (nextOverridesSig !== entry.overridesSignature) {
@@ -602,6 +613,8 @@ export class PlayerCharacterLayer implements SceneLayer {
     }
 
     const downedTarget = nextAction === 'downed' ? 1 : 0;
+    const isAirborne =
+      nextAction !== 'downed' && entry.currentY > PLAYER_BOX_CONFIG.yOffset + 0.05;
     if (entry.downedBlend !== downedTarget) {
       const blendAlpha = dtSeconds > 0 ? Math.min(1, dtSeconds * 8) : 1;
       entry.downedBlend += (downedTarget - entry.downedBlend) * blendAlpha;
@@ -611,6 +624,11 @@ export class PlayerCharacterLayer implements SceneLayer {
       entry.modelInstance.root.rotation.x = -entry.downedBlend * (Math.PI / 2 - 0.08);
       entry.modelInstance.root.position.y =
         -PLAYER_BOX_CONFIG.yOffset + entry.downedBlend * 0.16;
+    } else if (nextAction !== 'downed') {
+      const airPitch = isAirborne
+        ? Math.min(0.14, (entry.currentY - PLAYER_BOX_CONFIG.yOffset) * 0.12)
+        : 0;
+      entry.modelInstance.root.rotation.x = airPitch;
     }
 
     if (nextAction === 'downed') {

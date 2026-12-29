@@ -1,4 +1,5 @@
 import {
+  PLAYER_JUMP_CONFIG,
   SIM_RATE_HZ,
   UV_MAP_CONFIG,
   createCombatSlowdownState,
@@ -26,6 +27,7 @@ export interface PredictedLocalState {
   rotationY: number;
   vx: number;
   vz: number;
+  verticalVelocity: number;
   action: PlayerAction;
 }
 
@@ -84,6 +86,7 @@ export class LocalPlayerPredictor {
     this.state.z = z;
     this.state.vx = 0;
     this.state.vz = 0;
+    this.state.verticalVelocity = 0;
     this.state.action = 'idle';
     this.pendingInputs = [];
     this.lastRecordedInputMs = null;
@@ -109,6 +112,7 @@ export class LocalPlayerPredictor {
       rotationY: player.rotationY ?? 0,
       vx: player.vx ?? 0,
       vz: player.vz ?? 0,
+      verticalVelocity: 0,
       action: player.action ?? 'idle',
     };
     this.pendingInputs = [];
@@ -174,6 +178,8 @@ export class LocalPlayerPredictor {
     if (!alive && this.state) {
       this.state.vx = 0;
       this.state.vz = 0;
+      this.state.y = PLAYER_JUMP_CONFIG.baseY;
+      this.state.verticalVelocity = 0;
       this.state.action = 'downed';
       this.attackAimYaw = null;
       this.attackAimTimerSeconds = 0;
@@ -283,7 +289,15 @@ export class LocalPlayerPredictor {
     const errZ = replayed.z - this.state.z;
     const errorDist = Math.hypot(errX, errZ);
 
-    this.state.y = serverPlayer.y;
+    const isLocallyGrounded =
+      this.state.y <= PLAYER_JUMP_CONFIG.baseY + 0.01 &&
+      this.state.verticalVelocity <= 0;
+    if (isLocallyGrounded || Math.abs(serverPlayer.y - this.state.y) > 0.85) {
+      this.state.y = serverPlayer.y;
+      if (this.state.y <= PLAYER_JUMP_CONFIG.baseY + 0.001) {
+        this.state.verticalVelocity = 0;
+      }
+    }
 
     if (errorDist >= SNAP_ERROR_THRESHOLD) {
       this.state.x = replayed.x;

@@ -119,7 +119,12 @@ export class MinimapRenderer {
   private cachedMapId = '';
   private cachedSize = 0;
 
-  render(canvas: HTMLCanvasElement, snapshot: MinimapSnapshot, pixelSize: number): void {
+  render(
+    canvas: HTMLCanvasElement,
+    snapshot: MinimapSnapshot,
+    pixelSize: number,
+    options?: { circularMask?: boolean }
+  ): void {
     const ctx = canvas.getContext?.('2d') ?? null;
     if (!ctx) {
       return;
@@ -134,6 +139,14 @@ export class MinimapRenderer {
     this.ensureStaticCache(snapshot.mapId, snapshot.mapSize, size);
 
     ctx.clearRect(0, 0, size, size);
+    const useCircle = Boolean(options?.circularMask);
+    if (useCircle) {
+      ctx.save();
+      ctx.beginPath();
+      ctx.arc(size / 2, size / 2, size / 2, 0, Math.PI * 2);
+      ctx.closePath();
+      ctx.clip?.();
+    }
     if (this.staticCanvas) {
       ctx.drawImage(this.staticCanvas, 0, 0, size, size);
     }
@@ -260,7 +273,10 @@ export class MinimapRenderer {
     ctx.font = 'bold 10px ui-sans-serif, system-ui, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'top';
-    ctx.fillText('N', size / 2, 4);
+    ctx.fillText('N', size / 2, useCircle ? 6 : 4);
+    if (useCircle) {
+      ctx.restore();
+    }
   }
 
   invalidate(): void {

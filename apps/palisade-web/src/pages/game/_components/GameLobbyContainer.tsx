@@ -1,7 +1,9 @@
+import { useNavigate } from 'react-router-dom';
 import { GameLobbyView } from './GameLobbyView';
 import { useGameLobby } from './useGameLobby';
 
 export function GameLobbyContainer() {
+  const navigate = useNavigate();
   const lobby = useGameLobby();
 
   return (
@@ -14,9 +16,23 @@ export function GameLobbyContainer() {
       joinInput={lobby.state.joinInput}
       games={lobby.state.games}
       serverStatus={lobby.state.serverStatus}
+      activeTab={lobby.activeTab}
+      searchQuery={lobby.searchQuery}
+      mapFilter={lobby.mapFilter}
+      modeFilter={lobby.modeFilter}
+      page={lobby.page}
+      isJoinCodeOpen={lobby.isJoinCodeOpen}
       isLoadingGames={lobby.state.isLoadingGames}
       isCreating={lobby.state.isCreating}
       error={lobby.state.error}
+      onBackToMenu={() => navigate('/')}
+      onTabChange={lobby.setActiveTab}
+      onSearchChange={lobby.handleSearchChange}
+      onMapFilterChange={lobby.handleMapFilterChange}
+      onModeFilterChange={lobby.handleModeFilterChange}
+      onPageChange={lobby.setPage}
+      onOpenJoinCode={() => lobby.setIsJoinCodeOpen(true)}
+      onCloseJoinCode={() => lobby.setIsJoinCodeOpen(false)}
       onPlayerNameChange={lobby.handlePlayerNameChange}
       onGameNameChange={lobby.handleGameNameChange}
       onMapChange={lobby.handleMapChange}

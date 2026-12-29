@@ -283,4 +283,92 @@ describe('CameraRig and camera modes', () => {
     container.removeEventListener('pointerdown', onPointerDownCapture, { capture: true });
     rig.dispose();
   });
+
+  it('orbits with middle-mouse drag (suppressing autoscroll), ignores 1-finger touch orbit, and zooms/orbits on 2-finger touch', () => {
+    const camera = createCamera();
+    const domElement = document.createElement('canvas');
+    const rig = new CameraRig({
+      context: { camera, domElement },
+      enableControls: true,
+      initialTarget: { x: 0, y: 0.5, z: 0, rotationY: 0 },
+    });
+
+    const startYaw = rig.getCameraYaw();
+    const midMouseDown = new MouseEvent('mousedown', { button: 1, cancelable: true });
+    domElement.dispatchEvent(midMouseDown);
+    expect(midMouseDown.defaultPrevented).toBe(true);
+
+    const midPointerDown = new PointerEvent('pointerdown', {
+      pointerId: 5,
+      pointerType: 'mouse',
+      button: 1,
+      clientX: 200,
+      clientY: 200,
+      cancelable: true,
+    });
+    domElement.dispatchEvent(midPointerDown);
+    expect(midPointerDown.defaultPrevented).toBe(true);
+    window.dispatchEvent(
+      new PointerEvent('pointermove', {
+        pointerId: 5,
+        pointerType: 'mouse',
+        clientX: 300,
+        clientY: 200,
+      })
+    );
+    window.dispatchEvent(
+      new PointerEvent('pointerup', { pointerId: 5, pointerType: 'mouse', button: 1 })
+    );
+    rig.update(0.05, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    expect(rig.getCameraYaw()).not.toBeCloseTo(startYaw, 3);
+
+    // Let middle-mouse orbit damping settle before asserting 1-finger touch does not orbit
+    for (let i = 0; i < 40; i += 1) {
+      rig.update(0.05, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    }
+    const yawAfterMiddle = rig.getCameraYaw();
+    // 1-finger touch must NOT orbit (reserved for tap/hold attack)
+    domElement.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 10,
+        pointerType: 'touch',
+        clientX: 100,
+        clientY: 100,
+      })
+    );
+    window.dispatchEvent(
+      new PointerEvent('pointermove', {
+        pointerId: 10,
+        pointerType: 'touch',
+        clientX: 240,
+        clientY: 140,
+      })
+    );
+    rig.update(0.05, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    expect(rig.getCameraYaw()).toBeCloseTo(yawAfterMiddle, 3);
+
+    // Adding a 2nd finger enables pinch-zoom and midpoint orbit
+    const camDistBefore = camera.position.length();
+    domElement.dispatchEvent(
+      new PointerEvent('pointerdown', {
+        pointerId: 11,
+        pointerType: 'touch',
+        clientX: 340,
+        clientY: 140,
+      })
+    );
+    window.dispatchEvent(
+      new PointerEvent('pointermove', {
+        pointerId: 11,
+        pointerType: 'touch',
+        clientX: 460,
+        clientY: 140,
+      })
+    );
+    rig.update(0.05, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    expect(rig.getCameraYaw()).not.toBeCloseTo(yawAfterMiddle, 3);
+    expect(camera.position.length()).toBeLessThan(camDistBefore);
+
+    rig.dispose();
+  });
 });

@@ -1,6 +1,7 @@
 import { Box } from '@chakra-ui/react';
 import { useEffect, useRef } from 'react';
 import { usePalisadeViewport } from '../../context/PalisadeViewportContext';
+import { useUserSettings } from '../../preferences/userSettingsStore';
 import { PalisadeEngine } from '../../engine/core/PalisadeEngine';
 import type { MovementKeyState } from '../../engine/input/KeyboardMovementInput';
 import { BuildPreviewLayer } from '../../engine/layers/BuildPreviewLayer';
@@ -33,11 +34,15 @@ export function PalisadeCanvas({
   movementInputProvider,
 }: PalisadeCanvasProps) {
   const controller = usePalisadeViewport();
+  const userSettings = useUserSettings();
   const containerRef = useRef<HTMLDivElement | null>(null);
+  const engineRef = useRef<PalisadeEngine | null>(null);
   const controllerRef = useRef(controller);
+  const settingsRef = useRef(userSettings);
   const environmentOptionsRef = useRef(environmentOptions);
   const movementInputProviderRef = useRef(movementInputProvider);
   controllerRef.current = controller;
+  settingsRef.current = userSettings;
   environmentOptionsRef.current = environmentOptions;
   movementInputProviderRef.current = movementInputProvider;
 
@@ -74,14 +79,33 @@ export function PalisadeCanvas({
       movementInputProvider: () => movementInputProviderRef.current?.() ?? null,
     });
 
+    engineRef.current = engine;
+    engine.applyGraphicsSettings({
+      graphicsQuality: settingsRef.current.graphicsQuality,
+      resolutionScale: settingsRef.current.resolutionScale,
+      shadowsEnabled: settingsRef.current.shadowsEnabled,
+    });
     activeController.attachEngine(engine);
     engine.start();
 
     return () => {
+      engineRef.current = null;
       activeController.attachEngine(null);
       engine.dispose();
     };
   }, []);
+
+  useEffect(() => {
+    engineRef.current?.applyGraphicsSettings({
+      graphicsQuality: userSettings.graphicsQuality,
+      resolutionScale: userSettings.resolutionScale,
+      shadowsEnabled: userSettings.shadowsEnabled,
+    });
+  }, [
+    userSettings.graphicsQuality,
+    userSettings.resolutionScale,
+    userSettings.shadowsEnabled,
+  ]);
 
   return (
     <Box

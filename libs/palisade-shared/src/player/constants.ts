@@ -11,6 +11,12 @@ export const PLAYER_MOVEMENT_CONFIG = {
   halfExtent: PLAYER_BOX_CONFIG.width / 2,
 } as const;
 
+export const PLAYER_JUMP_CONFIG = {
+  baseY: PLAYER_BOX_CONFIG.yOffset,
+  jumpVelocity: 6.4,
+  gravity: 18,
+} as const;
+
 /**
  * Distinct medieval heraldic palette used for player boxes
  * in both multiplayer games and the Developer Studio Playground.

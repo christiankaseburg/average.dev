@@ -1,9 +1,4 @@
-:root {
-  color-scheme: dark;
-  --font-display: 'Cinzel', Georgia, serif;
-  --font-body: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
-  --target-size: 44px;
-}
+@use './styles/palisadeTheme.scss';
 
 *,
 *::before,
@@ -18,8 +13,8 @@ body,
   padding: 0;
   min-block-size: 100dvh;
   font-family: var(--font-body);
-  background-color: #121315;
-  color: #f4efe6;
+  background-color: var(--palisade-bg);
+  color: var(--palisade-text);
 }
 
 body {

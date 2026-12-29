@@ -1008,4 +1008,124 @@ describe('PalisadeRoom', () => {
       expect.objectContaining({ reason: 'structure_limit' })
     );
   });
+
+  it('allows only the party leader to update map and mode settings during lobby phase', () => {
+    const { room, sendMessage, joinClient, setMetadataSpy } = createTestableRoom();
+    room.onCreate({ gameName: 'Test Keep', mapId: 'greek_wilderness', gameMode: 'survivor' });
+    const host = createMockClient('host-1');
+    const guest = createMockClient('guest-2');
+    joinClient(host, { playerName: 'Host' });
+    joinClient(guest, { playerName: 'Guest' });
+
+    // Non-leader attempt is ignored
+    sendMessage(CLIENT_COMMANDS.LOBBY_UPDATE_SETTINGS, guest, {
+      mapId: 'uv_playground',
+      gameMode: 'sandbox',
+    });
+    expect(room.state.mapId).toBe('greek_wilderness');
+    expect(room.state.gameMode).toBe('survivor');
+
+    // Leader switches to uv_playground requesting unsupported survivor mode -> clamped to sandbox
+    setMetadataSpy.mockClear();
+    sendMessage(CLIENT_COMMANDS.LOBBY_UPDATE_SETTINGS, host, {
+      mapId: 'uv_playground',
+      gameMode: 'survivor',
+      gameName: 'Sandbox Lab',
+    });
+    expect(room.state.mapId).toBe('uv_playground');
+    expect(room.state.gameMode).toBe('sandbox');
+    expect(room.state.gameName).toBe('Sandbox Lab');
+    expect(room.state.mapSize).toBe(32);
+    expect(setMetadataSpy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        mapId: 'uv_playground',
+        gameMode: 'sandbox',
+        gameName: 'Sandbox Lab',
+      })
+    );
+
+    // Leader switches back to greek_wilderness with survivor mode
+    sendMessage(CLIENT_COMMANDS.LOBBY_UPDATE_SETTINGS, host, {
+      mapId: 'greek_wilderness',
+      gameMode: 'survivor',
+    });
+    expect(room.state.mapId).toBe('greek_wilderness');
+    expect(room.state.gameMode).toBe('survivor');
+    expect(room.state.mapSize).toBe(80);
+  });
+
+  it('allows only the party leader to disband the lobby and disconnects all clients', () => {
+    const { room, sendMessage, joinClient, broadcastSpy, disconnectSpy } = createTestableRoom();
+    room.onCreate({ gameName: 'Test Keep' });
+    const host = createMockClient('host-1');
+    const guest = createMockClient('guest-2');
+    joinClient(host, { playerName: 'Leader' });
+    joinClient(guest, { playerName: 'Ally' });
+
+    sendMessage(CLIENT_COMMANDS.LOBBY_DISBAND, guest, {});
+    expect(disconnectSpy).not.toHaveBeenCalled();
+
+    sendMessage(CLIENT_COMMANDS.LOBBY_DISBAND, host, {});
+    expect(broadcastSpy).toHaveBeenCalledWith(SERVER_EVENTS.LOBBY_DISBANDED, {
+      disbandedByName: 'Leader',
+    });
+    expect(host.leave).toHaveBeenCalledWith(4002, 'Party disbanded by leader');
+    expect(guest.leave).toHaveBeenCalledWith(4002, 'Party disbanded by leader');
+    expect(disconnectSpy).toHaveBeenCalledTimes(1);
+  });
+
+  it('allows only the party leader to end an active match and returns all players to lobby', () => {
+    const { room, sendMessage, joinClient, tick } = createTestableRoom();
+    room.onCreate({
+      gameName: 'Wave Keep',
+      mapId: 'greek_wilderness',
+      gameMode: 'survivor',
+    });
+    const host = createMockClient('host-1');
+    const guest = createMockClient('guest-2');
+    joinClient(host, { playerName: 'Leader' });
+    joinClient(guest, { playerName: 'Ally' });
+
+    sendMessage(CLIENT_COMMANDS.LOBBY_READY, host, { buildType: 'regular', ready: true });
+    sendMessage(CLIENT_COMMANDS.LOBBY_READY, guest, { buildType: 'mage', ready: true });
+    sendMessage(CLIENT_COMMANDS.LOBBY_START, host, {});
+    expect(room.state.phase).toBe('playing');
+    expect(room.state.wavePhase).toBe('prep');
+    expect(room.state.structures.size).toBeGreaterThan(0);
+
+    // Non-host cannot end the match
+    sendMessage(CLIENT_COMMANDS.LOBBY_END_GAME, guest, {});
+    expect(room.state.phase).toBe('playing');
+
+    // Simulate a jump while playing
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, host, {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      jump: true,
+      cameraYaw: 0,
+      seq: 1,
+    });
+    tick(50);
+    expect(room.state.players.get('host-1')!.y).toBeGreaterThan(0.5);
+
+    // Land cleanly
+    for (let i = 0; i < 20; i += 1) {
+      tick(50);
+    }
+    expect(room.state.players.get('host-1')!.y).toBeCloseTo(0.5, 4);
+
+    // Host ends the match -> returns everyone to lobby
+    sendMessage(CLIENT_COMMANDS.LOBBY_END_GAME, host, {});
+    expect(room.state.phase).toBe('lobby');
+    expect(room.state.wavePhase).toBe('idle');
+    expect(room.state.waveNumber).toBe(0);
+    expect(room.state.structures.size).toBe(0);
+    expect(room.state.npcs.size).toBe(0);
+    expect(room.state.players.get('host-1')!.ready).toBe(false);
+    expect(room.state.players.get('guest-2')!.ready).toBe(false);
+    expect(room.state.players.get('host-1')!.alive).toBe(true);
+    expect(room.state.players.get('guest-2')!.alive).toBe(true);
+  });
 });

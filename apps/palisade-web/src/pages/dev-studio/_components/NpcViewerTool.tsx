@@ -14,9 +14,9 @@ interface DetailTileProps {
 function DetailTile({ label, value }: DetailTileProps) {
   return (
     <Box
-      bg="stone.900"
+      bg="var(--palisade-panel-recessed)"
       borderWidth="1px"
-      borderColor="whiteAlpha.200"
+      borderColor="var(--palisade-panel-border)"
       borderRadius="lg"
       px={3}
       py={2}
@@ -26,11 +26,11 @@ function DetailTile({ label, value }: DetailTileProps) {
         fontWeight="700"
         letterSpacing="0.1em"
         textTransform="uppercase"
-        color="stone.400"
+        color="var(--palisade-text-muted)"
       >
         {label}
       </Text>
-      <Text fontSize="xs" fontWeight="600" color="stone.100" mt={0.5}>
+      <Text fontSize="xs" fontWeight="600" color="var(--palisade-text)" mt={0.5}>
         {value}
       </Text>
     </Box>
@@ -77,7 +77,7 @@ export function NpcViewerTool() {
           fontWeight="700"
           letterSpacing="0.12em"
           textTransform="uppercase"
-          color="stone.300"
+          color="var(--palisade-text-muted)"
         >
           Scale Reference
         </Text>
@@ -89,9 +89,9 @@ export function NpcViewerTool() {
                 key={option.mode}
                 size="sm"
                 borderWidth="1px"
-                borderColor={isSelected ? 'banner.400' : 'whiteAlpha.200'}
-                bg={isSelected ? 'rgba(214, 158, 46, 0.22)' : 'whiteAlpha.100'}
-                color={isSelected ? 'banner.400' : 'stone.100'}
+                borderColor={isSelected ? 'var(--palisade-gold-top)' : 'var(--palisade-panel-border)'}
+                bg={isSelected ? 'rgba(214, 158, 46, 0.22)' : 'var(--palisade-row-bg)'}
+                color={isSelected ? 'var(--palisade-heading-accent)' : 'var(--palisade-text)'}
                 aria-pressed={isSelected}
                 onClick={() => viewer.selectScaleReferenceMode(option.mode)}
               >
@@ -117,20 +117,20 @@ export function NpcViewerTool() {
               fontWeight="700"
               letterSpacing="0.1em"
               textTransform="uppercase"
-              color="#fdba74"
+              color="var(--palisade-heading-accent)"
             >
               Boss Shader VFX
             </Text>
             <Badge
               bg="rgba(255, 90, 31, 0.22)"
-              color="#fed7aa"
+              color="var(--palisade-text)"
               borderRadius="full"
               fontSize="2xs"
             >
               {spec.shaderEffectId}
             </Badge>
           </HStack>
-          <Text fontSize="xs" color="stone.200">
+          <Text fontSize="xs" color="var(--palisade-text)">
             {spec.label} · {spec.radiusMeters.toFixed(1)}m AoE · {spec.damage} dmg ·{' '}
             {spec.windupSeconds.toFixed(2)}s windup
           </Text>
@@ -154,11 +154,11 @@ export function NpcViewerTool() {
             fontWeight="700"
             letterSpacing="0.12em"
             textTransform="uppercase"
-            color="stone.300"
+            color="var(--palisade-text-muted)"
           >
             NPC Archetype Stats
           </Text>
-          <Text fontSize="sm" color="stone.200">
+          <Text fontSize="sm" color="var(--palisade-text-muted)">
             {arch.description}
           </Text>
           <Box

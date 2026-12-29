@@ -3,6 +3,7 @@ export interface MovementKeyState {
   backward: boolean;
   left: boolean;
   right: boolean;
+  jump?: boolean;
 }
 
 const EMPTY_KEYS: MovementKeyState = {
@@ -10,6 +11,7 @@ const EMPTY_KEYS: MovementKeyState = {
   backward: false,
   left: false,
   right: false,
+  jump: false,
 };
 
 const KEY_MAP: Readonly<Record<string, keyof MovementKeyState>> = {
@@ -17,6 +19,7 @@ const KEY_MAP: Readonly<Record<string, keyof MovementKeyState>> = {
   KeyS: 'backward',
   KeyA: 'left',
   KeyD: 'right',
+  Space: 'jump',
 };
 
 function isEditableTarget(target: EventTarget | null): boolean {
@@ -44,7 +47,13 @@ export class KeyboardMovementInput {
     }
 
     const onKeyDown = (event: KeyboardEvent): void => {
-      if (event.repeat || isEditableTarget(event.target)) {
+      if (isEditableTarget(event.target)) {
+        return;
+      }
+      if (event.code === 'Space') {
+        event.preventDefault();
+      }
+      if (event.repeat) {
         return;
       }
       const action = KEY_MAP[event.code];
@@ -88,7 +97,13 @@ export class KeyboardMovementInput {
   }
 
   hasActiveMovement(): boolean {
-    return this.state.forward || this.state.backward || this.state.left || this.state.right;
+    return (
+      this.state.forward ||
+      this.state.backward ||
+      this.state.left ||
+      this.state.right ||
+      Boolean(this.state.jump)
+    );
   }
 
   subscribe(listener: (state: MovementKeyState) => void): () => void {

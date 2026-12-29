@@ -7,6 +7,12 @@ export interface PlayerInputPayload {
   backward: boolean;
   left: boolean;
   right: boolean;
+  /** Optional normalized analog strafe axis (-1 left .. +1 right) for touch controls. */
+  moveX?: number;
+  /** Optional normalized analog forward axis (-1 backward .. +1 forward) for touch controls. */
+  moveZ?: number;
+  /** Optional jump trigger flag (Spacebar or mobile Jump button). */
+  jump?: boolean;
   cameraYaw: number;
   // [CAMERA_VIEW: third-person]
   aimRotationY?: number;

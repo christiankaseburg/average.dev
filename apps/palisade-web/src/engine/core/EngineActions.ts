@@ -53,6 +53,7 @@ export type EngineAction =
   | { type: 'build/structureSelected'; structureId: string | null }
   | { type: 'build/structureHovered'; structureId: string | null }
   | { type: 'build/inputModeChanged'; active: boolean }
+  | { type: 'ui/inputSuspendedSet'; suspended: boolean }
   | { type: 'debug/optionsUpdated'; showBuildGrid?: boolean; showCollisionDebug?: boolean }
   | { type: 'camera/modeSet'; mode: CameraModeId }
   | { type: 'camera/reset' }

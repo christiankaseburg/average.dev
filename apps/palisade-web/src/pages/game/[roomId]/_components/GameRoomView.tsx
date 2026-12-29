@@ -1,24 +1,24 @@
 import {
-  Badge,
   Box,
-  Button,
   Flex,
   Heading,
   HStack,
-  Spinner,
   Stack,
   Text,
 } from '@chakra-ui/react';
-import { Check, Copy, LogOut } from 'lucide-react';
 import type { ReactNode } from 'react';
 import {
   PLAYER_BUILDABLE_STRUCTURES,
   type ChatMessageEventPayload,
+  type ConnectionQuality,
   type StructureDefinition,
 } from '@average.dev/palisade-shared';
 import type { AssetPreloadSnapshot } from '../../../../assets/AssetTypes';
 import { ChatBox, type ChatFilter } from '../../../../components/chat/ChatBox';
 import { ViewportHud } from '../../../../components/scene/ViewportHud';
+import type { UsePerformanceDebugResult } from '../../../../components/scene/usePerformanceDebug';
+import { PalisadeSplashScreen } from '../../../../components/splash/PalisadeSplashScreen';
+import { PalisadeBackdrop, PalisadeButton, PalisadePanel } from '../../../../components/ui';
 import type {
   CameraModeCapabilities,
   CameraModeId,
@@ -42,7 +42,10 @@ export interface GameRoomViewProps {
   mapSize?: number;
   gameMode?: 'survivor' | 'sandbox';
   debugPingMs?: number | null;
-  shareUrl: string;
+  connectionQuality?: ConnectionQuality;
+  isTouchLayout?: boolean;
+  isPauseOpen?: boolean;
+  perfDebug?: UsePerformanceDebugResult;
   players: RenderPlayerCharacter[];
   placedCount?: number;
   buildCatalog?: readonly StructureDefinition[];
@@ -56,7 +59,6 @@ export interface GameRoomViewProps {
   error: string;
   buildNotice?: string;
   preload?: AssetPreloadSnapshot;
-  copied: boolean;
   cameraMode: CameraModeId;
   cameraCapabilities: CameraModeCapabilities;
   isPointerLocked?: boolean;
@@ -76,23 +78,21 @@ export interface GameRoomViewProps {
   onToggleChat?: () => void;
   onChangeChatFilter?: (filter: ChatFilter) => void;
   onSendChatMessage?: (text: string) => void;
+  onOpenPauseMenu?: () => void;
   onChangeCameraMode: (mode: CameraModeId) => void;
-  onCopyShareLink: () => void;
-  onLeaveGame: () => void;
   onResetCamera: () => void;
   onBackToLobby: () => void;
 }
 
 export function GameRoomView({
-  status,
   roomId,
   gameName,
-  mapName,
-  mapSize,
-  gameMode,
+  status,
   debugPingMs = null,
-  shareUrl,
-  players,
+  connectionQuality = 'good',
+  isTouchLayout = false,
+  isPauseOpen = false,
+  perfDebug,
   placedCount = 0,
   buildCatalog = PLAYER_BUILDABLE_STRUCTURES,
   selectedStructureId = null,
@@ -105,7 +105,6 @@ export function GameRoomView({
   error,
   buildNotice = '',
   preload = DEFAULT_READY_PRELOAD,
-  copied,
   cameraMode,
   cameraCapabilities,
   isPointerLocked = false,
@@ -125,217 +124,90 @@ export function GameRoomView({
   onToggleChat = () => undefined,
   onChangeChatFilter,
   onSendChatMessage,
+  onOpenPauseMenu,
   onChangeCameraMode,
-  onCopyShareLink,
-  onLeaveGame,
   onResetCamera,
   onBackToLobby,
 }: GameRoomViewProps) {
   if (status === 'error') {
     return (
-      <Flex w="100%" h="100%" align="center" justify="center" p={6}>
-        <Stack
-          maxW="md"
-          w="full"
-          gap={4}
-          p={6}
-          borderRadius="2xl"
-          bg="rgba(29, 31, 34, 0.94)"
-          borderWidth="1px"
-          borderColor="#e53e3e"
-          textAlign="center"
-        >
-          <Heading as="h1" size="lg" color="stone.50">
-            Could Not Join Game
-          </Heading>
-          <Text fontSize="sm" color="stone.200">
-            {error}
-          </Text>
-          <Button bg="banner.500" color="stone.900" onClick={onBackToLobby}>
-            Back to Game Lobby
-          </Button>
-        </Stack>
-      </Flex>
+      <PalisadeBackdrop showSideFlames={true} scrimOpacity={0.3}>
+        <Flex w="100%" minH="100dvh" align="center" justify="center" p={6}>
+          <PalisadePanel
+            variant="stone"
+            title="Could Not Join Game"
+            maxW="md"
+            w="full"
+            p={6}
+            textAlign="center"
+          >
+            <Stack gap={4} align="center">
+              <Heading as="h1" size="lg" color="var(--palisade-heading)" srOnly>
+                Could Not Join Game
+              </Heading>
+              <Text fontSize="sm" color="var(--palisade-text)">
+                {error}
+              </Text>
+              <PalisadeButton variant="gold" onClick={onBackToLobby}>
+                Back to Game Lobby
+              </PalisadeButton>
+            </Stack>
+          </PalisadePanel>
+        </Flex>
+      </PalisadeBackdrop>
     );
   }
 
   if (preload.status === 'error') {
     return (
-      <Flex w="100%" h="100%" align="center" justify="center" p={6}>
-        <Stack
-          maxW="md"
-          w="full"
-          gap={4}
-          p={6}
-          borderRadius="2xl"
-          bg="rgba(29, 31, 34, 0.94)"
-          borderWidth="1px"
-          borderColor="#e53e3e"
-          textAlign="center"
-        >
-          <Heading as="h1" size="lg" color="stone.50">
-            Failed to Load Assets
-          </Heading>
-          <Text fontSize="sm" color="stone.200">
-            {preload.error || 'Unable to load required 3D game models.'}
-          </Text>
-          <HStack justify="center" gap={3} flexWrap="wrap">
-            {onRetryPreload && (
-              <Button bg="meadow.500" color="white" onClick={onRetryPreload}>
-                Retry Asset Load
-              </Button>
-            )}
-            <Button bg="banner.500" color="stone.900" onClick={onBackToLobby}>
-              Back to Game Lobby
-            </Button>
-          </HStack>
-        </Stack>
-      </Flex>
+      <PalisadeBackdrop showSideFlames={true} scrimOpacity={0.3}>
+        <Flex w="100%" minH="100dvh" align="center" justify="center" p={6}>
+          <PalisadePanel
+            variant="stone"
+            title="Failed to Load Assets"
+            maxW="md"
+            w="full"
+            p={6}
+            textAlign="center"
+          >
+            <Stack gap={4} align="center">
+              <Heading as="h1" size="lg" color="var(--palisade-heading)" srOnly>
+                Failed to Load Assets
+              </Heading>
+              <Text fontSize="sm" color="var(--palisade-text)">
+                {preload.error || 'Unable to load required 3D game models.'}
+              </Text>
+              <HStack justify="center" gap={3} flexWrap="wrap">
+                {onRetryPreload && (
+                  <PalisadeButton variant="emerald" onClick={onRetryPreload}>
+                    Retry Asset Load
+                  </PalisadeButton>
+                )}
+                <PalisadeButton variant="gold" onClick={onBackToLobby}>
+                  Back to Game Lobby
+                </PalisadeButton>
+              </HStack>
+            </Stack>
+          </PalisadePanel>
+        </Flex>
+      </PalisadeBackdrop>
     );
   }
 
   if (status === 'connecting' || preload.status !== 'ready') {
     const assetStatusText =
       preload.totalCount > 0
-        ? `Loading ${preload.currentAssetLabel || '3D models'} (${preload.loadedCount}/${preload.totalCount})... ${preload.progressPercent}%`
-        : 'Preparing 3D game assets...';
+        ? `Loading ${preload.currentAssetLabel || '3D models'} (${preload.loadedCount}/${preload.totalCount})...`
+        : status === 'connecting'
+          ? `Joining game ${roomId}...`
+          : `Entering ${gameName}`;
     return (
-      <Flex w="100%" h="100%" align="center" justify="center" p={6}>
-        <Stack
-          maxW="md"
-          w="full"
-          align="center"
-          gap={4}
-          p={6}
-          borderRadius="2xl"
-          bg="rgba(29, 31, 34, 0.92)"
-          borderWidth="1px"
-          borderColor="whiteAlpha.200"
-          textAlign="center"
-        >
-          <Spinner size="xl" color="banner.400" />
-          <Stack gap={1}>
-            <Heading as="h1" size="md" color="stone.50">
-              {status === 'connecting'
-                ? `Joining game ${roomId}...`
-                : `Entering ${gameName}`}
-            </Heading>
-            <Text fontSize="sm" color="stone.200">
-              {assetStatusText}
-            </Text>
-          </Stack>
-          <Box
-            role="progressbar"
-            aria-label="Game asset loading progress"
-            aria-valuenow={preload.progressPercent}
-            aria-valuemin={0}
-            aria-valuemax={100}
-            w="full"
-            h="10px"
-            borderRadius="full"
-            bg="whiteAlpha.200"
-            overflow="hidden"
-          >
-            <Box
-              h="full"
-              w={`${preload.progressPercent}%`}
-              bg="banner.400"
-              transition="width 180ms ease"
-            />
-          </Box>
-        </Stack>
-      </Flex>
+      <PalisadeSplashScreen
+        statusText={assetStatusText}
+        progressPercent={preload.progressPercent}
+      />
     );
   }
-
-  const roomInfoCard = (
-    <Stack
-      pointerEvents="auto"
-      gap={1.5}
-      p={3}
-      borderRadius="xl"
-      bg="rgba(18, 19, 21, 0.88)"
-      borderWidth="1px"
-      borderColor="whiteAlpha.200"
-      backdropFilter="blur(10px)"
-      maxW="min(92vw, 360px)"
-    >
-      <HStack gap={2} flexWrap="wrap">
-        <Text fontFamily="heading" fontWeight="700" color="banner.400" fontSize="sm">
-          {gameName}
-        </Text>
-        <Badge bg="meadow.500" color="white" px={2} py={0.5} borderRadius="full">
-          {players.length} online
-        </Badge>
-      </HStack>
-      <Text fontSize="xs" color="stone.200">
-        Room: <code>{roomId}</code>
-        {mapName ? ` · ${mapName}${mapSize ? ` (${mapSize}m)` : ''}` : ''}
-        {gameMode ? ` · ${gameMode === 'survivor' ? 'Survivor' : 'Sandbox'}` : ''}
-      </Text>
-      <Text fontSize="xs" color="stone.300" title={shareUrl} truncate>
-        {shareUrl}
-      </Text>
-    </Stack>
-  );
-
-  const roomActions = (
-    <>
-      <Button
-        size="sm"
-        bg={copied ? 'meadow.500' : 'banner.500'}
-        color={copied ? 'white' : 'stone.900'}
-        onClick={onCopyShareLink}
-      >
-        {copied ? (
-          <Check size={15} aria-hidden="true" />
-        ) : (
-          <Copy size={15} aria-hidden="true" />
-        )}
-        {copied ? 'Link Copied' : 'Copy Link'}
-      </Button>
-      <Button
-        size="sm"
-        bg="#c53030"
-        color="white"
-        _hover={{ bg: '#9b2c2c' }}
-        onClick={onLeaveGame}
-      >
-        <LogOut size={15} aria-hidden="true" />
-        Leave
-      </Button>
-    </>
-  );
-
-  const rosterPill = (
-    <HStack
-      pointerEvents="auto"
-      gap={2}
-      flexWrap="wrap"
-      justify="center"
-      px={3}
-      py={2}
-      borderRadius="full"
-      bg="rgba(18, 19, 21, 0.84)"
-      borderWidth="1px"
-      borderColor="whiteAlpha.200"
-      backdropFilter="blur(8px)"
-    >
-      {players.map((player) => (
-        <HStack key={player.sessionId} gap={1.5}>
-          <Box w="10px" h="10px" borderRadius="sm" bg={player.color} />
-          <Text
-            fontSize="xs"
-            color="stone.100"
-            fontWeight={player.isLocal ? '700' : '400'}
-          >
-            {player.name}
-            {player.isLocal ? ' (You)' : ''}
-          </Text>
-        </HStack>
-      ))}
-    </HStack>
-  );
 
   return (
     <Box position="relative" w="100%" h="100%">
@@ -365,39 +237,43 @@ export function GameRoomView({
         </Box>
       )}
       <ViewportHud
-        cameraMode={cameraMode}
-        cameraCapabilities={cameraCapabilities}
         buildCatalog={buildCatalog}
-        placedCount={placedCount}
         buildRotationDeg={buildRotationDeg}
+        cameraCapabilities={cameraCapabilities}
+        cameraMode={cameraMode}
+        canDeleteSelectedStructure={canDeleteSelectedStructure}
+        connectionQuality={connectionQuality}
+        debugPingMs={debugPingMs}
+        healthBarSlot={healthBarSlot}
+        isBuildMode={isBuildMode}
+        isPointerLocked={isPointerLocked}
+        isTouchLayout={isTouchLayout}
+        perfDebug={perfDebug}
+        placedCount={placedCount}
         selectedBlueprintId={selectedStructureId}
         selectedPlacedStructureId={selectedPlacedStructureId}
-        topLeftSlot={roomInfoCard}
+        showDevToolbar={false}
         topCenterSlot={topCenterSlot}
-        topRightExtraSlot={roomActions}
-        healthBarSlot={healthBarSlot}
         weaponBarSlot={weaponBarSlot}
-        bottomExtraSlot={rosterPill}
-        debugPingMs={debugPingMs}
-        isPointerLocked={isPointerLocked}
-        isBuildMode={isBuildMode}
-        canDeleteSelectedStructure={canDeleteSelectedStructure}
         onChangeCameraMode={onChangeCameraMode}
-        onResetCamera={onResetCamera}
-        onToggleBuildMode={onToggleBuildMode}
-        onSelectBlueprint={onSelectStructure}
-        onRotateBuild={onRotateBuild}
         onDeleteSelectedStructure={onDeleteSelectedStructure}
+        onOpenPauseMenu={onOpenPauseMenu}
+        onResetCamera={onResetCamera}
+        onRotateBuild={onRotateBuild}
+        onSelectBlueprint={onSelectStructure}
+        onToggleBuildMode={onToggleBuildMode}
       />
       <ChatBox
-        messages={chatMessages}
-        localPlayerName={localPlayerName}
         activeFilter={chatFilter}
-        unreadCount={unreadChatCount}
         isOpen={isChatOpen}
-        onToggleOpen={onToggleChat}
+        isPauseOpen={isPauseOpen}
+        isTouchLayout={isTouchLayout}
+        localPlayerName={localPlayerName}
+        messages={chatMessages}
+        unreadCount={unreadChatCount}
         onChangeFilter={onChangeChatFilter}
         onSendMessage={onSendChatMessage}
+        onToggleOpen={onToggleChat}
       />
       {overlaySlot}
     </Box>

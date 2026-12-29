@@ -20,7 +20,7 @@ const capabilitiesNoCrosshair: CameraModeCapabilities = {
 };
 
 describe('ViewportHud', () => {
-  it('renders capability-driven hint, camera actions, and BuildPalette without crosshair when disabled', () => {
+  it('renders capability-driven hint, camera actions, and BuildPalette in Studio toolbar mode', () => {
     const onChangeCameraMode = vi.fn();
     const onResetCamera = vi.fn();
     const onToggleBuildMode = vi.fn();
@@ -40,6 +40,7 @@ describe('ViewportHud', () => {
           bottomExtraSlot={<div>Bottom Slot</div>}
           isPointerLocked={false}
           isBuildMode={false}
+          showDevToolbar={true}
           onChangeCameraMode={onChangeCameraMode}
           onResetCamera={onResetCamera}
           onToggleBuildMode={onToggleBuildMode}
@@ -63,6 +64,54 @@ describe('ViewportHud', () => {
     expect(onToggleBuildMode).toHaveBeenCalledTimes(1);
   });
 
+  it('renders clean game HUD layout without dev toolbar when showDevToolbar is false', () => {
+    const onOpenPauseMenu = vi.fn();
+    const onResetCamera = vi.fn();
+    const onToggleBuildMode = vi.fn();
+
+    render(
+      <ChakraProvider value={system}>
+        <ViewportHud
+          cameraMode="three-quarter"
+          cameraCapabilities={capabilitiesNoCrosshair}
+          buildCatalog={CORE_STRUCTURES}
+          placedCount={0}
+          buildRotationDeg={0}
+          selectedBlueprintId={null}
+          selectedPlacedStructureId={null}
+          healthBarSlot={<div>Health Crest</div>}
+          weaponBarSlot={<div>Weapon Tray</div>}
+          debugPingMs={24}
+          connectionQuality="good"
+          showDevToolbar={false}
+          isPointerLocked={false}
+          isBuildMode={false}
+          onOpenPauseMenu={onOpenPauseMenu}
+          onChangeCameraMode={vi.fn()}
+          onResetCamera={onResetCamera}
+          onToggleBuildMode={onToggleBuildMode}
+          onSelectBlueprint={vi.fn()}
+          onRotateBuild={vi.fn()}
+        />
+      </ChakraProvider>
+    );
+
+    expect(screen.getByText('Health Crest')).toBeInTheDocument();
+    expect(screen.getByText('Weapon Tray')).toBeInTheDocument();
+    expect(screen.getByText('24 ms')).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: '3rd Person' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Build [B]' })).not.toBeInTheDocument();
+
+    fireEvent.click(screen.getByText('Press [B] to open Build Interface'));
+    expect(onToggleBuildMode).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open game menu' }));
+    expect(onOpenPauseMenu).toHaveBeenCalledTimes(1);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reset camera' }));
+    expect(onResetCamera).toHaveBeenCalledTimes(1);
+  });
+
   it('shows crosshair and prefixed locked hint when cameraCapabilities.showCrosshair is true', () => {
     const { container } = render(
       <ChakraProvider value={system}>
@@ -77,6 +126,7 @@ describe('ViewportHud', () => {
           controlsHintPrefix="Playground"
           isPointerLocked={true}
           isBuildMode={false}
+          showDevToolbar={true}
           onChangeCameraMode={vi.fn()}
           onResetCamera={vi.fn()}
           onToggleBuildMode={vi.fn()}

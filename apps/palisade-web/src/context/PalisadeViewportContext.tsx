@@ -21,6 +21,7 @@ import type {
 } from '../engine/core/EngineActions';
 import type { PalisadeEngine } from '../engine/core/PalisadeEngine';
 import type { WorldRenderState } from '../engine/core/SceneLayer';
+import { getUserSettings } from '../preferences/userSettingsStore';
 
 function getFallbackCapabilities(mode: CameraModeId): CameraModeCapabilities {
   switch (mode) {
@@ -62,7 +63,8 @@ export interface PalisadeViewportController {
 export function usePalisadeViewportController(
   options: UsePalisadeViewportControllerOptions = {}
 ): PalisadeViewportController {
-  const initialCameraMode = options.initialCameraMode ?? 'three-quarter';
+  const initialCameraMode =
+    options.initialCameraMode ?? getUserSettings().defaultCameraMode;
   const initialSimulationMode = options.localSimulationMode ?? 'none';
 
   const [engine, setEngine] = useState<PalisadeEngine | null>(null);

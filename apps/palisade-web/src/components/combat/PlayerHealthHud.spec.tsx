@@ -9,14 +9,24 @@ function renderHud(ui: React.ReactElement) {
 }
 
 describe('PlayerHealthHud', () => {
-  it('renders current HP and build badge', () => {
-    renderHud(<PlayerHealthHud hp={72} maxHp={100} buildType="mage" alive />);
-    expect(screen.getByText('72 / 100 HP')).toBeTruthy();
-    expect(screen.getByText('Mage')).toBeTruthy();
+  it('renders formatted HP bar and player name', () => {
+    renderHud(
+      <PlayerHealthHud
+        hp={72}
+        maxHp={100}
+        buildType="mage"
+        playerName="Alex_The_Great"
+        alive
+      />
+    );
+    expect(screen.getByText('HP: 72 / 100')).toBeTruthy();
+    expect(screen.getByText('Alex_The_Great')).toBeTruthy();
+    expect(screen.getByTitle('Mage')).toBeTruthy();
   });
 
-  it('shows DOWNED label when not alive', () => {
+  it('shows DOWNED label when not alive and falls back to build label when playerName is omitted', () => {
     renderHud(<PlayerHealthHud hp={0} maxHp={100} buildType="regular" alive={false} />);
     expect(screen.getByText('DOWNED')).toBeTruthy();
+    expect(screen.getByText('Regular')).toBeTruthy();
   });
 });

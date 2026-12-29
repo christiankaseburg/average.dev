@@ -29,6 +29,8 @@ import {
   type ConnectionQuality,
   type GameModeId,
   type LobbyKickedEventPayload,
+  type LobbyDisbandedEventPayload,
+  type LobbyUpdateSettingsPayload,
   type NpcAction,
   type NpcAttackEventPayload,
   type NpcCombatSnapshot,
@@ -364,10 +366,12 @@ function extractStructures(room: Room): StructureSnapshot[] {
   return structures;
 }
 
-function buildRosterSignature(
+export function buildRosterSignature(
   gameName: string,
   phase: RoomPhase,
   hostSessionId: string,
+  mapId: string,
+  gameMode: GameModeId,
   players: PlayerBoxSnapshot[]
 ): string {
   const playerPart = players
@@ -376,7 +380,7 @@ function buildRosterSignature(
         `${p.sessionId}:${p.name}:${p.color}:${p.buildType}:${p.ready ? '1' : '0'}:${p.hasChosenBuild ? '1' : '0'}:${p.hp}:${p.alive ? '1' : '0'}:${p.weaponStyle ?? 'unarmed'}:${p.selectedProjectileId}:${p.connectionQuality}:${Math.round(p.pingMs / 10)}`
     )
     .join('|');
-  return `${gameName}::${phase}::${hostSessionId}::${playerPart}`;
+  return `${gameName}::${phase}::${hostSessionId}::${mapId}::${gameMode}::${playerPart}`;
 }
 
 function extractPlayers(room: Room): {
@@ -690,6 +694,14 @@ function roomReducer(state: GameRoomState, action: GameRoomAction): GameRoomStat
   }
 }
 
+function isEditableTarget(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) {
+    return false;
+  }
+  const tag = target.tagName;
+  return tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT' || target.isContentEditable;
+}
+
 export function useGameRoom(roomId: string) {
   const navigate = useNavigate();
   const {
@@ -709,7 +721,13 @@ export function useGameRoom(roomId: string) {
   const [localProjectileId, setLocalProjectileId] = useState<string>(
     getDefaultProjectileIdForStyle('bow')
   );
+  const [isPauseOpen, setIsPauseOpen] = useState(false);
   const movementInputRef = useRef<KeyboardMovementInput | null>(null);
+  const touchMoveRef = useRef<{ moveX: number; moveZ: number }>({ moveX: 0, moveZ: 0 });
+  const jumpQueuedRef = useRef(false);
+  const touchJumpPendingRef = useRef(false);
+  const sendMovementInputRef = useRef<((keys: MovementKeyState) => void) | null>(null);
+  const isPauseOpenRef = useRef(false);
   const rosterSignatureRef = useRef('');
   const structuresSignatureRef = useRef('');
   const resourcesSignatureRef = useRef('');
@@ -752,6 +770,7 @@ export function useGameRoom(roomId: string) {
     copied: false,
   });
   isChatOpenRef.current = state.isChatOpen;
+  isPauseOpenRef.current = isPauseOpen;
 
   const activeMap = useMemo(
     () => getMapDefinition(state.mapId) ?? getDefaultGameMapDefinition(),
@@ -893,7 +912,14 @@ export function useGameRoom(roomId: string) {
         dispatch({ type: 'STRUCTURES_SYNCED', payload: structures });
       }
 
-      const nextSignature = buildRosterSignature(gameName, phase, hostSessionId, lobbyPlayers);
+      const nextSignature = buildRosterSignature(
+        gameName,
+        phase,
+        hostSessionId,
+        mapId,
+        gameMode,
+        lobbyPlayers
+      );
       if (forceRosterSync || nextSignature !== rosterSignatureRef.current) {
         rosterSignatureRef.current = nextSignature;
         const localSnap = lobbyPlayers.find((p) => p.sessionId === room.sessionId);
@@ -1081,6 +1107,20 @@ export function useGameRoom(roomId: string) {
           kickedMessageRef.current = msg;
         });
 
+        room.onMessage(SERVER_EVENTS.LOBBY_DISBANDED, (rawPayload: unknown) => {
+          if (cancelled) {
+            return;
+          }
+          const record =
+            typeof rawPayload === 'object' && rawPayload !== null
+              ? (rawPayload as Partial<LobbyDisbandedEventPayload>)
+              : {};
+          const msg = record.disbandedByName
+            ? `The lobby was disbanded by ${record.disbandedByName}.`
+            : 'The lobby was disbanded by the party leader.';
+          kickedMessageRef.current = msg;
+        });
+
         room.onError((_code: number, message?: string) => {
           if (cancelled || intentionalLeaveRef.current) {
             return;
@@ -1097,10 +1137,12 @@ export function useGameRoom(roomId: string) {
           }
           setActiveRoomRef(null);
           setActiveRoom(null);
-          if (code === 4001 || kickedMessageRef.current) {
+          if (code === 4001 || code === 4002 || kickedMessageRef.current) {
             const kickedMessage =
               kickedMessageRef.current ??
-              'You were kicked from the lobby by the party leader.';
+              (code === 4002
+                ? 'The lobby was disbanded by the party leader.'
+                : 'You were kicked from the lobby by the party leader.');
             kickedMessageRef.current = null;
             navigate('/game', { state: { kickedMessage } });
             return;
@@ -1158,11 +1200,21 @@ export function useGameRoom(roomId: string) {
     let lastSentAttackAimYaw: number | null = null;
 
     const sendMovementInput = (keys: MovementKeyState): void => {
+      if (isPauseOpenRef.current) {
+        return;
+      }
       const engine = viewportEngineRef.current;
       const movementContext = engine?.getCameraMovementContext();
       const cameraYaw = movementContext?.cameraYaw ?? 0;
       const aimRotationY = movementContext?.facingYawOverride;
-      const isMoving = keys.forward || keys.backward || keys.left || keys.right;
+      const jump = Boolean(keys.jump || jumpQueuedRef.current);
+      jumpQueuedRef.current = false;
+      const isMoving =
+        keys.forward ||
+        keys.backward ||
+        keys.left ||
+        keys.right ||
+        Math.hypot(touchMoveRef.current.moveX, touchMoveRef.current.moveZ) > 0.05;
       const isAttacking = Boolean(engine?.isLocalAttacking?.());
       const liveAim = isAttacking ? engine?.computeCurrentAim?.() : null;
       inputSeqRef.current += 1;
@@ -1176,6 +1228,10 @@ export function useGameRoom(roomId: string) {
         backward: keys.backward,
         left: keys.left,
         right: keys.right,
+        ...(jump ? { jump: true } : {}),
+        ...(Math.hypot(touchMoveRef.current.moveX, touchMoveRef.current.moveZ) > 0.05
+          ? { moveX: touchMoveRef.current.moveX, moveZ: touchMoveRef.current.moveZ }
+          : {}),
         cameraYaw,
         seq: inputSeqRef.current,
       };
@@ -1191,6 +1247,7 @@ export function useGameRoom(roomId: string) {
       // Omit explicit dtSeconds so LocalPlayerPredictor measures true elapsed time between sends.
       recordViewportSentInput(payload);
     };
+    sendMovementInputRef.current = sendMovementInput;
 
     const unsubscribe = inputTracker.subscribe((keys) => {
       sendMovementInput(keys);
@@ -1198,7 +1255,12 @@ export function useGameRoom(roomId: string) {
 
     const intervalId = window.setInterval(() => {
       const keys = inputTracker.getState();
-      const isMoving = keys.forward || keys.backward || keys.left || keys.right;
+      const isMoving =
+        keys.forward ||
+        keys.backward ||
+        keys.left ||
+        keys.right ||
+        Math.hypot(touchMoveRef.current.moveX, touchMoveRef.current.moveZ) > 0.05;
       const engine = viewportEngineRef.current;
       const movementContext = engine?.getCameraMovementContext();
       const currentYaw = movementContext?.cameraYaw ?? 0;
@@ -1229,6 +1291,7 @@ export function useGameRoom(roomId: string) {
       unsubscribe();
       inputTracker.dispose();
       movementInputRef.current = null;
+      sendMovementInputRef.current = null;
     };
   }, [
     activeRoomRef,
@@ -1289,6 +1352,28 @@ export function useGameRoom(roomId: string) {
   const isLocalAlive = localPlayer?.alive ?? true;
   const needsBuildChoice =
     state.status === 'connected' && isPlaying && Boolean(localPlayer) && !localPlayer!.hasChosenBuild;
+  const waveEnded =
+    state.gameMode === 'survivor' &&
+    (state.wavePhase === 'victory' || state.wavePhase === 'defeat');
+  const showDowned =
+    state.status === 'connected' &&
+    isPlaying &&
+    Boolean(localPlayer?.hasChosenBuild) &&
+    !isLocalAlive &&
+    (localPlayer?.hp ?? 0) <= 0;
+
+  useEffect(() => {
+    if (!isPlaying && isPauseOpen) {
+      setIsPauseOpen(false);
+    }
+  }, [isPauseOpen, isPlaying]);
+
+  useEffect(() => {
+    dispatchViewport({
+      type: 'ui/inputSuspendedSet',
+      suspended: isPauseOpen || showDowned || needsBuildChoice || waveEnded,
+    });
+  }, [dispatchViewport, isPauseOpen, needsBuildChoice, showDowned, waveEnded]);
 
   const isConnected = Boolean(activeRoomRef) && state.status === 'connected';
   const isAssetsReady = preload.status === 'ready';
@@ -1299,11 +1384,81 @@ export function useGameRoom(roomId: string) {
     localSessionId: activeRoomRef?.sessionId ?? null,
     mapSize: activeMap.playableSize,
     blockedRanges: mapCollision.buildBlockerRanges,
-    enabled: isConnected && isAssetsReady && isPlaying && isLocalAlive && !needsBuildChoice,
+    enabled:
+      isConnected &&
+      isAssetsReady &&
+      isPlaying &&
+      isLocalAlive &&
+      !needsBuildChoice &&
+      !isPauseOpen &&
+      !waveEnded,
     onPlaceStructures: handlePlaceStructures,
     onRemoveStructure: handleRemoveStructure,
     onPlacementBlocked: pushLocalChatWarning,
   });
+
+  useEffect(() => {
+    if (!isPlaying || isPauseOpen || typeof window === 'undefined') {
+      return;
+    }
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (
+        event.key !== 'Escape' ||
+        event.repeat ||
+        event.defaultPrevented ||
+        isEditableTarget(event.target) ||
+        buildMode.isBuildMode ||
+        needsBuildChoice ||
+        showDowned ||
+        waveEnded
+      ) {
+        return;
+      }
+      event.preventDefault();
+      setIsPauseOpen(true);
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [buildMode.isBuildMode, isPauseOpen, isPlaying, needsBuildChoice, showDowned, waveEnded]);
+
+  const handleOpenPauseMenu = useCallback((): void => {
+    if (!isPlaying || needsBuildChoice || showDowned || waveEnded) {
+      return;
+    }
+    setIsPauseOpen(true);
+  }, [isPlaying, needsBuildChoice, showDowned, waveEnded]);
+
+  const handleResumeGame = useCallback((): void => {
+    setIsPauseOpen(false);
+  }, []);
+
+  const handleJump = useCallback((): void => {
+    if (
+      !activeRoomRef ||
+      !isPlaying ||
+      !isLocalAlive ||
+      needsBuildChoice ||
+      isPauseOpen ||
+      waveEnded
+    ) {
+      return;
+    }
+    jumpQueuedRef.current = true;
+    touchJumpPendingRef.current = true;
+    const keys = movementInputRef.current?.getState() ?? {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      jump: false,
+    };
+    sendMovementInputRef.current?.({ ...keys, jump: true });
+  }, [activeRoomRef, isLocalAlive, isPauseOpen, isPlaying, needsBuildChoice, waveEnded]);
+
+  const handleEndGame = useCallback((): void => {
+    setIsPauseOpen(false);
+    activeRoomRef?.send(CLIENT_COMMANDS.LOBBY_END_GAME, {});
+  }, [activeRoomRef]);
 
   const handleObjectInteract = useCallback(
     (objectId: string): void => {
@@ -1322,7 +1477,14 @@ export function useGameRoom(roomId: string) {
   const interaction = useObjectInteraction({
     engine: viewport.engine,
     structures: state.structures,
-    enabled: isConnected && isAssetsReady && isPlaying && isLocalAlive && !needsBuildChoice,
+    enabled:
+      isConnected &&
+      isAssetsReady &&
+      isPlaying &&
+      isLocalAlive &&
+      !needsBuildChoice &&
+      !isPauseOpen &&
+      !waveEnded,
     isBuildMode: buildMode.isBuildMode,
     onInteract: handleObjectInteract,
   });
@@ -1393,6 +1555,61 @@ export function useGameRoom(roomId: string) {
     [activeRoomRef]
   );
 
+  const handleUpdateLobbySettings = useCallback(
+    (settings: LobbyUpdateSettingsPayload): void => {
+      activeRoomRef?.send(CLIENT_COMMANDS.LOBBY_UPDATE_SETTINGS, settings);
+    },
+    [activeRoomRef]
+  );
+
+  const handleDisbandLobby = useCallback((): void => {
+    activeRoomRef?.send(CLIENT_COMMANDS.LOBBY_DISBAND, {});
+  }, [activeRoomRef]);
+
+  const handleTouchMoveChange = useCallback(
+    (vector: { moveX: number; moveZ: number }): void => {
+      touchMoveRef.current = vector;
+    },
+    []
+  );
+
+  const handleTouchAttack = useCallback(
+    (aimYawOverride?: number): void => {
+      if (!activeRoomRef || !isPlaying || !isLocalAlive || needsBuildChoice) {
+        return;
+      }
+      const engine = viewportEngineRef.current;
+      const aim = engine?.computeCurrentAim?.();
+      const resolvedYaw = aimYawOverride ?? aim?.aimYaw ?? localPlayer?.rotationY ?? 0;
+      const triggered = engine?.tryTriggerLocalAttack(
+        activeRoomRef.sessionId,
+        localWeaponStyle,
+        resolvedYaw
+      );
+      if (!triggered) {
+        return;
+      }
+      activeRoomRef.send(CLIENT_COMMANDS.PLAYER_ATTACK, {
+        comboStep: triggered.step,
+        weaponStyle: localWeaponStyle,
+        aimYaw: resolvedYaw,
+        aimPitch: aim?.aimPitch ?? 0,
+        projectileId:
+          sanitizeProjectileIdForStyle(localWeaponStyle, localProjectileId) || undefined,
+      });
+    },
+    [
+      activeRoomRef,
+      isLocalAlive,
+      isPlaying,
+      localPlayer?.rotationY,
+      localProjectileId,
+      localWeaponStyle,
+      needsBuildChoice,
+      viewportEngineRef,
+    ]
+  );
+
   const handleResetRound = useCallback((): void => {
     activeRoomRef?.send(CLIENT_COMMANDS.LOBBY_RESET_ROUND, {});
   }, [activeRoomRef]);
@@ -1405,7 +1622,14 @@ export function useGameRoom(roomId: string) {
     engine: viewport.engine,
     localSessionId: activeRoomRef?.sessionId ?? null,
     weaponStyle: localWeaponStyle,
-    enabled: isConnected && isAssetsReady && isPlaying && isLocalAlive && !needsBuildChoice,
+    enabled:
+      isConnected &&
+      isAssetsReady &&
+      isPlaying &&
+      isLocalAlive &&
+      !needsBuildChoice &&
+      !isPauseOpen &&
+      !waveEnded,
     isBuildMode: buildMode.isBuildMode,
     onAttack: handleLocalAttack,
   });
@@ -1414,7 +1638,25 @@ export function useGameRoom(roomId: string) {
     localPlayer?.name || playerName.trim() || 'Settler';
 
   const getMovementInput = useCallback((): MovementKeyState | null => {
-    return movementInputRef.current?.getState() ?? null;
+    if (isPauseOpenRef.current) {
+      return null;
+    }
+    const keys = movementInputRef.current?.getState();
+    const touch = touchMoveRef.current;
+    const touchJump = touchJumpPendingRef.current;
+    if (touchJump) {
+      touchJumpPendingRef.current = false;
+    }
+    if (Math.hypot(touch.moveX, touch.moveZ) > 0.05 || touchJump) {
+      return {
+        forward: Boolean(keys?.forward) || touch.moveZ > 0.25,
+        backward: Boolean(keys?.backward) || touch.moveZ < -0.25,
+        left: Boolean(keys?.left) || touch.moveX < -0.25,
+        right: Boolean(keys?.right) || touch.moveX > 0.25,
+        jump: Boolean(keys?.jump) || touchJump,
+      };
+    }
+    return keys ?? null;
   }, []);
 
   const handleCopyShareLink = useCallback(async (): Promise<void> => {
@@ -1461,6 +1703,9 @@ export function useGameRoom(roomId: string) {
     localPlayerName,
     localProjectileId,
     needsBuildChoice,
+    isPauseOpen,
+    waveEnded,
+    showDowned,
     isLeader: Boolean(activeRoomRef?.sessionId) && activeRoomRef?.sessionId === state.hostSessionId,
     viewport,
     preload,
@@ -1477,8 +1722,16 @@ export function useGameRoom(roomId: string) {
     handleLobbyStart,
     handleTransferLeader,
     handleKickPlayer,
+    handleUpdateLobbySettings,
+    handleDisbandLobby,
+    handleTouchMoveChange,
+    handleTouchAttack,
     handleResetRound,
     handleRespawn,
+    handleJump,
+    handleOpenPauseMenu,
+    handleResumeGame,
+    handleEndGame,
     getMovementInput,
     handleCopyShareLink,
     handleLeaveGame,

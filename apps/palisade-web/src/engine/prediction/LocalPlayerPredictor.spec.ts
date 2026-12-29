@@ -187,4 +187,25 @@ describe('LocalPlayerPredictor', () => {
     predictor.stepFrame(EMPTY_PLAYER_INPUT, 0.016);
     expect(predictor.getState()?.z).toBeLessThanOrEqual(0.88 - PLAYER_COLLISION_RADIUS + 0.001);
   });
+
+  it('predicts vertical jump arc locally and preserves smooth landing', () => {
+    const predictor = new LocalPlayerPredictor();
+    predictor.syncFromSpawn(createPlayer({ x: 0, y: 0.5, z: 0 }));
+
+    predictor.stepFrame({ ...EMPTY_PLAYER_INPUT, jump: true }, 0.05);
+    const airborne = predictor.getState()!;
+    expect(airborne.y).toBeGreaterThan(0.5);
+    expect(airborne.verticalVelocity).toBeGreaterThan(0);
+
+    // Server ack still grounded must NOT snap airborne local hop back to 0.5
+    predictor.reconcile(createPlayer({ x: 0, y: 0.5, z: 0, lastInputSeq: 0 }));
+    expect(predictor.getState()!.y).toBeGreaterThan(0.5);
+
+    for (let i = 0; i < 30; i += 1) {
+      predictor.stepFrame(EMPTY_PLAYER_INPUT, 0.05);
+    }
+    const landed = predictor.getState()!;
+    expect(landed.y).toBe(0.5);
+    expect(landed.verticalVelocity).toBe(0);
+  });
 });

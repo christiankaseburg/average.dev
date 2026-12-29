@@ -16,6 +16,7 @@ describe('KeyboardMovementInput', () => {
       backward: false,
       left: false,
       right: true,
+      jump: false,
     });
     expect(input.hasActiveMovement()).toBe(true);
     expect(listener).toHaveBeenCalledTimes(2);
@@ -26,8 +27,14 @@ describe('KeyboardMovementInput', () => {
       backward: false,
       left: false,
       right: true,
+      jump: false,
     });
     expect(listener).toHaveBeenCalledTimes(3);
+
+    window.dispatchEvent(new KeyboardEvent('keydown', { code: 'Space' }));
+    expect(input.getState().jump).toBe(true);
+    window.dispatchEvent(new KeyboardEvent('keyup', { code: 'Space' }));
+    expect(input.getState().jump).toBe(false);
 
     input.dispose();
   });

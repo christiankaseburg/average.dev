@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, type FormEvent } from 'react';
+import { useCallback, useEffect, useReducer, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import {
   DEFAULT_GAME_MAP_ID,
@@ -22,6 +22,7 @@ import {
 } from '../../../network/colyseusClient';
 
 export type ServerStatus = 'checking' | 'online' | 'offline';
+export type FindGamesTab = 'available' | 'friends';
 
 export const SERVER_UNREACHABLE_ERROR =
   'Unable to reach the Palisade game server. Ensure palisade-api is running.';
@@ -130,6 +131,13 @@ export function useGameLobby() {
     error: initialError,
   });
 
+  const [activeTab, setActiveTab] = useState<FindGamesTab>('available');
+  const [searchQuery, setSearchQuery] = useState('');
+  const [mapFilter, setMapFilter] = useState('all');
+  const [modeFilter, setModeFilter] = useState('all');
+  const [page, setPage] = useState(1);
+  const [isJoinCodeOpen, setIsJoinCodeOpen] = useState(false);
+
   useEffect(() => {
     void leaveActiveRoom();
   }, [leaveActiveRoom]);
@@ -197,6 +205,21 @@ export function useGameLobby() {
     dispatch({ type: 'SET_JOIN_INPUT', payload: value });
   }, []);
 
+  const handleSearchChange = useCallback((value: string) => {
+    setSearchQuery(value);
+    setPage(1);
+  }, []);
+
+  const handleMapFilterChange = useCallback((value: string) => {
+    setMapFilter(value);
+    setPage(1);
+  }, []);
+
+  const handleModeFilterChange = useCallback((value: string) => {
+    setModeFilter(value);
+    setPage(1);
+  }, []);
+
   const handleCreateGame = useCallback(async (): Promise<void> => {
     dispatch({ type: 'CREATE_STARTED' });
     try {
@@ -233,6 +256,7 @@ export function useGameLobby() {
         return;
       }
       setPlayerName(state.playerName.trim());
+      setIsJoinCodeOpen(false);
       navigate(`/game/${encodeURIComponent(cleaned)}`);
     },
     [navigate, setPlayerName, state.playerName]
@@ -249,6 +273,18 @@ export function useGameLobby() {
   return {
     state,
     availableMaps: MAP_CATALOG,
+    activeTab,
+    searchQuery,
+    mapFilter,
+    modeFilter,
+    page,
+    isJoinCodeOpen,
+    setActiveTab,
+    setPage,
+    setIsJoinCodeOpen,
+    handleSearchChange,
+    handleMapFilterChange,
+    handleModeFilterChange,
     handlePlayerNameChange,
     handleGameNameChange,
     handleMapChange,

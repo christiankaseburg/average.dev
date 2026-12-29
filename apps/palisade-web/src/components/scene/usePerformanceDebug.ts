@@ -28,7 +28,8 @@ export interface UsePerformanceDebugResult {
  * Polls `engine.getDebugStats()` every 250ms strictly while open (zero idle overhead).
  */
 export function usePerformanceDebug(
-  engine: PalisadeEngine | null
+  engine: PalisadeEngine | null,
+  enabled = true
 ): UsePerformanceDebugResult {
   const [isOpen, setIsOpen] = useState(false);
   const [stats, setStats] = useState<EngineDebugStats | null>(null);
@@ -47,7 +48,7 @@ export function usePerformanceDebug(
   }, []);
 
   useEffect(() => {
-    if (typeof window === 'undefined') {
+    if (!enabled || typeof window === 'undefined') {
       return;
     }
     const onKeyDown = (event: KeyboardEvent): void => {
@@ -66,10 +67,10 @@ export function usePerformanceDebug(
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, []);
+  }, [enabled]);
 
   useEffect(() => {
-    if (!engine) {
+    if (!enabled || !engine) {
       return;
     }
     engine.dispatch({
@@ -77,10 +78,10 @@ export function usePerformanceDebug(
       showBuildGrid,
       showCollisionDebug,
     });
-  }, [engine, showBuildGrid, showCollisionDebug]);
+  }, [enabled, engine, showBuildGrid, showCollisionDebug]);
 
   useEffect(() => {
-    if (!isOpen || !engine || typeof window === 'undefined') {
+    if (!enabled || !isOpen || !engine || typeof window === 'undefined') {
       setStats(null);
       return;
     }
@@ -90,7 +91,7 @@ export function usePerformanceDebug(
     sample();
     const id = window.setInterval(sample, POLL_INTERVAL_MS);
     return () => window.clearInterval(id);
-  }, [engine, isOpen]);
+  }, [enabled, engine, isOpen]);
 
   return {
     isOpen,

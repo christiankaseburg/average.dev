@@ -148,4 +148,69 @@ describe('useAttackInput', () => {
     expect(locked.tryTriggerLocalAttack).toHaveBeenCalledWith('p1', 'unarmed', 0.4);
     lockedHook.unmount();
   });
+
+  it('supports touch tap-to-attack and cancels pending attack when a second finger pinches', () => {
+    vi.useFakeTimers();
+    try {
+      const { canvas, tryTriggerLocalAttack, engine } = createFakeEngine(
+        false,
+        false,
+        'three-quarter'
+      );
+      const onAttack = vi.fn();
+      const { unmount } = renderHook(() =>
+        useAttackInput({
+          engine,
+          localSessionId: 'p1',
+          enabled: true,
+          isBuildMode: false,
+          onAttack,
+        })
+      );
+
+      // Quick 1-finger tap fires on pointerup
+      canvas.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 120,
+          clientY: 140,
+        })
+      );
+      expect(tryTriggerLocalAttack).not.toHaveBeenCalled();
+      window.dispatchEvent(
+        new PointerEvent('pointerup', {
+          pointerId: 1,
+          pointerType: 'touch',
+          clientX: 120,
+          clientY: 140,
+        })
+      );
+      expect(tryTriggerLocalAttack).toHaveBeenCalledTimes(1);
+
+      // 2-finger pinch cancels pending grace attack cleanly
+      tryTriggerLocalAttack.mockClear();
+      canvas.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 2,
+          pointerType: 'touch',
+          clientX: 100,
+          clientY: 100,
+        })
+      );
+      window.dispatchEvent(
+        new PointerEvent('pointerdown', {
+          pointerId: 3,
+          pointerType: 'touch',
+          clientX: 220,
+          clientY: 100,
+        })
+      );
+      vi.advanceTimersByTime(100);
+      expect(tryTriggerLocalAttack).not.toHaveBeenCalled();
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
 });

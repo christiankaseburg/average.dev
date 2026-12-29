@@ -14,6 +14,7 @@ export const SERVER_EVENTS = {
   COMBAT_ELIMINATED: 'evt:combat:eliminated',
   COMBAT_RESPAWN: 'evt:combat:respawn',
   LOBBY_KICKED: 'evt:lobby:kicked',
+  LOBBY_DISBANDED: 'evt:lobby:disbanded',
   PLAYER_PING: 'evt:player:ping',
   NPC_ATTACK: 'evt:npc:attack',
   NPC_SPECIAL_ATTACK: 'evt:npc:special_attack',
@@ -67,6 +68,10 @@ export interface CombatRespawnEventPayload {
 export interface LobbyKickedEventPayload {
   reason: string;
   kickedByName: string;
+}
+
+export interface LobbyDisbandedEventPayload {
+  disbandedByName: string;
 }
 
 export interface PlayerPingEventPayload {
@@ -132,6 +137,7 @@ export interface ServerEventPayloads {
   [SERVER_EVENTS.COMBAT_ELIMINATED]: CombatEliminatedEventPayload;
   [SERVER_EVENTS.COMBAT_RESPAWN]: CombatRespawnEventPayload;
   [SERVER_EVENTS.LOBBY_KICKED]: LobbyKickedEventPayload;
+  [SERVER_EVENTS.LOBBY_DISBANDED]: LobbyDisbandedEventPayload;
   [SERVER_EVENTS.PLAYER_PING]: PlayerPingEventPayload;
   [SERVER_EVENTS.NPC_ATTACK]: NpcAttackEventPayload;
   [SERVER_EVENTS.NPC_SPECIAL_ATTACK]: NpcSpecialAttackEventPayload;

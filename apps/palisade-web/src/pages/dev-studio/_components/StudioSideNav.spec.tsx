@@ -45,10 +45,11 @@ describe('StudioSideNav', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Back to Menu' }));
     expect(onBack).toHaveBeenCalledTimes(1);
+    expect(screen.getByText('Theme')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Close tools navigation' })).not.toBeInTheDocument();
   });
 
-  it('renders close button when onClose is provided', () => {
+  it('renders close menu button when onClose is provided', () => {
     const onClose = vi.fn();
 
     render(
@@ -63,7 +64,9 @@ describe('StudioSideNav', () => {
       </ChakraProvider>
     );
 
-    fireEvent.click(screen.getByRole('button', { name: 'Close tools navigation' }));
+    const closeBtn = screen.getByRole('button', { name: 'Close tools navigation' });
+    expect(closeBtn).toHaveAttribute('aria-expanded', 'true');
+    fireEvent.click(closeBtn);
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 });
