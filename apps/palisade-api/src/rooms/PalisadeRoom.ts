@@ -6,6 +6,7 @@ import {
   EMPTY_PLAYER_INPUT,
   MAX_GAME_NAME_LENGTH,
   MAX_PLAYERS,
+  PLAYER_COLLISION_RADIUS,
   PLAYER_HIT_HEIGHT,
   PLAYER_HIT_RADIUS,
   PLAYER_MAX_HP,
@@ -13,6 +14,8 @@ import {
   SIM_RATE_HZ,
   applyValidatedPlacements,
   assignPlayerColor,
+  buildStructureColliders,
+  clampMuzzleOriginToStructures,
   classifyConnectionQuality,
   computeAimDirectionFromYawPitch,
   computePlayerSpawnPosition,
@@ -43,6 +46,7 @@ import {
   type ActiveProjectileState,
   type BuildRejectionReason,
   type ChatMessageEventPayload,
+  type CircleCollider2D,
   type CombatSlowdownState,
   type CombatantTarget,
   type CreateGameOptions,
@@ -63,6 +67,7 @@ import {
   type StructureSnapshot,
   type Vec3,
   type WeaponStyle,
+  type WorldBox,
 } from '@average.dev/palisade-shared';
 import {
   PalisadeState,
@@ -188,6 +193,8 @@ export class PalisadeRoom extends Room<{
   private readonly pendingStrikes: PendingStrike[] = [];
   private activeProjectiles: ActiveProjectileState[] = [];
   private readonly pingTrackers = new Map<string, PingTracker>();
+  private cachedStructureColliders: WorldBox[] = [];
+  private structureCollidersDirty = true;
 
   onCreate(options: Partial<CreateGameOptions> = {}): void {
     this.createdAt = Date.now();
@@ -196,6 +203,8 @@ export class PalisadeRoom extends Room<{
     this.nextStructureSeq = 0;
     this.nextChatSeq = 0;
     this.nextProjectileSeq = 0;
+    this.cachedStructureColliders = [];
+    this.structureCollidersDirty = true;
     this.clearTransientMaps();
 
     const state = new PalisadeState();
@@ -896,6 +905,9 @@ export class PalisadeRoom extends Room<{
       schema.createdAt = now;
       this.state.structures.set(schema.id, schema);
     }
+    if (accepted.length > 0) {
+      this.structureCollidersDirty = true;
+    }
   }
 
   private handleRemoveStructure(client: Client, payload: unknown): void {
@@ -932,6 +944,34 @@ export class PalisadeRoom extends Room<{
     }
 
     this.state.structures.delete(sanitized.structureId);
+    this.structureCollidersDirty = true;
+  }
+
+  private getStructureColliders(): readonly WorldBox[] {
+    if (this.structureCollidersDirty) {
+      this.cachedStructureColliders = buildStructureColliders(
+        this.collectStructureSnapshots(),
+        getCoreStructureDefinition
+      );
+      this.structureCollidersDirty = false;
+    }
+    return this.cachedStructureColliders;
+  }
+
+  private collectOtherAlivePlayerColliders(excludeSessionId: string): CircleCollider2D[] {
+    const out: CircleCollider2D[] = [];
+    this.state.players.forEach((other, id) => {
+      if (id === excludeSessionId || !other.alive) {
+        return;
+      }
+      out.push({
+        id,
+        x: other.x,
+        z: other.z,
+        radius: PLAYER_COLLISION_RADIUS,
+      });
+    });
+    return out;
   }
 
   private removePendingStrikesFor(sessionId: string): void {
@@ -1092,10 +1132,15 @@ export class PalisadeRoom extends Room<{
       }
       this.nextProjectileSeq += 1;
       const projId = `proj_${this.nextProjectileSeq}`;
-      const origin = computeMuzzleOrigin(
+      const rawOrigin = computeMuzzleOrigin(
         attacker,
         releaseYaw,
         stepSpec.delivery.spawnSocket
+      );
+      const origin = clampMuzzleOriginToStructures(
+        { x: attacker.x, y: rawOrigin.y, z: attacker.z },
+        rawOrigin,
+        this.getStructureColliders()
       );
       const direction = computeAimDirectionFromYawPitch(releaseYaw, releasePitch);
       const state = createProjectileState({
@@ -1127,8 +1172,9 @@ export class PalisadeRoom extends Room<{
       return;
     }
 
+    const structureColliders = this.getStructureColliders();
     this.state.players.forEach((player, sessionId) => {
-      this.simulatePlayer(player, sessionId, dtSeconds, nowMs);
+      this.simulatePlayer(player, sessionId, dtSeconds, nowMs, structureColliders);
     });
 
     if (this.pendingStrikes.length === 0 && this.activeProjectiles.length === 0) {
@@ -1177,7 +1223,8 @@ export class PalisadeRoom extends Room<{
     player: PlayerSchema,
     sessionId: string,
     dtSeconds: number,
-    nowMs: number
+    nowMs: number,
+    structureColliders: readonly WorldBox[]
   ): void {
     const queue = this.pendingPlayerInputs.get(sessionId);
     if (!player.alive) {
@@ -1190,6 +1237,7 @@ export class PalisadeRoom extends Room<{
     }
 
     const combatState = this.getOrCreateCombatState(sessionId, player.weaponStyle);
+    const actorColliders = this.collectOtherAlivePlayerColliders(sessionId);
     const lock = this.attackFacingLocks.get(sessionId);
     const liveAim = this.latestAimByPlayer.get(sessionId);
     let lockYaw: number | undefined;
@@ -1205,7 +1253,11 @@ export class PalisadeRoom extends Room<{
     if (!queue || queue.length === 0) {
       const latest = this.latestPlayerInputs.get(sessionId) ?? EMPTY_PLAYER_INPUT;
       const moveSpeedMultiplier = stepCombatSlowdown(combatState, dtSeconds);
-      stepPlayerMovement(player, latest, dtSeconds, { moveSpeedMultiplier });
+      stepPlayerMovement(player, latest, dtSeconds, {
+        moveSpeedMultiplier,
+        structureColliders,
+        actorColliders,
+      });
       if (lockYaw !== undefined) {
         player.rotationY = lockYaw;
       }
@@ -1218,7 +1270,11 @@ export class PalisadeRoom extends Room<{
     const subDt = dtSeconds / queue.length;
     for (const input of queue) {
       const moveSpeedMultiplier = stepCombatSlowdown(combatState, subDt);
-      stepPlayerMovement(player, input, subDt, { moveSpeedMultiplier });
+      stepPlayerMovement(player, input, subDt, {
+        moveSpeedMultiplier,
+        structureColliders,
+        actorColliders,
+      });
       if (lockYaw !== undefined) {
         player.rotationY = lockYaw;
       }

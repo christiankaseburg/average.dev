@@ -1,10 +1,16 @@
 import * as THREE from 'three';
 import {
+  NPC_COLLISION_RADIUS,
+  PLAYER_COLLISION_RADIUS,
+  buildStructureColliders,
+  getStructureDefinition,
   normalizeYaw,
   type CharacterSocketName,
+  type CircleCollider2D,
   type PlayerInputPayload,
   type Vec3,
   type WeaponStyle,
+  type WorldBox,
 } from '@average.dev/palisade-shared';
 import type {
   CameraModeId,
@@ -109,6 +115,7 @@ export class PalisadeEngine {
   private lastPointerClientPos: { x: number; y: number } | null = null;
   private lastAimPoint: Vec3 | null = null;
   private buildInputActive = false;
+  private structureColliders: readonly WorldBox[] = [];
 
   private localSimulationMode: LocalSimulationMode;
   private movementInputProvider: (() => MovementKeyState | null) | null;
@@ -138,6 +145,8 @@ export class PalisadeEngine {
     this.renderer.setSize(width, height, false);
 
     this.syncLocalPredictorFromWorldState(this.worldState);
+    this.syncPredictorStructureColliders();
+    this.syncPredictorActorColliders();
 
     this.cameraRig = new CameraRig({
       context: {
@@ -224,12 +233,14 @@ export class PalisadeEngine {
           );
         }
         this.syncLocalPredictorFromWorldState(this.worldState);
+        this.syncPredictorActorColliders();
         this.notifyStateChange(new Set<WorldStateKey>(['players']));
         break;
       }
 
       case 'world/structuresSynced':
         this.worldState = { ...this.worldState, structures: action.structures };
+        this.syncPredictorStructureColliders();
         this.notifyStateChange(new Set<WorldStateKey>(['structures']));
         break;
 
@@ -240,6 +251,7 @@ export class PalisadeEngine {
 
       case 'world/npcsSynced':
         this.worldState = { ...this.worldState, npcs: action.npcs };
+        this.syncPredictorActorColliders();
         this.notifyStateChange(new Set<WorldStateKey>(['npcs']));
         break;
 
@@ -503,6 +515,10 @@ export class PalisadeEngine {
     return local ? { x: local.x, y: local.y, z: local.z } : null;
   }
 
+  getStructureColliders(): readonly WorldBox[] {
+    return this.structureColliders;
+  }
+
   /**
    * Attempts to trigger or buffer a local attack strictly gated by animation cadence.
    * Returns null when spam-clicking faster than animation speed.
@@ -723,7 +739,45 @@ export class PalisadeEngine {
       this.localPredictor.reset();
     } else {
       this.syncLocalPredictorFromWorldState(this.worldState);
+      this.localPredictor.setStructureColliders(this.structureColliders);
+      this.syncPredictorActorColliders();
     }
+  }
+
+  private syncPredictorStructureColliders(): void {
+    const structures = this.worldState.structures ?? [];
+    this.structureColliders =
+      structures.length > 0
+        ? buildStructureColliders(structures, getStructureDefinition)
+        : [];
+    this.localPredictor.setStructureColliders(this.structureColliders);
+  }
+
+  private syncPredictorActorColliders(): void {
+    const actors: CircleCollider2D[] = [];
+    for (const player of this.worldState.players) {
+      if (player.isLocal || player.alive === false || player.action === 'downed') {
+        continue;
+      }
+      actors.push({
+        id: player.sessionId,
+        x: player.x,
+        z: player.z,
+        radius: PLAYER_COLLISION_RADIUS,
+      });
+    }
+    for (const npc of this.worldState.npcs ?? []) {
+      if (!npc.alive) {
+        continue;
+      }
+      actors.push({
+        id: npc.id,
+        x: npc.x,
+        z: npc.z,
+        radius: NPC_COLLISION_RADIUS,
+      });
+    }
+    this.localPredictor.setActorColliders(actors);
   }
 
   private handlePointerLockChange(locked: boolean): void {

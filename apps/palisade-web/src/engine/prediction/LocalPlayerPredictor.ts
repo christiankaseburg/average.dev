@@ -9,9 +9,11 @@ import {
   stepCombatSlowdown,
   stepPlayerMovement,
   triggerCombatAttack,
+  type CircleCollider2D,
   type PlayerAction,
   type PlayerInputPayload,
   type WeaponStyle,
+  type WorldBox,
 } from '@average.dev/palisade-shared';
 import type { RenderPlayerCharacter } from '../core/SceneLayer';
 
@@ -56,6 +58,16 @@ export class LocalPlayerPredictor {
   private attackAimYaw: number | null = null;
   private attackAimTimerSeconds = 0;
   private localAlive = true;
+  private structureColliders: readonly WorldBox[] = [];
+  private actorColliders: readonly CircleCollider2D[] = [];
+
+  setStructureColliders(colliders: readonly WorldBox[]): void {
+    this.structureColliders = colliders;
+  }
+
+  setActorColliders(actors: readonly CircleCollider2D[]): void {
+    this.actorColliders = actors;
+  }
 
   syncFromSpawn(player: RenderPlayerCharacter): void {
     if (this.state && this.state.sessionId === player.sessionId) {
@@ -164,7 +176,11 @@ export class LocalPlayerPredictor {
       return;
     }
     const moveSpeedMultiplier = stepCombatSlowdown(this.combatState, dtSeconds);
-    stepPlayerMovement(this.state, input, dtSeconds, { moveSpeedMultiplier });
+    stepPlayerMovement(this.state, input, dtSeconds, {
+      moveSpeedMultiplier,
+      structureColliders: this.structureColliders,
+      actorColliders: this.actorColliders,
+    });
     if (this.attackAimTimerSeconds > 0 && this.attackAimYaw !== null) {
       this.attackAimTimerSeconds = Math.max(0, this.attackAimTimerSeconds - dtSeconds);
       this.state.rotationY = this.attackAimYaw;
@@ -224,6 +240,8 @@ export class LocalPlayerPredictor {
     for (const pending of this.pendingInputs) {
       stepPlayerMovement(replayed, pending.input, pending.dtSeconds, {
         moveSpeedMultiplier: pending.moveSpeedMultiplier,
+        structureColliders: this.structureColliders,
+        actorColliders: this.actorColliders,
       });
     }
 
@@ -260,6 +278,8 @@ export class LocalPlayerPredictor {
     this.state = null;
     this.pendingInputs = [];
     this.lastRecordedInputMs = null;
+    this.structureColliders = [];
+    this.actorColliders = [];
     resetCombatSlowdownState(this.combatState);
   }
 

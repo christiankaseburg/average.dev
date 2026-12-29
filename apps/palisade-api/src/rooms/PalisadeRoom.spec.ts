@@ -2,6 +2,7 @@ import type { Client } from 'colyseus';
 import {
   CLIENT_COMMANDS,
   COMBAT_WEAPON_PROFILES,
+  PLAYER_COLLISION_RADIUS,
   PLAYER_MOVEMENT_CONFIG,
   SERVER_EVENTS,
   getMapMovementHalfBound,
@@ -776,5 +777,121 @@ describe('PalisadeRoom', () => {
     const arrow = Array.from(room.state.projectiles.values())[0];
     expect(arrow.vx).toBeGreaterThan(20);
     expect(Math.abs(arrow.vz)).toBeLessThan(2);
+  });
+
+  it('enforces structure and alive player collisions, allows walking over downed players, pushes idle players out of built walls, and blocks wall-hugging shots', () => {
+    const { room, joinClient, sendMessage, tick, readyAndStart } = createTestableRoom();
+    room.onCreate({ gameName: 'Collision Keep' });
+
+    const alice = createMockClient('alice-1');
+    const bob = createMockClient('bob-1');
+    joinClient(alice, { playerName: 'Alice' });
+    joinClient(bob, { playerName: 'Bob' });
+    readyAndStart(alice, [
+      { client: alice, buildType: 'regular' },
+      { client: bob, buildType: 'regular' },
+    ]);
+
+    const aliceState = room.state.players.get('alice-1');
+    const bobState = room.state.players.get('bob-1');
+    expect(aliceState).toBeDefined();
+    expect(bobState).toBeDefined();
+    if (!aliceState || !bobState) {
+      return;
+    }
+
+    // Build a wood_wall at (0.5, 1.5) -> north face at z = 1.33
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
+      placements: [{ structureId: 'wood_wall', x: 0.5, z: 1.5, rotationY: 0 }],
+    });
+    aliceState.x = 0.5;
+    aliceState.z = 0.0;
+    bobState.x = 5.0;
+    bobState.z = 5.0;
+
+    // Move Alice south (+Z) into the wall -> stops cleanly at 1.33 - 0.38 = 0.95
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
+      backward: true,
+      cameraYaw: 0,
+      seq: 1,
+    });
+    for (let i = 0; i < 10; i += 1) {
+      tick(50);
+    }
+    expect(aliceState.z).toBeCloseTo(1.33 - PLAYER_COLLISION_RADIUS, 3);
+
+    // Move diagonally (+X, +Z) -> slides smoothly east along the wall face
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
+      backward: true,
+      right: true,
+      cameraYaw: 0,
+      seq: 2,
+    });
+    tick(100);
+    expect(aliceState.x).toBeGreaterThan(0.5);
+    expect(aliceState.z).toBeCloseTo(1.33 - PLAYER_COLLISION_RADIUS, 3);
+
+    // Hugging the wall and firing a bow arrow south (+Z) hits the wall instead of Bob on the other side
+    aliceState.x = 0.5;
+    aliceState.z = 1.33 - PLAYER_COLLISION_RADIUS;
+    bobState.x = 0.5;
+    bobState.z = 2.6;
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+      seq: 3,
+    });
+    sendMessage(CLIENT_COMMANDS.PLAYER_WEAPON, alice, { weaponStyle: 'bow' });
+    sendMessage(CLIENT_COMMANDS.PLAYER_ATTACK, alice, {
+      weaponStyle: 'bow',
+      aimYaw: 0,
+      aimPitch: 0,
+    });
+    for (let i = 0; i < 14; i += 1) {
+      tick(50);
+    }
+    expect(bobState.hp).toBe(100);
+
+    // Alive Bob blocks Alice from walking through him; downed Bob lets Alice pass
+    aliceState.x = 0;
+    aliceState.z = -3;
+    bobState.x = 1.5;
+    bobState.z = -3;
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
+      right: true,
+      cameraYaw: 0,
+      seq: 4,
+    });
+    for (let i = 0; i < 8; i += 1) {
+      tick(50);
+    }
+    expect(aliceState.x).toBeLessThanOrEqual(1.5 - PLAYER_COLLISION_RADIUS * 2 + 0.01);
+
+    bobState.alive = false;
+    bobState.action = 'downed';
+    for (let i = 0; i < 8; i += 1) {
+      tick(50);
+    }
+    expect(aliceState.x).toBeGreaterThan(2.0);
+
+    // Placing a wall directly over an idle player gently pushes them to the nearest free edge
+    aliceState.x = -3.5;
+    aliceState.z = -3.4;
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, alice, {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+      seq: 5,
+    });
+    sendMessage(CLIENT_COMMANDS.BUILD_PLACE, alice, {
+      placements: [{ structureId: 'wood_wall', x: -3.5, z: -3.5, rotationY: 0 }],
+    });
+    tick(50);
+    expect(aliceState.z).toBeCloseTo(-3.33 + PLAYER_COLLISION_RADIUS, 3);
   });
 });

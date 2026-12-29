@@ -5,6 +5,7 @@ import {
   PLAYER_MAX_HP,
   applyValidatedPlacements,
   assignPlayerColor,
+  clampMuzzleOriginToStructures,
   computeAimDirectionFromYawPitch,
   computePlayerSpawnPosition,
   createCombatSlowdownState,
@@ -402,11 +403,16 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
         );
         const fwdX = Math.sin(releaseYaw);
         const fwdZ = Math.cos(releaseYaw);
-        const origin: Vec3 = socketPos ?? {
+        const rawOrigin: Vec3 = socketPos ?? {
           x: localPos.x + fwdX * 0.45,
           y: localPos.y + 0.72,
           z: localPos.z + fwdZ * 0.45,
         };
+        const origin = clampMuzzleOriginToStructures(
+          { x: localPos.x, y: rawOrigin.y, z: localPos.z },
+          rawOrigin,
+          engine?.getStructureColliders?.() ?? []
+        );
         const direction = computeAimDirectionFromYawPitch(releaseYaw, releasePitch);
         projectileSeqRef.current += 1;
         activeProjectilesRef.current.push(

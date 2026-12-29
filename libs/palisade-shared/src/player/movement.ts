@@ -1,5 +1,11 @@
+import {
+  resolvePositionAgainstColliders,
+  stepSweptCircleMovement,
+  type CircleCollider2D,
+  type WorldBox,
+} from '../collision';
 import { UV_MAP_CONFIG, normalizeYaw } from '../world';
-import { PLAYER_MOVEMENT_CONFIG } from './constants';
+import { PLAYER_COLLISION_RADIUS, PLAYER_MOVEMENT_CONFIG } from './constants';
 import type { PlayerAction, PlayerInputPayload } from './types';
 
 export interface MovablePlayerState {
@@ -111,11 +117,19 @@ export function computeCameraRelativeDirection(input: PlayerInputPayload): {
 export interface StepPlayerMovementOptions {
   /** Multiplier applied to base moveSpeed (clamped to 0..1.5, default 1). */
   moveSpeedMultiplier?: number;
+  /** Optional world solid structure boxes (cached via buildStructureColliders). */
+  structureColliders?: readonly WorldBox[];
+  /** Optional alive player / NPC horizontal circle colliders (excluding self). */
+  actorColliders?: readonly CircleCollider2D[];
+  /** Horizontal solid collision radius (defaults to PLAYER_COLLISION_RADIUS = 0.38). */
+  collisionRadius?: number;
 }
+
+const MIN_MOVING_SPEED_EPSILON = 0.05;
 
 /**
  * Advances a player entity's horizontal position, velocity, facing yaw, and action
- * for a single simulation step.
+ * for a single simulation step, resolving solid structure/actor collisions when provided.
  */
 export function stepPlayerMovement(
   entity: MovablePlayerState,
@@ -133,11 +147,28 @@ export function stepPlayerMovement(
     entity.rotationY = normalizeYaw(input.aimRotationY as number);
   }
 
+  const structureColliders = options.structureColliders ?? [];
+  const actorColliders = options.actorColliders ?? [];
+  const hasColliders = structureColliders.length > 0 || actorColliders.length > 0;
+  const radius = options.collisionRadius ?? PLAYER_COLLISION_RADIUS;
+
   const { dx, dz, isMoving } = computeCameraRelativeDirection(input);
   if (!isMoving) {
     entity.vx = 0;
     entity.vz = 0;
     entity.action = 'idle';
+    if (hasColliders) {
+      const resolved = resolvePositionAgainstColliders(
+        entity.x,
+        entity.z,
+        radius,
+        structureColliders,
+        actorColliders,
+        clampPlayerToMap
+      );
+      entity.x = resolved.x;
+      entity.z = resolved.z;
+    }
     return;
   }
 
@@ -148,17 +179,49 @@ export function stepPlayerMovement(
       : 1;
   const effectiveSpeed = PLAYER_MOVEMENT_CONFIG.moveSpeed * speedMultiplier;
 
-  entity.vx = dx * effectiveSpeed;
-  entity.vz = dz * effectiveSpeed;
-  entity.action = 'move';
   if (!hasAimRotation) {
     entity.rotationY = Math.atan2(dx, dz);
   }
 
-  const clamped = clampPlayerToMap(
-    entity.x + entity.vx * dtSeconds,
-    entity.z + entity.vz * dtSeconds
+  const intendedVx = dx * effectiveSpeed;
+  const intendedVz = dz * effectiveSpeed;
+  const targetX = entity.x + intendedVx * dtSeconds;
+  const targetZ = entity.z + intendedVz * dtSeconds;
+
+  if (!hasColliders) {
+    entity.vx = intendedVx;
+    entity.vz = intendedVz;
+    entity.action = 'move';
+    const clamped = clampPlayerToMap(targetX, targetZ);
+    entity.x = clamped.x;
+    entity.z = clamped.z;
+    return;
+  }
+
+  const prevX = entity.x;
+  const prevZ = entity.z;
+  const resolved = stepSweptCircleMovement(
+    prevX,
+    prevZ,
+    targetX,
+    targetZ,
+    radius,
+    structureColliders,
+    actorColliders,
+    clampPlayerToMap
   );
-  entity.x = clamped.x;
-  entity.z = clamped.z;
+  entity.x = resolved.x;
+  entity.z = resolved.z;
+
+  const actualVx = (resolved.x - prevX) / dtSeconds;
+  const actualVz = (resolved.z - prevZ) / dtSeconds;
+  if (Math.hypot(actualVx, actualVz) < MIN_MOVING_SPEED_EPSILON) {
+    entity.vx = 0;
+    entity.vz = 0;
+    entity.action = 'idle';
+    return;
+  }
+  entity.vx = actualVx;
+  entity.vz = actualVz;
+  entity.action = 'move';
 }

@@ -365,4 +365,132 @@ describe('PalisadeEngine', () => {
     ]);
     engine.dispose();
   });
+
+  it('syncs structure, alive player, and alive NPC colliders into local prediction and lets downed actors pass', () => {
+    const container = document.createElement('div');
+    const engine = new PalisadeEngine({
+      container,
+      layers: [],
+      enableControls: false,
+      localSimulationMode: 'local',
+      rendererFactory: () => createStubRenderer(),
+    });
+    // Force zero cameraYaw so WASD backward moves strictly along world +Z
+    vi.spyOn(engine, 'getCameraMovementContext').mockReturnValue({ cameraYaw: 0 });
+    const camRig = (
+      engine as unknown as {
+        cameraRig: { getMovementContext: () => { cameraYaw: number } };
+      }
+    ).cameraRig;
+    vi.spyOn(camRig, 'getMovementContext').mockReturnValue({ cameraYaw: 0 });
+
+    engine.dispatch({
+      type: 'world/playersSynced',
+      players: [
+        {
+          sessionId: 'local',
+          name: 'Alice',
+          color: '#2F855A',
+          x: 0.5,
+          y: 0.5,
+          z: 0,
+          isLocal: true,
+        },
+        {
+          sessionId: 'remote',
+          name: 'Bob',
+          color: '#2B6CB0',
+          x: 2.0,
+          y: 0.5,
+          z: 0,
+          alive: true,
+        },
+      ],
+    });
+    engine.dispatch({
+      type: 'world/structuresSynced',
+      structures: [
+        {
+          id: 'wall-left',
+          structureId: 'wood_wall',
+          x: -0.5,
+          y: 0,
+          z: 1.5,
+          rotationY: 0,
+          ownerSessionId: 'local',
+          createdAt: 0,
+        },
+        {
+          id: 'wall-right',
+          structureId: 'wood_wall',
+          x: 1.5,
+          y: 0,
+          z: 1.5,
+          rotationY: 0,
+          ownerSessionId: 'local',
+          createdAt: 0,
+        },
+      ],
+    });
+    expect(engine.getStructureColliders().length).toBe(2);
+
+    // Move straight south through the 1-cell doorway between wall-left and wall-right
+    engine.setMovementInputProvider(() => ({
+      forward: false,
+      backward: true,
+      left: false,
+      right: false,
+    }));
+    for (let i = 0; i < 6; i += 1) {
+      engine.renderFrame(0.05);
+    }
+    expect(engine.getLocalPlayerPosition()?.z).toBeCloseTo(1.8, 2);
+
+    // Sync alive NPC directly ahead at (0.5, 2.7); player stops before walking through it
+    engine.dispatch({
+      type: 'world/npcsSynced',
+      npcs: [
+        {
+          id: 'dummy-1',
+          name: 'Dummy',
+          kind: 'training_dummy',
+          x: 0.5,
+          y: 0.5,
+          z: 2.7,
+          rotationY: 0,
+          hp: 100,
+          maxHp: 100,
+          alive: true,
+        },
+      ],
+    });
+    for (let i = 0; i < 10; i += 1) {
+      engine.renderFrame(0.05);
+    }
+    expect(engine.getLocalPlayerPosition()?.z).toBeLessThanOrEqual(1.91);
+
+    // Down the NPC -> player walks right past it
+    engine.dispatch({
+      type: 'world/npcsSynced',
+      npcs: [
+        {
+          id: 'dummy-1',
+          name: 'Dummy',
+          kind: 'training_dummy',
+          x: 0.5,
+          y: 0.5,
+          z: 2.7,
+          rotationY: 0,
+          hp: 0,
+          maxHp: 100,
+          alive: false,
+        },
+      ],
+    });
+    for (let i = 0; i < 10; i += 1) {
+      engine.renderFrame(0.05);
+    }
+    expect(engine.getLocalPlayerPosition()?.z).toBeGreaterThan(3.5);
+    engine.dispose();
+  });
 });

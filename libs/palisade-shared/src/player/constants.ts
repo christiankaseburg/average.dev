@@ -29,5 +29,7 @@ export const PLAYER_BOX_COLORS = [
 export const PLAYER_MAX_HP = 100;
 export const PLAYER_HIT_RADIUS = 0.48;
 export const PLAYER_HIT_HEIGHT = 1.7;
+export const PLAYER_COLLISION_RADIUS = 0.38;
+export const NPC_COLLISION_RADIUS = 0.42;
 
 export const DEFAULT_PLAYER_NAME = 'Settler';

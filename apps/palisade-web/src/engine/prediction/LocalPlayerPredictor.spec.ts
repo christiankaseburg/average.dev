@@ -1,7 +1,9 @@
 import {
   COMBAT_WEAPON_PROFILES,
   EMPTY_PLAYER_INPUT,
+  PLAYER_COLLISION_RADIUS,
   PLAYER_MOVEMENT_CONFIG,
+  buildStructureColliders,
 } from '@average.dev/palisade-shared';
 import { describe, expect, it } from 'vitest';
 import type { RenderPlayerCharacter } from '../core/SceneLayer';
@@ -129,5 +131,60 @@ describe('LocalPlayerPredictor', () => {
     // After recovery window ends, movement returns to full speed
     predictor.stepFrame(right1, 0.8);
     expect(predictor.getState()?.vx).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed, 4);
+  });
+
+  it('predicts and reconciles structure walls, actor blocking, and idle build depenetration identically', () => {
+    const predictor = new LocalPlayerPredictor();
+    predictor.syncFromSpawn(createPlayer({ x: 0.5, z: 0 }));
+
+    const wallBoxes = buildStructureColliders([
+      {
+        id: 'w1',
+        structureId: 'wood_wall',
+        x: 0.5,
+        y: 0,
+        z: 1.5,
+        rotationY: 0,
+        ownerSessionId: 'local-1',
+        createdAt: 0,
+      },
+    ]);
+    predictor.setStructureColliders(wallBoxes);
+
+    // Record three 0.1s ticks (matching MAX_INPUT_DT_SECONDS) so replay matches full 0.3s push into wall
+    for (let seq = 1; seq <= 3; seq += 1) {
+      const moveSouth = { ...EMPTY_PLAYER_INPUT, backward: true, cameraYaw: 0, seq };
+      predictor.recordSentInput(moveSouth, 0.1);
+      predictor.stepFrame(moveSouth, 0.1);
+    }
+    expect(predictor.getState()?.z).toBeCloseTo(1.33 - PLAYER_COLLISION_RADIUS, 4);
+
+    // Reconcile against un-acked server position replays through the same wall collider
+    predictor.reconcile(createPlayer({ x: 0.5, z: 0, lastInputSeq: 0 }));
+    expect(predictor.getState()?.z).toBeCloseTo(1.33 - PLAYER_COLLISION_RADIUS, 4);
+
+    // Actor blocking stops head-on before overlapping alive actor (player is at z = 0.95)
+    predictor.setStructureColliders([]);
+    predictor.setActorColliders([{ id: 'other', x: 1.5, z: 0.95, radius: PLAYER_COLLISION_RADIUS }]);
+    predictor.stepFrame({ ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0 }, 0.3);
+    expect(predictor.getState()?.x).toBeLessThanOrEqual(1.5 - PLAYER_COLLISION_RADIUS * 2 + 0.01);
+
+    // Idle depenetration pushes player out when a wall is placed over them
+    predictor.setActorColliders([]);
+    const idleWall = buildStructureColliders([
+      {
+        id: 'w2',
+        structureId: 'wood_wall',
+        x: 0.5,
+        y: 0,
+        z: 1.05,
+        rotationY: 0,
+        ownerSessionId: 'local-1',
+        createdAt: 0,
+      },
+    ]);
+    predictor.setStructureColliders(idleWall);
+    predictor.stepFrame(EMPTY_PLAYER_INPUT, 0.016);
+    expect(predictor.getState()?.z).toBeLessThanOrEqual(0.88 - PLAYER_COLLISION_RADIUS + 0.001);
   });
 });

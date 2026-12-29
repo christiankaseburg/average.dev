@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import { buildStructureColliders } from '../collision';
+import type { StructureSnapshot } from '../building';
 import { UV_MAP_CONFIG, normalizeYaw } from '../world';
-import { PLAYER_MOVEMENT_CONFIG } from './constants';
+import { PLAYER_COLLISION_RADIUS, PLAYER_MOVEMENT_CONFIG } from './constants';
 import {
   EMPTY_PLAYER_INPUT,
   clampPlayerToMap,
@@ -239,5 +241,67 @@ describe('palisade-shared movement helpers', () => {
       { moveSpeedMultiplier: 5 }
     );
     expect(clampedHigh.vx).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * 1.5, 5);
+  });
+
+  it('blocks and slides along structure colliders, transitions flat hits to idle, depenetrates idle players, and blocks alive actors', () => {
+    const wall: StructureSnapshot = {
+      id: 'w1',
+      structureId: 'wood_wall',
+      x: 0.5,
+      y: 0,
+      z: 0.5,
+      rotationY: 0,
+      ownerSessionId: 'host',
+      createdAt: 0,
+    };
+    const boxes = buildStructureColliders([wall]);
+
+    // Walk straight south (+Z) into north face of wall (z = 0.33 - 0.38 = -0.05)
+    const blocked = createEntity({ x: 0.5, z: -0.3 });
+    stepPlayerMovement(
+      blocked,
+      { ...EMPTY_PLAYER_INPUT, backward: true, cameraYaw: 0 },
+      0.2,
+      { structureColliders: boxes }
+    );
+    expect(blocked.z).toBeCloseTo(0.33 - PLAYER_COLLISION_RADIUS, 4);
+
+    // Pressing flat into the wall settles velocity to 0 and action to idle
+    stepPlayerMovement(
+      blocked,
+      { ...EMPTY_PLAYER_INPUT, backward: true, cameraYaw: 0 },
+      0.1,
+      { structureColliders: boxes }
+    );
+    expect(blocked.vx).toBeCloseTo(0, 4);
+    expect(blocked.vz).toBeCloseTo(0, 4);
+    expect(blocked.action).toBe('idle');
+
+    // Moving diagonally (+X, +Z) slides cleanly along +X
+    stepPlayerMovement(
+      blocked,
+      { ...EMPTY_PLAYER_INPUT, backward: true, right: true, cameraYaw: 0 },
+      0.1,
+      { structureColliders: boxes }
+    );
+    expect(blocked.x).toBeGreaterThan(0.5);
+    expect(blocked.z).toBeCloseTo(0.33 - PLAYER_COLLISION_RADIUS, 4);
+    expect(blocked.action).toBe('move');
+
+    // Idle player inside a newly built wall is pushed cleanly out the nearest face
+    const trapped = createEntity({ x: 0.5, z: 0.45 });
+    stepPlayerMovement(trapped, EMPTY_PLAYER_INPUT, 0.05, { structureColliders: boxes });
+    expect(trapped.z).toBeCloseTo(0.33 - PLAYER_COLLISION_RADIUS, 4);
+    expect(trapped.action).toBe('idle');
+
+    // Alive actor blocks player movement at sum of radii
+    const runner = createEntity({ x: 0, z: 0 });
+    stepPlayerMovement(
+      runner,
+      { ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0 },
+      0.5,
+      { actorColliders: [{ id: 'other', x: 1.5, z: 0, radius: PLAYER_COLLISION_RADIUS }] }
+    );
+    expect(runner.x).toBeCloseTo(1.5 - PLAYER_COLLISION_RADIUS * 2, 4);
   });
 });
