@@ -59,6 +59,18 @@ describe('userSettingsStore', () => {
     resetUserSettings();
     expect(getUserSettings()).toEqual(DEFAULT_USER_SETTINGS);
     expect(DEFAULT_USER_SETTINGS.fpsLimit).toBe('60');
+    expect(DEFAULT_USER_SETTINGS.scoreboardInputMode).toBe('hold');
+
+    const toggleMode = updateUserSettings({ scoreboardInputMode: 'toggle' });
+    expect(toggleMode.scoreboardInputMode).toBe('toggle');
+    expect(
+      JSON.parse(window.localStorage.getItem(USER_SETTINGS_STORAGE_KEY) || '{}')
+        .scoreboardInputMode
+    ).toBe('toggle');
+    const invalidMode = updateUserSettings({
+      scoreboardInputMode: 'invalid' as unknown as 'hold',
+    });
+    expect(invalidMode.scoreboardInputMode).toBe('hold');
     unsubscribe();
   });
 

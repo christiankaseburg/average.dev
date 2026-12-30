@@ -12,8 +12,10 @@ import {
   stepPlayerMovement,
   triggerCombatAttack,
   type CircleCollider2D,
+  type MapVoidFallSpec,
   type PlayerAction,
   type PlayerInputPayload,
+  type SkillCastPolicy,
   type SpatialBoxGrid,
   type SpatialCircleGrid,
   type WeaponStyle,
@@ -51,6 +53,19 @@ function getNowMs(): number {
   return typeof performance !== 'undefined' ? performance.now() : Date.now();
 }
 
+const DEFAULT_SKILL_CAST_POLICY: SkillCastPolicy = {
+  movementMode: 'locked',
+  blockBasicActions: true,
+  aimMode: 'until_launch',
+};
+
+interface ActiveSkillLockState {
+  remainingSeconds: number;
+  aimRemainingSeconds: number;
+  policy: SkillCastPolicy;
+  lockedAimYaw: number | null;
+}
+
 /**
  * Predicts local player movement using the shared deterministic stepPlayerMovement()
  * and reconciles gracefully with authoritative Colyseus server updates via sequence replay.
@@ -62,8 +77,11 @@ export class LocalPlayerPredictor {
   private readonly combatState = createCombatSlowdownState('unarmed');
   private attackAimYaw: number | null = null;
   private attackAimTimerSeconds = 0;
+  private activeSkillLock: ActiveSkillLockState | null = null;
+  private externalMovementLocked = false;
   private localAlive = true;
   private mapSize: number = UV_MAP_CONFIG.size;
+  private voidFall: MapVoidFallSpec | undefined = undefined;
   private mapBoxes: readonly WorldBox[] = [];
   private mapCircles: readonly CircleCollider2D[] = [];
   private structureColliders: readonly WorldBox[] = [];
@@ -74,11 +92,13 @@ export class LocalPlayerPredictor {
   setMapCollision(
     mapSize: number,
     mapBoxes: readonly WorldBox[],
-    mapCircles: readonly CircleCollider2D[]
+    mapCircles: readonly CircleCollider2D[],
+    voidFall?: MapVoidFallSpec
   ): void {
     this.mapSize = mapSize;
     this.mapBoxes = mapBoxes;
     this.mapCircles = mapCircles;
+    this.voidFall = voidFall;
   }
 
   reposition(x: number, y: number, z: number): void {
@@ -96,6 +116,7 @@ export class LocalPlayerPredictor {
     this.lastRecordedInputMs = null;
     this.attackAimYaw = null;
     this.attackAimTimerSeconds = 0;
+    this.activeSkillLock = null;
     resetCombatSlowdownState(this.combatState);
   }
 
@@ -132,8 +153,137 @@ export class LocalPlayerPredictor {
     };
     this.pendingInputs = [];
     this.lastRecordedInputMs = null;
+    this.activeSkillLock = null;
     this.combatState.activeStyle = player.weaponStyle ?? 'unarmed';
     resetCombatSlowdownState(this.combatState);
+  }
+
+  lockSkillCast(
+    durationSeconds: number,
+    aimYaw?: number,
+    anchorPosition?: { x: number; y: number; z: number },
+    policy: SkillCastPolicy = DEFAULT_SKILL_CAST_POLICY
+  ): void {
+    const safeDuration = Math.max(0, durationSeconds);
+    const aimTrackingSeconds =
+      policy.aimMode === 'until_launch'
+        ? Math.min(safeDuration, Math.max(0, policy.aimTrackingSeconds ?? safeDuration))
+        : policy.aimMode === 'free'
+          ? safeDuration
+          : 0;
+    const normalizedYaw =
+      typeof aimYaw === 'number' && Number.isFinite(aimYaw)
+        ? normalizeYaw(aimYaw)
+        : (this.state?.rotationY ?? null);
+
+    if (policy.movementMode === 'locked') {
+      this.pendingInputs = [];
+    }
+    this.attackAimYaw = null;
+    this.attackAimTimerSeconds = 0;
+    if (policy.blockBasicActions) {
+      resetCombatSlowdownState(this.combatState);
+    }
+
+    this.activeSkillLock =
+      safeDuration > 0
+        ? {
+            remainingSeconds: safeDuration,
+            aimRemainingSeconds: aimTrackingSeconds,
+            policy,
+            lockedAimYaw: policy.aimMode === 'free' ? null : normalizedYaw,
+          }
+        : null;
+
+    if (this.state) {
+      if (anchorPosition) {
+        this.state.x = anchorPosition.x;
+        this.state.y = anchorPosition.y;
+        this.state.z = anchorPosition.z;
+      }
+      if (policy.movementMode === 'locked') {
+        this.state.vx = 0;
+        this.state.vz = 0;
+        this.state.verticalVelocity = 0;
+        this.state.action = 'idle';
+      }
+      if (normalizedYaw !== null && policy.aimMode !== 'free') {
+        this.state.rotationY = normalizedYaw;
+      }
+    }
+  }
+
+  isSkillCastLocked(): boolean {
+    return this.activeSkillLock !== null && this.activeSkillLock.remainingSeconds > 0;
+  }
+
+  isSkillMovementLocked(): boolean {
+    return (
+      this.activeSkillLock !== null &&
+      this.activeSkillLock.remainingSeconds > 0 &&
+      this.activeSkillLock.policy.movementMode === 'locked'
+    );
+  }
+
+  setExternalMovementLocked(locked: boolean): void {
+    const next = Boolean(locked);
+    if (this.externalMovementLocked === next) {
+      return;
+    }
+    this.externalMovementLocked = next;
+    if (next) {
+      this.pendingInputs = [];
+      if (this.state) {
+        this.state.vx = 0;
+        this.state.vz = 0;
+        this.state.verticalVelocity = 0;
+        if (this.localAlive) {
+          this.state.action = 'idle';
+        }
+      }
+    }
+  }
+
+  isMovementLocked(): boolean {
+    return this.externalMovementLocked || this.isSkillMovementLocked();
+  }
+
+  isSkillBasicActionBlocked(): boolean {
+    return (
+      this.activeSkillLock !== null &&
+      this.activeSkillLock.remainingSeconds > 0 &&
+      this.activeSkillLock.policy.blockBasicActions
+    );
+  }
+
+  isSkillAimTracking(): boolean {
+    return (
+      this.activeSkillLock !== null &&
+      this.activeSkillLock.remainingSeconds > 0 &&
+      this.activeSkillLock.policy.aimMode === 'until_launch' &&
+      this.activeSkillLock.aimRemainingSeconds > 0
+    );
+  }
+
+  updateSkillAimYaw(aimYaw: number, lockAfter = false): void {
+    if (!this.activeSkillLock || !Number.isFinite(aimYaw)) {
+      return;
+    }
+    const normalized = normalizeYaw(aimYaw);
+    if (lockAfter) {
+      this.activeSkillLock.aimRemainingSeconds = 0;
+      this.activeSkillLock.lockedAimYaw = normalized;
+    } else if (
+      this.activeSkillLock.policy.aimMode === 'until_launch' &&
+      this.activeSkillLock.aimRemainingSeconds > 0
+    ) {
+      this.activeSkillLock.lockedAimYaw = normalized;
+    } else if (this.activeSkillLock.policy.aimMode === 'locked') {
+      return;
+    }
+    if (this.state && this.activeSkillLock.policy.aimMode !== 'free') {
+      this.state.rotationY = normalized;
+    }
   }
 
   triggerAttack(
@@ -141,7 +291,7 @@ export class LocalPlayerPredictor {
     explicitComboStep?: 1 | 2,
     aimYaw?: number
   ): 1 | 2 | null {
-    if (!this.state || !this.localAlive) {
+    if (!this.state || !this.localAlive || this.isSkillBasicActionBlocked()) {
       return null;
     }
     const stepNumber = triggerCombatAttack(this.combatState, weaponStyle, explicitComboStep);
@@ -198,6 +348,7 @@ export class LocalPlayerPredictor {
       this.state.action = 'downed';
       this.attackAimYaw = null;
       this.attackAimTimerSeconds = 0;
+      this.activeSkillLock = null;
       resetCombatSlowdownState(this.combatState);
     } else if (alive && this.state && this.state.action === 'downed') {
       this.state.action = 'idle';
@@ -214,7 +365,43 @@ export class LocalPlayerPredictor {
       this.state.action = 'downed';
       return;
     }
-    const moveSpeedMultiplier = stepCombatSlowdown(this.combatState, dtSeconds);
+    let skillSpeedMultiplier = 1;
+    if (this.activeSkillLock) {
+      this.activeSkillLock.remainingSeconds = Math.max(
+        0,
+        this.activeSkillLock.remainingSeconds - dtSeconds
+      );
+      this.activeSkillLock.aimRemainingSeconds = Math.max(
+        0,
+        this.activeSkillLock.aimRemainingSeconds - dtSeconds
+      );
+      const lock = this.activeSkillLock;
+      if (lock.remainingSeconds <= 0) {
+        this.activeSkillLock = null;
+      } else if (lock.policy.movementMode === 'locked') {
+        this.state.vx = 0;
+        this.state.vz = 0;
+        this.state.action = 'idle';
+        if (lock.lockedAimYaw !== null && lock.policy.aimMode !== 'free') {
+          this.state.rotationY = lock.lockedAimYaw;
+        }
+        return;
+      } else if (lock.policy.movementMode === 'slowed') {
+        skillSpeedMultiplier = Math.max(
+          0.1,
+          Math.min(1, lock.policy.moveSpeedMultiplier ?? 0.5)
+        );
+      }
+    }
+    if (this.externalMovementLocked) {
+      this.state.vx = 0;
+      this.state.vz = 0;
+      this.state.verticalVelocity = 0;
+      this.state.action = 'idle';
+      return;
+    }
+    const moveSpeedMultiplier =
+      stepCombatSlowdown(this.combatState, dtSeconds) * skillSpeedMultiplier;
     stepPlayerMovement(this.state, input, dtSeconds, {
       moveSpeedMultiplier,
       mapSize: this.mapSize,
@@ -224,8 +411,15 @@ export class LocalPlayerPredictor {
       mapCircles: this.mapCircles,
       staticCircleGrid: this.staticCircleGrid ?? undefined,
       actorColliders: this.actorColliders,
+      voidFall: this.voidFall,
     });
-    if (this.attackAimTimerSeconds > 0 && this.attackAimYaw !== null) {
+    if (
+      this.activeSkillLock &&
+      this.activeSkillLock.lockedAimYaw !== null &&
+      this.activeSkillLock.policy.aimMode !== 'free'
+    ) {
+      this.state.rotationY = this.activeSkillLock.lockedAimYaw;
+    } else if (this.attackAimTimerSeconds > 0 && this.attackAimYaw !== null) {
       this.attackAimTimerSeconds = Math.max(0, this.attackAimTimerSeconds - dtSeconds);
       this.state.rotationY = this.attackAimYaw;
       if (this.attackAimTimerSeconds <= 0) {
@@ -236,14 +430,18 @@ export class LocalPlayerPredictor {
 
   // [CAMERA_VIEW: third-person]
   setFacingYawOverride(rotationY: number): void {
-    if (!this.state || !Number.isFinite(rotationY)) {
+    if (
+      !this.state ||
+      !Number.isFinite(rotationY) ||
+      (this.isSkillCastLocked() && !this.isSkillAimTracking())
+    ) {
       return;
     }
     this.state.rotationY = rotationY;
   }
 
   recordSentInput(input: PlayerInputPayload, dtSeconds?: number, nowMs?: number): void {
-    if (typeof input.seq !== 'number') {
+    if (typeof input.seq !== 'number' || this.isMovementLocked()) {
       return;
     }
 
@@ -272,6 +470,30 @@ export class LocalPlayerPredictor {
     const ackedSeq = serverPlayer.lastInputSeq ?? 0;
     this.pendingInputs = this.pendingInputs.filter((entry) => entry.seq > ackedSeq);
 
+    if (this.isMovementLocked()) {
+      const errX = serverPlayer.x - this.state.x;
+      const errZ = serverPlayer.z - this.state.z;
+      const errorDist = Math.hypot(errX, errZ);
+      if (errorDist >= SNAP_ERROR_THRESHOLD) {
+        this.state.x = serverPlayer.x;
+        this.state.z = serverPlayer.z;
+      } else if (errorDist > 0.001) {
+        this.state.x += errX * SMOOTH_CORRECTION_FACTOR;
+        this.state.z += errZ * SMOOTH_CORRECTION_FACTOR;
+      }
+      this.state.vx = 0;
+      this.state.vz = 0;
+      this.state.action = 'idle';
+      if (
+        this.activeSkillLock &&
+        this.activeSkillLock.lockedAimYaw !== null &&
+        this.activeSkillLock.policy.aimMode !== 'free'
+      ) {
+        this.state.rotationY = this.activeSkillLock.lockedAimYaw;
+      }
+      return;
+    }
+
     const replayed = {
       x: serverPlayer.x,
       z: serverPlayer.z,
@@ -299,10 +521,18 @@ export class LocalPlayerPredictor {
 
     const isLocallyGrounded =
       this.state.y <= PLAYER_JUMP_CONFIG.baseY + 0.01 &&
-      this.state.verticalVelocity <= 0;
-    if (isLocallyGrounded || Math.abs(serverPlayer.y - this.state.y) > 0.85) {
+      this.state.verticalVelocity <= 0 &&
+      !this.voidFall;
+    if (
+      isLocallyGrounded ||
+      Math.abs(serverPlayer.y - this.state.y) > 0.85 ||
+      (this.voidFall && serverPlayer.y < PLAYER_JUMP_CONFIG.baseY - 0.1)
+    ) {
       this.state.y = serverPlayer.y;
-      if (this.state.y <= PLAYER_JUMP_CONFIG.baseY + 0.001) {
+      if (
+        !this.voidFall &&
+        this.state.y <= PLAYER_JUMP_CONFIG.baseY + 0.001
+      ) {
         this.state.verticalVelocity = 0;
       }
     }
@@ -341,8 +571,11 @@ export class LocalPlayerPredictor {
     this.mapCircles = [];
     this.actorColliders = [];
     this.mapSize = UV_MAP_CONFIG.size;
+    this.voidFall = undefined;
     this.attackAimYaw = null;
     this.attackAimTimerSeconds = 0;
+    this.activeSkillLock = null;
+    this.externalMovementLocked = false;
     this.localAlive = true;
     resetCombatSlowdownState(this.combatState);
   }

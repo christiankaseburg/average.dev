@@ -5,25 +5,56 @@ import type { CapsuleCollider3D, WorldBox } from './types';
 const SEGMENT_GRID_SCRATCH: WorldBox[] = [];
 
 /**
- * Slab-method swept segment-vs-AABB intersection (allocation-free).
+ * Slab-method swept segment-vs-box intersection (AABB or oriented OBB, allocation-free).
  * Returns normalized hit fraction `t in [0, 1]` or `null` if no intersection.
  */
 export function intersectSegmentBox(start: Vec3, end: Vec3, box: WorldBox): number | null {
-  const dx = end.x - start.x;
+  let sx = start.x;
+  let sz = start.z;
+  let ex = end.x;
+  let ez = end.z;
+  let bMinX = box.minX;
+  let bMaxX = box.maxX;
+  let bMinZ = box.minZ;
+  let bMaxZ = box.maxZ;
+
+  if (
+    box.cosY !== undefined &&
+    box.sinY !== undefined &&
+    box.centerX !== undefined &&
+    box.centerZ !== undefined &&
+    box.halfWidth !== undefined &&
+    box.halfDepth !== undefined
+  ) {
+    const rsx = start.x - box.centerX;
+    const rsz = start.z - box.centerZ;
+    const rex = end.x - box.centerX;
+    const rez = end.z - box.centerZ;
+    sx = rsx * box.cosY - rsz * box.sinY;
+    sz = rsx * box.sinY + rsz * box.cosY;
+    ex = rex * box.cosY - rez * box.sinY;
+    ez = rex * box.sinY + rez * box.cosY;
+    bMinX = -box.halfWidth;
+    bMaxX = box.halfWidth;
+    bMinZ = -box.halfDepth;
+    bMaxZ = box.halfDepth;
+  }
+
+  const dx = ex - sx;
   const dy = end.y - start.y;
-  const dz = end.z - start.z;
+  const dz = ez - sz;
 
   let tMin = 0;
   let tMax = 1;
 
   if (Math.abs(dx) < 1e-8) {
-    if (start.x < box.minX || start.x > box.maxX) {
+    if (sx < bMinX || sx > bMaxX) {
       return null;
     }
   } else {
     const invX = 1 / dx;
-    let t1 = (box.minX - start.x) * invX;
-    let t2 = (box.maxX - start.x) * invX;
+    let t1 = (bMinX - sx) * invX;
+    let t2 = (bMaxX - sx) * invX;
     if (t1 > t2) {
       const tmp = t1;
       t1 = t2;
@@ -57,13 +88,13 @@ export function intersectSegmentBox(start: Vec3, end: Vec3, box: WorldBox): numb
   }
 
   if (Math.abs(dz) < 1e-8) {
-    if (start.z < box.minZ || start.z > box.maxZ) {
+    if (sz < bMinZ || sz > bMaxZ) {
       return null;
     }
   } else {
     const invZ = 1 / dz;
-    let t1 = (box.minZ - start.z) * invZ;
-    let t2 = (box.maxZ - start.z) * invZ;
+    let t1 = (bMinZ - sz) * invZ;
+    let t2 = (bMaxZ - sz) * invZ;
     if (t1 > t2) {
       const tmp = t1;
       t1 = t2;

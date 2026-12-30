@@ -90,4 +90,35 @@ describe('GameLobbyView', () => {
 
     expect(screen.getByText('Friends Lobbies Unavailable')).toBeInTheDocument();
   });
+
+  it('keeps the Join With Code dialog scrollable when content overflows', () => {
+    render(
+      <ChakraProvider value={system}>
+        <ThemeProvider>
+          <GameLobbyView
+            playerName="Alden"
+            joinInput=""
+            games={[]}
+            isJoinCodeOpen={true}
+            isLoadingGames={false}
+            isCreating={false}
+            error=""
+            onPlayerNameChange={vi.fn()}
+            onJoinInputChange={vi.fn()}
+            onCreateGame={vi.fn()}
+            onJoinSubmit={(e) => e.preventDefault()}
+            onJoinRoom={vi.fn()}
+            onRefreshGames={vi.fn()}
+          />
+        </ThemeProvider>
+      </ChakraProvider>
+    );
+
+    const dialog = screen.getByRole('dialog', { name: 'Join with room code' });
+    expect(dialog).toHaveStyle({
+      overflowY: 'auto',
+      overscrollBehavior: 'contain',
+      alignItems: 'flex-start',
+    });
+  });
 });

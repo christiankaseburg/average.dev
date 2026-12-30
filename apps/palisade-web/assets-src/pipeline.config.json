@@ -236,7 +236,7 @@
       "category": "character",
       "file": "characters/character_base.glb",
       "out": "characters/character_base.glb",
-      "budgetKb": 650,
+      "budgetKb": 850,
       "maxTextureSize": 512,
       "webpQuality": 84,
       "skinned": true,
@@ -250,7 +250,8 @@
         "Attack_Sword_2",
         "Attack_Bow_Shot",
         "Attack_Mage_1",
-        "Attack_Mage_2"
+        "Attack_Mage_2",
+        "Cast_Inferno_Ascension"
       ],
       "requiredNodes": [
         "HairSocket",
@@ -677,6 +678,117 @@
       "boundsCheck": {
         "widthRange": [3.9, 4.1],
         "heightRange": [2.45, 2.75]
+      }
+    },
+    {
+      "key": "duel_island_base",
+      "category": "map",
+      "file": "maps/duel_arena/duel_island_base.glb",
+      "out": "maps/duel_arena/duel_island_base.glb",
+      "budgetKb": 120,
+      "skinned": false,
+      "mergePrimitives": true,
+      "boundsCheck": {
+        "widthRange": [20.5, 23.5],
+        "heightRange": [9.0, 10.6]
+      }
+    },
+    {
+      "key": "duel_pillar_banner",
+      "category": "map",
+      "file": "maps/duel_arena/duel_pillar_banner.glb",
+      "out": "maps/duel_arena/duel_pillar_banner.glb",
+      "budgetKb": 60,
+      "skinned": false,
+      "mergePrimitives": false,
+      "boundsCheck": {
+        "heightRange": [3.9, 4.5]
+      }
+    },
+    {
+      "key": "duel_pillar_broken",
+      "category": "map",
+      "file": "maps/duel_arena/duel_pillar_broken.glb",
+      "out": "maps/duel_arena/duel_pillar_broken.glb",
+      "budgetKb": 45,
+      "skinned": false,
+      "mergePrimitives": true,
+      "boundsCheck": {
+        "heightRange": [1.7, 2.3]
+      }
+    },
+    {
+      "key": "duel_crystal_pedestal",
+      "category": "map",
+      "file": "maps/duel_arena/duel_crystal_pedestal.glb",
+      "out": "maps/duel_arena/duel_crystal_pedestal.glb",
+      "budgetKb": 95,
+      "skinned": false,
+      "mergePrimitives": true,
+      "boundsCheck": {
+        "heightRange": [1.45, 1.85]
+      }
+    },
+    {
+      "key": "duel_curb_arc",
+      "category": "map",
+      "file": "maps/duel_arena/duel_curb_arc.glb",
+      "out": "maps/duel_arena/duel_curb_arc.glb",
+      "budgetKb": 40,
+      "skinned": false,
+      "mergePrimitives": true,
+      "boundsCheck": {
+        "widthRange": [2.95, 3.35],
+        "heightRange": [0.45, 0.72]
+      }
+    },
+    {
+      "key": "duel_stair_threshold",
+      "category": "map",
+      "file": "maps/duel_arena/duel_stair_threshold.glb",
+      "out": "maps/duel_arena/duel_stair_threshold.glb",
+      "budgetKb": 30,
+      "skinned": false,
+      "mergePrimitives": true,
+      "boundsCheck": {
+        "widthRange": [2.7, 3.1],
+        "heightRange": [0.06, 0.22]
+      }
+    },
+    {
+      "key": "duel_cliff_banner",
+      "category": "map",
+      "file": "maps/duel_arena/duel_cliff_banner.glb",
+      "out": "maps/duel_arena/duel_cliff_banner.glb",
+      "budgetKb": 35,
+      "skinned": false,
+      "mergePrimitives": false,
+      "boundsCheck": {
+        "heightRange": [1.8, 2.4]
+      }
+    },
+    {
+      "key": "duel_moss_edge_cluster",
+      "category": "map",
+      "file": "maps/duel_arena/duel_moss_edge_cluster.glb",
+      "out": "maps/duel_arena/duel_moss_edge_cluster.glb",
+      "budgetKb": 45,
+      "skinned": false,
+      "mergePrimitives": true,
+      "boundsCheck": {
+        "heightRange": [1.2, 2.4]
+      }
+    },
+    {
+      "key": "duel_floating_shard",
+      "category": "map",
+      "file": "maps/duel_arena/duel_floating_shard.glb",
+      "out": "maps/duel_arena/duel_floating_shard.glb",
+      "budgetKb": 30,
+      "skinned": false,
+      "mergePrimitives": true,
+      "boundsCheck": {
+        "heightRange": [1.0, 1.8]
       }
     }
   ]

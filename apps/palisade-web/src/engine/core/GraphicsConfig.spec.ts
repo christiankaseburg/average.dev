@@ -20,6 +20,19 @@ describe('GraphicsConfig', () => {
       expect(cfg.pixelRatio).toBe(0.85);
       expect(cfg.shadowMapSize).toBe(512);
       expect(cfg.shadowMapType).toBe(THREE.PCFShadowMap);
+      expect(cfg.bloomEnabled).toBe(false);
+      expect(cfg.bloomQualityMultiplier).toBe(0);
+
+      const highCfg = resolveGraphicsConfig({
+        graphicsQuality: 'high',
+        resolutionScale: '100',
+        shadowsEnabled: true,
+        bloomEnabled: true,
+        fpsLimit: '60',
+      });
+      expect(highCfg.shadowMapSize).toBe(2048);
+      expect(highCfg.bloomEnabled).toBe(true);
+      expect(highCfg.bloomQualityMultiplier).toBe(1);
 
       const renderer = {
         setPixelRatio: vi.fn(),

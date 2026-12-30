@@ -56,9 +56,14 @@ export function JoinWithCodeDialog({
       position="fixed"
       inset={0}
       zIndex={60}
-      align="center"
+      align="flex-start"
       justify="center"
-      p={4}
+      overflowY="auto"
+      overscrollBehavior="contain"
+      pt="max(2.25rem, env(safe-area-inset-top, 0px))"
+      pb="max(1.5rem, env(safe-area-inset-bottom, 0px))"
+      pl="max(1rem, env(safe-area-inset-left, 0px))"
+      pr="max(1rem, env(safe-area-inset-right, 0px))"
       bg="rgba(10, 14, 22, 0.72)"
       backdropFilter="blur(6px)"
       onClick={onClose}
@@ -68,6 +73,7 @@ export function JoinWithCodeDialog({
         title="Join With Code"
         showLaurels={true}
         maxW="440px"
+        my="auto"
         w="full"
         p={{ base: 5, md: 6 }}
         onClick={(event) => event.stopPropagation()}

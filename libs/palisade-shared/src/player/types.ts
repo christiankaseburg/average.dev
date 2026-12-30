@@ -1,3 +1,5 @@
+import type { BuildAppearance, BuildGearLoadout } from '../builds/types';
+import type { SkillId } from '../combat/skills';
 import type { WeaponId } from '../combat/types';
 import type { CharacterBuildType, ConnectionQuality, WeaponStyle } from './combat';
 
@@ -19,6 +21,8 @@ export interface PlayerInputPayload {
   aimRotationY?: number;
   aimYaw?: number;
   aimPitch?: number;
+  aimTargetX?: number;
+  aimTargetZ?: number;
   seq?: number;
 }
 
@@ -37,7 +41,13 @@ export interface PlayerBoxSnapshot {
   hp: number;
   maxHp: number;
   alive: boolean;
+  spectating?: boolean;
   buildType: CharacterBuildType;
+  buildName?: string;
+  appearance?: BuildAppearance;
+  gear?: BuildGearLoadout;
+  loadoutWeaponIds?: readonly WeaponId[];
+  specialSkillId?: SkillId | null;
   ready: boolean;
   hasChosenBuild: boolean;
   weaponId?: WeaponId;

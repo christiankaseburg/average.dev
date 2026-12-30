@@ -6,6 +6,7 @@ import {
   MAP_GAME_LIMITS,
   MAX_GAME_NAME_LENGTH,
   PLAYER_MAX_HP,
+  SERVER_EVENTS,
   SIM_RATE_HZ,
   WorldCollisionIndex,
   assignPlayerColor,
@@ -47,6 +48,7 @@ import { InteractionController } from './controllers/InteractionController';
 import { PingService } from './controllers/PingService';
 import { PlayerSimulationController } from './controllers/PlayerSimulationController';
 import { RoomLobbyController } from './controllers/RoomLobbyController';
+import { applyBuildToPlayerSchema } from './controllers/applyPlayerBuild';
 import { registerCommand, type RoomRuntimeContext } from './controllers/types';
 import {
   GameState,
@@ -140,6 +142,9 @@ export class GameRoom extends Room<{
       this.runtime,
       this.combatController
     );
+    this.combatController.setKnockbackHandler((sessionId, vx, vz) => {
+      this.playerSimController.applyKnockback(sessionId, vx, vz);
+    });
     this.lobbyController = new RoomLobbyController(
       this.runtime,
       this.combatController,
@@ -175,6 +180,48 @@ export class GameRoom extends Room<{
           hitY: hitPos.y,
           hitZ: hitPos.z,
         });
+      },
+      resetFighterForBout: (sessionId, spawn, rotationY) => {
+        const player = this.state.players.get(sessionId);
+        if (!player) {
+          return;
+        }
+        player.x = spawn.x;
+        player.y = spawn.y;
+        player.z = spawn.z;
+        player.rotationY = rotationY;
+        player.vx = 0;
+        player.vz = 0;
+        player.hp = player.maxHp;
+        player.alive = true;
+        player.spectating = false;
+        player.action = 'idle';
+        this.playerSimController.clearPlayerPhysics(sessionId);
+        this.combatController.resetPlayerCombat(sessionId, player.weaponStyle);
+        this.broadcastEvent(SERVER_EVENTS.COMBAT_RESPAWN, {
+          sessionId,
+          x: spawn.x,
+          y: spawn.y,
+          z: spawn.z,
+        });
+      },
+      setPlayerSpectating: (sessionId, spectating) => {
+        const player = this.state.players.get(sessionId);
+        if (!player) {
+          return;
+        }
+        player.spectating = spectating;
+        if (spectating) {
+          player.vx = 0;
+          player.vz = 0;
+          player.action = 'idle';
+          this.playerSimController.clearPlayerPhysics(sessionId);
+          this.combatController.clearPendingStrikesFor(sessionId);
+        }
+      },
+      clearCombatTransientState: () => {
+        this.combatController.clearMatchState();
+        this.playerSimController.clearVerticalVelocities();
       },
       getStructureColliders: () => this.collisionIndex.getStructureColliders(),
       getSolidBoxGrid: () => this.collisionIndex.getSolidBoxGrid(),
@@ -229,6 +276,7 @@ export class GameRoom extends Room<{
       getCoreStructureDefinition
     );
     this.modeHandler = createGameModeHandler(descriptor.id);
+    this.syncMapResources();
     this.modeHandler.onRoomCreate(this.modeContext);
     this.rebuildMapCollision();
 
@@ -277,14 +325,19 @@ export class GameRoom extends Room<{
     player.vx = 0;
     player.vz = 0;
     player.action = 'idle';
-    player.buildType = 'regular';
-    player.weaponStyle = 'unarmed';
-    player.weaponId = 'weapon_unarmed';
+    const hasExplicitJoinBuild = Boolean(options.build);
+    if (options.build) {
+      applyBuildToPlayerSchema(player, options.build, 'regular');
+    } else {
+      player.buildType = 'regular';
+      player.weaponStyle = 'unarmed';
+      player.weaponId = 'weapon_unarmed';
+    }
     player.hp = PLAYER_MAX_HP;
     player.maxHp = PLAYER_MAX_HP;
-    player.alive = isLobby;
-    player.ready = false;
-    player.hasChosenBuild = false;
+    player.alive = isLobby || hasExplicitJoinBuild;
+    player.ready = !isLobby && hasExplicitJoinBuild;
+    player.hasChosenBuild = !isLobby && hasExplicitJoinBuild;
     player.pingMs = 0;
     player.lastInputSeq = 0;
     player.joinOrder = joinOrder;
@@ -292,9 +345,12 @@ export class GameRoom extends Room<{
 
     this.state.players.set(client.sessionId, player);
     this.playerSimController.initPlayer(client.sessionId);
-    this.combatController.initPlayer(client.sessionId, 'unarmed');
+    this.combatController.initPlayer(client.sessionId, player.weaponStyle);
     this.pingService.initClient(client);
     this.modeHandler.onPlayerJoin?.(this.modeContext, player);
+    if (!isLobby && hasExplicitJoinBuild) {
+      this.modeHandler.onPlayerReadyInMatch?.(this.modeContext, player);
+    }
 
     if (!this.state.hostSessionId) {
       this.state.hostSessionId = client.sessionId;
@@ -354,6 +410,9 @@ export class GameRoom extends Room<{
     });
     registerCommand(this, CLIENT_COMMANDS.PLAYER_WEAPON, (client, payload) => {
       this.combatController.handlePlayerWeapon(client, payload);
+    });
+    registerCommand(this, CLIENT_COMMANDS.PLAYER_SKILL, (client, payload) => {
+      this.combatController.handlePlayerSkill(client, payload);
     });
     registerCommand(this, CLIENT_COMMANDS.PLAYER_RESPAWN, (client) => {
       this.playerSimController.handlePlayerRespawn(client);

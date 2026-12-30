@@ -5,9 +5,8 @@ export function ViewportTemplate() {
   return (
     <Box
       position="relative"
-      w="100dvw"
-      h="100dvh"
-      overflow="hidden"
+      w="100%"
+      minH="100dvh"
       bg="#18191b"
       color="stone.50"
     >

@@ -208,4 +208,104 @@ describe('LocalPlayerPredictor', () => {
     expect(landed.y).toBe(0.5);
     expect(landed.verticalVelocity).toBe(0);
   });
+
+  it('locks movement, attacks, facing overrides, and stale input replay during skill cast', () => {
+    const predictor = new LocalPlayerPredictor();
+    predictor.syncFromSpawn(createPlayer({ x: 2, y: 0.5, z: -1 }));
+
+    const staleInput = { ...EMPTY_PLAYER_INPUT, forward: true, cameraYaw: 0, seq: 1 };
+    predictor.recordSentInput(staleInput, 0.1);
+    predictor.lockSkillCast(1.0, Math.PI / 2, { x: 2, y: 0.5, z: -1 });
+
+    expect(predictor.isSkillCastLocked()).toBe(true);
+    expect(predictor.triggerAttack('mage_hand')).toBeNull();
+
+    // Movement, facing override, and sent input recording are ignored during cast
+    predictor.setFacingYawOverride(-Math.PI);
+    predictor.recordSentInput({ ...EMPTY_PLAYER_INPUT, right: true, seq: 2 }, 0.1);
+    predictor.stepFrame({ ...EMPTY_PLAYER_INPUT, forward: true, right: true, jump: true }, 0.4);
+    const during = predictor.getState()!;
+    expect(during.x).toBeCloseTo(2, 4);
+    expect(during.z).toBeCloseTo(-1, 4);
+    expect(during.vx).toBe(0);
+    expect(during.vz).toBe(0);
+    expect(during.action).toBe('idle');
+    expect(during.rotationY).toBeCloseTo(Math.PI / 2, 4);
+
+    // Reconciling must NOT replay stale queued inputs while cast-locked
+    predictor.reconcile(createPlayer({ x: 2, y: 0.5, z: -1, lastInputSeq: 0 }));
+    expect(predictor.getState()?.z).toBeCloseTo(-1, 4);
+
+    // Timer expiration unlocks movement cleanly
+    predictor.stepFrame(EMPTY_PLAYER_INPUT, 0.7);
+    expect(predictor.isSkillCastLocked()).toBe(false);
+    predictor.stepFrame({ ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0 }, 0.2);
+    expect(predictor.getState()!.x).toBeGreaterThan(2);
+
+    // Death also clears an active skill lock immediately
+    predictor.lockSkillCast(3.0, 0);
+    expect(predictor.isSkillCastLocked()).toBe(true);
+    predictor.setLocalAlive(false);
+    expect(predictor.isSkillCastLocked()).toBe(false);
+  });
+
+  it('supports extensible slowed/free skill cast policies and live until_launch aiming', () => {
+    const predictor = new LocalPlayerPredictor();
+    predictor.syncFromSpawn(createPlayer({ x: 0, y: 0.5, z: 0 }));
+
+    // Slowed policy allows movement at reduced speed while still blocking basic attacks and aiming live
+    predictor.lockSkillCast(2.0, 0, undefined, {
+      movementMode: 'slowed',
+      moveSpeedMultiplier: 0.5,
+      blockBasicActions: true,
+      aimMode: 'until_launch',
+      aimTrackingSeconds: 1.0,
+    });
+    expect(predictor.isSkillMovementLocked()).toBe(false);
+    expect(predictor.isSkillBasicActionBlocked()).toBe(true);
+    expect(predictor.isSkillAimTracking()).toBe(true);
+
+    predictor.updateSkillAimYaw(1.2);
+    predictor.stepFrame({ ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0 }, 0.2);
+    const slowed = predictor.getState()!;
+    expect(slowed.x).toBeCloseTo(PLAYER_MOVEMENT_CONFIG.moveSpeed * 0.5 * 0.2, 3);
+    expect(slowed.rotationY).toBeCloseTo(1.2, 4);
+
+    // Free policy permits full speed movement & basic attacks
+    predictor.lockSkillCast(1.0, 0, undefined, {
+      movementMode: 'free',
+      blockBasicActions: false,
+      aimMode: 'free',
+    });
+    expect(predictor.isSkillMovementLocked()).toBe(false);
+    expect(predictor.isSkillBasicActionBlocked()).toBe(false);
+    expect(predictor.isSkillAimTracking()).toBe(false);
+  });
+
+  it('freezes movement, clears pending inputs, and snaps cleanly during external controls lock', () => {
+    const predictor = new LocalPlayerPredictor();
+    predictor.syncFromSpawn(createPlayer({ x: -4.8, y: 0.5, z: 0 }));
+
+    predictor.recordSentInput({ ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0, seq: 1 }, 0.1);
+    predictor.setExternalMovementLocked(true);
+    expect(predictor.isMovementLocked()).toBe(true);
+
+    // Trying to move or jump while locked produces zero displacement
+    predictor.recordSentInput({ ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0, seq: 2 }, 0.1);
+    predictor.stepFrame({ ...EMPTY_PLAYER_INPUT, right: true, jump: true, cameraYaw: 0 }, 0.4);
+    expect(predictor.getState()?.x).toBeCloseTo(-4.8, 4);
+    expect(predictor.getState()?.y).toBe(0.5);
+    expect(predictor.getState()?.vx).toBe(0);
+    expect(predictor.getState()?.action).toBe('idle');
+
+    // Reconcile must not replay cleared inputs
+    predictor.reconcile(createPlayer({ x: -4.8, y: 0.5, z: 0, lastInputSeq: 0 }));
+    expect(predictor.getState()?.x).toBeCloseTo(-4.8, 4);
+
+    // Unlocking restores immediate smooth movement
+    predictor.setExternalMovementLocked(false);
+    expect(predictor.isMovementLocked()).toBe(false);
+    predictor.stepFrame({ ...EMPTY_PLAYER_INPUT, right: true, cameraYaw: 0 }, 0.2);
+    expect(predictor.getState()!.x).toBeGreaterThan(-4.8);
+  });
 });

@@ -12,7 +12,6 @@ import {
   isGameModeId,
   resolveWeaponDefinition,
   sanitizeDisplayName,
-  sanitizeWeaponIdForClass,
   type LobbyReadyPayload,
   type LobbyTargetPayload,
   type LobbyUpdateSettingsPayload,
@@ -21,6 +20,11 @@ import { createGameModeHandler } from '../../modes';
 import type { BuildingController } from './BuildingController';
 import type { CombatController } from './CombatController';
 import type { PlayerSimulationController } from './PlayerSimulationController';
+import {
+  applyBuildToPlayerSchema,
+  applyClassFallbackToPlayerSchema,
+  sanitizeWeaponForPlayer,
+} from './applyPlayerBuild';
 import type { RoomRuntimeContext } from './types';
 
 const KICK_CLOSE_CODE = 4001;
@@ -53,14 +57,14 @@ export class RoomLobbyController {
       return;
     }
 
-    player.buildType = record.buildType;
+    if (record.build) {
+      applyBuildToPlayerSchema(player, record.build, record.buildType);
+    } else {
+      applyClassFallbackToPlayerSchema(player, record.buildType);
+    }
     player.hasChosenBuild = true;
-    const nextWeaponId = sanitizeWeaponIdForClass(record.buildType, player.weaponId);
-    const nextWeaponDef = resolveWeaponDefinition(nextWeaponId);
-    player.weaponId = nextWeaponId;
-    player.weaponStyle = nextWeaponDef.style;
 
-    this.combat.resetPlayerCombat(client.sessionId, nextWeaponDef.style);
+    this.combat.resetPlayerCombat(client.sessionId, player.weaponStyle);
 
     if (state.phase === 'lobby') {
       player.ready = Boolean(record.ready);
@@ -68,12 +72,23 @@ export class RoomLobbyController {
     }
 
     // Mid-match late joiner spawning after choosing build
+    player.ready = true;
+    player.spectating = false;
+    const modeHandler = this.ctx.getModeHandler();
+    if (modeHandler.onPlayerReadyInMatch) {
+      player.hp = PLAYER_MAX_HP;
+      player.maxHp = PLAYER_MAX_HP;
+      player.alive = true;
+      player.action = 'idle';
+      modeHandler.onPlayerReadyInMatch(this.ctx.getModeContext(), player);
+      return;
+    }
+
     const spawn = computeMapPlayerSpawnPosition(
       this.ctx.getActiveMap(),
       player.joinOrder,
       this.ctx.getPlayerSpawnMinRadius()
     );
-    player.ready = true;
     player.hp = PLAYER_MAX_HP;
     player.maxHp = PLAYER_MAX_HP;
     player.alive = true;
@@ -113,9 +128,11 @@ export class RoomLobbyController {
     }
 
     state.phase = 'playing';
+    this.ctx.syncMapResources();
     this.ctx.getModeHandler().onMatchStart(this.ctx.getModeContext());
     this.ctx.rebuildMapCollision();
     this.resetCombatArena();
+    this.ctx.getModeHandler().onArenaReady?.(this.ctx.getModeContext());
     void this.ctx.refreshMetadata();
     this.ctx.broadcastSystemMessage('Match started! Fight!');
   }
@@ -231,6 +248,7 @@ export class RoomLobbyController {
     this.ctx.getModeHandler().onMatchEnd?.(modeCtx);
     const nextHandler = createGameModeHandler(resolvedMode);
     this.ctx.setModeHandler(nextHandler);
+    this.ctx.syncMapResources();
     nextHandler.onRoomCreate(modeCtx);
     this.ctx.rebuildMapCollision();
 
@@ -282,6 +300,7 @@ export class RoomLobbyController {
     const modeCtx = this.ctx.getModeContext();
     const modeHandler = this.ctx.getModeHandler();
     modeHandler.onMatchEnd?.(modeCtx);
+    this.ctx.syncMapResources();
     modeHandler.onRoomCreate(modeCtx);
     this.ctx.rebuildMapCollision();
 
@@ -298,6 +317,7 @@ export class RoomLobbyController {
       player.hp = PLAYER_MAX_HP;
       player.maxHp = PLAYER_MAX_HP;
       player.alive = true;
+      player.spectating = false;
       player.ready = false;
       player.action = 'idle';
       this.combat.resetPlayerCombat(sessionId, player.weaponStyle);
@@ -315,9 +335,11 @@ export class RoomLobbyController {
       return;
     }
     state.roundNumber += 1;
+    this.ctx.syncMapResources();
     this.ctx.getModeHandler().onMatchReset(this.ctx.getModeContext());
     this.ctx.rebuildMapCollision();
     this.resetCombatArena();
+    this.ctx.getModeHandler().onArenaReady?.(this.ctx.getModeContext());
     this.ctx.broadcastSystemMessage(`Round ${state.roundNumber} has begun!`);
   }
 
@@ -343,8 +365,9 @@ export class RoomLobbyController {
       player.hp = PLAYER_MAX_HP;
       player.maxHp = PLAYER_MAX_HP;
       player.alive = true;
+      player.spectating = false;
       player.action = 'idle';
-      const nextWeaponId = sanitizeWeaponIdForClass(player.buildType, player.weaponId);
+      const nextWeaponId = sanitizeWeaponForPlayer(player, player.weaponId);
       const nextWeaponDef = resolveWeaponDefinition(nextWeaponId);
       player.weaponId = nextWeaponId;
       player.weaponStyle = nextWeaponDef.style;

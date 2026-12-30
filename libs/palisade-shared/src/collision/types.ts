@@ -5,6 +5,14 @@ export interface WorldBox {
   readonly maxY: number;
   readonly minZ: number;
   readonly maxZ: number;
+  /** Optional oriented bounding box (OBB) metadata for arbitrarily rotated XZ colliders. */
+  readonly rotationY?: number;
+  readonly centerX?: number;
+  readonly centerZ?: number;
+  readonly halfWidth?: number;
+  readonly halfDepth?: number;
+  readonly cosY?: number;
+  readonly sinY?: number;
 }
 
 export interface CircleCollider2D {

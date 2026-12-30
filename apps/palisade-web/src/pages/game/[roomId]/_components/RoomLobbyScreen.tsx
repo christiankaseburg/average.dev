@@ -15,16 +15,20 @@ import { useState } from 'react';
 import { copyTextToClipboard } from '../../../../utils/dom';
 import {
   CHARACTER_BUILD_PROFILES,
+  DEFAULT_FALLBACK_REGULAR_BUILD,
   DEFAULT_GAME_MAP_ID,
   DEFAULT_GAME_MODE,
   MAP_CATALOG,
   MAX_PLAYERS,
   getGameModeDescriptor,
   getMapDefinition,
+  toPlayerBuildPayload,
   type CharacterBuildType,
   type GameModeId,
   type LobbyUpdateSettingsPayload,
   type PlayerBoxSnapshot,
+  type PlayerBuild,
+  type PlayerBuildPayload,
 } from '@average.dev/palisade-shared';
 import { ConnectionBadge } from '../../../../components/combat/ConnectionBadge';
 import {
@@ -40,6 +44,8 @@ import {
 
 const MAP_THUMBNAILS: Readonly<Record<string, string>> = {
   greek_wilderness: '/assets/ui/map-thumb-wilderness.webp',
+  duel_arena_sky_ruins: '/assets/ui/map-thumb-duel-sky-ruins.webp',
+  duel_arena_shattered_sanctum: '/assets/ui/map-thumb-duel-sanctum.webp',
   uv_playground: '/assets/ui/map-thumb-sandbox.webp',
 };
 
@@ -52,7 +58,13 @@ export interface RoomLobbyScreenProps {
   players: readonly PlayerBoxSnapshot[];
   localSessionId: string;
   hostSessionId: string;
-  onSetReady: (buildType: CharacterBuildType, ready: boolean) => void;
+  savedBuilds?: readonly PlayerBuild[];
+  defaultBuildId?: string;
+  onSetReady: (
+    buildType: CharacterBuildType,
+    ready: boolean,
+    build?: PlayerBuildPayload
+  ) => void;
   onUpdateSettings?: (settings: LobbyUpdateSettingsPayload) => void;
   onStartGame: () => void;
   onTransferLeader: (targetSessionId: string) => void;
@@ -76,6 +88,8 @@ export function RoomLobbyScreen({
   players,
   localSessionId,
   hostSessionId,
+  savedBuilds,
+  defaultBuildId,
   onSetReady,
   onUpdateSettings,
   onStartGame,
@@ -85,8 +99,21 @@ export function RoomLobbyScreen({
   onLeaveLobby,
 }: RoomLobbyScreenProps) {
   const localPlayer = players.find((p) => p.sessionId === localSessionId);
+  const availableBuilds =
+    savedBuilds && savedBuilds.length > 0
+      ? savedBuilds
+      : [DEFAULT_FALLBACK_REGULAR_BUILD];
+  const initialSelectedBuild =
+    availableBuilds.find((b) => b.name === localPlayer?.buildName) ??
+    availableBuilds.find((b) => b.id === defaultBuildId) ??
+    availableBuilds[0];
+  const [selectedBuildId, setSelectedBuildId] = useState<string>(
+    initialSelectedBuild.id
+  );
+  const activeSelectedBuild =
+    availableBuilds.find((b) => b.id === selectedBuildId) ?? availableBuilds[0];
   const [selectedBuild, setSelectedBuild] = useState<CharacterBuildType>(
-    localPlayer?.buildType ?? 'regular'
+    localPlayer?.buildType ?? activeSelectedBuild.classType
   );
   const [copied, setCopied] = useState(false);
 
@@ -104,9 +131,14 @@ export function RoomLobbyScreen({
     }
   };
 
-  const handleSelectBuild = (nextBuild: CharacterBuildType): void => {
-    setSelectedBuild(nextBuild);
-    onSetReady(nextBuild, isReady);
+  const handleSelectSavedBuild = (nextBuildId: string): void => {
+    const target = availableBuilds.find((b) => b.id === nextBuildId);
+    if (!target) {
+      return;
+    }
+    setSelectedBuildId(target.id);
+    setSelectedBuild(target.classType);
+    onSetReady(target.classType, isReady, toPlayerBuildPayload(target));
   };
 
   const handleMapSelect = (nextMapId: string): void => {
@@ -128,10 +160,10 @@ export function RoomLobbyScreen({
     onUpdateSettings({ gameMode: nextMode });
   };
 
-  const classOptions = [
-    { value: 'regular', label: CHARACTER_BUILD_PROFILES.regular.label },
-    { value: 'mage', label: CHARACTER_BUILD_PROFILES.mage.label },
-  ];
+  const buildOptions = availableBuilds.map((build) => ({
+    value: build.id,
+    label: `${build.name} (${CHARACTER_BUILD_PROFILES[build.classType].label})`,
+  }));
 
   return (
     <PageLayout
@@ -169,7 +201,7 @@ export function RoomLobbyScreen({
                   <thead>
                     <tr>
                       <th scope="col">Player</th>
-                      <th scope="col">Class</th>
+                      <th scope="col">Build</th>
                       <th scope="col">Ready Check</th>
                       <th scope="col">Network Ping</th>
                       <th scope="col" style={{ textAlign: 'right' }}>
@@ -214,15 +246,13 @@ export function RoomLobbyScreen({
                             </HStack>
                           </th>
 
-                          <td data-label="Class">
+                          <td data-label="Build">
                             {isSelf ? (
                               <Select
-                                ariaLabel="Choose class"
-                                value={selectedBuild}
-                                options={classOptions}
-                                onValueChange={(value) =>
-                                  handleSelectBuild(value === 'mage' ? 'mage' : 'regular')
-                                }
+                                ariaLabel="Choose build"
+                                value={activeSelectedBuild.id}
+                                options={buildOptions}
+                                onValueChange={handleSelectSavedBuild}
                               />
                             ) : (
                               <Badge
@@ -236,7 +266,9 @@ export function RoomLobbyScreen({
                                 fontSize="xs"
                                 fontWeight="600"
                               >
-                                {buildProfile.label}
+                                {player.buildName
+                                  ? `${player.buildName} · ${buildProfile.label}`
+                                  : buildProfile.label}
                               </Badge>
                             )}
                           </td>
@@ -451,7 +483,9 @@ export function RoomLobbyScreen({
                           gap={2}
                           onClick={() => handleModeSelect(mode)}
                         >
-                          {isWaveMode ? (
+                          {mode === 'duel' ? (
+                            <SwordGladiusIcon size={18} />
+                          ) : isWaveMode ? (
                             <TowerShieldIcon size={18} />
                           ) : (
                             <TrowelBrickIcon size={18} />
@@ -547,7 +581,13 @@ export function RoomLobbyScreen({
                   variant={isReady ? 'stone' : 'emerald'}
                   size="md"
                   minW="150px"
-                  onClick={() => onSetReady(selectedBuild, !isReady)}
+                  onClick={() =>
+                    onSetReady(
+                      selectedBuild,
+                      !isReady,
+                      toPlayerBuildPayload(activeSelectedBuild)
+                    )
+                  }
                 >
                   <Check size={16} aria-hidden="true" />
                   {isReady ? 'Cancel Ready' : 'Ready Up'}

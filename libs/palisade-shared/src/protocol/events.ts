@@ -1,5 +1,10 @@
 import type { ChatMessageEventPayload } from '../chat';
-import type { CombatHitEventPayload, WeaponId } from '../combat';
+import type {
+  CombatHitEventPayload,
+  SkillCastPolicy,
+  SkillId,
+  WeaponId,
+} from '../combat';
 import type { InteractableKind } from '../interactions';
 import type { WeaponStyle } from '../player';
 
@@ -10,6 +15,9 @@ export const SERVER_EVENTS = {
   BUILD_REJECTED: 'evt:build:rejected',
   CHAT_MESSAGE: 'evt:chat:message',
   PLAYER_ATTACK: 'evt:player:attack',
+  PLAYER_SKILL_CAST: 'evt:player:skill_cast',
+  PLAYER_SKILL_LAUNCH: 'evt:player:skill_launch',
+  PLAYER_SKILL_IMPACT: 'evt:player:skill_impact',
   COMBAT_HIT: 'evt:combat:hit',
   COMBAT_ELIMINATED: 'evt:combat:eliminated',
   COMBAT_RESPAWN: 'evt:combat:respawn',
@@ -51,6 +59,52 @@ export interface PlayerAttackEventPayload {
   weaponId?: WeaponId;
   aimYaw?: number;
   timestamp: number;
+}
+
+export interface PlayerSkillCastEventPayload {
+  sessionId: string;
+  skillId: SkillId;
+  clipName: string;
+  effectId: string;
+  originX: number;
+  originY: number;
+  originZ: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  aimYaw: number;
+  launchOffsetSeconds: number;
+  castDurationSeconds: number;
+  castPolicy: SkillCastPolicy;
+  impactRadiusMeters: number;
+  cooldownSeconds: number;
+  colorPrimary: string;
+  colorSecondary: string;
+}
+
+export interface PlayerSkillLaunchEventPayload {
+  sessionId: string;
+  skillId: SkillId;
+  originX: number;
+  originY: number;
+  originZ: number;
+  targetX: number;
+  targetY: number;
+  targetZ: number;
+  aimYaw: number;
+  speedMetersPerSec: number;
+}
+
+export interface PlayerSkillImpactEventPayload {
+  sessionId: string;
+  skillId: SkillId;
+  effectId: string;
+  hitX: number;
+  hitY: number;
+  hitZ: number;
+  radiusMeters: number;
+  colorPrimary: string;
+  colorSecondary: string;
 }
 
 export interface CombatEliminatedEventPayload {
@@ -144,6 +198,9 @@ export interface ServerEventPayloads {
   [SERVER_EVENTS.BUILD_REJECTED]: BuildRejectedEventPayload;
   [SERVER_EVENTS.CHAT_MESSAGE]: ChatMessageEventPayload;
   [SERVER_EVENTS.PLAYER_ATTACK]: PlayerAttackEventPayload;
+  [SERVER_EVENTS.PLAYER_SKILL_CAST]: PlayerSkillCastEventPayload;
+  [SERVER_EVENTS.PLAYER_SKILL_LAUNCH]: PlayerSkillLaunchEventPayload;
+  [SERVER_EVENTS.PLAYER_SKILL_IMPACT]: PlayerSkillImpactEventPayload;
   [SERVER_EVENTS.COMBAT_HIT]: CombatHitEventPayload;
   [SERVER_EVENTS.COMBAT_ELIMINATED]: CombatEliminatedEventPayload;
   [SERVER_EVENTS.COMBAT_RESPAWN]: CombatRespawnEventPayload;

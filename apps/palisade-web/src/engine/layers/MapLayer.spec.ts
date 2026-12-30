@@ -149,4 +149,94 @@ describe('MapLayer', () => {
       expect(spy).toHaveBeenCalledTimes(1);
     }
   });
+
+  it('never renders stale cross-map trees when switching to a floating island Duel map and mounts deck + floating rocks', () => {
+    const ctx = createContext();
+    const layer = new MapLayer({
+      getLoadedAsset: () => null,
+      subscribeAssetChanges: () => () => undefined,
+    });
+    layer.init(ctx);
+
+    const wilderness = getMapDefinition('greek_wilderness')!;
+    const staleWildernessResources = createInitialResourceSnapshots(wilderness);
+    expect(staleWildernessResources.length).toBeGreaterThan(0);
+
+    // Deliberately pass greek_wilderness trees/boulders alongside duel_arena_sky_ruins
+    layer.onStateChange(new Set(['mapId', 'resources']), {
+      players: [],
+      mapId: 'duel_arena_sky_ruins',
+      resources: staleWildernessResources,
+    });
+
+    const stats = layer.getMapRenderStats();
+    expect(stats.resourceCount).toBe(0);
+    expect(stats.mapPropCount).toBeGreaterThan(0);
+
+    const root = ctx.scene.getObjectByName('MapLayer')!;
+    const objectsGroup = root.getObjectByName('MapObjectsGroup')!;
+    const groundGroup = root.getObjectByName('MapGroundGroup')!;
+    expect(
+      objectsGroup.children.some(
+        (c) => c.name.includes('tree_olive') || c.name.includes('tree_pine')
+      )
+    ).toBe(false);
+    expect(groundGroup.getObjectByName('AncientStoneDeck_duel_arena_sky_ruins')).toBeDefined();
+    expect(groundGroup.getObjectByName('FloatingRocksSystem')).toBeDefined();
+
+    layer.onTick(0.1);
+    layer.dispose();
+  });
+
+  it('mounts spinning crystal shader and light halo batch on duel_crystal_pedestal', () => {
+    const ctx = createContext();
+    const layer = new MapLayer({
+      getLoadedAsset: () => null,
+      subscribeAssetChanges: () => () => undefined,
+    });
+    layer.init(ctx);
+
+    layer.onStateChange(new Set(['mapId', 'resources']), {
+      players: [],
+      mapId: 'duel_arena_sky_ruins',
+      resources: [],
+    });
+
+    const root = ctx.scene.getObjectByName('MapLayer')!;
+    const objectsGroup = root.getObjectByName('MapObjectsGroup')!;
+    const pedestalBase = objectsGroup.getObjectByName(
+      'MapBatch_duel_crystal_pedestal_0'
+    ) as THREE.InstancedMesh;
+    const pedestalCrystal = objectsGroup.getObjectByName(
+      'MapBatch_duel_crystal_pedestal_1'
+    ) as THREE.InstancedMesh;
+    const haloGroup = objectsGroup.getObjectByName(
+      'MapCrystalHalo_duel_crystal_pedestal'
+    ) as THREE.Group;
+
+    expect(pedestalBase).toBeInstanceOf(THREE.InstancedMesh);
+    expect(pedestalCrystal).toBeInstanceOf(THREE.InstancedMesh);
+    expect(pedestalBase.castShadow).toBe(true);
+    expect(pedestalCrystal.castShadow).toBe(false);
+    expect(pedestalCrystal.receiveShadow).toBe(false);
+    expect(pedestalCrystal.material).toBeInstanceOf(THREE.ShaderMaterial);
+    expect(haloGroup).toBeInstanceOf(THREE.Group);
+
+    const crystalMat = pedestalCrystal.material as THREE.ShaderMaterial;
+    const haloBillboard = haloGroup.getObjectByName('CrystalHaloBillboard') as THREE.InstancedMesh;
+    const haloMat = haloBillboard.material as THREE.ShaderMaterial;
+    expect(haloBillboard).toBeInstanceOf(THREE.InstancedMesh);
+    expect(crystalMat.uniforms.uTime.value).toBe(0);
+    expect(haloMat.uniforms.uTime.value).toBe(0);
+
+    layer.onTick(0.25);
+    expect(crystalMat.uniforms.uTime.value).toBeCloseTo(0.25, 5);
+    expect(haloMat.uniforms.uTime.value).toBeCloseTo(0.25, 5);
+
+    const haloDisposeSpy = vi.spyOn(haloMat, 'dispose');
+    const crystalDisposeSpy = vi.spyOn(crystalMat, 'dispose');
+    layer.dispose();
+    expect(haloDisposeSpy).toHaveBeenCalledTimes(1);
+    expect(crystalDisposeSpy).toHaveBeenCalledTimes(1);
+  });
 });

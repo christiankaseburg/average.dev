@@ -1,6 +1,6 @@
 import type { GridCellRange } from '../building';
 import {
-  rotateLocalXzRectToWorldBox,
+  createOrientedWorldBox,
   type CircleCollider2D,
   type WorldBox,
 } from '../collision';
@@ -8,7 +8,12 @@ import { PLAYER_BOX_CONFIG } from '../player/constants';
 import { WORLD_GRID_CONFIG, type Vec3 } from '../world';
 import { getMapObjectDefinition } from './objectCatalog';
 import { createInitialResourceSnapshots } from './registry';
-import type { MapDefinition, MapObjectDefinition, ResourceNodeSnapshot } from './types';
+import type {
+  MapDefinition,
+  MapObjectDefinition,
+  MapVoidFallSpec,
+  ResourceNodeSnapshot,
+} from './types';
 
 export interface MapCollisionData {
   readonly mapSize: number;
@@ -16,6 +21,7 @@ export interface MapCollisionData {
   readonly movementCircles: CircleCollider2D[];
   readonly projectileBoxes: WorldBox[];
   readonly buildBlockerRanges: GridCellRange[];
+  readonly voidFall?: MapVoidFallSpec;
 }
 
 const PROJECTILE_CIRCLE_INSCRIBE = 0.85;
@@ -59,7 +65,7 @@ function appendObjectCollider(
     const halfW = (collider.width * scale) / 2;
     const halfD = (collider.depth * scale) / 2;
     const maxY = Math.max(0.1, collider.height * scale);
-    const box = rotateLocalXzRectToWorldBox(x, z, -halfW, halfW, 0, maxY, -halfD, halfD, rotationY);
+    const box = createOrientedWorldBox(x, z, halfW, halfD, 0, maxY, rotationY);
     if (def.blocksMovement) {
       out.movementBoxes.push(box);
     }
@@ -108,6 +114,7 @@ export function buildMapColliders(
     movementCircles: [],
     projectileBoxes: [],
     buildBlockerRanges: [],
+    ...(map.voidFall ? { voidFall: map.voidFall } : {}),
   };
 
   const cullBound = map.playableSize / 2 + SKIRT_COLLIDER_MARGIN_METERS;

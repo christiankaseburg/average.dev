@@ -37,6 +37,7 @@ export function AppRouter() {
       <Route element={<MenuTemplate />}>
         <Route path="/" element={<LandingPage />} />
         <Route path="/character" element={<CustomizeCharacterPage />} />
+        <Route path="/builds" element={<CustomizeCharacterPage />} />
         <Route path="/game" element={<GameLobbyPage />} />
         <Route path="/settings" element={<SettingsPage />} />
       </Route>

@@ -3,7 +3,10 @@ import type { StructureSnapshot } from '../building';
 import {
   buildStructureColliders,
   clampMuzzleOriginToStructures,
+  computeCircleBoxPush2D,
+  createOrientedWorldBox,
   doesCircleOverlapBox2D,
+  intersectSegmentBox,
   resolvePositionAgainstColliders,
   stepSweptCircleMovement,
 } from './index';
@@ -165,5 +168,37 @@ describe('shared reusable collision module', () => {
     const passEnd = stepSweptCircleMovement(0, -1.0, 0, 2.0, 0.38, openGate, []);
     expect(passEnd.x).toBeCloseTo(0, 4);
     expect(passEnd.z).toBeCloseTo(2.0, 4);
+  });
+
+  it('supports true oriented bounding boxes (OBB) for arbitrarily rotated props and rays', () => {
+    // 3.1m wide x 0.64m deep curb rotated 45° (+PI/4) centered at origin
+    const obb = createOrientedWorldBox(0, 0, 1.55, 0.32, 0, 0.58, Math.PI / 4);
+    expect(obb.rotationY).toBeCloseTo(Math.PI / 4, 5);
+    expect(obb.halfWidth).toBeCloseTo(1.55, 5);
+    expect(obb.halfDepth).toBeCloseTo(0.32, 5);
+
+    // Enclosing AABB corner (1.2, 1.2) is strictly inside min/max AABB, yet clearly outside the 45° wall!
+    expect(obb.maxX).toBeGreaterThan(1.2);
+    expect(obb.maxZ).toBeGreaterThan(1.2);
+    expect(doesCircleOverlapBox2D(1.2, 1.2, 0.1, obb)).toBe(false);
+
+    // Point near angled curb face DOES overlap and pushes along the true rotated face normal
+    const push = computeCircleBoxPush2D(0.32, 0.32, 0.25, obb);
+    expect(push).not.toBeNull();
+    expect(push!.pushX).toBeCloseTo(push!.pushZ, 4);
+
+    // Ray passing through the empty AABB corner misses the OBB; ray crossing center hits cleanly
+    expect(
+      intersectSegmentBox({ x: 1.2, y: 0.3, z: 0.6 }, { x: 1.2, y: 0.3, z: 1.5 }, obb)
+    ).toBeNull();
+    const hitT = intersectSegmentBox({ x: -1, y: 0.3, z: -1 }, { x: 1, y: 0.3, z: 1 }, obb);
+    expect(hitT).not.toBeNull();
+    expect(hitT!).toBeGreaterThan(0.2);
+    expect(hitT!).toBeLessThan(0.6);
+
+    // Moving cleanly along the empty corner slides right past without hitting phantom AABB walls
+    const passed = stepSweptCircleMovement(1.2, 0.5, 1.2, 1.6, 0.2, [obb], []);
+    expect(passed.x).toBeCloseTo(1.2, 4);
+    expect(passed.z).toBeCloseTo(1.6, 4);
   });
 });

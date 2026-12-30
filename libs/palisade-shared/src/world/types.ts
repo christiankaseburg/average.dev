@@ -1,8 +1,19 @@
-export type GameModeId = 'survivor' | 'sandbox';
+import type { PlayerBuildPayload } from '../builds/types';
+
+export type GameModeId = 'survivor' | 'sandbox' | 'duel';
 
 export function isGameModeId(value: unknown): value is GameModeId {
-  return value === 'survivor' || value === 'sandbox';
+  return value === 'survivor' || value === 'sandbox' || value === 'duel';
 }
+
+export type DuelPhase =
+  | 'idle'
+  | 'waiting_for_challenger'
+  | 'countdown'
+  | 'fighting'
+  | 'bout_end';
+
+export type DuelWinReason = '' | 'ko' | 'ring_out' | 'timeout' | 'forfeit';
 
 export interface Vec3 {
   x: number;
@@ -15,10 +26,12 @@ export interface CreateGameOptions {
   playerName?: string;
   mapId?: string;
   gameMode?: GameModeId;
+  build?: PlayerBuildPayload;
 }
 
 export interface JoinGameOptions {
   playerName?: string;
+  build?: PlayerBuildPayload;
 }
 
 export type RoomPhase = 'lobby' | 'playing';

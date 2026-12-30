@@ -49,9 +49,14 @@ describe('MobileLandscapeGate', () => {
       </ChakraProvider>
     );
 
-    expect(
-      screen.getByRole('dialog', { name: 'Rotate device to landscape' })
-    ).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', {
+      name: 'Rotate device to landscape',
+    });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveStyle({
+      overflowY: 'auto',
+      overscrollBehavior: 'contain',
+    });
 
     setViewport(844, 390);
     window.dispatchEvent(new Event('resize'));

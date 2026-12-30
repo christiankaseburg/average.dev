@@ -63,6 +63,9 @@ export interface GameModeContext {
     attackerId: string,
     hitPos: Vec3
   ): void;
+  resetFighterForBout?(sessionId: string, spawn: Vec3, rotationY: number): void;
+  setPlayerSpectating?(sessionId: string, spectating: boolean): void;
+  clearCombatTransientState?(): void;
   getStructureColliders(): readonly WorldBox[];
   getSolidBoxGrid?(): SpatialBoxGrid;
   getStaticCircleGrid?(): SpatialCircleGrid;
@@ -86,6 +89,10 @@ export interface GameModeHandler {
   getPlayerSpawnPosition?(ctx: GameModeContext, joinOrder: number): Vec3;
   onPlayerJoin?(ctx: GameModeContext, player: PlayerSchema): void;
   onPlayerLeave?(ctx: GameModeContext, sessionId: string): void;
+  onArenaReady?(ctx: GameModeContext): void;
+  onPlayerReadyInMatch?(ctx: GameModeContext, player: PlayerSchema): void;
+  canPlayerMove?(ctx: GameModeContext, sessionId: string): boolean;
+  canPlayerAttack?(ctx: GameModeContext, sessionId: string): boolean;
   onPlayerEliminated?(
     ctx: GameModeContext,
     victimSessionId: string,

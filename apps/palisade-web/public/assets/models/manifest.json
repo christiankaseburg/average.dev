@@ -5,7 +5,7 @@
       "key": "character_base",
       "category": "character",
       "file": "characters/character_base.glb",
-      "bytes": 627780,
+      "bytes": 680428,
       "animations": [
         "Idle",
         "Walk",
@@ -16,7 +16,8 @@
         "Attack_Sword_2",
         "Attack_Bow_Shot",
         "Attack_Mage_1",
-        "Attack_Mage_2"
+        "Attack_Mage_2",
+        "Cast_Inferno_Ascension"
       ],
       "bounds": {
         "width": 0.786,
@@ -798,6 +799,204 @@
           2,
           2.6,
           0.8
+        ]
+      }
+    },
+    "duel_island_base": {
+      "key": "duel_island_base",
+      "category": "map",
+      "file": "maps/duel_arena/duel_island_base.glb",
+      "bytes": 83864,
+      "animations": [],
+      "bounds": {
+        "width": 22.281,
+        "height": 9.6,
+        "depth": 22.202,
+        "min": [
+          -11.201,
+          -9.6,
+          -11.08
+        ],
+        "max": [
+          11.08,
+          0,
+          11.122
+        ]
+      }
+    },
+    "duel_pillar_banner": {
+      "key": "duel_pillar_banner",
+      "category": "map",
+      "file": "maps/duel_arena/duel_pillar_banner.glb",
+      "bytes": 16084,
+      "animations": [],
+      "bounds": {
+        "width": 1.02,
+        "height": 4.22,
+        "depth": 1.12,
+        "min": [
+          -0.51,
+          0,
+          -0.51
+        ],
+        "max": [
+          0.51,
+          4.22,
+          0.61
+        ]
+      }
+    },
+    "duel_pillar_broken": {
+      "key": "duel_pillar_broken",
+      "category": "map",
+      "file": "maps/duel_arena/duel_pillar_broken.glb",
+      "bytes": 7128,
+      "animations": [],
+      "bounds": {
+        "width": 1.088,
+        "height": 1.981,
+        "depth": 1.072,
+        "min": [
+          -0.49,
+          0,
+          -0.49
+        ],
+        "max": [
+          0.598,
+          1.981,
+          0.582
+        ]
+      }
+    },
+    "duel_crystal_pedestal": {
+      "key": "duel_crystal_pedestal",
+      "category": "map",
+      "file": "maps/duel_arena/duel_crystal_pedestal.glb",
+      "bytes": 53744,
+      "animations": [],
+      "bounds": {
+        "width": 0.753,
+        "height": 1.65,
+        "depth": 0.753,
+        "min": [
+          -0.377,
+          0,
+          -0.377
+        ],
+        "max": [
+          0.376,
+          1.65,
+          0.376
+        ]
+      }
+    },
+    "duel_curb_arc": {
+      "key": "duel_curb_arc",
+      "category": "map",
+      "file": "maps/duel_arena/duel_curb_arc.glb",
+      "bytes": 4428,
+      "animations": [],
+      "bounds": {
+        "width": 3.15,
+        "height": 0.58,
+        "depth": 0.62,
+        "min": [
+          -1.575,
+          0,
+          -0.31
+        ],
+        "max": [
+          1.575,
+          0.58,
+          0.31
+        ]
+      }
+    },
+    "duel_stair_threshold": {
+      "key": "duel_stair_threshold",
+      "category": "map",
+      "file": "maps/duel_arena/duel_stair_threshold.glb",
+      "bytes": 4208,
+      "animations": [],
+      "bounds": {
+        "width": 2.9,
+        "height": 0.12,
+        "depth": 1.2,
+        "min": [
+          -1.45,
+          0,
+          -0.6
+        ],
+        "max": [
+          1.45,
+          0.12,
+          0.6
+        ]
+      }
+    },
+    "duel_cliff_banner": {
+      "key": "duel_cliff_banner",
+      "category": "map",
+      "file": "maps/duel_arena/duel_cliff_banner.glb",
+      "bytes": 6576,
+      "animations": [],
+      "bounds": {
+        "width": 1.239,
+        "height": 2.15,
+        "depth": 0.06,
+        "min": [
+          -0.619,
+          -2.15,
+          -0.03
+        ],
+        "max": [
+          0.619,
+          0,
+          0.03
+        ]
+      }
+    },
+    "duel_moss_edge_cluster": {
+      "key": "duel_moss_edge_cluster",
+      "category": "map",
+      "file": "maps/duel_arena/duel_moss_edge_cluster.glb",
+      "bytes": 10900,
+      "animations": [],
+      "bounds": {
+        "width": 2.019,
+        "height": 2.129,
+        "depth": 1.025,
+        "min": [
+          -1.023,
+          -1.943,
+          -0.668
+        ],
+        "max": [
+          0.996,
+          0.186,
+          0.357
+        ]
+      }
+    },
+    "duel_floating_shard": {
+      "key": "duel_floating_shard",
+      "category": "map",
+      "file": "maps/duel_arena/duel_floating_shard.glb",
+      "bytes": 5412,
+      "animations": [],
+      "bounds": {
+        "width": 1.225,
+        "height": 1.483,
+        "depth": 1.103,
+        "min": [
+          -0.599,
+          -0.973,
+          -0.544
+        ],
+        "max": [
+          0.626,
+          0.51,
+          0.559
         ]
       }
     }

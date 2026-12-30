@@ -53,6 +53,11 @@ export function useNetworkMovement({
     movementInputRef.current = inputTracker;
     const tickIntervalMs = Math.round(1000 / SIM_RATE_HZ);
     let lastSentAttackAimYaw: number | null = null;
+    let lastSentAimTargetX: number | null = null;
+    let lastSentAimTargetZ: number | null = null;
+    let wasMoveLocked = Boolean(
+      viewportEngineRef.current?.isControlsMovementLocked?.()
+    );
 
     const sendMovementInput = (keys: MovementKeyState): void => {
       if (isPauseOpenRef.current) {
@@ -62,25 +67,35 @@ export function useNetworkMovement({
       const movementContext = engine?.getCameraMovementContext();
       const cameraYaw = movementContext?.cameraYaw ?? 0;
       const aimRotationY = movementContext?.facingYawOverride;
-      const jump = Boolean(keys.jump || jumpQueuedRef.current);
+      const isMoveLocked = Boolean(engine?.isControlsMovementLocked?.());
+      wasMoveLocked = isMoveLocked;
+      const jump = !isMoveLocked && Boolean(keys.jump || jumpQueuedRef.current);
       jumpQueuedRef.current = false;
       const touchMag = Math.hypot(touchMoveRef.current.moveX, touchMoveRef.current.moveZ);
-      const hasTouch = touchMag > 0.05;
+      const hasTouch = !isMoveLocked && touchMag > 0.05;
+      const effectiveForward = !isMoveLocked && keys.forward;
+      const effectiveBackward = !isMoveLocked && keys.backward;
+      const effectiveLeft = !isMoveLocked && keys.left;
+      const effectiveRight = !isMoveLocked && keys.right;
       const isMoving =
-        keys.forward || keys.backward || keys.left || keys.right || hasTouch;
+        effectiveForward || effectiveBackward || effectiveLeft || effectiveRight || hasTouch;
+      const isSkillAiming = Boolean(engine?.isLocalSkillAimTracking?.());
       const isAttacking = Boolean(engine?.isLocalAttacking?.());
-      const liveAim = isAttacking ? engine?.computeCurrentAim?.() : null;
+      const liveAim =
+        isSkillAiming || isAttacking ? engine?.computeCurrentAim?.() : null;
       inputSeqRef.current += 1;
       lastSentYawRef.current = cameraYaw;
       lastSentHasAimRef.current = aimRotationY !== undefined;
       lastSentMovingRef.current = isMoving;
       lastSentAttackAimYaw = liveAim ? liveAim.aimYaw : null;
+      lastSentAimTargetX = liveAim?.aimPoint ? liveAim.aimPoint.x : null;
+      lastSentAimTargetZ = liveAim?.aimPoint ? liveAim.aimPoint.z : null;
 
       const payload: PlayerInputPayload = {
-        forward: keys.forward,
-        backward: keys.backward,
-        left: keys.left,
-        right: keys.right,
+        forward: effectiveForward,
+        backward: effectiveBackward,
+        left: effectiveLeft,
+        right: effectiveRight,
         ...(jump ? { jump: true } : {}),
         ...(hasTouch
           ? { moveX: touchMoveRef.current.moveX, moveZ: touchMoveRef.current.moveZ }
@@ -94,6 +109,10 @@ export function useNetworkMovement({
       if (liveAim) {
         payload.aimYaw = liveAim.aimYaw;
         payload.aimPitch = liveAim.aimPitch;
+        if (isSkillAiming && liveAim.aimPoint) {
+          payload.aimTargetX = liveAim.aimPoint.x;
+          payload.aimTargetZ = liveAim.aimPoint.z;
+        }
       }
 
       sendCommand(activeRoom, CLIENT_COMMANDS.PLAYER_INPUT, payload);
@@ -112,23 +131,37 @@ export function useNetworkMovement({
       const isMoving =
         keys.forward || keys.backward || keys.left || keys.right || hasTouch;
       const engine = viewportEngineRef.current;
+      const isMoveLocked = Boolean(engine?.isControlsMovementLocked?.());
+      const justUnlocked = wasMoveLocked && !isMoveLocked;
+      wasMoveLocked = isMoveLocked;
       const movementContext = engine?.getCameraMovementContext();
       const currentYaw = movementContext?.cameraYaw ?? 0;
       const currentHasAim = movementContext?.facingYawOverride !== undefined;
       const yawChanged =
         Math.abs(normalizeYaw(currentYaw - lastSentYawRef.current)) > 0.02;
       const aimModeChanged = currentHasAim !== lastSentHasAimRef.current;
+      const isSkillAiming = Boolean(engine?.isLocalSkillAimTracking?.());
       const isAttacking = Boolean(engine?.isLocalAttacking?.());
-      const liveAim = isAttacking ? engine?.computeCurrentAim?.() : null;
+      const liveAim =
+        isSkillAiming || isAttacking ? engine?.computeCurrentAim?.() : null;
       const attackAimChanged =
         liveAim !== null &&
         liveAim !== undefined &&
         (lastSentAttackAimYaw === null ||
-          Math.abs(normalizeYaw(liveAim.aimYaw - lastSentAttackAimYaw)) > 0.03);
+          Math.abs(normalizeYaw(liveAim.aimYaw - lastSentAttackAimYaw)) > 0.02 ||
+          (isSkillAiming &&
+            liveAim.aimPoint !== null &&
+            (lastSentAimTargetX === null ||
+              lastSentAimTargetZ === null ||
+              Math.hypot(
+                liveAim.aimPoint.x - lastSentAimTargetX,
+                liveAim.aimPoint.z - lastSentAimTargetZ
+              ) > 0.25)));
 
       if (
-        isMoving ||
+        (isMoving && !isMoveLocked) ||
         lastSentMovingRef.current ||
+        (justUnlocked && isMoving) ||
         yawChanged ||
         aimModeChanged ||
         attackAimChanged
@@ -154,7 +187,7 @@ export function useNetworkMovement({
   );
 
   const handleJump = useCallback((): void => {
-    if (!activeRoom || !canJump) {
+    if (!activeRoom || !canJump || viewportEngineRef.current?.isControlsMovementLocked?.()) {
       return;
     }
     jumpQueuedRef.current = true;
@@ -172,6 +205,16 @@ export function useNetworkMovement({
   const getMovementInput = useCallback((): MovementKeyState | null => {
     if (isPauseOpenRef.current) {
       return null;
+    }
+    if (viewportEngineRef.current?.isControlsMovementLocked?.()) {
+      touchJumpPendingRef.current = false;
+      return {
+        forward: false,
+        backward: false,
+        left: false,
+        right: false,
+        jump: false,
+      };
     }
     const keys = movementInputRef.current?.getState();
     const touch = touchMoveRef.current;

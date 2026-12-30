@@ -90,6 +90,7 @@ describe('CharacterViewerTool', () => {
       'material-overrides',
       'character-equipment',
       'socket-gizmos',
+      'shader-vfx-preview',
     ]);
 
     expect(screen.getByRole('heading', { name: 'Character Viewer' })).toBeInTheDocument();

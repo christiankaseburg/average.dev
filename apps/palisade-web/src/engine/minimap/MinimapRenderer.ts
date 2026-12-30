@@ -109,6 +109,95 @@ function drawTerrainBackdrop(
   }
 }
 
+function drawFloatingIslandBackdrop(
+  ctx: CanvasRenderingContext2D,
+  map: MapDefinition,
+  pixelSize: number
+): void {
+  const sky = ctx.createRadialGradient(
+    pixelSize * 0.5,
+    pixelSize * 0.5,
+    pixelSize * 0.22,
+    pixelSize * 0.5,
+    pixelSize * 0.5,
+    pixelSize * 0.54
+  );
+  sky.addColorStop(0, '#bfe0f5');
+  sky.addColorStop(1, '#689cc7');
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, pixelSize, pixelSize);
+
+  const deckRadius = map.voidFall?.deckRadiusMeters ?? 10.6;
+  const rPx = (deckRadius / Math.max(1, map.playableSize)) * pixelSize;
+  const cx = pixelSize / 2;
+  const cy = pixelSize / 2;
+
+  ctx.fillStyle = '#c9bfaa';
+  ctx.strokeStyle = '#6c5f4c';
+  ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.arc(cx, cy, rPx, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.stroke();
+
+  ctx.strokeStyle = 'rgba(180, 130, 52, 0.72)';
+  ctx.lineWidth = 1.4;
+  ctx.beginPath();
+  ctx.arc(cx, cy, rPx * 0.62, 0, Math.PI * 2);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(cx, cy, rPx * 0.26, 0, Math.PI * 2);
+  ctx.stroke();
+
+  // Subtle architectural markers for collidable modular arena props
+  for (const prop of map.props) {
+    if (
+      prop.objectId !== 'duel_pillar_banner' &&
+      prop.objectId !== 'duel_pillar_broken' &&
+      prop.objectId !== 'duel_crystal_pedestal' &&
+      prop.objectId !== 'duel_curb_arc'
+    ) {
+      continue;
+    }
+    const pt = worldToMinimapPoint(prop.x, prop.z, map.playableSize, pixelSize);
+    if (prop.objectId === 'duel_curb_arc') {
+      const lenPx = Math.max(4, (3.0 / Math.max(1, map.playableSize)) * pixelSize);
+      const thickPx = Math.max(2, (0.65 / Math.max(1, map.playableSize)) * pixelSize);
+      ctx.save();
+      ctx.translate(pt.x, pt.y);
+      ctx.rotate(-prop.rotationY);
+      ctx.fillStyle = 'rgba(120, 108, 88, 0.85)';
+      ctx.fillRect(-lenPx / 2, -thickPx / 2, lenPx, thickPx);
+      ctx.restore();
+    } else if (prop.objectId === 'duel_crystal_pedestal') {
+      ctx.fillStyle = '#fde68a';
+      ctx.strokeStyle = '#78350f';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 2.2, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else if (prop.objectId === 'duel_pillar_banner') {
+      ctx.fillStyle = '#991b1b';
+      ctx.strokeStyle = '#fef3c7';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 2.8, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = '#e7e5e4';
+      ctx.strokeStyle = '#57534e';
+      ctx.lineWidth = 0.8;
+      ctx.beginPath();
+      ctx.arc(pt.x, pt.y, 2.3, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+    }
+  }
+}
+
 /**
  * Pure 2D cached-canvas renderer for the top-right HUD minimap.
  * Bakes static terrain/grid once per map change and stamps live dynamic markers
@@ -332,6 +421,8 @@ export class MinimapRenderer {
       const map = getMapDefinition(mapId);
       if (map && map.ground.kind === 'painted_terrain') {
         drawTerrainBackdrop(ctx, map, pixelSize);
+      } else if (map && map.ground.kind === 'floating_island') {
+        drawFloatingIslandBackdrop(ctx, map, pixelSize);
       } else {
         drawUvBackdrop(ctx, mapSize, pixelSize);
       }

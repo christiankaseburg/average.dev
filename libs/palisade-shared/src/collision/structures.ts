@@ -72,6 +72,55 @@ export function rotateLocalXzRectToWorldBox(
   }
 }
 
+/**
+ * Builds an exact oriented WorldBox for an arbitrarily Y-rotated XZ rectangle,
+ * storing the enclosing AABB in min/max bounds for SpatialBoxGrid broad-phase queries.
+ * When `rotationY` is within 1e-4 rad of a 90° multiple, returns a pure AABB.
+ */
+export function createOrientedWorldBox(
+  centerX: number,
+  centerZ: number,
+  halfWidth: number,
+  halfDepth: number,
+  minY: number,
+  maxY: number,
+  rotationY: number
+): WorldBox {
+  const nearestQuarter = Math.round(rotationY / QUARTER_TURN) * QUARTER_TURN;
+  if (Math.abs(rotationY - nearestQuarter) < 1e-4) {
+    return rotateLocalXzRectToWorldBox(
+      centerX,
+      centerZ,
+      -halfWidth,
+      halfWidth,
+      minY,
+      maxY,
+      -halfDepth,
+      halfDepth,
+      nearestQuarter
+    );
+  }
+  const cosY = Math.cos(rotationY);
+  const sinY = Math.sin(rotationY);
+  const extX = Math.abs(cosY) * halfWidth + Math.abs(sinY) * halfDepth;
+  const extZ = Math.abs(sinY) * halfWidth + Math.abs(cosY) * halfDepth;
+  return {
+    minX: centerX - extX,
+    maxX: centerX + extX,
+    minY,
+    maxY,
+    minZ: centerZ - extZ,
+    maxZ: centerZ + extZ,
+    rotationY,
+    centerX,
+    centerZ,
+    halfWidth,
+    halfDepth,
+    cosY,
+    sinY,
+  };
+}
+
 function appendWallColliderBoxes(
   out: WorldBox[],
   structure: StructureSnapshot,

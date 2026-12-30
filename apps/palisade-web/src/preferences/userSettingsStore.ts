@@ -4,6 +4,7 @@ import type { CameraModeId } from '../engine/camera/CameraMode';
 export type GraphicsQuality = 'low' | 'medium' | 'high';
 export type ResolutionScaleOption = '100' | '85' | '70';
 export type FpsLimitOption = '30' | '60' | 'uncapped';
+export type ScoreboardInputMode = 'hold' | 'toggle';
 
 export interface UserSettings {
   readonly masterVolume: number;
@@ -14,8 +15,10 @@ export interface UserSettings {
   readonly fpsLimit: FpsLimitOption;
   readonly fullscreen: boolean;
   readonly shadowsEnabled: boolean;
+  readonly bloomEnabled: boolean;
   readonly defaultCameraMode: CameraModeId;
   readonly showControlHints: boolean;
+  readonly scoreboardInputMode: ScoreboardInputMode;
 }
 
 export const USER_SETTINGS_STORAGE_KEY = 'palisade.userSettings';
@@ -29,8 +32,10 @@ export const DEFAULT_USER_SETTINGS: UserSettings = {
   fpsLimit: '60',
   fullscreen: false,
   shadowsEnabled: true,
+  bloomEnabled: true,
   defaultCameraMode: 'three-quarter',
   showControlHints: true,
+  scoreboardInputMode: 'hold',
 };
 
 const listeners = new Set<() => void>();
@@ -70,6 +75,13 @@ function sanitizeCameraMode(value: unknown): CameraModeId {
   return DEFAULT_USER_SETTINGS.defaultCameraMode;
 }
 
+function sanitizeScoreboardInputMode(value: unknown): ScoreboardInputMode {
+  if (value === 'hold' || value === 'toggle') {
+    return value;
+  }
+  return DEFAULT_USER_SETTINGS.scoreboardInputMode;
+}
+
 function sanitizeSettings(raw: unknown): UserSettings {
   if (typeof raw !== 'object' || raw === null) {
     return DEFAULT_USER_SETTINGS;
@@ -90,11 +102,16 @@ function sanitizeSettings(raw: unknown): UserSettings {
       typeof record.shadowsEnabled === 'boolean'
         ? record.shadowsEnabled
         : DEFAULT_USER_SETTINGS.shadowsEnabled,
+    bloomEnabled:
+      typeof record.bloomEnabled === 'boolean'
+        ? record.bloomEnabled
+        : DEFAULT_USER_SETTINGS.bloomEnabled,
     defaultCameraMode: sanitizeCameraMode(record.defaultCameraMode),
     showControlHints:
       typeof record.showControlHints === 'boolean'
         ? record.showControlHints
         : DEFAULT_USER_SETTINGS.showControlHints,
+    scoreboardInputMode: sanitizeScoreboardInputMode(record.scoreboardInputMode),
   };
 }
 

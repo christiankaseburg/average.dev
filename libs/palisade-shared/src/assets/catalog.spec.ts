@@ -48,6 +48,7 @@ describe('asset catalog', () => {
       'Attack_Bow_Shot',
       'Attack_Mage_1',
       'Attack_Mage_2',
+      'Cast_Inferno_Ascension',
     ]);
     expect(base?.preloadInMatch).toBe(true);
     expect(MATCH_PRELOAD_ASSET_KEYS).toContain(DEFAULT_CHARACTER_ASSET_KEY);

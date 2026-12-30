@@ -6,10 +6,12 @@ import {
   MATCH_PRELOAD_ASSET_KEYS,
   getDefaultGameMapDefinition,
   getRequiredMapAssetKeys,
+  toPlayerBuildPayload,
   type GameSummary,
 } from '@average.dev/palisade-shared';
 import { assetManager } from '../../../assets/AssetManager';
 import { useGameSession } from '../../../context/GameSessionContext';
+import { getDefaultBuild } from '../../../preferences/buildsStore';
 import {
   createPalisadeGame,
   extractRoomIdFromInput,
@@ -192,6 +194,7 @@ export function useGameLobby() {
         playerName: trimmedName || undefined,
         mapId: defaultMap.id,
         gameMode: defaultMap.defaultGameMode,
+        build: toPlayerBuildPayload(getDefaultBuild()),
       });
       setActiveRoom(room);
       navigate(`/game/${encodeURIComponent(room.roomId)}`);

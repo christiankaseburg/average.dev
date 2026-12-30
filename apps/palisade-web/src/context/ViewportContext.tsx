@@ -20,6 +20,7 @@ import type {
   LocalSimulationMode,
 } from '../engine/core/EngineActions';
 import type { GameEngine } from '../engine/core/GameEngine';
+import type { ControlLockScope } from '../engine/input/ControlsLock';
 import type { WorldRenderState } from '../engine/core/SceneLayer';
 import { getUserSettings } from '../preferences/userSettingsStore';
 
@@ -79,6 +80,9 @@ export function useViewportController(
   const bufferedSimulationModeRef = useRef<LocalSimulationMode>(initialSimulationMode);
   const bufferedBuildInputActiveRef = useRef<boolean>(false);
   const bufferedUiInputSuspendedRef = useRef<boolean>(false);
+  const bufferedControlsLocksRef = useRef<
+    Map<string, readonly ControlLockScope[] | undefined>
+  >(new Map());
   const uiUnsubscribeRef = useRef<(() => void) | null>(null);
   const uiListenersRef = useRef(new Set<() => void>());
   const fallbackSnapshotRef = useRef<EngineUiSnapshot | null>(null);
@@ -130,6 +134,14 @@ export function useViewportController(
           nextEngine.dispatch({
             type: 'ui/inputSuspendedSet',
             suspended: true,
+          });
+        }
+        for (const [reason, scopes] of bufferedControlsLocksRef.current) {
+          nextEngine.dispatch({
+            type: 'controls/lockSet',
+            reason,
+            locked: true,
+            scopes,
           });
         }
         uiUnsubscribeRef.current = nextEngine.subscribeUi(notifyUiListeners);
@@ -215,6 +227,13 @@ export function useViewportController(
           break;
         case 'ui/inputSuspendedSet':
           bufferedUiInputSuspendedRef.current = action.suspended;
+          break;
+        case 'controls/lockSet':
+          if (action.locked) {
+            bufferedControlsLocksRef.current.set(action.reason, action.scopes);
+          } else {
+            bufferedControlsLocksRef.current.delete(action.reason);
+          }
           break;
         case 'camera/modeSet':
           bufferedCameraModeRef.current = action.mode;

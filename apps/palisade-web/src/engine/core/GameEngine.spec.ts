@@ -542,6 +542,60 @@ describe('GameEngine', () => {
     engine.dispose();
   });
 
+  it('locks movement and attacks via controls/lockSet without suspending camera orbit', () => {
+    const container = document.createElement('div');
+    let keys = { forward: false, backward: false, left: false, right: true, jump: false };
+    const engine = new GameEngine({
+      container,
+      layers: [],
+      enableControls: false,
+      localSimulationMode: 'networked',
+      initialState: {
+        players: [
+          {
+            sessionId: 'local-1',
+            name: 'Fighter',
+            color: '#fff',
+            x: -4.8,
+            y: 0.5,
+            z: 0,
+            isLocal: true,
+          },
+        ],
+      },
+      movementInputProvider: () => keys,
+      rendererFactory: () => createStubRenderer(),
+    });
+
+    engine.dispatch({
+      type: 'controls/lockSet',
+      reason: 'duel_countdown',
+      locked: true,
+      scopes: ['movement', 'actions'],
+    });
+    expect(engine.isControlsMovementLocked()).toBe(true);
+    expect(engine.isControlsActionsLocked()).toBe(true);
+    expect(engine.tryTriggerLocalAttack('local-1', 'sword', 0)).toBeNull();
+
+    engine.renderFrame(0.2);
+    expect(engine.getLocalPlayerPosition()?.x).toBeCloseTo(-4.8, 4);
+
+    engine.dispatch({
+      type: 'controls/lockSet',
+      reason: 'duel_countdown',
+      locked: false,
+    });
+    expect(engine.isControlsMovementLocked()).toBe(false);
+    expect(engine.isControlsActionsLocked()).toBe(false);
+
+    keys = { forward: false, backward: false, left: false, right: true, jump: false };
+    engine.renderFrame(0.2);
+    expect(engine.getLocalPlayerPosition()!.x).toBeGreaterThan(-4.8);
+    expect(engine.tryTriggerLocalAttack('local-1', 'sword', 0)).not.toBeNull();
+
+    engine.dispose();
+  });
+
   it('applies fpsLimit, DPR caps, shadow map type, and shadow map size via applyGraphicsSettings', () => {
     const container = document.createElement('div');
     const stubRenderer = createStubRenderer();
@@ -576,7 +630,7 @@ describe('GameEngine', () => {
       expect(stubRenderer.setPixelRatio).toHaveBeenLastCalledWith(1.5);
       expect(stubRenderer.shadowMap.type).toBe(THREE.PCFSoftShadowMap);
       expect(onGraphicsSettingsChanged).toHaveBeenLastCalledWith(
-        expect.objectContaining({ shadowsEnabled: true, shadowMapSize: 1024 })
+        expect.objectContaining({ shadowsEnabled: true, shadowMapSize: 2048 })
       );
 
       engine.applyGraphicsSettings({

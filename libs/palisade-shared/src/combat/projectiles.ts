@@ -273,7 +273,8 @@ function stepSingleProjectile(
   solidBoxGrid: SpatialBoxGrid | undefined,
   targets: readonly CombatantTarget[],
   targetImpacts: ProjectileTargetImpact[],
-  envImpacts: ProjectileEnvironmentImpact[]
+  envImpacts: ProjectileEnvironmentImpact[],
+  groundRadiusMeters?: number
 ): boolean {
   const start: Vec3 = { x: proj.x, y: proj.y, z: proj.z };
   const nextVy = proj.vy - proj.gravityMetersPerSec2 * dtSeconds;
@@ -288,9 +289,13 @@ function stepSingleProjectile(
     : findEarliestBoxHit(start, end, boxes);
   let envSurface: 'structure' | 'ground' = 'structure';
   if (end.y <= 0.02 && start.y > 0.02) {
-    const groundT = (start.y - 0.02) / (start.y - end.y);
-    if (envT === null || groundT < envT) {
-      envT = Math.max(0, Math.min(1, groundT));
+    const groundT = Math.max(0, Math.min(1, (start.y - 0.02) / (start.y - end.y)));
+    const gx = start.x + (end.x - start.x) * groundT;
+    const gz = start.z + (end.z - start.z) * groundT;
+    const hitsIslandFloor =
+      groundRadiusMeters === undefined || Math.hypot(gx, gz) <= groundRadiusMeters;
+    if (hitsIslandFloor && (envT === null || groundT < envT)) {
+      envT = groundT;
       envSurface = 'ground';
     }
   }
@@ -360,7 +365,8 @@ export function stepProjectileSimulation(
   dtSeconds: number,
   environmentBoxes: readonly WorldBox[] = [],
   cachedSolidBoxes?: readonly WorldBox[],
-  solidBoxGrid?: SpatialBoxGrid
+  solidBoxGrid?: SpatialBoxGrid,
+  groundRadiusMeters?: number
 ): ProjectileStepResult {
   const clampedDt = Math.max(0, Math.min(0.1, dtSeconds));
   let boxes: readonly WorldBox[];
@@ -388,7 +394,8 @@ export function stepProjectileSimulation(
       solidBoxGrid,
       targets,
       targetImpacts,
-      environmentImpacts
+      environmentImpacts,
+      groundRadiusMeters
     );
     if (keepAlive) {
       active.push(proj);

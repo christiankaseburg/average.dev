@@ -1049,6 +1049,20 @@ describe('GameRoom', () => {
     });
     expect(room.state.mapId).toBe('greek_wilderness');
     expect(room.state.gameMode).toBe('survivor');
+    expect(room.state.resources.size).toBe(24);
+
+    // Switching from greek_wilderness to a Duel Arena clears ALL trees/rocks and resource colliders
+    sendMessage(CLIENT_COMMANDS.LOBBY_UPDATE_SETTINGS, host, {
+      mapId: 'duel_arena_sky_ruins',
+      gameMode: 'duel',
+    });
+    expect(room.state.mapId).toBe('duel_arena_sky_ruins');
+    expect(room.state.gameMode).toBe('duel');
+    expect(room.state.resources.size).toBe(0);
+    const duelCol = room.getModeContext().getMapCollision();
+    expect(duelCol.movementCircles.every((c) => !c.id.includes('tree') && !c.id.includes('rock'))).toBe(
+      true
+    );
   });
 
   it('allows only the party leader to disband the lobby and disconnects all clients', () => {
@@ -1205,5 +1219,157 @@ describe('GameRoom', () => {
     sendMessage(CLIENT_COMMANDS.PLAYER_RESPAWN, guest, {});
     expect(guestState.alive).toBe(false);
     expect(guestState.hp).toBe(0);
+  });
+
+  it('validates Mage special skill Inferno Ascension (cast lock, cooldown, AoE impact, Duel reset)', () => {
+    const { room, sendMessage, joinClient, broadcastSpy, tick } = createTestableRoom();
+    room.onCreate({
+      gameName: 'Inferno Duel',
+      mapId: 'duel_arena_sky_ruins',
+      gameMode: 'duel',
+    });
+    const mage = createMockClient('mage-1');
+    const warrior = createMockClient('war-2');
+    joinClient(mage, { playerName: 'Pyro' });
+    joinClient(warrior, { playerName: 'Knight' });
+
+    sendMessage(CLIENT_COMMANDS.LOBBY_READY, mage, {
+      buildType: 'mage',
+      ready: true,
+      build: {
+        id: 'b-mage',
+        name: 'Pyro',
+        classType: 'mage',
+        appearance: {
+          skinTone: '#DCAA82',
+          clothColor: '#7A634B',
+          hairColor: '#3B281E',
+          hairAssetKey: null,
+          facialHairAssetKey: null,
+        },
+        gear: {
+          helm: null,
+          body: null,
+          legs: null,
+          boots: null,
+          gloves: null,
+          belt: null,
+          cape: null,
+        },
+        loadoutWeaponIds: ['weapon_mage_fire'],
+        specialSkillId: 'skill_inferno_ascension',
+      },
+    });
+    sendMessage(CLIENT_COMMANDS.LOBBY_READY, warrior, {
+      buildType: 'regular',
+      ready: true,
+    });
+    sendMessage(CLIENT_COMMANDS.LOBBY_START, mage, {});
+
+    const stepRoom = (ms: number) => {
+      const steps = Math.ceil(ms / 50);
+      for (let i = 0; i < steps; i += 1) {
+        tick(50);
+      }
+    };
+
+    const hasBroadcast = (eventName: string) =>
+      broadcastSpy.mock.calls.some((call) => call[0] === eventName);
+
+    // Wait past Duel countdown
+    stepRoom(3200);
+    expect(room.state.duel.duelPhase).toBe('fighting');
+
+    const warState = room.state.players.get('war-2')!;
+    const mageState = room.state.players.get('mage-1')!;
+    const initialWarHp = warState.hp;
+
+    // Non-mage cannot cast skill
+    broadcastSpy.mockClear();
+    sendMessage(CLIENT_COMMANDS.PLAYER_SKILL, warrior, {
+      skillId: 'skill_inferno_ascension',
+    });
+    expect(hasBroadcast(SERVER_EVENTS.PLAYER_SKILL_CAST)).toBe(false);
+
+    // Mage casts Inferno Ascension targeting warrior
+    sendMessage(CLIENT_COMMANDS.PLAYER_SKILL, mage, {
+      skillId: 'skill_inferno_ascension',
+      aimYaw: Math.PI / 2,
+      targetX: warState.x,
+      targetZ: warState.z,
+    });
+    expect(hasBroadcast(SERVER_EVENTS.PLAYER_SKILL_CAST)).toBe(true);
+
+    // Movement input is locked during cast, yet lastInputSeq advances and key-up is recorded
+    const startX = mageState.x;
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, mage, {
+      forward: true,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+      seq: 10,
+    });
+    stepRoom(100);
+    expect(mageState.x).toBeCloseTo(startX, 3);
+    expect(mageState.lastInputSeq).toBe(10);
+
+    // Key-up during cast clears held forward input so mage does not drift after cast ends
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, mage, {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+      seq: 11,
+    });
+    stepRoom(100);
+    expect(mageState.lastInputSeq).toBe(11);
+
+    // Duplicate cast while on cooldown is rejected
+    broadcastSpy.mockClear();
+    sendMessage(CLIENT_COMMANDS.PLAYER_SKILL, mage, {
+      skillId: 'skill_inferno_ascension',
+      targetX: warState.x,
+      targetZ: warState.z,
+    });
+    expect(hasBroadcast(SERVER_EVENTS.PLAYER_SKILL_CAST)).toBe(false);
+
+    // Advance past launch + flight -> broadcasts PLAYER_SKILL_LAUNCH and damages warrior
+    stepRoom(3500);
+    expect(hasBroadcast(SERVER_EVENTS.PLAYER_SKILL_LAUNCH)).toBe(true);
+    expect(hasBroadcast(SERVER_EVENTS.PLAYER_SKILL_IMPACT)).toBe(true);
+    expect(warState.hp).toBeLessThan(initialWarHp);
+
+    // Resetting the round restores cooldown immediately; verify live re-aiming redirects launch
+    sendMessage(CLIENT_COMMANDS.LOBBY_RESET_ROUND, mage, {});
+    stepRoom(3200);
+    broadcastSpy.mockClear();
+    sendMessage(CLIENT_COMMANDS.PLAYER_SKILL, mage, {
+      skillId: 'skill_inferno_ascension',
+      aimYaw: 0,
+      targetX: 0,
+      targetZ: 12,
+    });
+    expect(hasBroadcast(SERVER_EVENTS.PLAYER_SKILL_CAST)).toBe(true);
+    // Re-aim straight at warrior mid-windup via PLAYER_INPUT
+    sendMessage(CLIENT_COMMANDS.PLAYER_INPUT, mage, {
+      forward: false,
+      backward: false,
+      left: false,
+      right: false,
+      cameraYaw: 0,
+      aimYaw: Math.PI / 2,
+      aimTargetX: warState.x,
+      aimTargetZ: warState.z,
+      seq: 20,
+    });
+    stepRoom(3300);
+    const launchCall = broadcastSpy.mock.calls.find(
+      (call) => call[0] === SERVER_EVENTS.PLAYER_SKILL_LAUNCH
+    );
+    expect(launchCall).toBeDefined();
+    expect(launchCall![1].targetX).toBeCloseTo(warState.x, 1);
+    expect(launchCall![1].targetZ).toBeCloseTo(warState.z, 1);
   });
 });

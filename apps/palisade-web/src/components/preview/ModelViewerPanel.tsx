@@ -127,7 +127,9 @@ export function ModelViewerPanel({
       color="var(--palisade-text)"
       direction="column"
       h="100%"
-      overflow={{ base: 'auto', lg: 'hidden' }}
+      overflowX="hidden"
+      overflowY="auto"
+      overscrollBehavior="contain"
       px={{ base: 4, md: 7 }}
       py={{ base: 14, md: 6 }}
       w="100%"

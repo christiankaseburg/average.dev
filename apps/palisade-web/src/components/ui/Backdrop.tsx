@@ -49,7 +49,7 @@ export function Backdrop({
       w="100%"
       bg="var(--palisade-bg)"
       color="var(--palisade-text)"
-      overflowX="hidden"
+      overflowX="clip"
     >
       {/* Scenic backdrop layer */}
       <Box

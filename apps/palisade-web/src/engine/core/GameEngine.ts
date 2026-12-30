@@ -14,6 +14,7 @@ import {
   type MapCollisionData,
   type MapDefinition,
   type PlayerInputPayload,
+  type SkillCastPolicy,
   type Vec3,
   type WeaponId,
   type WeaponStyle,
@@ -25,10 +26,12 @@ import type {
   CameraTarget,
 } from '../camera/CameraMode';
 import { CameraRig } from '../camera/CameraRig';
+import { ControlsLockController } from '../input/ControlsLock';
 import type { MovementKeyState } from '../input/KeyboardMovementInput';
 import type { MinimapSnapshot } from '../minimap/MinimapTypes';
 import { buildMinimapSnapshot } from '../minimap/buildMinimapSnapshot';
 import { LocalPlayerPredictor } from '../prediction/LocalPlayerPredictor';
+import { PostProcessingPipeline } from '../postprocessing/PostProcessingPipeline';
 import { createWebGLRenderer } from '../utils/threeUtils';
 import { AimController } from './AimController';
 import type {
@@ -107,9 +110,13 @@ export class GameEngine {
   private readonly scene: THREE.Scene;
   private readonly camera: THREE.PerspectiveCamera;
   private readonly renderer: THREE.WebGLRenderer;
+  private readonly postProcessing: PostProcessingPipeline;
   private readonly cameraRig: CameraRig;
+  private bloomEnabledPref = false;
+  private bloomQualityMultiplier = 0;
   private readonly poses = new DefaultRenderPoseRegistry();
   private readonly aimController: AimController;
+  private readonly controlsLock = new ControlsLockController();
   private readonly localPredictor = new LocalPlayerPredictor();
   private readonly layers: SceneLayer[] = [];
   private readonly tickLayers: SceneLayer[] = [];
@@ -171,6 +178,12 @@ export class GameEngine {
     const factory = options.rendererFactory ?? createDefaultRenderer;
     this.renderer = factory(this.container);
     this.renderer.setSize(width, height, false);
+    this.postProcessing = new PostProcessingPipeline(
+      this.renderer,
+      this.scene,
+      this.camera
+    );
+    this.postProcessing.setSize(width, height, this.renderer.getPixelRatio?.() ?? 1);
 
     this.syncLocalPredictorFromWorldState(this.worldState);
     this.syncPredictorCollision();
@@ -239,10 +252,15 @@ export class GameEngine {
         this.worldState = {
           ...this.worldState,
           mapId: nextMap.id,
-          ...(action.resources !== undefined ? { resources: action.resources } : {}),
+          ...(action.resources !== undefined
+            ? { resources: action.resources }
+            : mapChanged
+              ? { resources: undefined }
+              : {}),
         };
         this.renderStateDirty = true;
         this.rebuildMapCollision();
+        this.syncPostProcessing();
         if (mapChanged && this.localSimulationMode === 'local') {
           const spawn = computeMapPlayerSpawnPosition(nextMap, 0);
           this.localPredictor.reposition(spawn.x, spawn.y, spawn.z);
@@ -354,7 +372,20 @@ export class GameEngine {
         if (action.suspended) {
           this.aimController.hideReticle();
         }
-        this.cameraRig.setInputSuspended(action.suspended);
+        this.cameraRig.setInputSuspended(
+          action.suspended || this.controlsLock.isLocked('camera')
+        );
+        break;
+
+      case 'controls/lockSet':
+        this.controlsLock.setLock(action.reason, action.locked, action.scopes);
+        this.localPredictor.setExternalMovementLocked(
+          this.controlsLock.isLocked('movement')
+        );
+        this.cameraRig.setInputSuspended(
+          this.uiInputSuspended || this.controlsLock.isLocked('camera')
+        );
+        this.renderStateDirty = true;
         break;
 
       case 'camera/modeSet':
@@ -467,6 +498,48 @@ export class GameEngine {
     return this.localPredictor.isAttackAimLocked();
   }
 
+  isLocalSkillCasting(): boolean {
+    return this.localPredictor.isSkillCastLocked();
+  }
+
+  isControlsMovementLocked(): boolean {
+    return (
+      this.controlsLock.isLocked('movement') ||
+      this.localPredictor.isSkillMovementLocked()
+    );
+  }
+
+  isControlsActionsLocked(): boolean {
+    return (
+      this.controlsLock.isLocked('actions') ||
+      this.localPredictor.isSkillBasicActionBlocked()
+    );
+  }
+
+  isLocalSkillMovementLocked(): boolean {
+    return this.localPredictor.isSkillMovementLocked();
+  }
+
+  isLocalSkillAimTracking(): boolean {
+    return this.localPredictor.isSkillAimTracking();
+  }
+
+  lockLocalSkillCast(
+    durationSeconds: number,
+    aimYaw?: number,
+    policy?: SkillCastPolicy
+  ): void {
+    if (
+      this.disposed ||
+      this.localSimulationMode === 'none' ||
+      this.isControlsActionsLocked()
+    ) {
+      return;
+    }
+    this.localPredictor.lockSkillCast(durationSeconds, aimYaw, undefined, policy);
+    this.renderStateDirty = true;
+  }
+
   updateLocalAttackAim(aimYaw: number): void {
     this.localPredictor.updateAttackAimYaw(aimYaw);
     this.renderStateDirty = true;
@@ -549,7 +622,11 @@ export class GameEngine {
     aimYaw?: number,
     weaponId?: WeaponId
   ): { step: 1 | 2; comboDelaySeconds: number } | null {
-    if (this.disposed || this.localSimulationMode === 'none') {
+    if (
+      this.disposed ||
+      this.localSimulationMode === 'none' ||
+      this.isControlsActionsLocked()
+    ) {
       return null;
     }
     const weaponDef = resolveWeaponDefinition(weaponId, weaponStyle);
@@ -611,6 +688,7 @@ export class GameEngine {
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.renderer.setSize(width, height, false);
+    this.postProcessing.setSize(width, height, this.renderer.getPixelRatio?.() ?? 1);
     this.aimController.invalidateRect();
   }
 
@@ -624,7 +702,10 @@ export class GameEngine {
     }
     const resolved = resolveGraphicsConfig(settings);
     this.maxFps = resolved.maxFps;
+    this.bloomEnabledPref = resolved.bloomEnabled;
+    this.bloomQualityMultiplier = resolved.bloomQualityMultiplier;
     applyRendererGraphicsConfig(this.renderer, resolved);
+    this.syncPostProcessing();
     for (let i = 0; i < this.layers.length; i += 1) {
       this.layers[i].onGraphicsSettingsChanged?.(resolved);
     }
@@ -652,7 +733,7 @@ export class GameEngine {
     for (let i = 0; i < this.tickLayers.length; i += 1) {
       this.tickLayers[i].onTick?.(dtSeconds, renderState);
     }
-    this.renderer.render(this.scene, this.camera);
+    this.postProcessing.render();
 
     const frameMs = dtSeconds * 1000;
     if (frameMs > 0) {
@@ -719,6 +800,7 @@ export class GameEngine {
     this.resizeObserver?.disconnect();
     this.aimController.dispose();
     this.cameraRig.dispose();
+    this.controlsLock.clear();
     this.uiListeners.clear();
 
     for (let i = this.layers.length - 1; i >= 0; i -= 1) {
@@ -729,6 +811,7 @@ export class GameEngine {
     this.poses.registerPlayerPoseProvider(null);
     this.poses.registerNpcPoseProvider(null);
 
+    this.postProcessing.dispose();
     this.renderer.dispose();
     const canvas = this.renderer.domElement;
     if (canvas && canvas.parentElement === this.container) {
@@ -747,7 +830,19 @@ export class GameEngine {
       renderer: this.renderer,
       poses: this.poses,
       getAimReticleState: () => this.aimController.getReticleState(),
+      emitEvent: (event) => this.emitEvent(event),
     };
+  }
+
+  private syncPostProcessing(): void {
+    const pp = this.activeMap.environment.postProcessing;
+    const baseStrength = pp?.bloomStrength ?? 0.36;
+    this.postProcessing.configure({
+      enabled: this.bloomEnabledPref && this.bloomQualityMultiplier > 0,
+      bloomStrength: baseStrength * this.bloomQualityMultiplier,
+      bloomThreshold: pp?.bloomThreshold ?? 0.88,
+      bloomRadius: pp?.bloomRadius ?? 0.45,
+    });
   }
 
   private getPopulatedStateKeys(): Set<WorldStateKey> {
@@ -808,7 +903,8 @@ export class GameEngine {
     this.localPredictor.setMapCollision(
       mapCol.mapSize,
       mapCol.movementBoxes,
-      mapCol.movementCircles
+      mapCol.movementCircles,
+      mapCol.voidFall
     );
     this.localPredictor.setStructureColliders(this.collisionIndex.getStructureColliders());
     this.localPredictor.setSolidBoxGrid(this.collisionIndex.getSolidBoxGrid());
@@ -915,7 +1011,11 @@ export class GameEngine {
     );
     this.renderStateDirty = true;
     this.aimController.updateReticle(this.cameraRig, this.isReticleSuppressed());
-    if (this.localPredictor.isAttackAimLocked()) {
+    if (this.localPredictor.isSkillAimTracking()) {
+      const liveAim = this.computeCurrentAim();
+      this.localPredictor.updateSkillAimYaw(liveAim.aimYaw);
+      this.renderStateDirty = true;
+    } else if (this.localPredictor.isAttackAimLocked()) {
       const liveAim = this.computeCurrentAim();
       this.localPredictor.updateAttackAimYaw(liveAim.aimYaw);
       this.renderStateDirty = true;
@@ -946,6 +1046,49 @@ export class GameEngine {
           event.aimYaw
         );
         this.renderStateDirty = true;
+      }
+    }
+    if (event.type === 'evt:player:skill_cast' && this.localSimulationMode !== 'none') {
+      const localPlayer = findLocalPlayer(this.worldState);
+      if (localPlayer && event.payload.sessionId === localPlayer.sessionId) {
+        this.localPredictor.lockSkillCast(
+          event.payload.castDurationSeconds,
+          event.payload.aimYaw,
+          this.localSimulationMode === 'networked'
+            ? {
+                x: event.payload.originX,
+                y: event.payload.originY,
+                z: event.payload.originZ,
+              }
+            : undefined,
+          event.payload.castPolicy
+        );
+        this.renderStateDirty = true;
+      }
+    }
+    if (event.type === 'evt:player:skill_launch' && this.localSimulationMode !== 'none') {
+      const localPlayer = findLocalPlayer(this.worldState);
+      if (localPlayer && event.payload.sessionId === localPlayer.sessionId) {
+        this.localPredictor.updateSkillAimYaw(event.payload.aimYaw, true);
+        this.renderStateDirty = true;
+      }
+    }
+    if (event.type === 'evt:player:skill_impact') {
+      this.cameraRig.addShakeImpulse(0.55);
+    } else if (event.type === 'evt:npc:special_attack') {
+      this.cameraRig.addShakeImpulse(0.42);
+    } else if (event.type === 'evt:combat:hit') {
+      if (event.payload.eliminated) {
+        this.cameraRig.addShakeImpulse(0.38);
+      } else {
+        const localPlayer = findLocalPlayer(this.worldState);
+        if (
+          localPlayer &&
+          (event.payload.targetId === localPlayer.sessionId ||
+            event.payload.attackerId === localPlayer.sessionId)
+        ) {
+          this.cameraRig.addShakeImpulse(0.18);
+        }
       }
     }
     const renderState = this.getRenderWorldState();

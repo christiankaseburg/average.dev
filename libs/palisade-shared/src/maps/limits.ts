@@ -9,7 +9,7 @@ export const DEFAULT_GAME_MODE = 'survivor' as const;
  * wave NPC spawning, building, and WebGL rendering.
  */
 export const MAP_GAME_LIMITS = {
-  minMapSize: 32,
+  minMapSize: 24,
   defaultSurvivorMapSize: 80,
   maxMapSize: 128,
   defaultVisualOuterMargin: 28,

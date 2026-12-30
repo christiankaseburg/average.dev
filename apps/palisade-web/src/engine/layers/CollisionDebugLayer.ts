@@ -58,14 +58,28 @@ export class CollisionDebugLayer implements SceneLayer {
     const structMat = new THREE.LineBasicMaterial({ color: '#60a5fa' });
     this.disposables.push(boundMat, boxMat, circleMat, nbzMat, structMat);
 
-    // Playable map boundary
-    const boundBoxGeo = new THREE.BoxGeometry(map.playableSize, 2.0, map.playableSize);
-    const boundGeo = new THREE.EdgesGeometry(boundBoxGeo);
-    boundBoxGeo.dispose();
-    const boundLines = new THREE.LineSegments(boundGeo, boundMat);
-    boundLines.position.set(0, 1.0, 0);
-    this.root.add(boundLines);
-    this.disposables.push(boundGeo);
+    // Playable map boundary (circular deck ring for floating arenas)
+    if (map.voidFall) {
+      const r = map.voidFall.deckRadiusMeters;
+      const segs = 48;
+      const pts: THREE.Vector3[] = [];
+      for (let i = 0; i <= segs; i += 1) {
+        const a = (i / segs) * Math.PI * 2;
+        pts.push(new THREE.Vector3(Math.cos(a) * r, 0.08, Math.sin(a) * r));
+      }
+      const ringGeo = new THREE.BufferGeometry().setFromPoints(pts);
+      const ringLine = new THREE.Line(ringGeo, boundMat);
+      this.root.add(ringLine);
+      this.disposables.push(ringGeo);
+    } else {
+      const boundBoxGeo = new THREE.BoxGeometry(map.playableSize, 2.0, map.playableSize);
+      const boundGeo = new THREE.EdgesGeometry(boundBoxGeo);
+      boundBoxGeo.dispose();
+      const boundLines = new THREE.LineSegments(boundGeo, boundMat);
+      boundLines.position.set(0, 1.0, 0);
+      this.root.add(boundLines);
+      this.disposables.push(boundGeo);
+    }
 
     const mapCol = buildMapColliders(map, state.resources);
     const addBox = (
@@ -75,7 +89,8 @@ export class CollisionDebugLayer implements SceneLayer {
       maxY: number,
       minZ: number,
       maxZ: number,
-      mat: THREE.LineBasicMaterial
+      mat: THREE.LineBasicMaterial,
+      rotationY = 0
     ): void => {
       const boxGeo = new THREE.BoxGeometry(
         Math.max(0.05, maxX - minX),
@@ -86,12 +101,34 @@ export class CollisionDebugLayer implements SceneLayer {
       boxGeo.dispose();
       const lines = new THREE.LineSegments(edgeGeo, mat);
       lines.position.set((minX + maxX) / 2, (minY + maxY) / 2, (minZ + maxZ) / 2);
+      if (rotationY !== 0) {
+        lines.rotation.y = rotationY;
+      }
       this.root?.add(lines);
       this.disposables.push(edgeGeo);
     };
 
     for (const box of mapCol.movementBoxes) {
-      addBox(box.minX, box.maxX, box.minY, box.maxY, box.minZ, box.maxZ, boxMat);
+      if (
+        box.rotationY !== undefined &&
+        box.centerX !== undefined &&
+        box.centerZ !== undefined &&
+        box.halfWidth !== undefined &&
+        box.halfDepth !== undefined
+      ) {
+        addBox(
+          box.centerX - box.halfWidth,
+          box.centerX + box.halfWidth,
+          box.minY,
+          box.maxY,
+          box.centerZ - box.halfDepth,
+          box.centerZ + box.halfDepth,
+          boxMat,
+          box.rotationY
+        );
+      } else {
+        addBox(box.minX, box.maxX, box.minY, box.maxY, box.minZ, box.maxZ, boxMat);
+      }
     }
 
     for (const c of mapCol.movementCircles) {

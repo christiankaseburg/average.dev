@@ -1,7 +1,14 @@
 import * as THREE from 'three';
+import type { PlayerSkillLaunchEventPayload } from '@average.dev/palisade-shared';
+import { createFootstepDustInstance } from './FootstepDustVfx';
+import {
+  createInfernoAscensionCastInstance,
+  createInfernoAscensionImpactInstance,
+} from './InfernoAscensionVfx';
 
 export interface ShaderVfxSpawnParams {
   effectId: string;
+  sessionId?: string;
   x: number;
   y: number;
   z: number;
@@ -10,13 +17,34 @@ export interface ShaderVfxSpawnParams {
   durationSeconds: number;
   colorPrimary?: string;
   colorSecondary?: string;
+  targetX?: number;
+  targetY?: number;
+  targetZ?: number;
+  aimYaw?: number;
+  launchOffsetSeconds?: number;
+}
+
+export interface DynamicVfxLightState {
+  readonly x: number;
+  readonly y: number;
+  readonly z: number;
+  readonly color: number;
+  readonly intensity: number;
+  readonly distance: number;
 }
 
 export interface ShaderVfxInstance {
   readonly effectId: string;
+  readonly sessionId?: string;
   readonly group: THREE.Group;
   /** Advances the shader effect. Returns false when expired and ready for disposal. */
   update(dtSeconds: number): boolean;
+  /** Optional dynamic light sample driven onto a single pre-allocated pooled PointLight. */
+  getDynamicLightState?(): DynamicVfxLightState | null;
+  /** Optional live aim update while a skill is charging before launch. */
+  updateAimYaw?(aimYaw: number): void;
+  /** Optional authoritative launch trigger redirecting Stage 4 comet along live aim. */
+  onSkillLaunch?(payload: PlayerSkillLaunchEventPayload): void;
   dispose(): void;
 }
 
@@ -250,6 +278,21 @@ export const SHADER_VFX_REGISTRY: Readonly<Record<string, ShaderVfxPreset>> = {
     create: (params) =>
       createDiscShaderInstance(params, ARCANE_BURST_FRAGMENT, '#38bdf8', '#e0f2fe', 0.2, 11),
   },
+  inferno_ascension: {
+    id: 'inferno_ascension',
+    label: 'Inferno Ascension (Cast)',
+    create: (params) => createInfernoAscensionCastInstance(params),
+  },
+  inferno_ascension_impact: {
+    id: 'inferno_ascension_impact',
+    label: 'Inferno Ascension (Impact)',
+    create: (params) => createInfernoAscensionImpactInstance(params),
+  },
+  footstep_dust: {
+    id: 'footstep_dust',
+    label: 'Footstep Dust Puff',
+    create: (params) => createFootstepDustInstance(params),
+  },
 };
 
 export function createShaderVfxInstance(
@@ -258,4 +301,56 @@ export function createShaderVfxInstance(
   const preset =
     SHADER_VFX_REGISTRY[params.effectId] ?? SHADER_VFX_REGISTRY.boss_seismic_slam;
   return preset.create(params);
+}
+
+/**
+ * Compiles all registered custom GLSL VFX shader programs and shared geometries
+ * up front so the first cast/impact never stalls the frame with shader compilation.
+ */
+export function prewarmShaderVfx(
+  renderer: THREE.WebGLRenderer,
+  scene: THREE.Scene,
+  camera: THREE.Camera
+): void {
+  if (!renderer || typeof renderer.compile !== 'function') {
+    return;
+  }
+  const warmupGroup = new THREE.Group();
+  warmupGroup.name = 'ShaderVfxPrewarm';
+  const tempInstances: ShaderVfxInstance[] = [];
+
+  for (const preset of Object.values(SHADER_VFX_REGISTRY)) {
+    const instance = preset.create({
+      effectId: preset.id,
+      x: 0,
+      y: 0,
+      z: 0,
+      targetX: 0,
+      targetY: 0.05,
+      targetZ: 10,
+      aimYaw: 0,
+      launchOffsetSeconds: 3.15,
+      radiusMeters: 4.2,
+      windupSeconds: 0.5,
+      durationSeconds: 4.0,
+    });
+    instance.group.traverse((obj) => {
+      obj.visible = true;
+      obj.frustumCulled = false;
+    });
+    warmupGroup.add(instance.group);
+    tempInstances.push(instance);
+  }
+
+  scene.add(warmupGroup);
+  try {
+    renderer.compile(scene, camera);
+  } catch {
+    // Ignore mock/headless renderers that do not implement full WebGL compilation.
+  } finally {
+    scene.remove(warmupGroup);
+    for (const instance of tempInstances) {
+      instance.dispose();
+    }
+  }
 }

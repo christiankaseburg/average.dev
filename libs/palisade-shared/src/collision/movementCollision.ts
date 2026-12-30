@@ -33,8 +33,78 @@ const CANDIDATE_CIRCLES_SCRATCH: CircleCollider2D[] = [];
 const BOX_PUSH_SCRATCH: MutablePushVector2D = { pushX: 0, pushZ: 0, penetration: 0 };
 const POS_SCRATCH: MutablePoint2D = { x: 0, z: 0 };
 
+function isOrientedBox(
+  box: WorldBox
+): box is WorldBox & {
+  centerX: number;
+  centerZ: number;
+  halfWidth: number;
+  halfDepth: number;
+  cosY: number;
+  sinY: number;
+} {
+  return (
+    box.cosY !== undefined &&
+    box.sinY !== undefined &&
+    box.centerX !== undefined &&
+    box.centerZ !== undefined &&
+    box.halfWidth !== undefined &&
+    box.halfDepth !== undefined
+  );
+}
+
+function computeLocalBoxPush(
+  lx: number,
+  lz: number,
+  halfW: number,
+  halfD: number,
+  radius: number,
+  out: MutablePushVector2D
+): boolean {
+  const closestX = lx < -halfW ? -halfW : lx > halfW ? halfW : lx;
+  const closestZ = lz < -halfD ? -halfD : lz > halfD ? halfD : lz;
+  const dx = lx - closestX;
+  const dz = lz - closestZ;
+  const distSq = dx * dx + dz * dz;
+  if (distSq >= radius * radius) {
+    return false;
+  }
+
+  if (distSq > EPSILON_SQ) {
+    const dist = Math.sqrt(distSq);
+    const penetration = radius - dist;
+    const scale = penetration / dist;
+    out.pushX = dx * scale;
+    out.pushZ = dz * scale;
+    out.penetration = penetration;
+    return true;
+  }
+
+  const penLeft = lx + halfW;
+  const penRight = halfW - lx;
+  const penNorth = lz + halfD;
+  const penSouth = halfD - lz;
+  const minPen = Math.min(penLeft, penRight, penNorth, penSouth);
+  const penetration = minPen + radius;
+  if (minPen === penLeft) {
+    out.pushX = -penetration;
+    out.pushZ = 0;
+  } else if (minPen === penRight) {
+    out.pushX = penetration;
+    out.pushZ = 0;
+  } else if (minPen === penNorth) {
+    out.pushX = 0;
+    out.pushZ = -penetration;
+  } else {
+    out.pushX = 0;
+    out.pushZ = penetration;
+  }
+  out.penetration = penetration;
+  return true;
+}
+
 /**
- * Returns true if a horizontal circle overlaps the XZ projection of a WorldBox.
+ * Returns true if a horizontal circle overlaps the XZ projection of a WorldBox (AABB or OBB).
  */
 export function doesCircleOverlapBox2D(
   x: number,
@@ -42,6 +112,17 @@ export function doesCircleOverlapBox2D(
   radius: number,
   box: WorldBox
 ): boolean {
+  if (isOrientedBox(box)) {
+    const relX = x - box.centerX;
+    const relZ = z - box.centerZ;
+    const lx = relX * box.cosY - relZ * box.sinY;
+    const lz = relX * box.sinY + relZ * box.cosY;
+    const closestX = Math.max(-box.halfWidth, Math.min(box.halfWidth, lx));
+    const closestZ = Math.max(-box.halfDepth, Math.min(box.halfDepth, lz));
+    const dx = lx - closestX;
+    const dz = lz - closestZ;
+    return dx * dx + dz * dz < radius * radius;
+  }
   const closestX = Math.max(box.minX, Math.min(box.maxX, x));
   const closestZ = Math.max(box.minZ, Math.min(box.maxZ, z));
   const dx = x - closestX;
@@ -50,7 +131,7 @@ export function doesCircleOverlapBox2D(
 }
 
 /**
- * Computes the minimum translation vector pushing a horizontal circle out of a WorldBox.
+ * Computes the minimum translation vector pushing a horizontal circle out of a WorldBox (AABB or OBB).
  * When the circle center sits strictly inside the box (e.g. a structure placed over a player),
  * pushes cleanly out through the nearest face by `minFaceDist + radius`.
  */
@@ -60,6 +141,21 @@ export function computeCircleBoxPush2D(
   radius: number,
   box: WorldBox
 ): PushVector2D | null {
+  if (isOrientedBox(box)) {
+    const relX = x - box.centerX;
+    const relZ = z - box.centerZ;
+    const lx = relX * box.cosY - relZ * box.sinY;
+    const lz = relX * box.sinY + relZ * box.cosY;
+    const localPush: MutablePushVector2D = { pushX: 0, pushZ: 0, penetration: 0 };
+    if (!computeLocalBoxPush(lx, lz, box.halfWidth, box.halfDepth, radius, localPush)) {
+      return null;
+    }
+    return {
+      pushX: localPush.pushX * box.cosY + localPush.pushZ * box.sinY,
+      pushZ: -localPush.pushX * box.sinY + localPush.pushZ * box.cosY,
+      penetration: localPush.penetration,
+    };
+  }
   const closestX = Math.max(box.minX, Math.min(box.maxX, x));
   const closestZ = Math.max(box.minZ, Math.min(box.maxZ, z));
   const dx = x - closestX;
@@ -100,6 +196,8 @@ export function computeCircleBoxPush2D(
   return { pushX: 0, pushZ: pushDist, penetration: pushDist };
 }
 
+const LOCAL_PUSH_SCRATCH: MutablePushVector2D = { pushX: 0, pushZ: 0, penetration: 0 };
+
 function findDeepestBoxPushInPlace(
   x: number,
   z: number,
@@ -115,44 +213,57 @@ function findDeepestBoxPushInPlace(
 
   for (let i = 0; i < boxes.length; i += 1) {
     const box = boxes[i];
-    const closestX = x < box.minX ? box.minX : x > box.maxX ? box.maxX : x;
-    const closestZ = z < box.minZ ? box.minZ : z > box.maxZ ? box.maxZ : z;
-    const dx = x - closestX;
-    const dz = z - closestZ;
-    const distSq = dx * dx + dz * dz;
-    if (distSq >= r2) {
-      continue;
-    }
-
     let pushX: number;
     let pushZ: number;
     let penetration: number;
 
-    if (distSq > EPSILON_SQ) {
-      const dist = Math.sqrt(distSq);
-      penetration = radius - dist;
-      const scale = penetration / dist;
-      pushX = dx * scale;
-      pushZ = dz * scale;
+    if (isOrientedBox(box)) {
+      const relX = x - box.centerX;
+      const relZ = z - box.centerZ;
+      const lx = relX * box.cosY - relZ * box.sinY;
+      const lz = relX * box.sinY + relZ * box.cosY;
+      if (!computeLocalBoxPush(lx, lz, box.halfWidth, box.halfDepth, radius, LOCAL_PUSH_SCRATCH)) {
+        continue;
+      }
+      pushX = LOCAL_PUSH_SCRATCH.pushX * box.cosY + LOCAL_PUSH_SCRATCH.pushZ * box.sinY;
+      pushZ = -LOCAL_PUSH_SCRATCH.pushX * box.sinY + LOCAL_PUSH_SCRATCH.pushZ * box.cosY;
+      penetration = LOCAL_PUSH_SCRATCH.penetration;
     } else {
-      const penLeft = x - box.minX;
-      const penRight = box.maxX - x;
-      const penNorth = z - box.minZ;
-      const penSouth = box.maxZ - z;
-      const minPen = Math.min(penLeft, penRight, penNorth, penSouth);
-      penetration = minPen + radius;
-      if (minPen === penLeft) {
-        pushX = -penetration;
-        pushZ = 0;
-      } else if (minPen === penRight) {
-        pushX = penetration;
-        pushZ = 0;
-      } else if (minPen === penNorth) {
-        pushX = 0;
-        pushZ = -penetration;
+      const closestX = x < box.minX ? box.minX : x > box.maxX ? box.maxX : x;
+      const closestZ = z < box.minZ ? box.minZ : z > box.maxZ ? box.maxZ : z;
+      const dx = x - closestX;
+      const dz = z - closestZ;
+      const distSq = dx * dx + dz * dz;
+      if (distSq >= r2) {
+        continue;
+      }
+
+      if (distSq > EPSILON_SQ) {
+        const dist = Math.sqrt(distSq);
+        penetration = radius - dist;
+        const scale = penetration / dist;
+        pushX = dx * scale;
+        pushZ = dz * scale;
       } else {
-        pushX = 0;
-        pushZ = penetration;
+        const penLeft = x - box.minX;
+        const penRight = box.maxX - x;
+        const penNorth = z - box.minZ;
+        const penSouth = box.maxZ - z;
+        const minPen = Math.min(penLeft, penRight, penNorth, penSouth);
+        penetration = minPen + radius;
+        if (minPen === penLeft) {
+          pushX = -penetration;
+          pushZ = 0;
+        } else if (minPen === penRight) {
+          pushX = penetration;
+          pushZ = 0;
+        } else if (minPen === penNorth) {
+          pushX = 0;
+          pushZ = -penetration;
+        } else {
+          pushX = 0;
+          pushZ = penetration;
+        }
       }
     }
 

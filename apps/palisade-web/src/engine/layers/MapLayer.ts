@@ -16,6 +16,13 @@ import type {
   WorldRenderState,
   WorldStateKey,
 } from '../core/SceneLayer';
+import { applyBannerWindShader } from '../shaders/BannerWindShader';
+import {
+  createCrystalLightHaloBatch,
+  createCrystalSpinMaterial,
+} from '../shaders/CrystalSpinGlowShader';
+import { FloatingRocksSystem } from '../shaders/FloatingRocksSystem';
+import { createAncientStoneDeckTextures } from '../textures/duelDeckTextureGenerator';
 import { createPaintedTerrainTexture } from '../textures/terrainTextureGenerator';
 import { createUvGridTexture } from '../textures/uvGridTexture';
 import { extractAssetInstancedParts, type InstancedMeshPart } from '../utils/threeUtils';
@@ -71,6 +78,16 @@ export class MapLayer implements SceneLayer {
   private lastResources: readonly ResourceNodeSnapshot[] | undefined;
   private groundDisposables: Array<{ dispose: () => void }> = [];
   private objectDisposables: Array<{ dispose: () => void }> = [];
+  private floatingRocks: FloatingRocksSystem | null = null;
+  private shaderTimeUniforms: Array<{ value: number }> = [];
+  private emissivePulses: Array<{
+    material: THREE.MeshStandardMaterial;
+    baseIntensity: number;
+    pulseAmplitude: number;
+    speed: number;
+    phase: number;
+  }> = [];
+  private elapsedSeconds = 0;
   private stats: MapRenderStats = {
     mapPropCount: 0,
     resourceCount: 0,
@@ -105,6 +122,9 @@ export class MapLayer implements SceneLayer {
       const nextSig = this.computeLoadedAssetsSignature(this.lastMap);
       if (nextSig !== this.currentAssetsSig) {
         this.currentAssetsSig = nextSig;
+        if (this.lastMap.ground.kind === 'floating_island') {
+          this.rebuildGround(this.lastMap);
+        }
         this.rebuildInstancedObjects(this.lastMap, this.lastResources);
       }
     });
@@ -152,6 +172,23 @@ export class MapLayer implements SceneLayer {
     }
   }
 
+  onTick(dtSeconds: number): void {
+    if (dtSeconds <= 0) {
+      return;
+    }
+    this.elapsedSeconds += dtSeconds;
+    this.floatingRocks?.update(dtSeconds);
+    for (let i = 0; i < this.shaderTimeUniforms.length; i += 1) {
+      this.shaderTimeUniforms[i].value += dtSeconds;
+    }
+    for (let i = 0; i < this.emissivePulses.length; i += 1) {
+      const pulse = this.emissivePulses[i];
+      pulse.material.emissiveIntensity =
+        pulse.baseIntensity +
+        Math.sin(this.elapsedSeconds * pulse.speed + pulse.phase) * pulse.pulseAmplitude;
+    }
+  }
+
   getMapRenderStats(): MapRenderStats {
     return { ...this.stats };
   }
@@ -182,6 +219,12 @@ export class MapLayer implements SceneLayer {
 
   private computeLoadedAssetsSignature(map: MapDefinition): string {
     const keys = new Set<string>();
+    if (map.ground.islandAssetKey) {
+      keys.add(map.ground.islandAssetKey);
+    }
+    if (map.ground.floatingRocks?.assetKey) {
+      keys.add(map.ground.floatingRocks.assetKey);
+    }
     for (const p of map.props) {
       const def = getMapObjectDefinition(p.objectId);
       if (def) keys.add(def.assetKey);
@@ -212,6 +255,10 @@ export class MapLayer implements SceneLayer {
   }
 
   private clearGround(): void {
+    if (this.floatingRocks) {
+      this.floatingRocks.dispose();
+      this.floatingRocks = null;
+    }
     if (this.groundGroup) {
       while (this.groundGroup.children.length > 0) {
         this.groundGroup.remove(this.groundGroup.children[0]);
@@ -234,7 +281,23 @@ export class MapLayer implements SceneLayer {
       item.dispose();
     }
     this.objectDisposables = [];
+    this.shaderTimeUniforms = [];
+    this.emissivePulses = [];
     this.stats = { mapPropCount: 0, resourceCount: 0, instancedBatchCount: 0 };
+  }
+
+  private resolveMapOwnedResources(
+    map: MapDefinition,
+    liveResources: readonly ResourceNodeSnapshot[] | undefined
+  ): readonly ResourceNodeSnapshot[] {
+    if (map.resources.length === 0) {
+      return [];
+    }
+    if (!liveResources) {
+      return createInitialResourceSnapshots(map);
+    }
+    const allowedIds = new Set(map.resources.map((r) => r.id));
+    return liveResources.filter((r) => allowedIds.has(r.id));
   }
 
   private rebuildGround(map: MapDefinition): void {
@@ -246,7 +309,96 @@ export class MapLayer implements SceneLayer {
       this.buildUvGround(map);
       return;
     }
+    if (map.ground.kind === 'floating_island') {
+      this.buildFloatingIslandGround(map);
+      return;
+    }
     this.buildPaintedTerrainGround(map);
+  }
+
+  private buildFloatingIslandGround(map: MapDefinition): void {
+    if (!this.groundGroup) {
+      return;
+    }
+    const islandKey = map.ground.islandAssetKey;
+    const loaded = islandKey ? this.getLoadedAsset(islandKey) : null;
+
+    if (loaded) {
+      const cloned = loaded.scene.clone(true);
+      cloned.name = `FloatingIsland_${map.id}`;
+      cloned.traverse((node) => {
+        if ((node as THREE.Mesh).isMesh) {
+          const mesh = node as THREE.Mesh;
+          mesh.receiveShadow = true;
+          mesh.castShadow = true;
+        }
+      });
+      this.groundGroup.add(cloned);
+    } else {
+      // Clean low-poly fallback terrace until the Meshy GLB finishes loading.
+      const deckRadius = map.voidFall?.deckRadiusMeters ?? 10.6;
+      const deckGeo = new THREE.CylinderGeometry(deckRadius, deckRadius * 0.96, 0.8, 32);
+      const deckMat = new THREE.MeshStandardMaterial({
+        color: '#c9bfab',
+        roughness: 0.9,
+        metalness: 0.02,
+        flatShading: true,
+      });
+      const deck = new THREE.Mesh(deckGeo, deckMat);
+      deck.position.y = -0.4;
+      deck.receiveShadow = true;
+      deck.castShadow = true;
+      deck.name = 'FloatingIslandFallbackDeck';
+      this.groundGroup.add(deck);
+
+      const cragGeo = new THREE.ConeGeometry(deckRadius * 0.92, 9.0, 12);
+      const cragMat = new THREE.MeshStandardMaterial({
+        color: '#6b6255',
+        roughness: 0.95,
+        metalness: 0.0,
+        flatShading: true,
+      });
+      const crag = new THREE.Mesh(cragGeo, cragMat);
+      crag.rotation.x = Math.PI;
+      crag.position.y = -5.3;
+      this.groundGroup.add(crag);
+      this.groundDisposables.push(deckGeo, deckMat, cragGeo, cragMat);
+    }
+
+    // Seamless flat carved stone flagstone tile deck flush on Y = 0
+    if (map.ground.deckTexture) {
+      const deckSpec = map.ground.deckTexture;
+      const { colorMap, bumpMap } = createAncientStoneDeckTextures(deckSpec);
+      const deckGeo = new THREE.CircleGeometry(deckSpec.radiusMeters, 48);
+      deckGeo.rotateX(-Math.PI / 2);
+      const deckMat = new THREE.MeshStandardMaterial({
+        map: colorMap,
+        bumpMap,
+        bumpScale: 0.015,
+        roughness: 0.9,
+        metalness: 0.03,
+        polygonOffset: true,
+        polygonOffsetFactor: -1,
+      });
+      const deckMesh = new THREE.Mesh(deckGeo, deckMat);
+      deckMesh.name = `AncientStoneDeck_${map.id}`;
+      deckMesh.position.y = 0.004;
+      deckMesh.receiveShadow = true;
+      deckMesh.castShadow = false;
+      this.groundGroup.add(deckMesh);
+      this.groundDisposables.push(colorMap, bumpMap, deckGeo, deckMat);
+    }
+
+    // GPU-shader instanced floating rocks halo configured declaratively by MapDefinition
+    if (map.ground.floatingRocks) {
+      const rocksSpec = map.ground.floatingRocks;
+      const shardAsset = rocksSpec.assetKey
+        ? this.getLoadedAsset(rocksSpec.assetKey)
+        : null;
+      const rocks = new FloatingRocksSystem(rocksSpec, shardAsset?.scene ?? null);
+      this.floatingRocks = rocks;
+      this.groundGroup.add(rocks.group);
+    }
   }
 
   private buildUvGround(map: MapDefinition): void {
@@ -357,7 +509,7 @@ export class MapLayer implements SceneLayer {
       });
     }
 
-    const resources = liveResources ?? createInitialResourceSnapshots(map);
+    const resources = this.resolveMapOwnedResources(map, liveResources);
     for (const res of resources) {
       const def = getMapObjectDefinition(res.objectId);
       const activeObjectId =
@@ -394,12 +546,58 @@ export class MapLayer implements SceneLayer {
         }
       }
 
+      const crystalSpec = def?.shaderEffects?.crystalSpinGlow;
+      let crystalPivotForHalo: THREE.Vector3 | null = null;
+
       for (let p = 0; p < parts.length; p += 1) {
         const part = parts[p];
-        const mesh = new THREE.InstancedMesh(part.geometry, part.material, transforms.length);
+        let material = part.material;
+        const matName = material.name || '';
+        const windSpec = def?.shaderEffects?.windFlutter;
+        const pulseSpec = def?.shaderEffects?.emissivePulse;
+        let isSelfLuminousCrystal = false;
+
+        if (crystalSpec && matName.includes(crystalSpec.materialNameContains)) {
+          const crystalHandle = createCrystalSpinMaterial(crystalSpec, part.geometry);
+          material = crystalHandle.material;
+          this.shaderTimeUniforms.push(crystalHandle.uTime);
+          this.objectDisposables.push(crystalHandle.material);
+          crystalPivotForHalo = crystalHandle.pivot;
+          isSelfLuminousCrystal = true;
+        } else {
+          if (windSpec && matName.includes(windSpec.materialNameContains)) {
+            material = part.material.clone();
+            const handle = applyBannerWindShader(material, windSpec);
+            this.shaderTimeUniforms.push(handle.uTime);
+            this.objectDisposables.push(material);
+          }
+
+          if (
+            pulseSpec &&
+            matName.includes(pulseSpec.materialNameContains) &&
+            material instanceof THREE.MeshStandardMaterial
+          ) {
+            const pulseMat =
+              material === part.material ? material.clone() : material;
+            if (pulseMat !== material) {
+              this.objectDisposables.push(pulseMat);
+            }
+            pulseMat.emissiveIntensity = pulseSpec.baseIntensity;
+            this.emissivePulses.push({
+              material: pulseMat,
+              baseIntensity: pulseSpec.baseIntensity,
+              pulseAmplitude: pulseSpec.pulseAmplitude,
+              speed: pulseSpec.speed,
+              phase: p * 0.9,
+            });
+            material = pulseMat;
+          }
+        }
+
+        const mesh = new THREE.InstancedMesh(part.geometry, material, transforms.length);
         mesh.name = `MapBatch_${objectId}_${p}`;
-        mesh.castShadow = def?.castShadow ?? false;
-        mesh.receiveShadow = def?.receiveShadow ?? true;
+        mesh.castShadow = isSelfLuminousCrystal ? false : (def?.castShadow ?? false);
+        mesh.receiveShadow = isSelfLuminousCrystal ? false : (def?.receiveShadow ?? true);
         mesh.frustumCulled = true;
 
         for (let i = 0; i < transforms.length; i += 1) {
@@ -415,6 +613,21 @@ export class MapLayer implements SceneLayer {
         this.objectsGroup.add(mesh);
         this.objectDisposables.push(mesh);
         batchCount += 1;
+      }
+
+      if (crystalSpec && crystalPivotForHalo) {
+        const haloBatch = createCrystalLightHaloBatch(
+          crystalSpec,
+          crystalPivotForHalo,
+          transforms
+        );
+        if (haloBatch.meshCount > 0) {
+          haloBatch.group.name = `MapCrystalHalo_${objectId}`;
+          this.objectsGroup.add(haloBatch.group);
+          this.shaderTimeUniforms.push(haloBatch.uTime);
+          this.objectDisposables.push(haloBatch);
+          batchCount += haloBatch.meshCount;
+        }
       }
     }
 

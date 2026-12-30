@@ -442,7 +442,7 @@ export class OverheadHealthBarLayer implements SceneLayer {
 
     for (let i = 0; i < state.players.length; i += 1) {
       const player = state.players[i];
-      if (player.isLocal) {
+      if (player.isLocal || player.spectating) {
         continue;
       }
       const visual =

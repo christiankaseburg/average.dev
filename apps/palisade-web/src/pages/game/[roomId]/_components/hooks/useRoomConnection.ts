@@ -5,6 +5,7 @@ import {
   isWeaponId,
   isWeaponStyle,
   type ChatMessageEventPayload,
+  type PlayerBuildPayload,
   type ResourceNodeSnapshot,
   type StructureSnapshot,
   type WavePhase,
@@ -27,6 +28,8 @@ import {
 export interface UseRoomConnectionOptions {
   roomId: string;
   playerName: string;
+  joinBuild?: PlayerBuildPayload;
+  waitForJoinBuild?: boolean;
   bridge: RoomBridge;
   getRoomIfMatches: (roomId: string) => Room | null;
   setActiveRoom: (room: Room | null) => void;
@@ -40,6 +43,7 @@ export interface UseRoomConnectionOptions {
   onWavePhaseChanged: (wavePhase: WavePhase, waveNumber: number, baseHp: number) => void;
   onChatMessage: (payload: ChatMessageEventPayload) => void;
   onWarning: (text: string) => void;
+  onLocalSkillCooldown?: (cooldownSeconds: number) => void;
   intentionalLeaveRef: { current: boolean };
 }
 
@@ -51,6 +55,8 @@ export interface UseRoomConnectionOptions {
 export function useRoomConnection({
   roomId,
   playerName,
+  joinBuild,
+  waitForJoinBuild = false,
   bridge,
   getRoomIfMatches,
   setActiveRoom,
@@ -64,11 +70,14 @@ export function useRoomConnection({
   onWavePhaseChanged,
   onChatMessage,
   onWarning,
+  onLocalSkillCooldown,
   intentionalLeaveRef,
 }: UseRoomConnectionOptions): void {
   const navigate = useNavigate();
   const playerNameRef = useRef(playerName);
   playerNameRef.current = playerName;
+  const joinBuildRef = useRef(joinBuild);
+  joinBuildRef.current = joinBuild;
   const kickedMessageRef = useRef<string | null>(null);
 
   const callbacksRef = useRef({
@@ -80,6 +89,7 @@ export function useRoomConnection({
     onWavePhaseChanged,
     onChatMessage,
     onWarning,
+    onLocalSkillCooldown,
     setActiveRoomRef,
   });
   callbacksRef.current = {
@@ -91,10 +101,14 @@ export function useRoomConnection({
     onWavePhaseChanged,
     onChatMessage,
     onWarning,
+    onLocalSkillCooldown,
     setActiveRoomRef,
   };
 
   useEffect(() => {
+    if (waitForJoinBuild) {
+      return;
+    }
     let cancelled = false;
     let joinedRoom: Room | null = null;
     kickedMessageRef.current = null;
@@ -121,6 +135,7 @@ export function useRoomConnection({
           existing ??
           (await joinPalisadeGameById(roomId, {
             playerName: playerNameRef.current.trim() || undefined,
+            ...(joinBuildRef.current ? { build: joinBuildRef.current } : {}),
           }));
 
         if (cancelled) {
@@ -185,6 +200,39 @@ export function useRoomConnection({
               weaponId: isWeaponId(payload.weaponId) ? payload.weaponId : undefined,
               aimYaw: payload.aimYaw,
             },
+          });
+        });
+
+        onServerEvent(room, SERVER_EVENTS.PLAYER_SKILL_CAST, (payload) => {
+          if (cancelled || !payload) {
+            return;
+          }
+          if (payload.sessionId === room.sessionId && payload.cooldownSeconds > 0) {
+            callbacksRef.current.onLocalSkillCooldown?.(payload.cooldownSeconds);
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: { type: 'evt:player:skill_cast', payload },
+          });
+        });
+
+        onServerEvent(room, SERVER_EVENTS.PLAYER_SKILL_LAUNCH, (payload) => {
+          if (cancelled || !payload) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: { type: 'evt:player:skill_launch', payload },
+          });
+        });
+
+        onServerEvent(room, SERVER_EVENTS.PLAYER_SKILL_IMPACT, (payload) => {
+          if (cancelled || !payload) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: { type: 'evt:player:skill_impact', payload },
           });
         });
 
@@ -332,5 +380,6 @@ export function useRoomConnection({
     navigate,
     roomId,
     setActiveRoom,
+    waitForJoinBuild,
   ]);
 }

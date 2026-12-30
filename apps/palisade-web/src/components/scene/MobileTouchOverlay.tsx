@@ -22,10 +22,13 @@ export interface MobileTouchOverlayProps {
   allowBuilding?: boolean;
   hasInteractable?: boolean;
   interactLabel?: string;
+  specialSkillLabel?: string | null;
+  skillCooldownRemaining?: number;
   onMoveVectorChange: (vector: MobileTouchVector) => void;
   onJump?: () => void;
   onToggleBuildMode?: () => void;
   onInteract?: () => void;
+  onCastSkill?: () => void;
 }
 
 function clampStick(dx: number, dy: number, maxRadius: number): { x: number; y: number } {
@@ -50,10 +53,13 @@ export function MobileTouchOverlay({
   allowBuilding = true,
   hasInteractable = false,
   interactLabel = 'Use',
+  specialSkillLabel = null,
+  skillCooldownRemaining = 0,
   onMoveVectorChange,
   onJump,
   onToggleBuildMode,
   onInteract,
+  onCastSkill,
 }: MobileTouchOverlayProps) {
   const autoTouchDevice = useIsTouchDevice();
   const isTouchDevice = visible !== undefined ? visible : autoTouchDevice;
@@ -194,6 +200,22 @@ export function MobileTouchOverlay({
               onClick={onInteract}
             >
               {interactLabel}
+            </Button>
+          </Box>
+        )}
+        {specialSkillLabel && onCastSkill && (
+          <Box pointerEvents="auto">
+            <Button
+              type="button"
+              variant="gold"
+              size="sm"
+              minH="44px"
+              disabled={skillCooldownRemaining > 0}
+              onClick={onCastSkill}
+            >
+              {skillCooldownRemaining > 0
+                ? `${specialSkillLabel} (${Math.ceil(skillCooldownRemaining)}s)`
+                : specialSkillLabel}
             </Button>
           </Box>
         )}

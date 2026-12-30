@@ -3,10 +3,12 @@ import {
   DEFAULT_GAME_MAP_ID,
   DEFAULT_GAME_MODE,
   DEFAULT_GAME_NAME,
+  toPlayerBuildPayload,
 } from '@average.dev/palisade-shared';
 import { useTransitionNavigate } from '../../app/router/useTransitionNavigate';
 import { useGameSession } from '../../context/GameSessionContext';
 import { createPalisadeGame } from '../../network/colyseusClient';
+import { getDefaultBuild } from '../../preferences/buildsStore';
 import { LandingView } from './LandingView';
 
 export function LandingContainer() {
@@ -25,6 +27,7 @@ export function LandingContainer() {
         playerName: trimmedName || undefined,
         mapId: DEFAULT_GAME_MAP_ID,
         gameMode: DEFAULT_GAME_MODE,
+        build: toPlayerBuildPayload(getDefaultBuild()),
       });
       setActiveRoom(room);
       navigate(`/game/${encodeURIComponent(room.roomId)}`);

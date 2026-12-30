@@ -1,7 +1,10 @@
 import { ChakraProvider } from '@chakra-ui/react';
 import { fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { describe, expect, it, vi } from 'vitest';
-import type { PlayerBoxSnapshot } from '@average.dev/palisade-shared';
+import {
+  createStarterBuilds,
+  type PlayerBoxSnapshot,
+} from '@average.dev/palisade-shared';
 import { ThemeProvider } from '../../../../context/ThemeContext';
 import { system } from '../../../../theme/system';
 import { RoomLobbyScreen } from './RoomLobbyScreen';
@@ -66,6 +69,8 @@ describe('RoomLobbyScreen', () => {
             ]}
             localSessionId="p1"
             hostSessionId="p1"
+            savedBuilds={createStarterBuilds(100)}
+            defaultBuildId="starter-warrior"
             onSetReady={onSetReady}
             onUpdateSettings={onUpdateSettings}
             onStartGame={onStartGame}
@@ -82,10 +87,17 @@ describe('RoomLobbyScreen', () => {
     expect(screen.getByLabelText('Connection Good (28 ms)')).toBeTruthy();
     expect(screen.getByLabelText('Connection Fair (145 ms)')).toBeTruthy();
 
-    fireEvent.change(screen.getByRole('combobox', { name: 'Choose class' }), {
-      target: { value: 'mage' },
+    fireEvent.change(screen.getByRole('combobox', { name: 'Choose build' }), {
+      target: { value: 'starter-mage' },
     });
-    expect(onSetReady).toHaveBeenCalledWith('mage', true);
+    expect(onSetReady).toHaveBeenCalledWith(
+      'mage',
+      true,
+      expect.objectContaining({
+        name: 'Arcane Pyromancer',
+        classType: 'mage',
+      })
+    );
 
     fireEvent.click(screen.getByRole('button', { name: /UV Playground/i }));
     expect(onUpdateSettings).toHaveBeenCalledWith({

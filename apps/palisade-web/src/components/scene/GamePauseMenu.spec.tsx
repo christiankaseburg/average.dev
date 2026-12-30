@@ -52,6 +52,12 @@ describe('GamePauseMenu', () => {
 
     // Open inline Settings and return cleanly
     fireEvent.click(screen.getByRole('button', { name: 'Settings' }));
+    const settingsDialog = screen.getByRole('dialog', { name: 'Game settings' });
+    expect(settingsDialog).toHaveStyle({
+      overflowY: 'auto',
+      overscrollBehavior: 'contain',
+      alignItems: 'flex-start',
+    });
     expect(screen.getByRole('tab', { name: /Graphics/i })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Back' }));
     expect(screen.getByRole('heading', { name: 'PAUSED' })).toBeInTheDocument();

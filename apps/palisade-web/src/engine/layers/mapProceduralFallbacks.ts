@@ -74,6 +74,72 @@ export function createMapObjectFallbackParts(objectId: string): InstancedMeshPar
       geo.translate(0, 0.025, 0);
       return [makePart(geo, '#bfb49e', 0.94)];
     }
+    case 'duel_pillar_banner': {
+      const shaft = new THREE.CylinderGeometry(0.32, 0.38, 3.6, 8);
+      shaft.translate(0, 1.8, 0);
+      const banner = new THREE.BoxGeometry(0.72, 1.7, 0.06);
+      banner.translate(0, 2.45, 0.54);
+      const bannerMat = new THREE.MeshStandardMaterial({
+        color: '#962b2b',
+        roughness: 0.88,
+        flatShading: true,
+        side: THREE.DoubleSide,
+      });
+      bannerMat.name = 'Banner_Crimson';
+      return [makePart(shaft, '#cfc5b2', 0.86), { geometry: banner, material: bannerMat }];
+    }
+    case 'duel_pillar_broken': {
+      const shaft = new THREE.CylinderGeometry(0.32, 0.38, 2.0, 8);
+      shaft.translate(0, 1.0, 0);
+      return [makePart(shaft, '#cfc5b2', 0.86)];
+    }
+    case 'duel_crystal_pedestal': {
+      const base = new THREE.BoxGeometry(0.72, 1.05, 0.72);
+      base.translate(0, 0.525, 0);
+      const crystal = new THREE.OctahedronGeometry(0.24, 0);
+      crystal.translate(0, 1.4, 0);
+      const glowMat = new THREE.MeshStandardMaterial({
+        color: '#fff7e6',
+        emissive: '#ffdf94',
+        emissiveIntensity: 2.1,
+        roughness: 0.2,
+        flatShading: true,
+      });
+      glowMat.name = 'Duel_Crystal_Glow';
+      return [makePart(base, '#cfc5b2', 0.86), { geometry: crystal, material: glowMat }];
+    }
+    case 'duel_curb_arc': {
+      const geo = new THREE.BoxGeometry(3.15, 0.58, 0.62);
+      geo.translate(0, 0.29, 0);
+      return [makePart(geo, '#cfc5b2', 0.88)];
+    }
+    case 'duel_stair_threshold': {
+      const geo = new THREE.BoxGeometry(2.9, 0.12, 1.2);
+      geo.translate(0, 0.06, 0);
+      return [makePart(geo, '#b2a792', 0.9)];
+    }
+    case 'duel_cliff_banner': {
+      const geo = new THREE.BoxGeometry(1.05, 2.15, 0.06);
+      geo.translate(0, -1.075, 0);
+      const mat = new THREE.MeshStandardMaterial({
+        color: '#962b2b',
+        roughness: 0.88,
+        flatShading: true,
+        side: THREE.DoubleSide,
+      });
+      mat.name = 'Banner_Crimson';
+      return [{ geometry: geo, material: mat }];
+    }
+    case 'duel_moss_edge_cluster': {
+      const geo = new THREE.DodecahedronGeometry(0.68, 0);
+      geo.scale(1.4, 0.45, 0.6);
+      geo.translate(0, -0.08, 0);
+      return [makePart(geo, '#6c8444', 0.92)];
+    }
+    case 'duel_floating_shard': {
+      const geo = new THREE.DodecahedronGeometry(0.7, 0);
+      return [makePart(geo, '#8f8576', 0.94)];
+    }
     case 'border_cliff':
     default: {
       const geo = new THREE.BoxGeometry(4.0, 2.6, 1.6);

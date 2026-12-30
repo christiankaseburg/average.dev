@@ -128,26 +128,28 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
   }
 
   return (
-    <Flex
+    <Box
       role="dialog"
       aria-modal="true"
       aria-label="Rotate device to landscape"
       position="fixed"
       inset={0}
       zIndex={100}
-      align="center"
-      justify="center"
       overflowY="auto"
+      overscrollBehavior="contain"
+      onPointerDown={(event) => event.stopPropagation()}
+      onPointerUp={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
     >
       <Backdrop showSideFlames={true} scrimOpacity={0.35}>
         <Flex
           minH="100dvh"
           w="full"
-          align="center"
+          align="flex-start"
           justify="center"
-          pt="max(1rem, env(safe-area-inset-top, 0px))"
+          pt="max(2.25rem, env(safe-area-inset-top, 0px))"
           pr="max(1rem, env(safe-area-inset-right, 0px))"
-          pb="max(1rem, env(safe-area-inset-bottom, 0px))"
+          pb="max(1.5rem, env(safe-area-inset-bottom, 0px))"
           pl="max(1rem, env(safe-area-inset-left, 0px))"
         >
           <Panel
@@ -280,6 +282,6 @@ export function MobileLandscapeGate({ active = true }: MobileLandscapeGateProps)
           </Panel>
         </Flex>
       </Backdrop>
-    </Flex>
+    </Box>
   );
 }

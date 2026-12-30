@@ -129,7 +129,15 @@ export function GameRoomView({
   if (status === 'error') {
     return (
       <Backdrop showSideFlames={true} scrimOpacity={0.3}>
-        <Flex w="100%" minH="100dvh" align="center" justify="center" p={6}>
+        <Flex
+          w="100%"
+          minH="100dvh"
+          align="center"
+          justify="center"
+          pt="max(2.5rem, env(safe-area-inset-top, 0px))"
+          pb="max(1.5rem, env(safe-area-inset-bottom, 0px))"
+          px={6}
+        >
           <Panel
             variant="stone"
             title="Could Not Join Game"
@@ -158,7 +166,15 @@ export function GameRoomView({
   if (preload.status === 'error') {
     return (
       <Backdrop showSideFlames={true} scrimOpacity={0.3}>
-        <Flex w="100%" minH="100dvh" align="center" justify="center" p={6}>
+        <Flex
+          w="100%"
+          minH="100dvh"
+          align="center"
+          justify="center"
+          pt="max(2.5rem, env(safe-area-inset-top, 0px))"
+          pb="max(1.5rem, env(safe-area-inset-bottom, 0px))"
+          px={6}
+        >
           <Panel
             variant="stone"
             title="Failed to Load Assets"
@@ -207,7 +223,7 @@ export function GameRoomView({
   }
 
   return (
-    <Box position="relative" w="100%" h="100%">
+    <Box position="relative" w="100%" h="100dvh" overflow="hidden">
       {viewport}
       {buildNotice && (
         <Box

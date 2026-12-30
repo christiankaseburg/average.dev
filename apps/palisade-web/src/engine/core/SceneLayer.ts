@@ -1,11 +1,13 @@
 import type * as THREE from 'three';
 import type {
+  BuildGearLoadout,
   CharacterBuildType,
   NpcCombatSnapshot,
   PlacementEvaluationStatus,
   PlayerAction,
   ProjectileSnapshot,
   ResourceNodeSnapshot,
+  SkillId,
   StructureDefinition,
   StructureSnapshot,
   WallConnectionProfile,
@@ -22,6 +24,13 @@ export interface RenderPlayerCharacter {
   color: string;
   skinTone?: string;
   subligaculumColor?: string;
+  hairColor?: string;
+  hairAssetKey?: string | null;
+  facialHairAssetKey?: string | null;
+  gear?: BuildGearLoadout;
+  buildName?: string;
+  loadoutWeaponIds?: readonly WeaponId[];
+  specialSkillId?: SkillId | null;
   x: number;
   y: number;
   z: number;
@@ -34,6 +43,7 @@ export interface RenderPlayerCharacter {
   hp?: number;
   maxHp?: number;
   alive?: boolean;
+  spectating?: boolean;
   buildType?: CharacterBuildType;
   lastInputSeq?: number;
   isLocal?: boolean;
@@ -90,6 +100,7 @@ export interface SceneContext {
   renderer: THREE.WebGLRenderer;
   poses?: RenderPoseRegistry;
   getAimReticleState?: () => Readonly<AimReticleState>;
+  emitEvent?: (event: EngineEvent) => void;
 }
 
 /**

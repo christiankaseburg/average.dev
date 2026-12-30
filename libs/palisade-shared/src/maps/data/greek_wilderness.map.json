@@ -28,7 +28,26 @@
       22
     ],
     "rimColor": "#89b8d4",
-    "rimIntensity": 0.45
+    "rimIntensity": 0.45,
+    "postProcessing": {
+      "bloomStrength": 0.3,
+      "bloomThreshold": 0.9,
+      "bloomRadius": 0.42
+    },
+    "atmosphere": {
+      "ambientMotes": {
+        "color": "#fef3c7",
+        "count": 70,
+        "radius": 28,
+        "minY": 0.4,
+        "maxY": 6.0,
+        "riseSpeed": 0.25
+      }
+    },
+    "surfaceFootsteps": {
+      "dustColor": "#8d7b5e",
+      "opacity": 0.45
+    }
   },
   "ground": {
     "kind": "painted_terrain",

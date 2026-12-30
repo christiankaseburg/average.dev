@@ -406,4 +406,28 @@ describe('CameraRig and camera modes', () => {
 
     rig.dispose();
   });
+
+  it('applies damped camera shake impulses and decays trauma cleanly back to zero', () => {
+    const camera = createCamera();
+    const domElement = document.createElement('canvas');
+    const rig = new CameraRig({
+      context: { camera, domElement },
+      enableControls: false,
+      initialTarget: { x: 0, y: 0.5, z: 0, rotationY: 0 },
+    });
+
+    rig.update(0.016, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    const basePos = camera.position.clone();
+
+    rig.addShakeImpulse(0.6);
+    expect(rig.getShakeTrauma()).toBeCloseTo(0.6, 3);
+    rig.update(0.05, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    expect(camera.position.distanceTo(basePos)).toBeGreaterThan(0);
+
+    for (let i = 0; i < 30; i += 1) {
+      rig.update(0.05, { x: 0, y: 0.5, z: 0, rotationY: 0 });
+    }
+    expect(rig.getShakeTrauma()).toBe(0);
+    rig.dispose();
+  });
 });

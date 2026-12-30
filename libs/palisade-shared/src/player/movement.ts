@@ -12,6 +12,7 @@ import {
   PLAYER_JUMP_CONFIG,
   PLAYER_MOVEMENT_CONFIG,
 } from './constants';
+import type { MapVoidFallSpec } from '../maps/types';
 import type { PlayerAction, PlayerInputPayload } from './types';
 
 export interface MovablePlayerState {
@@ -75,6 +76,14 @@ export function sanitizePlayerInput(raw: unknown): PlayerInputPayload {
 
   if (typeof record.aimPitch === 'number' && Number.isFinite(record.aimPitch)) {
     sanitized.aimPitch = Math.max(-0.6, Math.min(0.9, record.aimPitch));
+  }
+
+  if (typeof record.aimTargetX === 'number' && Number.isFinite(record.aimTargetX)) {
+    sanitized.aimTargetX = Math.max(-512, Math.min(512, record.aimTargetX));
+  }
+
+  if (typeof record.aimTargetZ === 'number' && Number.isFinite(record.aimTargetZ)) {
+    sanitized.aimTargetZ = Math.max(-512, Math.min(512, record.aimTargetZ));
   }
 
   if (typeof record.seq === 'number' && Number.isFinite(record.seq) && record.seq >= 0) {
@@ -179,18 +188,25 @@ export interface StepPlayerMovementOptions {
   excludeActorId?: string;
   /** Horizontal solid collision radius (defaults to PLAYER_COLLISION_RADIUS = 0.38). */
   collisionRadius?: number;
+  /** Optional floating-island deck bounds enabling ring-out falling into the void. */
+  voidFall?: MapVoidFallSpec;
+  /** Optional external horizontal knockback velocity (m/s) applied alongside movement. */
+  knockbackVelocity?: { readonly vx: number; readonly vz: number };
 }
 
 const MIN_MOVING_SPEED_EPSILON = 0.05;
+const VOID_LIP_DROP_EPSILON = 0.35;
 
 /**
  * Integrates deterministic parabolic vertical jump physics anchored at `PLAYER_JUMP_CONFIG.baseY`.
- * Prevents mid-air double-jumps and clamps landing cleanly to the ground plane.
+ * When `hasGroundSupport` is false (stepped off a floating island), gravity pulls the entity
+ * downward past `baseY` into the cloud void with no floor clamp.
  */
 export function stepPlayerVerticalJump(
   entity: { y: number; verticalVelocity?: number },
   jumpRequested: boolean,
-  dtSeconds: number
+  dtSeconds: number,
+  hasGroundSupport = true
 ): void {
   if (dtSeconds <= 0 || !Number.isFinite(dtSeconds)) {
     return;
@@ -200,6 +216,15 @@ export function stepPlayerVerticalJump(
     typeof entity.verticalVelocity === 'number' && Number.isFinite(entity.verticalVelocity)
       ? entity.verticalVelocity
       : 0;
+  const aboveDeckLip = entity.y >= baseY - VOID_LIP_DROP_EPSILON;
+
+  if (!hasGroundSupport || !aboveDeckLip) {
+    vy -= PLAYER_JUMP_CONFIG.gravity * dtSeconds;
+    entity.y += vy * dtSeconds;
+    entity.verticalVelocity = vy;
+    return;
+  }
+
   const isGrounded = entity.y <= baseY + 0.001 && vy <= 0;
 
   if (isGrounded) {
@@ -236,11 +261,19 @@ export function stepPlayerMovement(
     return;
   }
 
+  const voidFall = options.voidFall;
+  const baseY = PLAYER_JUMP_CONFIG.baseY;
+  const distFromCenter = Math.hypot(entity.x, entity.z);
+  const hasGroundSupport = voidFall ? distFromCenter <= voidFall.deckRadiusMeters : true;
+  const belowDeckLip =
+    Boolean(voidFall) && typeof entity.y === 'number' && entity.y < baseY - VOID_LIP_DROP_EPSILON;
+
   if (typeof entity.y === 'number') {
     stepPlayerVerticalJump(
       entity as { y: number; verticalVelocity?: number },
       Boolean(input.jump),
-      dtSeconds
+      dtSeconds,
+      hasGroundSupport
     );
   }
 
@@ -263,11 +296,14 @@ export function stepPlayerMovement(
       ? [...structureColliders, ...mapBoxes]
       : structureColliders;
   const hasColliders =
-    (solidBoxGrid ? solidBoxGrid.size > 0 : solidBoxes.length > 0) ||
-    actorColliders.length > 0 ||
-    (staticCircleGrid ? staticCircleGrid.size > 0 : mapCircles.length > 0);
+    !belowDeckLip &&
+    ((solidBoxGrid ? solidBoxGrid.size > 0 : solidBoxes.length > 0) ||
+      actorColliders.length > 0 ||
+      (staticCircleGrid ? staticCircleGrid.size > 0 : mapCircles.length > 0));
   const radius = options.collisionRadius ?? PLAYER_COLLISION_RADIUS;
-  const halfBound = getMapMovementHalfBound(mapSize);
+  const halfBound = voidFall
+    ? (voidFall.outerAirRadiusMeters ?? voidFall.deckRadiusMeters + 12)
+    : getMapMovementHalfBound(mapSize);
   const resolveOptions =
     options.excludeActorId !== undefined || staticCircleGrid
       ? {
@@ -276,8 +312,12 @@ export function stepPlayerMovement(
         }
       : undefined;
 
+  const kbVx = options.knockbackVelocity?.vx ?? 0;
+  const kbVz = options.knockbackVelocity?.vz ?? 0;
+  const hasKnockback = Math.hypot(kbVx, kbVz) > 0.05;
+
   const { dx, dz, isMoving } = computeCameraRelativeDirection(input);
-  if (!isMoving) {
+  if (!isMoving && !hasKnockback) {
     entity.vx = 0;
     entity.vz = 0;
     entity.action = 'idle';
@@ -296,6 +336,16 @@ export function stepPlayerMovement(
       entity.x = resolved.x;
       entity.z = resolved.z;
     }
+    if (belowDeckLip && voidFall) {
+      const d = Math.hypot(entity.x, entity.z);
+      if (d < voidFall.deckRadiusMeters + 0.05) {
+        const push = voidFall.deckRadiusMeters + 0.05;
+        const nx = d > 0.001 ? entity.x / d : 1;
+        const nz = d > 0.001 ? entity.z / d : 0;
+        entity.x = nx * push;
+        entity.z = nz * push;
+      }
+    }
     return;
   }
 
@@ -304,53 +354,64 @@ export function stepPlayerMovement(
     typeof rawMultiplier === 'number' && Number.isFinite(rawMultiplier)
       ? Math.max(0, Math.min(1.5, rawMultiplier))
       : 1;
-  const effectiveSpeed = PLAYER_MOVEMENT_CONFIG.moveSpeed * speedMultiplier;
+  const airControl = belowDeckLip ? 0.35 : 1;
+  const effectiveSpeed = PLAYER_MOVEMENT_CONFIG.moveSpeed * speedMultiplier * airControl;
 
-  if (!hasAimRotation) {
+  if (isMoving && !hasAimRotation) {
     entity.rotationY = Math.atan2(dx, dz);
   }
 
-  const intendedVx = dx * effectiveSpeed;
-  const intendedVz = dz * effectiveSpeed;
+  const intendedVx = (isMoving ? dx * effectiveSpeed : 0) + kbVx;
+  const intendedVz = (isMoving ? dz * effectiveSpeed : 0) + kbVz;
   const targetX = entity.x + intendedVx * dtSeconds;
   const targetZ = entity.z + intendedVz * dtSeconds;
 
   if (!hasColliders) {
     entity.vx = intendedVx;
     entity.vz = intendedVz;
-    entity.action = 'move';
+    entity.action = isMoving ? 'move' : 'idle';
     entity.x = Math.max(-halfBound, Math.min(halfBound, targetX));
     entity.z = Math.max(-halfBound, Math.min(halfBound, targetZ));
-    return;
+  } else {
+    const prevX = entity.x;
+    const prevZ = entity.z;
+    const resolved = stepSweptCircleMovement(
+      prevX,
+      prevZ,
+      targetX,
+      targetZ,
+      radius,
+      solidBoxes,
+      actorColliders,
+      halfBound,
+      mapCircles,
+      solidBoxGrid,
+      resolveOptions
+    );
+    entity.x = resolved.x;
+    entity.z = resolved.z;
+
+    const actualVx = (resolved.x - prevX) / dtSeconds;
+    const actualVz = (resolved.z - prevZ) / dtSeconds;
+    if (Math.hypot(actualVx, actualVz) < MIN_MOVING_SPEED_EPSILON) {
+      entity.vx = 0;
+      entity.vz = 0;
+      entity.action = 'idle';
+    } else {
+      entity.vx = actualVx;
+      entity.vz = actualVz;
+      entity.action = isMoving ? 'move' : 'idle';
+    }
   }
 
-  const prevX = entity.x;
-  const prevZ = entity.z;
-  const resolved = stepSweptCircleMovement(
-    prevX,
-    prevZ,
-    targetX,
-    targetZ,
-    radius,
-    solidBoxes,
-    actorColliders,
-    halfBound,
-    mapCircles,
-    solidBoxGrid,
-    resolveOptions
-  );
-  entity.x = resolved.x;
-  entity.z = resolved.z;
-
-  const actualVx = (resolved.x - prevX) / dtSeconds;
-  const actualVz = (resolved.z - prevZ) / dtSeconds;
-  if (Math.hypot(actualVx, actualVz) < MIN_MOVING_SPEED_EPSILON) {
-    entity.vx = 0;
-    entity.vz = 0;
-    entity.action = 'idle';
-    return;
+  if (belowDeckLip && voidFall) {
+    const d = Math.hypot(entity.x, entity.z);
+    if (d < voidFall.deckRadiusMeters + 0.05) {
+      const push = voidFall.deckRadiusMeters + 0.05;
+      const nx = d > 0.001 ? entity.x / d : 1;
+      const nz = d > 0.001 ? entity.z / d : 0;
+      entity.x = nx * push;
+      entity.z = nz * push;
+    }
   }
-  entity.vx = actualVx;
-  entity.vz = actualVz;
-  entity.action = 'move';
 }

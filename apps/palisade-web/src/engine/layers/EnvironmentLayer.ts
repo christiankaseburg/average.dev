@@ -3,6 +3,11 @@ import {
   getMapDefinition,
   type MapEnvironmentSpec,
 } from '@average.dev/palisade-shared';
+import { AmbientMotesSystem } from '../shaders/AmbientMotesSystem';
+import {
+  CloudVoidBackdrop,
+  type CloudVoidBackdropOptions,
+} from '../shaders/CloudVoidBackdrop';
 import type { AppliedGraphicsSettings } from '../core/GraphicsConfig';
 import type {
   SceneContext,
@@ -44,11 +49,14 @@ export class EnvironmentLayer implements SceneLayer {
   private hemiLight: THREE.HemisphereLight | null = null;
   private sunLight: THREE.DirectionalLight | null = null;
   private rimLight: THREE.DirectionalLight | null = null;
+  private cloudBackdrop: CloudVoidBackdrop | null = null;
+  private ambientMotes: AmbientMotesSystem | null = null;
   private lights: THREE.Light[] = [];
   private activeMapId = '';
   private useFollowShadows = false;
   private shadowsEnabled = true;
   private shadowQualitySize: number | null = null;
+  private followShadowHalfExtent = FOLLOW_SHADOW_HALF_EXTENT;
   private lastSnappedSunX = Number.NaN;
   private lastSnappedSunZ = Number.NaN;
   private sunOffset = new THREE.Vector3(18, 28, 16);
@@ -78,7 +86,8 @@ export class EnvironmentLayer implements SceneLayer {
     sunLight.shadow.camera.right = STATIC_SHADOW_HALF_EXTENT;
     sunLight.shadow.camera.top = STATIC_SHADOW_HALF_EXTENT;
     sunLight.shadow.camera.bottom = -STATIC_SHADOW_HALF_EXTENT;
-    sunLight.shadow.bias = -0.0005;
+    sunLight.shadow.bias = -0.0004;
+    sunLight.shadow.normalBias = 0.035;
 
     const rimLight = new THREE.DirectionalLight('#7ea8be', 0.45);
     rimLight.position.set(-16, 12, -18);
@@ -106,9 +115,21 @@ export class EnvironmentLayer implements SceneLayer {
     }
     this.activeMapId = map.id;
     this.applyEnvironmentSpec(map.environment, map.playableSize);
+    this.syncCloudBackdrop(
+      map.ground.skyBackdrop === 'mediterranean_cloud_void',
+      map.environment.sunPosition,
+      {
+        deckRadiusMeters: map.voidFall?.deckRadiusMeters ?? map.ground.deckTexture?.radiusMeters,
+        cloudShadowStrength: map.environment.atmosphere?.cloudShadowStrength,
+        distanceShadowTint: map.environment.atmosphere?.distanceShadowTint,
+      }
+    );
+    this.syncAmbientMotes(map.environment.atmosphere?.ambientMotes);
   }
 
-  onTick(_dtSeconds: number, state: WorldRenderState): void {
+  onTick(dtSeconds: number, state: WorldRenderState): void {
+    this.cloudBackdrop?.update(dtSeconds);
+    this.ambientMotes?.update(dtSeconds);
     if (!this.useFollowShadows || !this.shadowsEnabled || !this.sunLight) {
       return;
     }
@@ -120,7 +141,7 @@ export class EnvironmentLayer implements SceneLayer {
       1,
       this.sunLight.shadow.mapSize.x || FOLLOW_SHADOW_MAP_SIZE
     );
-    const texelSize = (FOLLOW_SHADOW_HALF_EXTENT * 2) / activeMapSize;
+    const texelSize = (this.followShadowHalfExtent * 2) / activeMapSize;
     const snappedX = Math.round(local.x / texelSize) * texelSize;
     const snappedZ = Math.round(local.z / texelSize) * texelSize;
     if (snappedX === this.lastSnappedSunX && snappedZ === this.lastSnappedSunZ) {
@@ -169,6 +190,8 @@ export class EnvironmentLayer implements SceneLayer {
   }
 
   dispose(): void {
+    this.disposeCloudBackdrop();
+    this.disposeAmbientMotes();
     if (this.scene) {
       if (this.sunLight) {
         this.scene.remove(this.sunLight.target);
@@ -209,7 +232,11 @@ export class EnvironmentLayer implements SceneLayer {
     this.lastSnappedSunZ = Number.NaN;
 
     this.useFollowShadows = playableSize > 32;
-    const half = this.useFollowShadows ? FOLLOW_SHADOW_HALF_EXTENT : STATIC_SHADOW_HALF_EXTENT;
+    const defaultHalf = this.useFollowShadows
+      ? FOLLOW_SHADOW_HALF_EXTENT
+      : Math.min(STATIC_SHADOW_HALF_EXTENT, 16.5);
+    const half = spec.atmosphere?.shadowFrustumHalfExtent ?? defaultHalf;
+    this.followShadowHalfExtent = half;
     const mapSize =
       this.shadowQualitySize ??
       (this.useFollowShadows ? FOLLOW_SHADOW_MAP_SIZE : STATIC_SHADOW_MAP_SIZE);
@@ -227,5 +254,51 @@ export class EnvironmentLayer implements SceneLayer {
 
     this.rimLight.color.set(spec.rimColor);
     this.rimLight.intensity = spec.rimIntensity;
+  }
+
+  private syncCloudBackdrop(
+    enabled: boolean,
+    sunPosition: readonly [number, number, number],
+    options: CloudVoidBackdropOptions = {}
+  ): void {
+    this.disposeCloudBackdrop();
+    if (!enabled || !this.scene) {
+      return;
+    }
+    const backdrop = new CloudVoidBackdrop(sunPosition, options);
+    this.cloudBackdrop = backdrop;
+    this.scene.add(backdrop.group);
+  }
+
+  private disposeCloudBackdrop(): void {
+    if (!this.cloudBackdrop) {
+      return;
+    }
+    this.scene?.remove(this.cloudBackdrop.group);
+    this.cloudBackdrop.dispose();
+    this.cloudBackdrop = null;
+  }
+
+  private syncAmbientMotes(
+    spec: MapEnvironmentSpec['atmosphere'] extends undefined
+      ? never
+      : NonNullable<MapEnvironmentSpec['atmosphere']>['ambientMotes']
+  ): void {
+    this.disposeAmbientMotes();
+    if (!spec || spec.count <= 0 || !this.scene) {
+      return;
+    }
+    const motes = new AmbientMotesSystem(spec);
+    this.ambientMotes = motes;
+    this.scene.add(motes.points);
+  }
+
+  private disposeAmbientMotes(): void {
+    if (!this.ambientMotes) {
+      return;
+    }
+    this.scene?.remove(this.ambientMotes.points);
+    this.ambientMotes.dispose();
+    this.ambientMotes = null;
   }
 }

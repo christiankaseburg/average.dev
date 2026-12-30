@@ -4,6 +4,9 @@ import type {
   NpcAttackEventPayload,
   NpcCombatSnapshot,
   NpcSpecialAttackEventPayload,
+  PlayerSkillCastEventPayload,
+  PlayerSkillImpactEventPayload,
+  PlayerSkillLaunchEventPayload,
   ProjectileImpactEventPayload,
   ProjectileSnapshot,
   ResourceNodeSnapshot,
@@ -14,6 +17,7 @@ import type {
   WeaponStyle,
 } from '@average.dev/palisade-shared';
 import type { CameraModeCapabilities, CameraModeId } from '../camera/CameraMode';
+import type { ControlLockScope } from '../input/ControlsLock';
 import type { BuildPreviewState, RenderPlayerCharacter } from './SceneLayer';
 
 export type {
@@ -44,6 +48,13 @@ export type EngineEvent =
   | { type: 'evt:combat:hit'; payload: CombatHitEventPayload }
   | { type: 'evt:npc:attack'; payload: NpcAttackEventPayload }
   | { type: 'evt:npc:special_attack'; payload: NpcSpecialAttackEventPayload }
+  | { type: 'evt:player:skill_cast'; payload: PlayerSkillCastEventPayload }
+  | { type: 'evt:player:skill_launch'; payload: PlayerSkillLaunchEventPayload }
+  | { type: 'evt:player:skill_impact'; payload: PlayerSkillImpactEventPayload }
+  | {
+      type: 'evt:player:footstep';
+      payload: { x: number; y: number; z: number; intensity: 'step' | 'land' };
+    }
   | { type: 'evt:projectile:impact'; payload: ProjectileImpactEventPayload }
   | { type: 'evt:structure:hit'; payload: StructureHitEventPayload }
   | { type: 'evt:structure:destroyed'; payload: StructureDestroyedEventPayload };
@@ -67,6 +78,12 @@ export type EngineAction =
   | { type: 'build/structureHovered'; structureId: string | null }
   | { type: 'build/inputModeChanged'; active: boolean }
   | { type: 'ui/inputSuspendedSet'; suspended: boolean }
+  | {
+      type: 'controls/lockSet';
+      reason: string;
+      locked: boolean;
+      scopes?: readonly ControlLockScope[];
+    }
   | { type: 'debug/optionsUpdated'; showBuildGrid?: boolean; showCollisionDebug?: boolean }
   | { type: 'camera/modeSet'; mode: CameraModeId }
   | { type: 'camera/reset' }

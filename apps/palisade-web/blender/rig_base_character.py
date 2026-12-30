@@ -54,6 +54,7 @@ PUNCHES_GLB = DEV_CHARS_DIR / "base_character_punches_raw.glb"
 WEAPONS_GLB = DEV_CHARS_DIR / "base_character_weapons_raw.glb"
 SWORD_COMBOS_GLB = DEV_CHARS_DIR / "base_character_sword_combos_raw.glb"
 MAGE_GLB = DEV_CHARS_DIR / "base_character_mage_fantasy_raw.glb"
+INFERNO_GLB = REPO_ROOT / "apps/palisade-web/assets-src/raw/base_character_inferno_raw.glb"
 LEGACY_DEV_BLEND = DEV_CHARS_DIR / "base_character.blend"
 
 STAGING_DIR = REPO_ROOT / "apps/palisade-web/assets/staging/characters"
@@ -1146,6 +1147,373 @@ def export_glb(objs: list[bpy.types.Object], filepath: Path) -> int:
     return filepath.stat().st_size
 
 
+def build_inferno_ascension_action(
+    arm_obj: bpy.types.Object,
+    idle_quats: dict[str, Quaternion],
+    idle_hips_loc: Vector,
+) -> bpy.types.Action:
+    """Builds a smooth, hand-keyframed 4.10s (123f @ 30fps) Cast_Inferno_Ascension clip
+    directly on SmartRigArmature matching every beat of special_skill.mp4:
+      f=0   (0.00s): Idle start
+      f=11  (0.37s): Overhead ignition clap (arms high, slight upward bounce)
+      f=28  (0.93s): Deep power crouch slamming palms toward the rune circle (-0.28m)
+      f=34  (1.13s): Held coil before liftoff
+      f=56  (1.87s): Ascension peak (+1.85m), left knee bent up, arms spread WIDE open
+      f=78  (2.60s): Orbital gathering hover (+1.92m), hands sweep inward cupping orb
+      f=90  (3.00s): Crisp anticipation recoil (elbows draw back, slight crouch tuck)
+      f=97  (3.23s): Explosive two-hand forward thrust (-Y), torso driving ahead
+      f=104 (3.47s): Thrust follow-through hold
+      f=115 (3.83s): Graceful landing cushion (-0.12m)
+      f=123 (4.10s): Smooth settle back into exact Idle pose
+    """
+    action = bpy.data.actions.new(name="Cast_Inferno_Ascension_Tmp")
+    arm_obj.animation_data.action = action
+    arm_mat3 = arm_obj.matrix_world.to_3x3().normalized()
+
+    hips_bone = arm_obj.data.bones["mixamorig:Hips"]
+    hips_up_local = (
+        arm_obj.matrix_world.to_3x3() @ hips_bone.matrix_local.to_3x3()
+    ).inverted() @ Vector((0.0, 0.0, 1.0))
+
+    # Forward-kinematic world-direction solver preserving clean bone roll
+    def solve_world_dirs(
+        hips_pitch_deg: float,
+        hips_yaw_deg: float,
+        dirs: dict[str, tuple[float, float, float]],
+    ) -> dict[str, Quaternion]:
+        solved: dict[str, Quaternion] = {}
+        world_rot: dict[str, Matrix] = {}
+
+        def set_bone_rot(name: str, r_local: Matrix) -> None:
+            bone = arm_obj.data.bones[name]
+            parent = bone.parent
+            r_rest = arm_mat3 @ bone.matrix_local.to_3x3()
+            if parent and parent.name in world_rot:
+                r_p_rest = arm_mat3 @ parent.matrix_local.to_3x3()
+                r_base = world_rot[parent.name] @ (r_p_rest.inverted() @ r_rest)
+            else:
+                r_base = r_rest
+            q_local = r_local.to_quaternion().normalized()
+            solved[name] = q_local
+            world_rot[name] = r_base @ q_local.to_matrix()
+
+        def aim_bone(name: str, target_xyz: tuple[float, float, float]) -> None:
+            bone = arm_obj.data.bones[name]
+            parent = bone.parent
+            r_rest = arm_mat3 @ bone.matrix_local.to_3x3()
+            if parent and parent.name in world_rot:
+                r_p_rest = arm_mat3 @ parent.matrix_local.to_3x3()
+                r_base = world_rot[parent.name] @ (r_p_rest.inverted() @ r_rest)
+            else:
+                r_base = r_rest
+            cur_dir = (r_base @ Vector((0.0, 1.0, 0.0))).normalized()
+            tgt = Vector(target_xyz).normalized()
+            q_world = cur_dir.rotation_difference(tgt)
+            r_desired = q_world.to_matrix() @ r_base
+            set_bone_rot(name, r_base.inverted() @ r_desired)
+
+        # Hips root orientation (Euler pitch leans forward toward -Y, yaw turns around +Z)
+        r_hips_world_delta = Euler(
+            (math.radians(-hips_pitch_deg), 0.0, math.radians(hips_yaw_deg)),
+            "XYZ",
+        ).to_matrix()
+        r_hips_rest = arm_mat3 @ hips_bone.matrix_local.to_3x3()
+        set_bone_rot(
+            "mixamorig:Hips",
+            r_hips_rest.inverted() @ (r_hips_world_delta @ r_hips_rest),
+        )
+
+        # Spine -> head chain
+        ordered_chain = (
+            "mixamorig:Spine",
+            "mixamorig:Spine1",
+            "mixamorig:Spine2",
+            "mixamorig:Neck",
+            "mixamorig:Head",
+            "mixamorig:LeftShoulder",
+            "mixamorig:LeftArm",
+            "mixamorig:LeftForeArm",
+            "mixamorig:LeftHand",
+            "mixamorig:RightShoulder",
+            "mixamorig:RightArm",
+            "mixamorig:RightForeArm",
+            "mixamorig:RightHand",
+            "mixamorig:LeftUpLeg",
+            "mixamorig:LeftLeg",
+            "mixamorig:LeftFoot",
+            "mixamorig:RightUpLeg",
+            "mixamorig:RightLeg",
+            "mixamorig:RightFoot",
+        )
+        for name in ordered_chain:
+            if name in dirs:
+                aim_bone(name, dirs[name])
+            else:
+                set_bone_rot(name, idle_quats.get(name, Quaternion((1, 0, 0, 0))).to_matrix())
+
+        return solved
+
+    # World axes on SmartRigArmature: -Y = forward, +Z = up, +X = character left, -X = character right
+    pose_keyframes: list[tuple[int, float, float, float, dict[str, tuple[float, float, float]]]] = [
+        # (frame, lift_m, hips_pitch_deg, hips_yaw_deg, bone world directions)
+        (
+            0, 0.00, 0.0, 0.0, {}  # exact idle
+        ),
+        # Overhead ignition clap (f=11, 0.37s)
+        (
+            11, 0.07, -8.0, 0.0, {
+                "mixamorig:Spine": (0.0, 0.05, 1.0),
+                "mixamorig:Spine1": (0.0, 0.12, 1.0),
+                "mixamorig:Spine2": (0.0, 0.15, 1.0),
+                "mixamorig:Neck": (0.0, -0.05, 1.0),
+                "mixamorig:Head": (0.0, -0.08, 1.0),
+                "mixamorig:LeftShoulder": (0.85, 0.0, 0.52),
+                "mixamorig:LeftArm": (0.48, -0.28, 0.83),
+                "mixamorig:LeftForeArm": (-0.18, -0.18, 0.96),
+                "mixamorig:LeftHand": (-0.12, -0.20, 0.97),
+                "mixamorig:RightShoulder": (-0.85, 0.0, 0.52),
+                "mixamorig:RightArm": (-0.48, -0.28, 0.83),
+                "mixamorig:RightForeArm": (0.18, -0.18, 0.96),
+                "mixamorig:RightHand": (0.12, -0.20, 0.97),
+                "mixamorig:LeftUpLeg": (0.12, -0.12, -0.98),
+                "mixamorig:LeftLeg": (0.10, 0.18, -0.97),
+                "mixamorig:LeftFoot": (0.12, -0.82, -0.55),
+                "mixamorig:RightUpLeg": (-0.12, 0.08, -0.98),
+                "mixamorig:RightLeg": (-0.10, 0.12, -0.98),
+                "mixamorig:RightFoot": (-0.12, -0.82, -0.55),
+            }
+        ),
+        # Deep power crouch slamming palms toward the rune circle (f=28, 0.93s)
+        (
+            28, -0.10, 32.0, -6.0, {
+                "mixamorig:Spine": (0.0, -0.45, 0.89),
+                "mixamorig:Spine1": (0.0, -0.55, 0.84),
+                "mixamorig:Spine2": (0.0, -0.52, 0.85),
+                "mixamorig:Neck": (0.0, -0.28, 0.96),
+                "mixamorig:Head": (0.0, -0.42, 0.91),
+                "mixamorig:LeftShoulder": (0.85, -0.35, -0.15),
+                "mixamorig:LeftArm": (0.42, -0.62, -0.66),
+                "mixamorig:LeftForeArm": (0.15, -0.52, -0.84),
+                "mixamorig:LeftHand": (0.10, -0.38, -0.92),
+                "mixamorig:RightShoulder": (-0.85, -0.35, -0.15),
+                "mixamorig:RightArm": (-0.42, -0.62, -0.66),
+                "mixamorig:RightForeArm": (-0.15, -0.52, -0.84),
+                "mixamorig:RightHand": (-0.10, -0.38, -0.92),
+                "mixamorig:LeftUpLeg": (0.28, -0.68, -0.68),
+                "mixamorig:LeftLeg": (0.14, 0.56, -0.82),
+                "mixamorig:LeftFoot": (0.16, -0.92, -0.32),
+                "mixamorig:RightUpLeg": (-0.28, -0.22, -0.93),
+                "mixamorig:RightLeg": (-0.14, 0.68, -0.72),
+                "mixamorig:RightFoot": (-0.16, -0.86, -0.48),
+            }
+        ),
+        # Held crouch coil right before liftoff (f=34, 1.13s)
+        (
+            34, -0.09, 26.0, -4.0, {
+                "mixamorig:Spine": (0.0, -0.38, 0.92),
+                "mixamorig:Spine1": (0.0, -0.44, 0.90),
+                "mixamorig:Spine2": (0.0, -0.40, 0.92),
+                "mixamorig:Neck": (0.0, -0.22, 0.97),
+                "mixamorig:Head": (0.0, -0.35, 0.94),
+                "mixamorig:LeftShoulder": (0.88, -0.22, -0.15),
+                "mixamorig:LeftArm": (0.58, -0.52, -0.62),
+                "mixamorig:LeftForeArm": (0.28, -0.62, -0.73),
+                "mixamorig:LeftHand": (0.16, -0.45, -0.88),
+                "mixamorig:RightShoulder": (-0.88, -0.22, -0.15),
+                "mixamorig:RightArm": (-0.58, -0.52, -0.62),
+                "mixamorig:RightForeArm": (-0.28, -0.62, -0.73),
+                "mixamorig:RightHand": (-0.16, -0.45, -0.88),
+                "mixamorig:LeftUpLeg": (0.26, -0.62, -0.74),
+                "mixamorig:LeftLeg": (0.12, 0.52, -0.84),
+                "mixamorig:LeftFoot": (0.14, -0.88, -0.45),
+                "mixamorig:RightUpLeg": (-0.26, -0.18, -0.94),
+                "mixamorig:RightLeg": (-0.12, 0.62, -0.78),
+                "mixamorig:RightFoot": (-0.14, -0.84, -0.52),
+            }
+        ),
+        # Ascension peak (+1.85m): proud arch, arms WIDE open, left knee raised (f=56, 1.87s)
+        (
+            56, 1.85, -10.0, 0.0, {
+                "mixamorig:Spine": (0.0, 0.14, 0.99),
+                "mixamorig:Spine1": (0.0, 0.22, 0.98),
+                "mixamorig:Spine2": (0.0, 0.20, 0.98),
+                "mixamorig:Neck": (0.0, -0.04, 1.0),
+                "mixamorig:Head": (0.0, -0.16, 0.99),
+                "mixamorig:LeftShoulder": (0.98, 0.10, 0.16),
+                "mixamorig:LeftArm": (0.94, 0.18, 0.28),
+                "mixamorig:LeftForeArm": (0.90, -0.22, 0.36),
+                "mixamorig:LeftHand": (0.86, -0.35, 0.36),
+                "mixamorig:RightShoulder": (-0.98, 0.10, 0.16),
+                "mixamorig:RightArm": (-0.94, 0.18, 0.28),
+                "mixamorig:RightForeArm": (-0.90, -0.22, 0.36),
+                "mixamorig:RightHand": (-0.86, -0.35, 0.36),
+                "mixamorig:LeftUpLeg": (0.14, -0.78, -0.60),
+                "mixamorig:LeftLeg": (0.06, 0.56, -0.82),
+                "mixamorig:LeftFoot": (0.05, -0.28, -0.96),
+                "mixamorig:RightUpLeg": (-0.10, 0.22, -0.97),
+                "mixamorig:RightLeg": (-0.06, 0.34, -0.94),
+                "mixamorig:RightFoot": (-0.05, -0.22, -0.97),
+            }
+        ),
+        # Orbital gathering hover (+1.92m): sweeping hands smoothly forward to cup the solar orb (f=78, 2.60s)
+        (
+            78, 1.92, 6.0, 0.0, {
+                "mixamorig:Spine": (0.0, -0.08, 0.99),
+                "mixamorig:Spine1": (0.0, -0.14, 0.99),
+                "mixamorig:Spine2": (0.0, -0.16, 0.99),
+                "mixamorig:Neck": (0.0, -0.12, 0.99),
+                "mixamorig:Head": (0.0, -0.22, 0.97),
+                "mixamorig:LeftShoulder": (0.88, -0.42, 0.18),
+                "mixamorig:LeftArm": (0.52, -0.84, -0.14),
+                "mixamorig:LeftForeArm": (-0.28, -0.95, 0.14),
+                "mixamorig:LeftHand": (-0.22, -0.92, 0.30),
+                "mixamorig:RightShoulder": (-0.88, -0.42, 0.18),
+                "mixamorig:RightArm": (-0.52, -0.84, -0.14),
+                "mixamorig:RightForeArm": (0.28, -0.95, 0.14),
+                "mixamorig:RightHand": (0.22, -0.92, 0.30),
+                "mixamorig:LeftUpLeg": (0.14, -0.82, -0.55),
+                "mixamorig:LeftLeg": (0.06, 0.62, -0.78),
+                "mixamorig:LeftFoot": (0.05, -0.28, -0.96),
+                "mixamorig:RightUpLeg": (-0.10, 0.24, -0.96),
+                "mixamorig:RightLeg": (-0.06, 0.38, -0.92),
+                "mixamorig:RightFoot": (-0.05, -0.20, -0.98),
+            }
+        ),
+        # Crisp anticipation coil before thrust (f=90, 3.00s)
+        (
+            90, 1.88, -6.0, 0.0, {
+                "mixamorig:Spine": (0.0, 0.06, 1.0),
+                "mixamorig:Spine1": (0.0, 0.08, 1.0),
+                "mixamorig:Spine2": (0.0, 0.06, 1.0),
+                "mixamorig:Neck": (0.0, -0.10, 0.99),
+                "mixamorig:Head": (0.0, -0.20, 0.98),
+                "mixamorig:LeftShoulder": (0.86, 0.28, 0.10),
+                "mixamorig:LeftArm": (0.76, -0.18, -0.62),
+                "mixamorig:LeftForeArm": (-0.18, -0.96, 0.18),
+                "mixamorig:LeftHand": (-0.10, -0.98, 0.12),
+                "mixamorig:RightShoulder": (-0.86, 0.28, 0.10),
+                "mixamorig:RightArm": (-0.76, -0.18, -0.62),
+                "mixamorig:RightForeArm": (0.18, -0.96, 0.18),
+                "mixamorig:RightHand": (0.10, -0.98, 0.12),
+                "mixamorig:LeftUpLeg": (0.16, -0.88, -0.45),
+                "mixamorig:LeftLeg": (0.08, 0.72, -0.69),
+                "mixamorig:LeftFoot": (0.06, -0.25, -0.97),
+                "mixamorig:RightUpLeg": (-0.12, 0.28, -0.95),
+                "mixamorig:RightLeg": (-0.08, 0.44, -0.89),
+                "mixamorig:RightFoot": (-0.06, -0.20, -0.98),
+            }
+        ),
+        # Explosive two-hand forward thrust launching the solar comet (f=97, 3.23s)
+        (
+            97, 1.78, 22.0, 0.0, {
+                "mixamorig:Spine": (0.0, -0.32, 0.95),
+                "mixamorig:Spine1": (0.0, -0.42, 0.91),
+                "mixamorig:Spine2": (0.0, -0.45, 0.89),
+                "mixamorig:Neck": (0.0, -0.20, 0.98),
+                "mixamorig:Head": (0.0, -0.35, 0.94),
+                "mixamorig:LeftShoulder": (0.55, -0.82, 0.14),
+                "mixamorig:LeftArm": (0.12, -0.98, 0.14),
+                "mixamorig:LeftForeArm": (-0.06, -0.99, 0.10),
+                "mixamorig:LeftHand": (-0.06, -0.94, 0.32),
+                "mixamorig:RightShoulder": (-0.55, -0.82, 0.14),
+                "mixamorig:RightArm": (-0.12, -0.98, 0.14),
+                "mixamorig:RightForeArm": (0.06, -0.99, 0.10),
+                "mixamorig:RightHand": (0.06, -0.94, 0.32),
+                "mixamorig:LeftUpLeg": (0.12, -0.42, -0.90),
+                "mixamorig:LeftLeg": (0.05, 0.45, -0.89),
+                "mixamorig:LeftFoot": (0.04, -0.22, -0.97),
+                "mixamorig:RightUpLeg": (-0.12, 0.35, -0.93),
+                "mixamorig:RightLeg": (-0.06, 0.28, -0.96),
+                "mixamorig:RightFoot": (-0.05, -0.18, -0.98),
+            }
+        ),
+        # Follow-through hold drifting downward (f=104, 3.47s)
+        (
+            104, 1.32, 14.0, 0.0, {
+                "mixamorig:Spine": (0.0, -0.22, 0.97),
+                "mixamorig:Spine1": (0.0, -0.28, 0.96),
+                "mixamorig:Spine2": (0.0, -0.30, 0.95),
+                "mixamorig:Neck": (0.0, -0.16, 0.99),
+                "mixamorig:Head": (0.0, -0.28, 0.96),
+                "mixamorig:LeftShoulder": (0.68, -0.72, 0.10),
+                "mixamorig:LeftArm": (0.28, -0.94, -0.14),
+                "mixamorig:LeftForeArm": (0.08, -0.98, -0.12),
+                "mixamorig:LeftHand": (0.04, -0.94, 0.28),
+                "mixamorig:RightShoulder": (-0.68, -0.72, 0.10),
+                "mixamorig:RightArm": (-0.28, -0.94, -0.14),
+                "mixamorig:RightForeArm": (-0.08, -0.98, -0.12),
+                "mixamorig:RightHand": (-0.04, -0.94, 0.28),
+                "mixamorig:LeftUpLeg": (0.12, -0.26, -0.96),
+                "mixamorig:LeftLeg": (0.06, 0.34, -0.94),
+                "mixamorig:LeftFoot": (0.05, -0.38, -0.92),
+                "mixamorig:RightUpLeg": (-0.12, 0.18, -0.98),
+                "mixamorig:RightLeg": (-0.06, 0.26, -0.96),
+                "mixamorig:RightFoot": (-0.05, -0.32, -0.94),
+            }
+        ),
+        # Soft landing cushion (f=115, 3.83s)
+        (
+            115, -0.02, 12.0, 0.0, {
+                "mixamorig:Spine": (0.0, -0.18, 0.98),
+                "mixamorig:Spine1": (0.0, -0.22, 0.97),
+                "mixamorig:Spine2": (0.0, -0.20, 0.98),
+                "mixamorig:Neck": (0.0, -0.10, 0.99),
+                "mixamorig:Head": (0.0, -0.18, 0.98),
+                "mixamorig:LeftShoulder": (0.86, -0.18, -0.22),
+                "mixamorig:LeftArm": (0.58, -0.32, -0.75),
+                "mixamorig:LeftForeArm": (0.34, -0.45, -0.82),
+                "mixamorig:LeftHand": (0.20, -0.35, -0.92),
+                "mixamorig:RightShoulder": (-0.86, -0.18, -0.22),
+                "mixamorig:RightArm": (-0.58, -0.32, -0.75),
+                "mixamorig:RightForeArm": (-0.34, -0.45, -0.82),
+                "mixamorig:RightHand": (-0.20, -0.35, -0.92),
+                "mixamorig:LeftUpLeg": (0.18, -0.38, -0.91),
+                "mixamorig:LeftLeg": (0.12, 0.36, -0.92),
+                "mixamorig:LeftFoot": (0.14, -0.86, -0.48),
+                "mixamorig:RightUpLeg": (-0.18, -0.24, -0.95),
+                "mixamorig:RightLeg": (-0.12, 0.38, -0.92),
+                "mixamorig:RightFoot": (-0.14, -0.86, -0.48),
+            }
+        ),
+        # Exact idle settle (f=123, 4.10s)
+        (
+            123, 0.00, 0.0, 0.0, {}
+        ),
+    ]
+
+    grip_quats = {
+        **build_hand_grip_quats("Left", "open_palm"),
+        **build_hand_grip_quats("Right", "open_palm"),
+    }
+    prev_quats: dict[str, Quaternion] = {}
+    for frame, lift_m, hips_pitch, hips_yaw, dirs in pose_keyframes:
+        solved = solve_world_dirs(hips_pitch, hips_yaw, dirs) if dirs else dict(idle_quats)
+        hips_pb = arm_obj.pose.bones["mixamorig:Hips"]
+        hips_pb.location = idle_hips_loc + hips_up_local * lift_m
+        hips_pb.keyframe_insert(data_path="location", frame=frame)
+
+        for pb in arm_obj.pose.bones:
+            pb.rotation_mode = "QUATERNION"
+            if pb.name in grip_quats and dirs:
+                q = grip_quats[pb.name].copy().normalized()
+            elif pb.name in solved:
+                q = solved[pb.name].copy().normalized()
+            elif pb.name in idle_quats:
+                q = idle_quats[pb.name].copy().normalized()
+            else:
+                continue
+            prev = prev_quats.get(pb.name)
+            if prev is not None and prev.dot(q) < 0.0:
+                q.negate()
+            prev_quats[pb.name] = q.copy()
+            pb.rotation_quaternion = q
+            pb.keyframe_insert(data_path="rotation_quaternion", frame=frame)
+
+    set_bezier_auto_clamped(action)
+    arm_obj.animation_data.action = None
+    return action
+
+
 def run() -> dict:
     print("=== PREPARING UPDATED PALISADE BASE CHARACTER ===")
     cloth_bvh, body_bvh = build_legacy_cloth_bvhs()
@@ -1398,6 +1766,13 @@ def run() -> dict:
         if act not in action_map.values():
             bpy.data.actions.remove(act, do_unlink=True)
 
+    # Smooth hand-keyframed Inferno Ascension special skill (4.10s @ 30fps, open palms, cubic Bezier)
+    action_map["Cast_Inferno_Ascension"] = build_inferno_ascension_action(
+        arm_obj,
+        idle_quats,
+        idle_hips_loc,
+    )
+
     all_clips = (
         "Idle",
         "Walk",
@@ -1409,6 +1784,7 @@ def run() -> dict:
         "Attack_Bow_Shot",
         "Attack_Mage_1",
         "Attack_Mage_2",
+        "Cast_Inferno_Ascension",
     )
     # Strip redundant tracks and enforce in-place loops
     for clip_name in all_clips:

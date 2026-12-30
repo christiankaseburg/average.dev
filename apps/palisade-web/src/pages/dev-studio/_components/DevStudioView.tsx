@@ -108,7 +108,7 @@ export function DevStudioView({
   );
 
   return (
-    <Flex w="100%" h="100%" position="relative" overflow="hidden">
+    <Flex w="100%" h="100dvh" position="relative" overflow="hidden">
       {/* Desktop Persistent Side Navigation */}
       <Box
         display={{ base: 'none', md: 'flex' }}

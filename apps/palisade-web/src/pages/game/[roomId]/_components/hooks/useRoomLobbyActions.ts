@@ -3,6 +3,7 @@ import {
   CLIENT_COMMANDS,
   type CharacterBuildType,
   type LobbyUpdateSettingsPayload,
+  type PlayerBuildPayload,
 } from '@average.dev/palisade-shared';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
@@ -42,9 +43,17 @@ export function useRoomLobbyActions({
   }, []);
 
   const handleLobbyReady = useCallback(
-    (buildType: CharacterBuildType, ready: boolean): void => {
+    (
+      buildType: CharacterBuildType,
+      ready: boolean,
+      build?: PlayerBuildPayload
+    ): void => {
       if (activeRoom) {
-        sendCommand(activeRoom, CLIENT_COMMANDS.LOBBY_READY, { buildType, ready });
+        sendCommand(activeRoom, CLIENT_COMMANDS.LOBBY_READY, {
+          buildType,
+          ready,
+          ...(build ? { build } : {}),
+        });
       }
     },
     [activeRoom]

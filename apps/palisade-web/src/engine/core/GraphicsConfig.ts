@@ -5,6 +5,7 @@ export interface GraphicsSettingsInput {
   resolutionScale: '100' | '85' | '70';
   shadowsEnabled: boolean;
   fpsLimit?: '30' | '60' | 'uncapped';
+  bloomEnabled?: boolean;
 }
 
 export interface AppliedGraphicsSettings extends GraphicsSettingsInput {
@@ -12,6 +13,8 @@ export interface AppliedGraphicsSettings extends GraphicsSettingsInput {
   pixelRatio: number;
   shadowMapType: THREE.ShadowMapType;
   shadowMapSize: number;
+  bloomEnabled: boolean;
+  bloomQualityMultiplier: number;
 }
 
 /**
@@ -60,7 +63,19 @@ export function resolveGraphicsConfig(
     settings.graphicsQuality === 'high'
       ? THREE.PCFSoftShadowMap
       : THREE.PCFShadowMap;
-  const shadowMapSize = settings.graphicsQuality === 'low' ? 512 : 1024;
+  const shadowMapSize =
+    settings.graphicsQuality === 'low'
+      ? 512
+      : settings.graphicsQuality === 'high'
+        ? 2048
+        : 1024;
+  const userBloom = settings.bloomEnabled !== false;
+  const bloomEnabled = userBloom && settings.graphicsQuality !== 'low';
+  const bloomQualityMultiplier = !bloomEnabled
+    ? 0
+    : settings.graphicsQuality === 'high'
+      ? 1.0
+      : 0.7;
 
   return {
     ...settings,
@@ -68,6 +83,8 @@ export function resolveGraphicsConfig(
     pixelRatio,
     shadowMapType,
     shadowMapSize,
+    bloomEnabled,
+    bloomQualityMultiplier,
   };
 }
 

@@ -12,7 +12,8 @@ export type CharacterClipName =
   | 'Attack_Sword_2'
   | 'Attack_Bow_Shot'
   | 'Attack_Mage_1'
-  | 'Attack_Mage_2';
+  | 'Attack_Mage_2'
+  | 'Cast_Inferno_Ascension';
 
 export type CharacterSocketName =
   | 'HairSocket'

@@ -35,6 +35,8 @@ export class CameraRig {
   private activeMode: CameraMode;
   private inputSuspended = false;
   private buildModeActive = false;
+  private shakeTrauma = 0;
+  private shakeElapsed = 0;
   private disposed = false;
 
   constructor(options: CameraRigOptions) {
@@ -124,11 +126,35 @@ export class CameraRig {
     }
   }
 
+  addShakeImpulse(trauma: number): void {
+    if (this.disposed || !Number.isFinite(trauma) || trauma <= 0) {
+      return;
+    }
+    this.shakeTrauma = Math.min(1, this.shakeTrauma + trauma);
+  }
+
+  getShakeTrauma(): number {
+    return this.shakeTrauma;
+  }
+
   update(dtSeconds: number, target: CameraTarget | null): void {
     if (this.disposed) {
       return;
     }
     this.activeMode.update(dtSeconds, target);
+    if (this.shakeTrauma > 0.001 && dtSeconds > 0) {
+      this.shakeElapsed += dtSeconds;
+      const amp = this.shakeTrauma * this.shakeTrauma * 0.28;
+      const offsetX = Math.sin(this.shakeElapsed * 47.0) * amp;
+      const offsetY = Math.cos(this.shakeElapsed * 53.0) * amp * 0.72;
+      const offsetZ = Math.sin(this.shakeElapsed * 39.0 + 1.3) * amp * 0.55;
+      this.modeContext.camera.position.x += offsetX;
+      this.modeContext.camera.position.y += offsetY;
+      this.modeContext.camera.position.z += offsetZ;
+      this.shakeTrauma = Math.max(0, this.shakeTrauma - dtSeconds * 2.6);
+    } else if (this.shakeTrauma <= 0.001) {
+      this.shakeTrauma = 0;
+    }
   }
 
   reset(target: CameraTarget | null): void {

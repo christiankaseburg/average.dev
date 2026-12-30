@@ -65,7 +65,7 @@ export function LandingView({
     },
     {
       id: 'character',
-      label: 'Customize Character',
+      label: 'Customize Build',
       icon: <MenuCharacterCrestIcon size={26} />,
       onClick: onCustomizeCharacter,
     },

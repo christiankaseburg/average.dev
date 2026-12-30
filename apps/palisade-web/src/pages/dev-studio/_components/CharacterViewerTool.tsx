@@ -1,10 +1,11 @@
 import { Badge, Box, Button as ChakraButton, HStack, Stack, Text } from '@chakra-ui/react';
-import { Crosshair, Sword, Swords } from 'lucide-react';
+import { Crosshair, Flame, Sword, Swords } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   BOW_SHOT_CHAIN,
   CHARACTER_ASSETS,
   DEFAULT_CHARACTER_ASSET_KEY,
+  SKILL_CATALOG,
   SWORD_COMBO,
   UNARMED_PUNCH_COMBO,
   getAssetDefinition,
@@ -19,6 +20,7 @@ import {
 } from '../../../engine/preview/CharacterEquipmentPreviewPlugin';
 import { MaterialOverridesPreviewPlugin } from '../../../engine/preview/MaterialOverridesPreviewPlugin';
 import { ModelPreviewEngine } from '../../../engine/preview/ModelPreviewEngine';
+import { ShaderVfxPreviewPlugin } from '../../../engine/preview/ShaderVfxPreviewPlugin';
 import {
   SocketGizmoPreviewPlugin,
   type SocketInspectionEntry,
@@ -85,6 +87,7 @@ export function CharacterViewerTool() {
   const overridePluginRef = useRef<MaterialOverridesPreviewPlugin | null>(null);
   const equipmentPluginRef = useRef<CharacterEquipmentPreviewPlugin | null>(null);
   const socketPluginRef = useRef<SocketGizmoPreviewPlugin | null>(null);
+  const vfxPluginRef = useRef<ShaderVfxPreviewPlugin | null>(null);
   attachEngineRef.current = viewer.attachEngine;
 
   const hairOptions = useMemo(() => getItemsByEquipmentSlot('hair'), []);
@@ -111,13 +114,15 @@ export function CharacterViewerTool() {
       getOverrides: resolveAssetOverrides,
     });
     const socketPlugin = new SocketGizmoPreviewPlugin(baseAsset?.sockets ?? [], false);
+    const vfxPlugin = new ShaderVfxPreviewPlugin();
 
     engineRef.current = engine;
     overridePluginRef.current = overridePlugin;
     equipmentPluginRef.current = equipmentPlugin;
     socketPluginRef.current = socketPlugin;
+    vfxPluginRef.current = vfxPlugin;
 
-    engine.setPreviewPlugins([overridePlugin, equipmentPlugin, socketPlugin]);
+    engine.setPreviewPlugins([overridePlugin, equipmentPlugin, socketPlugin, vfxPlugin]);
     attachEngineRef.current(engine);
     engine.start();
 
@@ -126,6 +131,7 @@ export function CharacterViewerTool() {
       overridePluginRef.current = null;
       equipmentPluginRef.current = null;
       socketPluginRef.current = null;
+      vfxPluginRef.current = null;
       attachEngineRef.current(null);
       engine.dispose();
     };
@@ -209,6 +215,31 @@ export function CharacterViewerTool() {
     engineRef.current?.playSequence(steps, 'Idle');
   }, []);
 
+  const playInfernoAscension = useCallback(() => {
+    const skill = SKILL_CATALOG.skill_inferno_ascension;
+    setEquippedGear((prev) => ({ ...prev, mainHand: null, offHand: null }));
+    engineRef.current?.playSequence(
+      [{ clipName: skill.clipName, fadeSeconds: 0.14, timeScale: 1 }],
+      'Idle'
+    );
+    vfxPluginRef.current?.triggerEffect({
+      effectId: skill.vfxEffectId,
+      x: 0,
+      y: 0,
+      z: 0,
+      targetX: 0,
+      targetY: 0.05,
+      targetZ: 8,
+      aimYaw: 0,
+      launchOffsetSeconds: skill.launchOffsetSeconds,
+      radiusMeters: skill.impactRadiusMeters,
+      windupSeconds: skill.launchOffsetSeconds,
+      durationSeconds: skill.castDurationSeconds,
+      colorPrimary: skill.colorPrimary,
+      colorSecondary: skill.colorSecondary,
+    });
+  }, []);
+
   const activeAsset = viewer.selectedAsset;
   const customizableSlots = activeAsset?.customizableMaterials ?? [];
   const activeColors = getSavedCharacterMaterialColors();
@@ -285,6 +316,16 @@ export function CharacterViewerTool() {
             Test Bow Shot
           </Button>
         </HStack>
+        <Button
+          minH="36px"
+          size="sm"
+          variant="crimson"
+          w="full"
+          onClick={playInfernoAscension}
+        >
+          <Flame aria-hidden="true" size={15} />
+          Test Inferno Ascension
+        </Button>
       </Stack>
 
       {/* Equipment & Socket Tester */}

@@ -2,6 +2,7 @@ export * from './world';
 export * from './modes';
 export * from './maps';
 export * from './assets';
+export * from './builds';
 export * from './collision';
 export * from './player';
 export * from './combat';

@@ -26,6 +26,7 @@ import type {
   FpsLimitOption,
   GraphicsQuality,
   ResolutionScaleOption,
+  ScoreboardInputMode,
   UserSettings,
 } from '../../preferences/userSettingsStore';
 import type { SettingsTabId } from './useSettings';
@@ -51,6 +52,8 @@ const KEYBIND_REFERENCE: ReadonlyArray<{ key: string; action: string }> = [
   { key: 'WASD', action: 'Move character' },
   { key: 'Space', action: 'Jump' },
   { key: 'Left Click', action: 'Attack / Hold combo' },
+  { key: 'Q', action: 'Cast Mage Special Skill' },
+  { key: 'Tab', action: 'Duel Scoreboard (Hold / Toggle)' },
   { key: 'Middle / Right Drag', action: 'Orbit 3/4 camera' },
   { key: 'Arrow Keys', action: 'Orbit 3/4 camera' },
   { key: 'B', action: 'Toggle Build Mode' },
@@ -83,6 +86,11 @@ const CAMERA_OPTIONS = [
   { value: 'three-quarter', label: '3/4 View' },
   { value: 'third-person', label: '3rd Person' },
   { value: 'free-orbit', label: 'Free Cam' },
+];
+
+const SCOREBOARD_MODE_OPTIONS: ReadonlyArray<{ value: ScoreboardInputMode; label: string }> = [
+  { value: 'hold', label: 'Hold Tab' },
+  { value: 'toggle', label: 'Toggle on Tab' },
 ];
 
 const THEME_OPTIONS: ReadonlyArray<{ value: ThemePreference; label: string }> = [
@@ -295,6 +303,11 @@ export function SettingsView({
             label="Shadows"
             onCheckedChange={(checked) => onSettingChange('shadowsEnabled', checked)}
           />
+          <Switch
+            checked={settings.bloomEnabled}
+            label="Bloom Effects"
+            onCheckedChange={(checked) => onSettingChange('bloomEnabled', checked)}
+          />
         </Stack>
 
         <Text color="var(--palisade-text-muted)" fontSize="xs">
@@ -325,6 +338,19 @@ export function SettingsView({
               value={settings.defaultCameraMode}
               onValueChange={(value) =>
                 onSettingChange('defaultCameraMode', value as CameraModeId)
+              }
+            />
+          </Flex>
+          <Flex align="center" flexWrap="wrap" gap={3} justify="space-between">
+            <Text color="var(--palisade-text)" fontSize="sm" fontWeight="600">
+              Scoreboard Key (Tab)
+            </Text>
+            <Select
+              ariaLabel="Scoreboard Key Mode"
+              options={SCOREBOARD_MODE_OPTIONS}
+              value={settings.scoreboardInputMode}
+              onValueChange={(value) =>
+                onSettingChange('scoreboardInputMode', value as ScoreboardInputMode)
               }
             />
           </Flex>

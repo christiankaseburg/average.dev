@@ -60,7 +60,7 @@ export function OrnateModalFrame({
 
   return (
     <Flex
-      align="center"
+      align="flex-start"
       aria-label={ariaLabel}
       aria-labelledby={ariaLabelledBy}
       aria-modal="true"
@@ -70,8 +70,11 @@ export function OrnateModalFrame({
       justify="center"
       overflowY="auto"
       overscrollBehavior="contain"
-      p={4}
+      pb="max(1.25rem, env(safe-area-inset-bottom, 0px))"
+      pl="max(1rem, env(safe-area-inset-left, 0px))"
       position="fixed"
+      pr="max(1rem, env(safe-area-inset-right, 0px))"
+      pt="max(1.25rem, env(safe-area-inset-top, 0px))"
       role="dialog"
       zIndex={zIndex}
       onPointerDown={(event) => event.stopPropagation()}

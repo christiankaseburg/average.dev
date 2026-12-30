@@ -186,35 +186,39 @@ export class ProjectileLayer implements SceneLayer {
       roughness: 0.35,
       metalness: 0.15,
     });
-    this.orbMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
-    this.shardMat = new THREE.MeshBasicMaterial({ color: '#ffffff' });
+    this.orbMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
+    this.shardMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
     this.haloMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
-      opacity: 0.32,
+      opacity: 0.36,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      toneMapped: false,
     });
     this.burstMat = new THREE.MeshBasicMaterial({
-      color: '#ffffff',
-      transparent: true,
-      opacity: 0.85,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.trailMat = new THREE.MeshBasicMaterial({
-      color: '#ffffff',
-      transparent: true,
-      opacity: 0.42,
-      depthWrite: false,
-      blending: THREE.AdditiveBlending,
-    });
-    this.sparkMat = new THREE.MeshBasicMaterial({
       color: '#ffffff',
       transparent: true,
       opacity: 0.9,
       depthWrite: false,
       blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    this.trailMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.45,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
+    });
+    this.sparkMat = new THREE.MeshBasicMaterial({
+      color: '#ffffff',
+      transparent: true,
+      opacity: 0.95,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending,
+      toneMapped: false,
     });
 
     this.boltBatch = this.createBatch('ProjectileBatch_Bolt', this.sharedBoltGeo, this.boltMat, MAX_PROJECTILES);

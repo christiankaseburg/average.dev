@@ -88,7 +88,7 @@ export function StudioSideNav({
         <StoneCornerMedallionSvg corner="br" variant="filigree" isDark={isDark} />
       </Box>
 
-      <Stack gap={5} flex="1" minH="0" overflowY="auto">
+      <Stack gap={5} flex="1" minH="0" overflowY="auto" overscrollBehavior="contain">
         {onClose && (
           <Flex justify="flex-start" mb={-2}>
             <ChakraButton

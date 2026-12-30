@@ -31,7 +31,7 @@ describe('LandingView', () => {
 
     const startBtn = screen.getByRole('button', { name: 'Start Game' });
     const findBtn = screen.getByRole('button', { name: 'Find Game' });
-    const characterBtn = screen.getByRole('button', { name: 'Customize Character' });
+    const characterBtn = screen.getByRole('button', { name: 'Customize Build' });
     const studioBtn = screen.getByRole('button', { name: 'Developer Studio' });
     const settingsBtn = screen.getByRole('button', { name: 'Settings' });
 

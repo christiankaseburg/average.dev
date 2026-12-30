@@ -14,7 +14,12 @@ export function buildMinimapSnapshot(
   activeMap: MapDefinition,
   cameraYaw: number
 ): MinimapSnapshot {
-  const resources = state.resources ?? createInitialResourceSnapshots(activeMap);
+  const resources =
+    activeMap.resources.length === 0
+      ? []
+      : state.resources
+        ? state.resources.filter((r) => activeMap.resources.some((m) => m.id === r.id))
+        : createInitialResourceSnapshots(activeMap);
 
   return {
     mapId: activeMap.id,

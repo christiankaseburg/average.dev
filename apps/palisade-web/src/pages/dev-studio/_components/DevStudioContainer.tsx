@@ -334,6 +334,9 @@ export function DevStudioContainer({ initialTool = 'playground' }: DevStudioCont
             activeWeaponId={studio.weaponId}
             buildType={studio.buildType}
             disabled={studio.buildMode.isBuildMode || studio.localHp <= 0}
+            skillCooldownRemaining={studio.skillCooldownRemaining}
+            specialSkillId={studio.specialSkillId}
+            onCastSkill={studio.castSpecialSkill}
             onSelectWeapon={studio.setWeaponId}
           />
         }

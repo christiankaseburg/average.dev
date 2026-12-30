@@ -17,7 +17,13 @@ describe('OrnateModalFrame', () => {
       </ChakraProvider>
     );
 
-    expect(screen.getByRole('dialog', { name: 'Test modal' })).toBeInTheDocument();
+    const dialog = screen.getByRole('dialog', { name: 'Test modal' });
+    expect(dialog).toBeInTheDocument();
+    expect(dialog).toHaveStyle({
+      overflowY: 'auto',
+      overscrollBehavior: 'contain',
+      alignItems: 'flex-start',
+    });
     expect(screen.getByText('Paused')).toBeInTheDocument();
     expect(screen.getByText('Modal content')).toBeInTheDocument();
   });

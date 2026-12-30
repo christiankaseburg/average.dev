@@ -6,14 +6,20 @@ import {
   classifyConnectionQuality,
   isCharacterBuildType,
   isGameModeId,
+  isSkillId,
   isWeaponId,
   isWeaponStyle,
+  parseWeaponIdsCsv,
   resolveWeaponDefinition,
   sanitizeWeaponIdForClass,
+  type BuildAppearance,
+  type BuildGearLoadout,
   type BuildRejectedEventPayload,
   type CharacterBuildType,
   type ChatMessageEventPayload,
   type ConnectionQuality,
+  type DuelPhase,
+  type DuelWinReason,
   type GameModeId,
   type NpcAction,
   type NpcCombatSnapshot,
@@ -23,6 +29,7 @@ import {
   type ProjectileSnapshot,
   type ResourceNodeSnapshot,
   type RoomPhase,
+  type SkillId,
   type StructureSnapshot,
   type WavePhase,
   type WeaponId,
@@ -47,7 +54,23 @@ export interface RawPlayerBoxState {
   hp?: number;
   maxHp?: number;
   alive?: boolean;
+  spectating?: boolean;
   buildType?: string;
+  buildName?: string;
+  skinTone?: string;
+  clothColor?: string;
+  hairColor?: string;
+  hairAssetKey?: string;
+  facialHairAssetKey?: string;
+  helmAssetKey?: string;
+  bodyAssetKey?: string;
+  legsAssetKey?: string;
+  bootsAssetKey?: string;
+  glovesAssetKey?: string;
+  beltAssetKey?: string;
+  capeAssetKey?: string;
+  loadoutWeaponsCsv?: string;
+  specialSkillId?: string;
   ready?: boolean;
   hasChosenBuild?: boolean;
   pingMs?: number;
@@ -123,6 +146,31 @@ interface RawSurvivorModeState {
   baseMaxHp?: number;
 }
 
+interface RawDuelPlayerStats {
+  sessionId?: string;
+  name?: string;
+  wins?: number;
+  losses?: number;
+  streak?: number;
+  bestStreak?: number;
+  ringOuts?: number;
+}
+
+interface RawDuelModeState {
+  duelPhase?: string;
+  kingSessionId?: string;
+  challengerSessionId?: string;
+  queueOrder?: Iterable<string>;
+  boutNumber?: number;
+  phaseTimerSeconds?: number;
+  matchElapsedSeconds?: number;
+  lastWinnerSessionId?: string;
+  lastWinReason?: string;
+  stats?: Iterable<RawDuelPlayerStats> & {
+    forEach?: (cb: (entry: RawDuelPlayerStats, key: string) => void) => void;
+  };
+}
+
 export interface RawPalisadeState {
   gameName?: string;
   hostSessionId?: string;
@@ -131,6 +179,7 @@ export interface RawPalisadeState {
   phase?: string;
   roundNumber?: number;
   survivor?: RawSurvivorModeState;
+  duel?: RawDuelModeState;
   players?: Iterable<RawPlayerBoxState> & {
     forEach?: (cb: (player: RawPlayerBoxState, key: string) => void) => void;
   };
@@ -160,6 +209,29 @@ export interface WaveHudSnapshot {
 export interface PingHudSnapshot {
   readonly pingMs: number;
   readonly connectionQuality: ConnectionQuality;
+}
+
+export interface DuelPlayerStatsSnapshot {
+  readonly sessionId: string;
+  readonly name: string;
+  readonly wins: number;
+  readonly losses: number;
+  readonly streak: number;
+  readonly bestStreak: number;
+  readonly ringOuts: number;
+}
+
+export interface DuelHudSnapshot {
+  readonly duelPhase: DuelPhase;
+  readonly kingSessionId: string;
+  readonly challengerSessionId: string;
+  readonly queueOrder: readonly string[];
+  readonly boutNumber: number;
+  readonly phaseTimerSeconds: number;
+  readonly matchElapsedSeconds: number;
+  readonly lastWinnerSessionId: string;
+  readonly lastWinReason: DuelWinReason;
+  readonly stats: readonly DuelPlayerStatsSnapshot[];
 }
 
 export interface RosterSyncPayload {
@@ -194,6 +266,129 @@ const DEFAULT_PING_SNAPSHOT: PingHudSnapshot = {
   pingMs: 0,
   connectionQuality: 'good',
 };
+
+const DEFAULT_DUEL_SNAPSHOT: DuelHudSnapshot = {
+  duelPhase: 'idle',
+  kingSessionId: '',
+  challengerSessionId: '',
+  queueOrder: [],
+  boutNumber: 0,
+  phaseTimerSeconds: 0,
+  matchElapsedSeconds: 0,
+  lastWinnerSessionId: '',
+  lastWinReason: '',
+  stats: [],
+};
+
+function isDuelPhase(value: unknown): value is DuelPhase {
+  return (
+    value === 'idle' ||
+    value === 'waiting_for_challenger' ||
+    value === 'countdown' ||
+    value === 'fighting' ||
+    value === 'bout_end'
+  );
+}
+
+function isDuelWinReason(value: unknown): value is DuelWinReason {
+  return (
+    value === '' ||
+    value === 'ko' ||
+    value === 'ring_out' ||
+    value === 'timeout' ||
+    value === 'forfeit'
+  );
+}
+
+export function extractDuelSnapshot(rawState: RawPalisadeState | undefined): DuelHudSnapshot {
+  const d = rawState?.duel;
+  if (!d) {
+    return DEFAULT_DUEL_SNAPSHOT;
+  }
+  const queueOrder: string[] = [];
+  forEachCollection(
+    d.queueOrder,
+    (id, idx) => `${id}_${idx}`,
+    (id) => {
+      if (typeof id === 'string' && id) {
+        queueOrder.push(id);
+      }
+    }
+  );
+  const stats: DuelPlayerStatsSnapshot[] = [];
+  forEachCollection(
+    d.stats,
+    (entry, idx) => entry.sessionId || String(idx),
+    (entry, key) => {
+      const sessionId = entry.sessionId || key;
+      if (!sessionId) {
+        return;
+      }
+      stats.push({
+        sessionId,
+        name: entry.name || 'Fighter',
+        wins: typeof entry.wins === 'number' ? entry.wins : 0,
+        losses: typeof entry.losses === 'number' ? entry.losses : 0,
+        streak: typeof entry.streak === 'number' ? entry.streak : 0,
+        bestStreak: typeof entry.bestStreak === 'number' ? entry.bestStreak : 0,
+        ringOuts: typeof entry.ringOuts === 'number' ? entry.ringOuts : 0,
+      });
+    }
+  );
+  return {
+    duelPhase: isDuelPhase(d.duelPhase) ? d.duelPhase : 'idle',
+    kingSessionId: typeof d.kingSessionId === 'string' ? d.kingSessionId : '',
+    challengerSessionId:
+      typeof d.challengerSessionId === 'string' ? d.challengerSessionId : '',
+    queueOrder,
+    boutNumber: typeof d.boutNumber === 'number' ? d.boutNumber : 0,
+    phaseTimerSeconds: typeof d.phaseTimerSeconds === 'number' ? d.phaseTimerSeconds : 0,
+    matchElapsedSeconds:
+      typeof d.matchElapsedSeconds === 'number' ? d.matchElapsedSeconds : 0,
+    lastWinnerSessionId:
+      typeof d.lastWinnerSessionId === 'string' ? d.lastWinnerSessionId : '',
+    lastWinReason: isDuelWinReason(d.lastWinReason) ? d.lastWinReason : '',
+    stats,
+  };
+}
+
+function areDuelSnapshotsEqual(a: DuelHudSnapshot, b: DuelHudSnapshot): boolean {
+  if (
+    a.duelPhase !== b.duelPhase ||
+    a.kingSessionId !== b.kingSessionId ||
+    a.challengerSessionId !== b.challengerSessionId ||
+    a.boutNumber !== b.boutNumber ||
+    a.phaseTimerSeconds !== b.phaseTimerSeconds ||
+    a.matchElapsedSeconds !== b.matchElapsedSeconds ||
+    a.lastWinnerSessionId !== b.lastWinnerSessionId ||
+    a.lastWinReason !== b.lastWinReason ||
+    a.queueOrder.length !== b.queueOrder.length ||
+    a.stats.length !== b.stats.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.queueOrder.length; i += 1) {
+    if (a.queueOrder[i] !== b.queueOrder[i]) {
+      return false;
+    }
+  }
+  for (let i = 0; i < a.stats.length; i += 1) {
+    const sa = a.stats[i];
+    const sb = b.stats[i];
+    if (
+      sa.sessionId !== sb.sessionId ||
+      sa.name !== sb.name ||
+      sa.wins !== sb.wins ||
+      sa.losses !== sb.losses ||
+      sa.streak !== sb.streak ||
+      sa.bestStreak !== sb.bestStreak ||
+      sa.ringOuts !== sb.ringOuts
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function forEachCollection<T>(
   collection:
@@ -392,15 +587,48 @@ export function extractPlayers(room: Room): {
       const buildType: CharacterBuildType = isCharacterBuildType(player.buildType)
         ? player.buildType
         : 'regular';
-      const weaponId: WeaponId = sanitizeWeaponIdForClass(
-        buildType,
-        isWeaponId(player.weaponId)
-          ? player.weaponId
-          : isWeaponStyle(player.weaponStyle)
-            ? resolveWeaponDefinition(undefined, player.weaponStyle).id
-            : undefined
-      );
+      const loadoutWeaponIds = parseWeaponIdsCsv(player.loadoutWeaponsCsv, buildType);
+      const requestedWeaponId = isWeaponId(player.weaponId)
+        ? player.weaponId
+        : isWeaponStyle(player.weaponStyle)
+          ? resolveWeaponDefinition(undefined, player.weaponStyle).id
+          : undefined;
+      const classSafeWeaponId = sanitizeWeaponIdForClass(buildType, requestedWeaponId);
+      const weaponId: WeaponId = loadoutWeaponIds.includes(classSafeWeaponId)
+        ? classSafeWeaponId
+        : loadoutWeaponIds[0];
       const weaponStyle: WeaponStyle = resolveWeaponDefinition(weaponId).style;
+      const appearance: BuildAppearance | undefined =
+        player.skinTone || player.clothColor || player.hairColor
+          ? {
+              skinTone: player.skinTone || '#DCAA82',
+              clothColor: player.clothColor || '#7A634B',
+              hairColor: player.hairColor || '#3B281E',
+              hairAssetKey: player.hairAssetKey || null,
+              facialHairAssetKey: player.facialHairAssetKey || null,
+            }
+          : undefined;
+      const gear: BuildGearLoadout | undefined =
+        player.helmAssetKey !== undefined ||
+        player.bodyAssetKey !== undefined ||
+        player.legsAssetKey !== undefined ||
+        player.bootsAssetKey !== undefined ||
+        player.glovesAssetKey !== undefined ||
+        player.beltAssetKey !== undefined ||
+        player.capeAssetKey !== undefined
+          ? {
+              helm: player.helmAssetKey || null,
+              body: player.bodyAssetKey || null,
+              legs: player.legsAssetKey || null,
+              boots: player.bootsAssetKey || null,
+              gloves: player.glovesAssetKey || null,
+              belt: player.beltAssetKey || null,
+              cape: player.capeAssetKey || null,
+            }
+          : undefined;
+      const specialSkillId: SkillId | null = isSkillId(player.specialSkillId)
+        ? player.specialSkillId
+        : null;
       const pingMs = typeof player.pingMs === 'number' ? player.pingMs : 0;
       const connectionQuality = classifyConnectionQuality(pingMs, false);
       const maxHp = typeof player.maxHp === 'number' ? player.maxHp : PLAYER_MAX_HP;
@@ -422,7 +650,15 @@ export function extractPlayers(room: Room): {
         hp,
         maxHp,
         alive,
+        spectating: Boolean(player.spectating),
         buildType,
+        ...(typeof player.buildName === 'string' && player.buildName
+          ? { buildName: player.buildName }
+          : {}),
+        ...(appearance ? { appearance } : {}),
+        ...(gear ? { gear } : {}),
+        loadoutWeaponIds,
+        specialSkillId,
         ready: Boolean(player.ready),
         hasChosenBuild: Boolean(player.hasChosenBuild),
         pingMs,
@@ -439,6 +675,19 @@ export function extractPlayers(room: Room): {
     sessionId: p.sessionId,
     name: p.name,
     color: p.color,
+    ...(p.appearance
+      ? {
+          skinTone: p.appearance.skinTone,
+          subligaculumColor: p.appearance.clothColor,
+          hairColor: p.appearance.hairColor,
+          hairAssetKey: p.appearance.hairAssetKey,
+          facialHairAssetKey: p.appearance.facialHairAssetKey,
+        }
+      : {}),
+    ...(p.gear ? { gear: p.gear } : {}),
+    ...(p.buildName ? { buildName: p.buildName } : {}),
+    ...(p.loadoutWeaponIds ? { loadoutWeaponIds: p.loadoutWeaponIds } : {}),
+    specialSkillId: p.specialSkillId ?? null,
     x: p.x,
     y: p.y,
     z: p.z,
@@ -451,6 +700,7 @@ export function extractPlayers(room: Room): {
     hp: p.hp,
     maxHp: p.maxHp,
     alive: p.alive,
+    spectating: Boolean(p.spectating),
     buildType: p.buildType,
     lastInputSeq: p.lastInputSeq,
     isLocal: p.sessionId === room.sessionId,
@@ -473,7 +723,7 @@ export function buildRosterSignature(
   const playerPart = players
     .map(
       (p) =>
-        `${p.sessionId}:${p.name}:${p.color}:${p.buildType}:${p.ready ? '1' : '0'}:${p.hasChosenBuild ? '1' : '0'}:${p.hp}:${p.alive ? '1' : '0'}:${p.weaponId ?? 'weapon_unarmed'}`
+        `${p.sessionId}:${p.name}:${p.color}:${p.buildType}:${p.buildName ?? ''}:${p.ready ? '1' : '0'}:${p.hasChosenBuild ? '1' : '0'}:${p.hp}:${p.alive ? '1' : '0'}:${p.spectating ? '1' : '0'}:${p.weaponId ?? 'weapon_unarmed'}:${p.specialSkillId ?? ''}:${(p.loadoutWeaponIds ?? []).join(',')}:${p.appearance?.skinTone ?? ''}:${p.appearance?.hairAssetKey ?? ''}:${p.gear?.helm ?? ''}:${p.gear?.body ?? ''}:${p.gear?.cape ?? ''}`
     )
     .join('|');
   return `${gameName}::${phase}::${hostSessionId}::${mapId}::${gameMode}::${playerPart}`;
@@ -586,8 +836,10 @@ export class RoomBridge {
 
   private waveSnapshot: WaveHudSnapshot = DEFAULT_WAVE_SNAPSHOT;
   private pingSnapshot: PingHudSnapshot = DEFAULT_PING_SNAPSHOT;
+  private duelSnapshot: DuelHudSnapshot = DEFAULT_DUEL_SNAPSHOT;
   private readonly waveListeners = new Set<() => void>();
   private readonly pingListeners = new Set<() => void>();
+  private readonly duelListeners = new Set<() => void>();
 
   readonly subscribeWave = (listener: () => void): (() => void) => {
     this.waveListeners.add(listener);
@@ -607,6 +859,15 @@ export class RoomBridge {
 
   readonly getPingSnapshot = (): PingHudSnapshot => this.pingSnapshot;
 
+  readonly subscribeDuel = (listener: () => void): (() => void) => {
+    this.duelListeners.add(listener);
+    return () => {
+      this.duelListeners.delete(listener);
+    };
+  };
+
+  readonly getDuelSnapshot = (): DuelHudSnapshot => this.duelSnapshot;
+
   reset(): void {
     this.rosterSig = '';
     this.structuresLayoutSig = '';
@@ -618,6 +879,7 @@ export class RoomBridge {
     this.lastWaveNumber = 0;
     this.setWaveSnapshot(DEFAULT_WAVE_SNAPSHOT);
     this.setPingSnapshot(DEFAULT_PING_SNAPSHOT);
+    this.setDuelSnapshot(DEFAULT_DUEL_SNAPSHOT);
   }
 
   sync(room: Room, forceRosterSync: boolean, callbacks: RoomBridgeCallbacks): void {
@@ -681,6 +943,8 @@ export class RoomBridge {
 
     const nextWave = extractWaveSnapshot(rawState);
     this.setWaveSnapshot(nextWave);
+    const nextDuel = extractDuelSnapshot(rawState);
+    this.setDuelSnapshot(nextDuel);
     if (
       forceRosterSync ||
       nextWave.wavePhase !== this.lastWavePhase ||
@@ -742,6 +1006,16 @@ export class RoomBridge {
     }
     this.pingSnapshot = next;
     for (const listener of this.pingListeners) {
+      listener();
+    }
+  }
+
+  private setDuelSnapshot(next: DuelHudSnapshot): void {
+    if (areDuelSnapshotsEqual(this.duelSnapshot, next)) {
+      return;
+    }
+    this.duelSnapshot = next;
+    for (const listener of this.duelListeners) {
       listener();
     }
   }

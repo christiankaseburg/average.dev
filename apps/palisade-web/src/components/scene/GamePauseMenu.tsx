@@ -42,9 +42,8 @@ function PauseSettingsPane({ onBack }: { onBack: () => void }) {
   return (
     <Box
       borderRadius="2xl"
-      maxH="92dvh"
       maxW="1040px"
-      overflowY="auto"
+      my="auto"
       px={{ base: 2, md: 4 }}
       py={2}
       w="full"
@@ -124,7 +123,7 @@ export function GamePauseMenu({
   if (subView === 'settings') {
     return (
       <Flex
-        align="center"
+        align="flex-start"
         aria-label="Game settings"
         aria-modal="true"
         backdropFilter="blur(4px)"
@@ -133,9 +132,11 @@ export function GamePauseMenu({
         justify="center"
         overflowY="auto"
         overscrollBehavior="contain"
-        p={4}
+        pb="max(1.5rem, env(safe-area-inset-bottom, 0px))"
+        pl="max(1rem, env(safe-area-inset-left, 0px))"
         position="fixed"
-        py={3}
+        pr="max(1rem, env(safe-area-inset-right, 0px))"
+        pt="max(2.25rem, env(safe-area-inset-top, 0px))"
         role="dialog"
         zIndex={60}
         onPointerDown={(event) => event.stopPropagation()}

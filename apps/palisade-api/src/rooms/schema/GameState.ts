@@ -1,9 +1,14 @@
-import { MapSchema, Schema, type } from '@colyseus/schema';
+import { ArraySchema, MapSchema, Schema, type } from '@colyseus/schema';
 import {
+  DEFAULT_CHARACTER_HAIR_COLOR,
+  DEFAULT_CHARACTER_SKIN_COLOR,
   DEFAULT_GAME_MAP_ID,
   DEFAULT_GAME_MODE,
+  DEFAULT_SUBLIGACULUM_COLOR,
   PLAYER_MAX_HP,
   type CharacterBuildType,
+  type DuelPhase,
+  type DuelWinReason,
   type GameModeId,
   type NpcAction,
   type NpcRole,
@@ -28,6 +33,32 @@ export class SurvivorModeState extends Schema {
   @type('uint16') baseMaxHp = 0;
 }
 
+export class DuelPlayerStatsSchema extends Schema {
+  @type('string') sessionId = '';
+  @type('string') name = '';
+  @type('uint16') wins = 0;
+  @type('uint16') losses = 0;
+  @type('uint16') streak = 0;
+  @type('uint16') bestStreak = 0;
+  @type('uint16') ringOuts = 0;
+}
+
+/**
+ * Nested mode-scoped state for King of the Hill Duel mode.
+ */
+export class DuelModeState extends Schema {
+  @type('string') duelPhase: DuelPhase = 'idle';
+  @type('string') kingSessionId = '';
+  @type('string') challengerSessionId = '';
+  @type(['string']) queueOrder = new ArraySchema<string>();
+  @type('uint16') boutNumber = 0;
+  @type('uint16') phaseTimerSeconds = 0;
+  @type('uint32') matchElapsedSeconds = 0;
+  @type('string') lastWinnerSessionId = '';
+  @type('string') lastWinReason: DuelWinReason = '';
+  @type({ map: DuelPlayerStatsSchema }) stats = new MapSchema<DuelPlayerStatsSchema>();
+}
+
 export class PlayerSchema extends Schema {
   @type('string') sessionId = '';
   @type('string') name = '';
@@ -44,7 +75,23 @@ export class PlayerSchema extends Schema {
   @type('uint16') hp = PLAYER_MAX_HP;
   @type('uint16') maxHp = PLAYER_MAX_HP;
   @type('boolean') alive = true;
+  @type('boolean') spectating = false;
   @type('string') buildType: CharacterBuildType = 'regular';
+  @type('string') buildName = 'Default Warrior';
+  @type('string') skinTone = DEFAULT_CHARACTER_SKIN_COLOR;
+  @type('string') clothColor = DEFAULT_SUBLIGACULUM_COLOR;
+  @type('string') hairColor = DEFAULT_CHARACTER_HAIR_COLOR;
+  @type('string') hairAssetKey = '';
+  @type('string') facialHairAssetKey = '';
+  @type('string') helmAssetKey = '';
+  @type('string') bodyAssetKey = '';
+  @type('string') legsAssetKey = '';
+  @type('string') bootsAssetKey = '';
+  @type('string') glovesAssetKey = '';
+  @type('string') beltAssetKey = '';
+  @type('string') capeAssetKey = '';
+  @type('string') loadoutWeaponsCsv = '';
+  @type('string') specialSkillId = '';
   @type('boolean') ready = false;
   @type('boolean') hasChosenBuild = false;
   @type('uint16') pingMs = 0;
@@ -121,6 +168,7 @@ export class GameState extends Schema {
   @type('string') phase: RoomPhase = 'lobby';
   @type('uint16') roundNumber = 1;
   @type(SurvivorModeState) survivor = new SurvivorModeState();
+  @type(DuelModeState) duel = new DuelModeState();
   @type({ map: PlayerSchema }) players = new MapSchema<PlayerSchema>();
   @type({ map: StructureSchema }) structures = new MapSchema<StructureSchema>();
   @type({ map: ResourceNodeSchema }) resources = new MapSchema<ResourceNodeSchema>();

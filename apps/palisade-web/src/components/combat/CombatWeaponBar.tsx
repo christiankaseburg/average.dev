@@ -1,9 +1,12 @@
 import { memo, useEffect } from 'react';
 import { Box, Flex, Stack, Text, chakra } from '@chakra-ui/react';
+import { Flame } from 'lucide-react';
 import {
   getAllowedWeaponIdsForClass,
+  getSkillDefinition,
   getWeaponDefinition,
   type CharacterBuildType,
+  type SkillId,
   type WeaponId,
 } from '@average.dev/palisade-shared';
 import {
@@ -16,9 +19,13 @@ import { isEditableTarget } from '../../utils/dom';
 
 export interface CombatWeaponBarProps {
   buildType?: CharacterBuildType;
+  allowedWeaponIds?: readonly WeaponId[];
   activeWeaponId: WeaponId;
+  specialSkillId?: SkillId | null;
+  skillCooldownRemaining?: number;
   isTouchLayout?: boolean;
   onSelectWeapon: (weaponId: WeaponId) => void;
+  onCastSkill?: () => void;
   disabled?: boolean;
 }
 
@@ -54,12 +61,23 @@ function renderWeaponSlotIcon(weaponId: WeaponId) {
  */
 export const CombatWeaponBar = memo(function CombatWeaponBar({
   buildType = 'regular',
+  allowedWeaponIds: customAllowedWeaponIds,
   activeWeaponId,
+  specialSkillId = null,
+  skillCooldownRemaining = 0,
   isTouchLayout = false,
   onSelectWeapon,
+  onCastSkill,
   disabled = false,
 }: CombatWeaponBarProps) {
-  const allowedWeaponIds = getAllowedWeaponIdsForClass(buildType);
+  const classAllowedWeaponIds = getAllowedWeaponIdsForClass(buildType);
+  const allowedWeaponIds =
+    customAllowedWeaponIds && customAllowedWeaponIds.length > 0
+      ? customAllowedWeaponIds.filter((id) => classAllowedWeaponIds.includes(id))
+      : classAllowedWeaponIds;
+  const skillDef = specialSkillId ? getSkillDefinition(specialSkillId) : undefined;
+  const cooldownSeconds = Math.max(0, Math.ceil(skillCooldownRemaining));
+  const skillReady = Boolean(skillDef && onCastSkill && !disabled && cooldownSeconds === 0);
 
   useEffect(() => {
     if (disabled || typeof window === 'undefined') {
@@ -88,12 +106,15 @@ export const CombatWeaponBar = memo(function CombatWeaponBar({
     return () => window.removeEventListener('keydown', onKeyDown);
   }, [allowedWeaponIds, disabled, onSelectWeapon]);
 
-  const caption = allowedWeaponIds
+  const baseCaption = allowedWeaponIds
     .map((id, idx) => {
       const shortLabel = getWeaponDefinition(id)?.shortLabel ?? id;
       return isTouchLayout ? shortLabel : `[${idx + 1}] ${shortLabel}`;
     })
     .join(' · ');
+  const caption = skillDef
+    ? `${baseCaption} · ${isTouchLayout ? skillDef.shortLabel : `[Q] ${skillDef.shortLabel}`}`
+    : baseCaption;
 
   return (
     <Stack
@@ -222,6 +243,85 @@ export const CombatWeaponBar = memo(function CombatWeaponBar({
               </chakra.button>
             );
           })}
+
+          {skillDef && onCastSkill && (
+            <>
+              <Box
+                aria-hidden="true"
+                bg="rgba(186, 152, 98, 0.35)"
+                alignSelf="stretch"
+                mx={0.5}
+                w="1px"
+              />
+              <chakra.button
+                aria-label={`${skillDef.name} [Q]`}
+                bg={
+                  cooldownSeconds > 0
+                    ? 'linear-gradient(180deg, #2b1d17 0%, #1a110d 100%)'
+                    : 'linear-gradient(180deg, #b83d14 0%, #5c1908 100%)'
+                }
+                borderColor={cooldownSeconds > 0 ? '#6e4c36' : '#fbbf24'}
+                borderRadius="lg"
+                borderWidth="2.5px"
+                boxShadow={
+                  cooldownSeconds > 0
+                    ? 'inset 0 2px 4px rgba(0, 0, 0, 0.6)'
+                    : '0 0 18px rgba(255, 90, 31, 0.62), inset 0 1px 0 rgba(254, 215, 170, 0.65)'
+                }
+                cursor={skillReady ? 'pointer' : 'not-allowed'}
+                disabled={!skillReady}
+                display="flex"
+                flexDirection="column"
+                h={{ base: '48px', md: '56px' }}
+                alignItems="center"
+                justifyContent="center"
+                position="relative"
+                title={skillDef.description}
+                type="button"
+                w={{ base: '48px', md: '56px' }}
+                _hover={skillReady ? { filter: 'brightness(1.12)' } : undefined}
+                onClick={onCastSkill}
+              >
+                <Box
+                  aria-hidden="true"
+                  bg={cooldownSeconds > 0 ? '#3a3026' : '#f59e0b'}
+                  borderColor={cooldownSeconds > 0 ? '#856b49' : '#451a03'}
+                  borderRadius="sm"
+                  borderWidth="1px"
+                  color={cooldownSeconds > 0 ? '#ece0ca' : '#241403'}
+                  fontSize="9px"
+                  fontWeight="800"
+                  left="50%"
+                  lineHeight="1.3"
+                  position="absolute"
+                  px={1.5}
+                  py="0px"
+                  top="-10px"
+                  transform="translateX(-50%)"
+                >
+                  Q
+                </Box>
+                {cooldownSeconds > 0 ? (
+                  <Text
+                    color="#fed7aa"
+                    fontSize="sm"
+                    fontWeight="900"
+                    fontVariantNumeric="tabular-nums"
+                  >
+                    {cooldownSeconds}s
+                  </Text>
+                ) : (
+                  <Box
+                    color="#fef08a"
+                    display="inline-flex"
+                    filter="drop-shadow(0 0 6px rgba(255, 90, 31, 0.9))"
+                  >
+                    <Flame aria-hidden="true" size={28} />
+                  </Box>
+                )}
+              </chakra.button>
+            </>
+          )}
         </Flex>
 
         <Box

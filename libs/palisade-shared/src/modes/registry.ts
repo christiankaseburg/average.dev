@@ -5,10 +5,6 @@ import type { GameModeCapabilities, GameModeDescriptor } from './types';
  * Authoritative registry of game modes and their capability flags.
  * Both server enforcement (GameRoom) and client UI gating (HUD/lobby) read from here
  * instead of scattering `gameMode === 'survivor'` checks.
- *
- * TODO(duel-mode): Add 'duel' GameModeId & descriptor here once arena/duel rules are built
- * (allowBuilding: false, allowStructureRemoval: false, allowPvp: true,
- * allowPlayerRespawn: false, minPlayers: 2, maxPlayersOverride: 2).
  */
 export const GAME_MODE_REGISTRY: Readonly<Record<GameModeId, GameModeDescriptor>> = {
   survivor: {
@@ -40,6 +36,23 @@ export const GAME_MODE_REGISTRY: Readonly<Record<GameModeId, GameModeDescriptor>
       hasWaves: false,
       hasCenterBase: false,
       hasResources: true,
+      requireClassSelection: true,
+    },
+  },
+  duel: {
+    id: 'duel',
+    label: 'Duel',
+    shortDescription: 'King of the Hill 1v1 bouts. Winner defends the crown against the next challenger.',
+    minPlayers: 1,
+    maxPlayersOverride: 8,
+    capabilities: {
+      allowBuilding: false,
+      allowStructureRemoval: false,
+      allowPvp: true,
+      allowPlayerRespawn: false,
+      hasWaves: false,
+      hasCenterBase: false,
+      hasResources: false,
       requireClassSelection: true,
     },
   },

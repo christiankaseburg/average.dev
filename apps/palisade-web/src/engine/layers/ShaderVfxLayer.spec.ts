@@ -1,15 +1,19 @@
 import * as THREE from 'three';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { ShaderVfxLayer } from './ShaderVfxLayer';
 
 describe('ShaderVfxLayer', () => {
-  it('spawns, updates, expires, and disposes boss special attack GLSL effects', () => {
+  it('prewarms shaders on init, drives a single pooled PointLight, and disposes cleanly', () => {
     const scene = new THREE.Scene();
     const camera = new THREE.PerspectiveCamera();
-    const renderer = {} as THREE.WebGLRenderer;
+    const compileSpy = vi.fn();
+    const renderer = { compile: compileSpy } as unknown as THREE.WebGLRenderer;
     const layer = new ShaderVfxLayer();
 
     layer.init({ scene, camera, renderer });
+    expect(compileSpy).toHaveBeenCalledWith(scene, camera);
+    expect(layer.getPooledLight()).toBeInstanceOf(THREE.PointLight);
+    expect(layer.getPooledLight()?.intensity).toBe(0);
     expect(layer.getActiveEffectCount()).toBe(0);
 
     layer.onEvent({
@@ -38,6 +42,28 @@ describe('ShaderVfxLayer', () => {
     layer.onTick(1.2);
     expect(layer.getActiveEffectCount()).toBe(0);
 
+    // Inferno impact drives the single pooled PointLight without adding new scene lights
+    layer.onEvent({
+      type: 'evt:player:skill_impact',
+      payload: {
+        sessionId: 'mage-1',
+        skillId: 'skill_inferno_ascension',
+        effectId: 'inferno_ascension_impact',
+        hitX: 3,
+        hitY: 0.05,
+        hitZ: -2,
+        radiusMeters: 4.2,
+        colorPrimary: '#ff5a1f',
+        colorSecondary: '#ffd166',
+      },
+    });
+    layer.onTick(0.1);
+    expect(layer.getPooledLight()?.intensity).toBeGreaterThan(0);
+    expect(layer.getPooledLight()?.position.x).toBeCloseTo(3, 3);
+    layer.onTick(4.2);
+    expect(layer.getActiveEffectCount()).toBe(0);
+    expect(layer.getPooledLight()?.intensity).toBe(0);
+
     // Fire arrow impact spawns fire_arrow_burst shader VFX automatically
     layer.onEvent({
       type: 'evt:projectile:impact',
@@ -55,5 +81,6 @@ describe('ShaderVfxLayer', () => {
     expect(layer.getActiveEffectCount()).toBe(0);
 
     layer.dispose();
+    expect(layer.getPooledLight()).toBeNull();
   });
 });

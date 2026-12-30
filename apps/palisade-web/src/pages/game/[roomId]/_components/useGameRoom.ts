@@ -10,16 +10,26 @@ import {
   getGameModeCapabilities,
   getMapDefinition,
   getRequiredMapAssetKeys,
+  toPlayerBuildPayload,
   type CharacterBuildType,
   type GameModeId,
   type PlayerBoxSnapshot,
+  type PlayerBuildPayload,
   type ResourceNodeSnapshot,
   type RoomPhase,
   type StructurePlacementInput,
   type StructureSnapshot,
   type WavePhase,
 } from '@average.dev/palisade-shared';
-import { useCallback, useEffect, useMemo, useReducer, useRef, useState } from 'react';
+import {
+  useCallback,
+  useEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { useAssetPreloader } from '../../../../assets/useAssetPreloader';
 import { useBuildMode } from '../../../../components/builder/useBuildMode';
 import { useObjectInteraction } from '../../../../components/interactions/useObjectInteraction';
@@ -33,6 +43,7 @@ import {
   buildRosterSignature,
   type RosterSyncPayload,
 } from '../../../../network/RoomBridge';
+import { getDefaultBuild } from '../../../../preferences/buildsStore';
 import { isEditableTarget } from '../../../../utils/dom';
 import { useNetworkMovement } from './hooks/useNetworkMovement';
 import { useRoomChat } from './hooks/useRoomChat';
@@ -130,11 +141,20 @@ function roomMetaReducer(
   }
 }
 
+export interface UseGameRoomOptions {
+  joinBuild?: PlayerBuildPayload;
+  waitForJoinBuild?: boolean;
+}
+
 /**
  * Thin composition facade uniting RoomBridge, connection lifecycle, movement pump,
  * chat, lobby admin actions, combat, building, and interaction hooks.
  */
-export function useGameRoom(roomId: string) {
+export function useGameRoom(roomId: string, options: UseGameRoomOptions = {}) {
+  const effectiveJoinBuild = useMemo(
+    () => options.joinBuild ?? toPlayerBuildPayload(getDefaultBuild()),
+    [options.joinBuild]
+  );
   const { playerName, getRoomIfMatches, setActiveRoom, leaveActiveRoom } =
     useGameSession();
   const viewport = useViewportController({ localSimulationMode: 'networked' });
@@ -179,6 +199,13 @@ export function useGameRoom(roomId: string) {
   const isAssetsReady = preload.status === 'ready';
   const isPlaying = meta.phase === 'playing';
   const isLocalAlive = localPlayer?.alive ?? true;
+  const isLocalSpectating = Boolean(localPlayer?.spectating);
+  const isDuelCountdown = useSyncExternalStore(
+    bridge.subscribeDuel,
+    () => bridge.getDuelSnapshot().duelPhase === 'countdown',
+    () => false
+  );
+  const isControlsLocked = meta.gameMode === 'duel' && isPlaying && isDuelCountdown;
   const needsBuildChoice =
     modeCapabilities.requireClassSelection &&
     meta.status === 'connected' &&
@@ -189,6 +216,7 @@ export function useGameRoom(roomId: string) {
     modeCapabilities.hasWaves &&
     (meta.wavePhase === 'victory' || meta.wavePhase === 'defeat');
   const showDowned =
+    meta.gameMode !== 'duel' &&
     meta.status === 'connected' &&
     isPlaying &&
     Boolean(localPlayer?.hasChosenBuild) &&
@@ -247,11 +275,14 @@ export function useGameRoom(roomId: string) {
     activeRoom: activeRoomRef,
     engine: viewport.engine,
     localBuildType,
+    specialSkillId: localPlayer?.specialSkillId ?? null,
     canAttack:
       isConnected &&
       isAssetsReady &&
       isPlaying &&
       isLocalAlive &&
+      !isLocalSpectating &&
+      !isControlsLocked &&
       !needsBuildChoice &&
       !isPauseOpen &&
       !waveEnded,
@@ -280,6 +311,8 @@ export function useGameRoom(roomId: string) {
   useRoomConnection({
     roomId,
     playerName,
+    joinBuild: effectiveJoinBuild,
+    waitForJoinBuild: Boolean(options.waitForJoinBuild),
     bridge,
     getRoomIfMatches,
     setActiveRoom,
@@ -302,6 +335,7 @@ export function useGameRoom(roomId: string) {
       }),
     onChatMessage: addChatMessage,
     onWarning: pushLocalChatWarning,
+    onLocalSkillCooldown: combat.triggerSkillCooldown,
     intentionalLeaveRef,
   });
 
@@ -311,8 +345,31 @@ export function useGameRoom(roomId: string) {
     isPauseOpenRef,
     viewportEngineRef,
     recordSentInput: recordViewportSentInput,
-    canJump: isPlaying && isLocalAlive && !needsBuildChoice && !isPauseOpen && !waveEnded,
+    canJump:
+      isPlaying &&
+      isLocalAlive &&
+      !isLocalSpectating &&
+      !isControlsLocked &&
+      !needsBuildChoice &&
+      !isPauseOpen &&
+      !waveEnded,
   });
+
+  useEffect(() => {
+    dispatchViewport({
+      type: 'controls/lockSet',
+      reason: 'duel_countdown',
+      locked: isControlsLocked,
+      scopes: ['movement', 'actions'],
+    });
+    return () => {
+      dispatchViewport({
+        type: 'controls/lockSet',
+        reason: 'duel_countdown',
+        locked: false,
+      });
+    };
+  }, [dispatchViewport, isControlsLocked]);
 
   useEffect(() => {
     dispatchViewport({ type: 'build/inputModeChanged', active: buildMode.isBuildMode });
@@ -459,7 +516,10 @@ export function useGameRoom(roomId: string) {
     localPlayerName,
     localWeaponId: combat.localWeaponId,
     localWeaponStyle: combat.localWeaponStyle,
+    skillCooldownRemaining: combat.skillCooldownRemaining,
     needsBuildChoice,
+    isLocalSpectating,
+    isControlsLocked,
     isPauseOpen,
     waveEnded,
     showDowned,
@@ -474,6 +534,7 @@ export function useGameRoom(roomId: string) {
     handleTouchMoveChange: movement.handleTouchMoveChange,
     handleJump: movement.handleJump,
     handleSelectWeapon: combat.handleSelectWeapon,
+    handleCastSkill: combat.handleCastSkill,
     handleRespawn: combat.handleRespawn,
     handleSendChatMessage: chat.handleSendChatMessage,
     handleToggleChat: chat.handleToggleChat,

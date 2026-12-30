@@ -16,12 +16,18 @@ function validateGroundSpec(raw: unknown, playableSize: number, errors: string[]
     return;
   }
   const kind = raw.kind;
-  if (kind !== 'uv_grid' && kind !== 'painted_terrain') {
-    errors.push('ground.kind must be "uv_grid" or "painted_terrain".');
+  if (kind !== 'uv_grid' && kind !== 'painted_terrain' && kind !== 'floating_island') {
+    errors.push('ground.kind must be "uv_grid", "painted_terrain", or "floating_island".');
     return;
   }
   if (!isFiniteNumber(raw.outerMargin) || raw.outerMargin < 0 || raw.outerMargin > MAP_GAME_LIMITS.maxVisualOuterMargin) {
     errors.push(`ground.outerMargin must be between 0 and ${MAP_GAME_LIMITS.maxVisualOuterMargin}.`);
+  }
+  if (kind === 'floating_island') {
+    if (typeof raw.islandAssetKey !== 'string' || raw.islandAssetKey.trim().length === 0) {
+      errors.push('ground.islandAssetKey must be a non-empty string for floating_island maps.');
+    }
+    return;
   }
   if (kind !== 'painted_terrain') {
     return;

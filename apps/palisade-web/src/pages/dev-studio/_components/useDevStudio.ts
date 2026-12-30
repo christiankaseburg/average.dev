@@ -5,6 +5,7 @@ import {
   PLAYGROUND_BUILDABLE_STRUCTURES,
   PLAYGROUND_DEFAULT_MAP_ID,
   PLAYER_MAX_HP,
+  SKILL_CATALOG,
   applyValidatedPlacements,
   assignPlayerColor,
   buildMapColliders,
@@ -243,6 +244,10 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   const weaponDef = resolveWeaponDefinition(weaponId);
   const weaponStyle = weaponDef.style;
   const [localHp, setLocalHp] = useState<number>(PLAYER_MAX_HP);
+  const [skillCooldownRemaining, setSkillCooldownRemaining] = useState(0);
+  const skillCooldownUntilRef = useRef(0);
+  const skillLaunchTimerRef = useRef<number | null>(null);
+  const skillImpactTimerRef = useRef<number | null>(null);
   const [dummies, setDummies] = useState<NpcCombatSnapshot[]>(() => createInitialDummies());
 
   const activeMap = useMemo<MapDefinition>(
@@ -705,6 +710,179 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
   const openNav = useCallback(() => dispatch({ type: 'NAV_OPENED' }), []);
   const closeNav = useCallback(() => dispatch({ type: 'NAV_CLOSED' }), []);
 
+  useEffect(() => {
+    if (skillCooldownRemaining <= 0 || typeof window === 'undefined') {
+      return;
+    }
+    const timer = window.setInterval(() => {
+      const rem = Math.max(0, (skillCooldownUntilRef.current - Date.now()) / 1000);
+      setSkillCooldownRemaining(rem);
+      if (rem <= 0) {
+        window.clearInterval(timer);
+      }
+    }, 150);
+    return () => window.clearInterval(timer);
+  }, [skillCooldownRemaining > 0]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(
+    () => () => {
+      if (skillLaunchTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(skillLaunchTimerRef.current);
+        skillLaunchTimerRef.current = null;
+      }
+      if (skillImpactTimerRef.current !== null && typeof window !== 'undefined') {
+        window.clearTimeout(skillImpactTimerRef.current);
+        skillImpactTimerRef.current = null;
+      }
+    },
+    []
+  );
+
+  const castSpecialSkill = useCallback(() => {
+    if (
+      state.activeTool !== 'playground' ||
+      buildType !== 'mage' ||
+      localHpRef.current <= 0 ||
+      buildMode.isBuildMode ||
+      Date.now() < skillCooldownUntilRef.current
+    ) {
+      return;
+    }
+    const engine = engineRef.current;
+    if (!engine || engine.isLocalSkillCasting()) {
+      return;
+    }
+    const skill = SKILL_CATALOG.skill_inferno_ascension;
+    const localPos = engine.getLocalPlayerPosition() ?? { x: 0, y: 0.5, z: 0 };
+    const aim = engine.computeCurrentAim();
+    const initialAimYaw = aim.aimYaw;
+    const tx = aim.aimPoint?.x ?? localPos.x + Math.sin(initialAimYaw) * 10;
+    const tz = aim.aimPoint?.z ?? localPos.z + Math.cos(initialAimYaw) * 10;
+    const initDist = Math.hypot(tx - localPos.x, tz - localPos.z);
+    const initClamped = Math.min(skill.maxRangeMeters, Math.max(1, initDist));
+    const initDirX = initDist > 0.01 ? (tx - localPos.x) / initDist : Math.sin(initialAimYaw);
+    const initDirZ = initDist > 0.01 ? (tz - localPos.z) / initDist : Math.cos(initialAimYaw);
+
+    skillCooldownUntilRef.current = Date.now() + skill.cooldownSeconds * 1000;
+    setSkillCooldownRemaining(skill.cooldownSeconds);
+
+    dispatchViewport({
+      type: 'event/emitted',
+      event: {
+        type: 'evt:player:skill_cast',
+        payload: {
+          sessionId: 'playground-0',
+          skillId: skill.id,
+          clipName: skill.clipName,
+          effectId: skill.vfxEffectId,
+          originX: localPos.x,
+          originY: localPos.y,
+          originZ: localPos.z,
+          targetX: localPos.x + initDirX * initClamped,
+          targetY: 0.05,
+          targetZ: localPos.z + initDirZ * initClamped,
+          aimYaw: initialAimYaw,
+          launchOffsetSeconds: skill.launchOffsetSeconds,
+          castDurationSeconds: skill.castDurationSeconds,
+          castPolicy: skill.castPolicy,
+          impactRadiusMeters: skill.impactRadiusMeters,
+          cooldownSeconds: skill.cooldownSeconds,
+          colorPrimary: skill.colorPrimary,
+          colorSecondary: skill.colorSecondary,
+        },
+      },
+    });
+
+    if (skillLaunchTimerRef.current !== null) {
+      window.clearTimeout(skillLaunchTimerRef.current);
+    }
+    if (skillImpactTimerRef.current !== null) {
+      window.clearTimeout(skillImpactTimerRef.current);
+    }
+    skillLaunchTimerRef.current = window.setTimeout(() => {
+      skillLaunchTimerRef.current = null;
+      const liveEngine = engineRef.current;
+      const livePos = liveEngine?.getLocalPlayerPosition() ?? localPos;
+      const liveAim = liveEngine?.computeCurrentAim() ?? aim;
+      const liveYaw = liveAim.aimYaw;
+      const liveTx = liveAim.aimPoint?.x ?? livePos.x + Math.sin(liveYaw) * 10;
+      const liveTz = liveAim.aimPoint?.z ?? livePos.z + Math.cos(liveYaw) * 10;
+      const dist = Math.hypot(liveTx - livePos.x, liveTz - livePos.z);
+      const clamped = Math.min(skill.maxRangeMeters, Math.max(1, dist));
+      const dirX = dist > 0.01 ? (liveTx - livePos.x) / dist : Math.sin(liveYaw);
+      const dirZ = dist > 0.01 ? (liveTz - livePos.z) / dist : Math.cos(liveYaw);
+      const targetX = livePos.x + dirX * clamped;
+      const targetZ = livePos.z + dirZ * clamped;
+
+      dispatchViewport({
+        type: 'event/emitted',
+        event: {
+          type: 'evt:player:skill_launch',
+          payload: {
+            sessionId: 'playground-0',
+            skillId: skill.id,
+            originX: livePos.x,
+            originY: livePos.y,
+            originZ: livePos.z,
+            targetX,
+            targetY: 0.05,
+            targetZ,
+            aimYaw: liveYaw,
+            speedMetersPerSec: skill.projectileSpeedMetersPerSec,
+          },
+        },
+      });
+
+      const travelMs = (clamped / skill.projectileSpeedMetersPerSec) * 1000;
+      skillImpactTimerRef.current = window.setTimeout(() => {
+        skillImpactTimerRef.current = null;
+        dispatchViewport({
+          type: 'event/emitted',
+          event: {
+            type: 'evt:player:skill_impact',
+            payload: {
+              sessionId: 'playground-0',
+              skillId: skill.id,
+              effectId: skill.impactVfxEffectId,
+              hitX: targetX,
+              hitY: 0.05,
+              hitZ: targetZ,
+              radiusMeters: skill.impactRadiusMeters,
+              colorPrimary: skill.colorPrimary,
+              colorSecondary: skill.colorSecondary,
+            },
+          },
+        });
+        const updated = dummiesRef.current.map((d) => {
+          if (!d.alive) return d;
+          const dDist = Math.hypot(d.x - targetX, d.z - targetZ);
+          if (dDist > skill.impactRadiusMeters + 0.52) return d;
+          const nextHp = Math.max(0, d.hp - skill.damage);
+          return { ...d, hp: nextHp, alive: nextHp > 0 };
+        });
+        dummiesRef.current = updated;
+        setDummies(updated);
+      }, travelMs);
+    }, skill.launchOffsetSeconds * 1000);
+  }, [buildMode.isBuildMode, buildType, dispatchViewport, engineRef, state.activeTool]);
+
+  useEffect(() => {
+    if (state.activeTool !== 'playground' || buildType !== 'mage' || typeof window === 'undefined') {
+      return;
+    }
+    const onKeyDown = (event: KeyboardEvent): void => {
+      if (event.repeat || event.metaKey || event.ctrlKey || event.altKey) {
+        return;
+      }
+      if (event.key === 'q' || event.key === 'Q') {
+        event.preventDefault();
+        castSpecialSkill();
+      }
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [buildType, castSpecialSkill, state.activeTool]);
+
   return {
     tools: STUDIO_TOOLS,
     activeTool: state.activeTool,
@@ -721,6 +899,9 @@ export function useDevStudio(initialTool: StudioToolId = 'playground') {
     weaponId,
     setWeaponId,
     weaponStyle,
+    specialSkillId: buildType === 'mage' ? SKILL_CATALOG.skill_inferno_ascension.id : null,
+    skillCooldownRemaining,
+    castSpecialSkill,
     localHp,
     localMaxHp: PLAYER_MAX_HP,
     resetDummies,

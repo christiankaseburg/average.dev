@@ -1,10 +1,22 @@
-import { memo, useState, useSyncExternalStore } from 'react';
+import { memo, useEffect, useState, useSyncExternalStore } from 'react';
 import { Box, Stack, Text } from '@chakra-ui/react';
-import type { CharacterBuildType } from '@average.dev/palisade-shared';
-import { BuildChoiceCards } from '../../../../components/combat/BuildChoiceCards';
+import {
+  DEFAULT_FALLBACK_REGULAR_BUILD,
+  getSkillDefinition,
+  toPlayerBuildPayload,
+  type PlayerBuild,
+  type PlayerBoxSnapshot,
+  type PlayerBuildPayload,
+} from '@average.dev/palisade-shared';
+import { useNavigate } from 'react-router-dom';
+import { BuildSelectorCards } from '../../../../components/builds/BuildSelectorCards';
+import { JoinBuildSelectModal } from '../../../../components/builds/JoinBuildSelectModal';
 import { CombatWeaponBar } from '../../../../components/combat/CombatWeaponBar';
 import { EliminatedOverlay } from '../../../../components/combat/EliminatedOverlay';
 import { PlayerHealthHud } from '../../../../components/combat/PlayerHealthHud';
+import { DuelBoutBanner } from '../../../../components/duel/DuelBoutBanner';
+import { DuelScoreboardModal } from '../../../../components/duel/DuelScoreboardModal';
+import { DuelStatusHud } from '../../../../components/duel/DuelStatusHud';
 import { InteractionPromptHud } from '../../../../components/interactions/InteractionPromptHud';
 import { GamePauseMenu } from '../../../../components/scene/GamePauseMenu';
 import { MobileLandscapeGate } from '../../../../components/scene/MobileLandscapeGate';
@@ -15,8 +27,16 @@ import { MatchOutcomeOverlay } from '../../../../components/survivor/MatchOutcom
 import { WaveStatusHud } from '../../../../components/survivor/WaveStatusHud';
 import { Button, Panel } from '../../../../components/ui';
 import { ViewportProvider } from '../../../../context/ViewportContext';
+import { useGameSession } from '../../../../context/GameSessionContext';
 import { useIsTouchDevice } from '../../../../hooks/useIsTouchDevice';
 import type { RoomBridge } from '../../../../network/RoomBridge';
+import { getDefaultBuild, useAccountBuilds } from '../../../../preferences/buildsStore';
+import {
+  updateUserSettings,
+  useUserSettings,
+  type ScoreboardInputMode,
+} from '../../../../preferences/userSettingsStore';
+import { isEditableTarget } from '../../../../utils/dom';
 import { GameRoomView } from './GameRoomView';
 import { RoomLobbyScreen } from './RoomLobbyScreen';
 import { useGameRoom } from './useGameRoom';
@@ -56,11 +76,96 @@ const RoomWaveStatusHud = memo(function RoomWaveStatusHud({
   );
 });
 
+const RoomDuelStatusHud = memo(function RoomDuelStatusHud({
+  bridge,
+  players,
+  isSpectating,
+  scoreboardInputMode,
+  onOpenScoreboard,
+}: {
+  bridge: RoomBridge;
+  players: readonly PlayerBoxSnapshot[];
+  isSpectating: boolean;
+  scoreboardInputMode: ScoreboardInputMode;
+  onOpenScoreboard: () => void;
+}) {
+  const duel = useSyncExternalStore(
+    bridge.subscribeDuel,
+    bridge.getDuelSnapshot,
+    bridge.getDuelSnapshot
+  );
+  return (
+    <DuelStatusHud
+      duel={duel}
+      isSpectating={isSpectating}
+      players={players}
+      scoreboardInputMode={scoreboardInputMode}
+      onOpenScoreboard={onOpenScoreboard}
+    />
+  );
+});
+
+const RoomDuelOverlays = memo(function RoomDuelOverlays({
+  bridge,
+  players,
+  localSessionId,
+  isScoreboardOpen,
+  scoreboardInputMode,
+  onChangeScoreboardInputMode,
+  onCloseScoreboard,
+}: {
+  bridge: RoomBridge;
+  players: readonly PlayerBoxSnapshot[];
+  localSessionId: string;
+  isScoreboardOpen: boolean;
+  scoreboardInputMode: ScoreboardInputMode;
+  onChangeScoreboardInputMode: (mode: ScoreboardInputMode) => void;
+  onCloseScoreboard: () => void;
+}) {
+  const duel = useSyncExternalStore(
+    bridge.subscribeDuel,
+    bridge.getDuelSnapshot,
+    bridge.getDuelSnapshot
+  );
+  return (
+    <>
+      <DuelBoutBanner duel={duel} players={players} />
+      <DuelScoreboardModal
+        duel={duel}
+        inputMode={scoreboardInputMode}
+        isOpen={isScoreboardOpen}
+        localSessionId={localSessionId}
+        players={players}
+        onChangeInputMode={onChangeScoreboardInputMode}
+        onClose={onCloseScoreboard}
+      />
+    </>
+  );
+});
+
 export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
-  const room = useGameRoom(roomId);
+  const navigate = useNavigate();
+  const { activeRoom, playerName, setPlayerName } = useGameSession();
+  const account = useAccountBuilds();
+  const [hasPreconnectedRoom] = useState(
+    () => Boolean(activeRoom && activeRoom.roomId === roomId)
+  );
+  const [confirmedJoinBuild, setConfirmedJoinBuild] = useState<PlayerBuildPayload | null>(
+    null
+  );
+  const waitForJoinBuild = !hasPreconnectedRoom && !confirmedJoinBuild;
+
+  const room = useGameRoom(roomId, {
+    joinBuild: confirmedJoinBuild ?? undefined,
+    waitForJoinBuild,
+  });
   const { uiSnapshot } = room.viewport;
   const perfDebug = usePerformanceDebug(room.viewport.engine, true);
-  const [lateJoinBuild, setLateJoinBuild] = useState<CharacterBuildType>('regular');
+  const [lateJoinBuild, setLateJoinBuild] = useState<PlayerBuild>(() =>
+    getDefaultBuild()
+  );
+  const [isScoreboardOpen, setIsScoreboardOpen] = useState(false);
+  const { scoreboardInputMode } = useUserSettings();
   const isTouchLayout = useIsTouchDevice();
   const ping = useSyncExternalStore(
     room.bridge.subscribePing,
@@ -68,9 +173,86 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
     room.bridge.getPingSnapshot
   );
 
+  useEffect(() => {
+    if (
+      room.state.gameMode !== 'duel' ||
+      room.state.phase !== 'playing' ||
+      typeof window === 'undefined'
+    ) {
+      setIsScoreboardOpen(false);
+      return;
+    }
+
+    const handleKeyDown = (event: KeyboardEvent): void => {
+      if (isEditableTarget(event.target) || room.isPauseOpen || room.state.isChatOpen) {
+        return;
+      }
+      if (event.key === 'Escape' && isScoreboardOpen) {
+        event.preventDefault();
+        event.stopPropagation();
+        setIsScoreboardOpen(false);
+        return;
+      }
+      if (event.key !== 'Tab') {
+        return;
+      }
+      event.preventDefault();
+      if (scoreboardInputMode === 'hold') {
+        setIsScoreboardOpen(true);
+      } else if (!event.repeat) {
+        setIsScoreboardOpen((prev) => !prev);
+      }
+    };
+
+    const handleKeyUp = (event: KeyboardEvent): void => {
+      if (scoreboardInputMode === 'hold' && event.key === 'Tab') {
+        setIsScoreboardOpen(false);
+      }
+    };
+
+    const handleBlur = (): void => {
+      if (scoreboardInputMode === 'hold') {
+        setIsScoreboardOpen(false);
+      }
+    };
+
+    window.addEventListener('keydown', handleKeyDown, { capture: true });
+    window.addEventListener('keyup', handleKeyUp);
+    window.addEventListener('blur', handleBlur);
+    return () => {
+      window.removeEventListener('keydown', handleKeyDown, { capture: true });
+      window.removeEventListener('keyup', handleKeyUp);
+      window.removeEventListener('blur', handleBlur);
+    };
+  }, [
+    isScoreboardOpen,
+    room.isPauseOpen,
+    room.state.gameMode,
+    room.state.isChatOpen,
+    room.state.phase,
+    scoreboardInputMode,
+  ]);
+
+  if (waitForJoinBuild) {
+    return (
+      <JoinBuildSelectModal
+        builds={account.builds}
+        defaultBuildId={account.defaultBuildId}
+        initialPlayerName={playerName}
+        roomId={roomId}
+        onCancel={() => navigate('/game')}
+        onConfirm={(nextName, buildPayload) => {
+          setPlayerName(nextName);
+          setConfirmedJoinBuild(buildPayload);
+        }}
+      />
+    );
+  }
+
   if (room.state.status === 'connected' && room.state.phase === 'lobby') {
     return (
       <RoomLobbyScreen
+        defaultBuildId={account.defaultBuildId}
         gameMode={room.state.gameMode}
         gameName={room.state.gameName}
         hostSessionId={room.state.hostSessionId}
@@ -79,6 +261,7 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         maxPlayers={room.activeMap.maxPlayers}
         players={room.state.lobbyPlayers}
         roomId={room.roomId}
+        savedBuilds={account.builds}
         onDisbandLobby={room.handleDisbandLobby}
         onKickPlayer={room.handleKickPlayer}
         onLeaveLobby={() => void room.handleLeaveGame()}
@@ -100,21 +283,26 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
 
   const lateJoinModal = room.needsBuildChoice ? (
     <Box
-      alignItems="center"
+      alignItems="flex-start"
       aria-label="Choose your build to enter the match"
+      aria-modal="true"
       backdropFilter="blur(6px)"
       bg="rgba(10, 11, 14, 0.72)"
       display="flex"
       inset={0}
       justifyContent="center"
       overflowY="auto"
-      pb="max(1rem, env(safe-area-inset-bottom, 0px))"
+      overscrollBehavior="contain"
+      pb="max(1.5rem, env(safe-area-inset-bottom, 0px))"
       pl="max(1rem, env(safe-area-inset-left, 0px))"
       position="fixed"
       pr="max(1rem, env(safe-area-inset-right, 0px))"
-      pt="max(1rem, env(safe-area-inset-top, 0px))"
+      pt="max(2.25rem, env(safe-area-inset-top, 0px))"
       role="dialog"
       zIndex={45}
+      onPointerDown={(event) => event.stopPropagation()}
+      onPointerUp={(event) => event.stopPropagation()}
+      onWheel={(event) => event.stopPropagation()}
     >
       <Panel
         cornerStyle="meander"
@@ -128,17 +316,28 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
       >
         <Stack gap={5}>
           <Text color="var(--palisade-text-muted)" fontSize="sm" textAlign="center">
-            This match is already underway. Pick your class before spawning in.
+            This match is already underway. Pick your build before spawning in.
           </Text>
-          <BuildChoiceCards
-            selectedBuild={lateJoinBuild}
+          <BuildSelectorCards
+            builds={account.builds}
+            defaultBuildId={account.defaultBuildId}
+            selectedBuildId={lateJoinBuild.id}
             onSelectBuild={setLateJoinBuild}
           />
           <Button
             size="lg"
             variant="gold"
             w="full"
-            onClick={() => room.handleLobbyReady(lateJoinBuild, true)}
+            onClick={() => {
+              const chosen =
+                account.builds.find((b) => b.id === lateJoinBuild.id) ??
+                DEFAULT_FALLBACK_REGULAR_BUILD;
+              room.handleLobbyReady(
+                chosen.classType,
+                true,
+                toPlayerBuildPayload(chosen)
+              );
+            }}
           >
             Spawn Into Match
           </Button>
@@ -183,8 +382,11 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
             <MobileLandscapeGate active={isPlayingHudReady} />
             {isPlayingHudReady &&
               localAlive &&
+              !room.isLocalSpectating &&
+              !room.isControlsLocked &&
               !room.needsBuildChoice &&
               !room.isPauseOpen &&
+              !isScoreboardOpen &&
               !room.waveEnded && (
                 <MobileTouchOverlay
                   allowBuilding={room.modeCapabilities.allowBuilding}
@@ -192,6 +394,14 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
                   interactLabel={room.interaction.candidate?.verb ?? 'Use'}
                   isBuildMode={room.buildMode.isBuildMode}
                   isChatOpen={room.state.isChatOpen}
+                  skillCooldownRemaining={room.skillCooldownRemaining}
+                  specialSkillLabel={
+                    room.localPlayer?.specialSkillId
+                      ? (getSkillDefinition(room.localPlayer.specialSkillId)?.shortLabel ??
+                        null)
+                      : null
+                  }
+                  onCastSkill={room.handleCastSkill}
                   onInteract={room.interaction.triggerInteract}
                   onJump={room.handleJump}
                   onMoveVectorChange={room.handleTouchMoveChange}
@@ -228,6 +438,19 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
               onResetRound={room.handleResetRound}
               onRespawn={room.handleRespawn}
             />
+            {room.state.gameMode === 'duel' && room.state.phase === 'playing' && (
+              <RoomDuelOverlays
+                bridge={room.bridge}
+                isScoreboardOpen={isScoreboardOpen}
+                localSessionId={room.localSessionId}
+                players={room.state.lobbyPlayers}
+                scoreboardInputMode={scoreboardInputMode}
+                onChangeScoreboardInputMode={(mode) =>
+                  updateUserSettings({ scoreboardInputMode: mode })
+                }
+                onCloseScoreboard={() => setIsScoreboardOpen(false)}
+              />
+            )}
             {room.modeCapabilities.hasWaves && room.modeCapabilities.hasCenterBase && (
               <MatchOutcomeOverlay
                 baseHp={room.state.baseHp}
@@ -255,6 +478,14 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
               isLeader={room.isLeader}
               onStartWaveEarly={room.handleEarlyStartWave}
             />
+          ) : room.state.gameMode === 'duel' && room.state.phase === 'playing' ? (
+            <RoomDuelStatusHud
+              bridge={room.bridge}
+              isSpectating={room.isLocalSpectating}
+              players={room.state.lobbyPlayers}
+              scoreboardInputMode={scoreboardInputMode}
+              onOpenScoreboard={() => setIsScoreboardOpen(true)}
+            />
           ) : undefined
         }
         viewport={
@@ -266,14 +497,21 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         weaponBarSlot={
           <CombatWeaponBar
             activeWeaponId={room.localWeaponId}
+            allowedWeaponIds={room.localPlayer?.loadoutWeaponIds}
             buildType={room.localBuildType}
             disabled={
               room.buildMode.isBuildMode ||
               !localAlive ||
+              room.isLocalSpectating ||
+              room.isControlsLocked ||
               room.needsBuildChoice ||
-              room.isPauseOpen
+              room.isPauseOpen ||
+              isScoreboardOpen
             }
             isTouchLayout={isTouchLayout}
+            skillCooldownRemaining={room.skillCooldownRemaining}
+            specialSkillId={room.localPlayer?.specialSkillId ?? null}
+            onCastSkill={room.handleCastSkill}
             onSelectWeapon={room.handleSelectWeapon}
           />
         }

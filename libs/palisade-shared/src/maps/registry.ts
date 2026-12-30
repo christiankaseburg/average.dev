@@ -1,20 +1,33 @@
+import duelArenaShatteredSanctumJson from './data/duel_arena_shattered_sanctum.map.json';
+import duelArenaSkyRuinsJson from './data/duel_arena_sky_ruins.map.json';
 import greekWildernessJson from './data/greek_wilderness.map.json';
 import uvPlaygroundJson from './data/uv_playground.map.json';
 import { DEFAULT_GAME_MAP_ID, PLAYGROUND_DEFAULT_MAP_ID } from './limits';
 import { getMapObjectDefinition } from './objectCatalog';
+import type { GameModeId } from '../world';
 import type { MapDefinition, MapSummary, ResourceNodeSnapshot } from './types';
 
 const UV_PLAYGROUND_MAP = uvPlaygroundJson as unknown as MapDefinition;
 const GREEK_WILDERNESS_MAP = greekWildernessJson as unknown as MapDefinition;
+const DUEL_ARENA_SKY_RUINS_MAP = duelArenaSkyRuinsJson as unknown as MapDefinition;
+const DUEL_ARENA_SHATTERED_SANCTUM_MAP =
+  duelArenaShatteredSanctumJson as unknown as MapDefinition;
 
 export const MAP_CATALOG: readonly MapDefinition[] = [
   GREEK_WILDERNESS_MAP,
+  DUEL_ARENA_SKY_RUINS_MAP,
+  DUEL_ARENA_SHATTERED_SANCTUM_MAP,
   UV_PLAYGROUND_MAP,
 ];
 
-export const PLAYABLE_GAME_MAPS: readonly MapDefinition[] = MAP_CATALOG.filter((map) =>
-  map.supportedModes.includes('survivor')
+export const PLAYABLE_GAME_MAPS: readonly MapDefinition[] = MAP_CATALOG.filter(
+  (map) =>
+    map.supportedModes.includes('survivor') || map.supportedModes.includes('duel')
 );
+
+export function getMapsForGameMode(modeId: GameModeId): readonly MapDefinition[] {
+  return MAP_CATALOG.filter((map) => map.supportedModes.includes(modeId));
+}
 
 export const MAP_REGISTRY: Readonly<Record<string, MapDefinition>> = Object.fromEntries(
   MAP_CATALOG.map((map) => [map.id, map])
@@ -45,6 +58,12 @@ export function isKnownMapId(id: unknown): id is string {
  */
 export function getRequiredMapAssetKeys(map: MapDefinition): string[] {
   const keys = new Set<string>();
+  if (map.ground.islandAssetKey) {
+    keys.add(map.ground.islandAssetKey);
+  }
+  if (map.ground.floatingRocks?.assetKey) {
+    keys.add(map.ground.floatingRocks.assetKey);
+  }
   for (const prop of map.props) {
     const def = getMapObjectDefinition(prop.objectId);
     if (def) {

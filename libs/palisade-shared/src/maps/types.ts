@@ -4,9 +4,17 @@ import type { GameModeId } from '../world';
 export type { GameModeId };
 export { isGameModeId } from '../world';
 
-export type MapThemeId = 'studio_uv' | 'greek_wilderness';
+export type MapThemeId = 'studio_uv' | 'greek_wilderness' | 'ancient_duel_ruins';
 
-export type MapGroundKind = 'uv_grid' | 'painted_terrain';
+export type MapGroundKind = 'uv_grid' | 'painted_terrain' | 'floating_island';
+
+export type MapSkyBackdropId = 'mediterranean_cloud_void';
+
+export interface MapVoidFallSpec {
+  readonly deckRadiusMeters: number;
+  readonly killY: number;
+  readonly outerAirRadiusMeters?: number;
+}
 
 export type ResourceType = 'wood' | 'stone';
 
@@ -24,6 +32,95 @@ export interface TerrainBrushPaletteEntry {
   readonly detailColorHex: string;
 }
 
+export interface MapPostProcessingSpec {
+  readonly bloomStrength?: number;
+  readonly bloomThreshold?: number;
+  readonly bloomRadius?: number;
+}
+
+export interface MapAmbientMotesSpec {
+  readonly color: string;
+  readonly count: number;
+  readonly radius: number;
+  readonly minY: number;
+  readonly maxY: number;
+  readonly riseSpeed: number;
+}
+
+export interface MapAtmosphereSpec {
+  readonly shadowFrustumHalfExtent?: number;
+  readonly distanceShadowTint?: string;
+  readonly distanceShadowStrength?: number;
+  readonly cloudShadowStrength?: number;
+  readonly ambientMotes?: MapAmbientMotesSpec;
+}
+
+export interface MapSurfaceFootstepsSpec {
+  readonly dustColor: string;
+  readonly opacity?: number;
+}
+
+export interface MapDeckTextureSpec {
+  readonly style: 'ancient_stone_tiles';
+  readonly radiusMeters: number;
+  readonly primaryStoneHex?: string;
+  readonly secondaryStoneHex?: string;
+  readonly accentGoldHex?: string;
+  readonly mossTintHex?: string;
+}
+
+export interface MapFloatingRocksSpec {
+  readonly assetKey?: string;
+  readonly count: number;
+  readonly minRadius: number;
+  readonly maxRadius: number;
+  readonly minY: number;
+  readonly maxY: number;
+  readonly rockColorHex?: string;
+  readonly distanceShadowTint?: string;
+  readonly distanceShadowStrength?: number;
+}
+
+export interface MapObjectWindFlutterSpec {
+  readonly materialNameContains: string;
+  readonly amplitude: number;
+  readonly frequency: number;
+  readonly pinTopY: number;
+  readonly spanY: number;
+}
+
+export interface MapObjectEmissivePulseSpec {
+  readonly materialNameContains: string;
+  readonly baseIntensity: number;
+  readonly pulseAmplitude: number;
+  readonly speed: number;
+}
+
+export interface MapObjectCrystalSpinGlowSpec {
+  readonly materialNameContains: string;
+  readonly spinSpeed: number;
+  readonly bobAmplitude: number;
+  readonly bobSpeed: number;
+  readonly hoverOffset?: number;
+  readonly tiltAmplitude?: number;
+  readonly pivotY?: number;
+  readonly coreColorHex: string;
+  readonly facetTintHex: string;
+  readonly rimColorHex: string;
+  readonly glowIntensity: number;
+  readonly haloRadius?: number;
+  readonly haloColorHex?: string;
+  readonly cradleGlowY?: number;
+  readonly cradleGlowRadius?: number;
+  readonly groundGlowRadius?: number;
+}
+
+export interface MapObjectShaderEffectsSpec {
+  readonly windFlutter?: MapObjectWindFlutterSpec;
+  readonly emissivePulse?: MapObjectEmissivePulseSpec;
+  readonly crystalSpinGlow?: MapObjectCrystalSpinGlowSpec;
+}
+
 export interface MapEnvironmentSpec {
   readonly backgroundColor: string;
   readonly fogColor: string;
@@ -36,6 +133,9 @@ export interface MapEnvironmentSpec {
   readonly sunPosition: readonly [number, number, number];
   readonly rimColor: string;
   readonly rimIntensity: number;
+  readonly postProcessing?: MapPostProcessingSpec;
+  readonly atmosphere?: MapAtmosphereSpec;
+  readonly surfaceFootsteps?: MapSurfaceFootstepsSpec;
 }
 
 export interface MapGroundSpec {
@@ -45,6 +145,10 @@ export interface MapGroundSpec {
   readonly palette?: Readonly<Record<string, TerrainBrushPaletteEntry>>;
   readonly rows?: readonly string[];
   readonly noiseSeed?: number;
+  readonly islandAssetKey?: string;
+  readonly skyBackdrop?: MapSkyBackdropId;
+  readonly deckTexture?: MapDeckTextureSpec;
+  readonly floatingRocks?: MapFloatingRocksSpec;
 }
 
 export type MapObjectColliderSpec =
@@ -72,6 +176,7 @@ export interface MapObjectDefinition {
   readonly castShadow: boolean;
   readonly receiveShadow: boolean;
   readonly instanced: boolean;
+  readonly shaderEffects?: MapObjectShaderEffectsSpec;
 }
 
 export interface MapPropPlacement {
@@ -142,6 +247,7 @@ export interface MapDefinition {
   readonly recommendedMaxNpcs: number;
   readonly environment: MapEnvironmentSpec;
   readonly ground: MapGroundSpec;
+  readonly voidFall?: MapVoidFallSpec;
   readonly playerSpawnCenter: MapPlayerSpawnCenter;
   readonly npcSpawnZones: readonly MapSpawnZone[];
   readonly noBuildZones: readonly MapZoneRect[];

@@ -1,5 +1,5 @@
-import { CustomizeCharacterContainer } from './_components/CustomizeCharacterContainer';
+import { CustomizeBuildContainer } from './_components/CustomizeBuildContainer';
 
-export default function CustomizeCharacterPage() {
-  return <CustomizeCharacterContainer />;
+export default function CustomizeBuildPage() {
+  return <CustomizeBuildContainer />;
 }

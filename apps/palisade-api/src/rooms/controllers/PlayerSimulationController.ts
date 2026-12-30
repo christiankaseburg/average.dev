@@ -38,6 +38,7 @@ export class PlayerSimulationController {
   private readonly latestPlayerInputs = new Map<string, PlayerInputPayload>();
   private readonly pendingPlayerInputs = new Map<string, PlayerInputPayload[]>();
   private readonly playerVerticalVelocities = new Map<string, number>();
+  private readonly knockbackByPlayer = new Map<string, { vx: number; vz: number }>();
   private readonly sharedActorColliders: MutableCircleCollider[] = [];
   private readonly playerColliderIndex = new Map<string, number>();
   private readonly motionScratch: MovablePlayerState & { y: number; verticalVelocity: number } = {
@@ -60,12 +61,40 @@ export class PlayerSimulationController {
     this.latestPlayerInputs.clear();
     this.pendingPlayerInputs.clear();
     this.playerVerticalVelocities.clear();
+    this.knockbackByPlayer.clear();
     this.sharedActorColliders.length = 0;
     this.playerColliderIndex.clear();
   }
 
+  clearPlayerPhysics(sessionId: string): void {
+    this.playerVerticalVelocities.delete(sessionId);
+    this.knockbackByPlayer.delete(sessionId);
+    const queue = this.pendingPlayerInputs.get(sessionId);
+    if (queue) {
+      queue.length = 0;
+    }
+    const latest = this.latestPlayerInputs.get(sessionId);
+    if (latest) {
+      this.latestPlayerInputs.set(sessionId, { ...EMPTY_PLAYER_INPUT });
+    }
+  }
+
   clearVerticalVelocities(): void {
     this.playerVerticalVelocities.clear();
+    this.knockbackByPlayer.clear();
+  }
+
+  applyKnockback(sessionId: string, vx: number, vz: number): void {
+    const existing = this.knockbackByPlayer.get(sessionId);
+    if (existing) {
+      existing.vx = Math.max(-18, Math.min(18, existing.vx + vx));
+      existing.vz = Math.max(-18, Math.min(18, existing.vz + vz));
+    } else {
+      this.knockbackByPlayer.set(sessionId, {
+        vx: Math.max(-18, Math.min(18, vx)),
+        vz: Math.max(-18, Math.min(18, vz)),
+      });
+    }
   }
 
   initPlayer(sessionId: string): void {
@@ -77,6 +106,7 @@ export class PlayerSimulationController {
     this.latestPlayerInputs.delete(sessionId);
     this.pendingPlayerInputs.delete(sessionId);
     this.playerVerticalVelocities.delete(sessionId);
+    this.knockbackByPlayer.delete(sessionId);
   }
 
   enqueuePlayerInput(sessionId: string, payload: unknown): void {
@@ -85,7 +115,13 @@ export class PlayerSimulationController {
     }
     const sanitized = sanitizePlayerInput(payload);
     if (sanitized.aimYaw !== undefined) {
-      this.combat.recordLatestAim(sessionId, sanitized.aimYaw, sanitized.aimPitch);
+      this.combat.recordLatestAim(
+        sessionId,
+        sanitized.aimYaw,
+        sanitized.aimPitch,
+        sanitized.aimTargetX,
+        sanitized.aimTargetZ
+      );
     }
     let queue = this.pendingPlayerInputs.get(sessionId);
     if (!queue) {
@@ -167,7 +203,7 @@ export class PlayerSimulationController {
     const state = this.ctx.state;
 
     state.players.forEach((p, id) => {
-      if (!p.alive) {
+      if (!p.alive || p.spectating) {
         return;
       }
       this.playerColliderIndex.set(id, this.sharedActorColliders.length);
@@ -206,18 +242,37 @@ export class PlayerSimulationController {
     staticCircleGrid: SpatialCircleGrid
   ): void {
     const queue = this.pendingPlayerInputs.get(sessionId);
-    if (!player.alive) {
+    if (!player.alive || player.spectating) {
       player.vx = 0;
       player.vz = 0;
       player.y = PLAYER_BOX_CONFIG.yOffset;
       this.playerVerticalVelocities.delete(sessionId);
-      if (queue) {
-        queue.length = 0;
-      }
+      this.knockbackByPlayer.delete(sessionId);
+      this.drainFrozenInputs(player, sessionId, queue);
       return;
     }
 
-    const lockYaw = this.combat.resolveAttackFacingLock(sessionId, nowMs);
+    const skillMove = this.combat.getSkillMovementConstraint(sessionId, nowMs);
+    const skillAimYaw = this.combat.resolveSkillAimLock(sessionId, nowMs);
+    const modeBlocked =
+      this.ctx.getModeHandler().canPlayerMove?.(this.ctx.getModeContext(), sessionId) ===
+      false;
+    if (skillMove.mode === 'locked' || modeBlocked) {
+      player.vx = 0;
+      player.vz = 0;
+      player.action = 'idle';
+      if (skillAimYaw !== undefined) {
+        player.rotationY = skillAimYaw;
+      }
+      this.knockbackByPlayer.delete(sessionId);
+      this.drainFrozenInputs(player, sessionId, queue, modeBlocked);
+      return;
+    }
+
+    const lockYaw = skillAimYaw ?? this.combat.resolveAttackFacingLock(sessionId, nowMs);
+    const activeMap = this.ctx.getActiveMap();
+    const voidFall = activeMap.voidFall;
+    const kb = this.knockbackByPlayer.get(sessionId);
     const motion = this.motionScratch;
     motion.x = player.x;
     motion.y = player.y;
@@ -230,11 +285,9 @@ export class PlayerSimulationController {
 
     if (!queue || queue.length === 0) {
       const latest = this.latestPlayerInputs.get(sessionId) ?? EMPTY_PLAYER_INPUT;
-      const moveSpeedMultiplier = this.combat.stepMoveSpeedMultiplier(
-        sessionId,
-        player.weaponStyle,
-        dtSeconds
-      );
+      const moveSpeedMultiplier =
+        this.combat.stepMoveSpeedMultiplier(sessionId, player.weaponStyle, dtSeconds) *
+        skillMove.speedMultiplier;
       stepPlayerMovement(motion, latest, dtSeconds, {
         moveSpeedMultiplier,
         mapSize,
@@ -245,6 +298,8 @@ export class PlayerSimulationController {
         staticCircleGrid,
         actorColliders: this.sharedActorColliders,
         excludeActorId: sessionId,
+        voidFall,
+        knockbackVelocity: kb,
       });
       player.x = motion.x;
       player.y = motion.y;
@@ -260,11 +315,9 @@ export class PlayerSimulationController {
     } else {
       const subDt = dtSeconds / queue.length;
       for (const input of queue) {
-        const moveSpeedMultiplier = this.combat.stepMoveSpeedMultiplier(
-          sessionId,
-          player.weaponStyle,
-          subDt
-        );
+        const moveSpeedMultiplier =
+          this.combat.stepMoveSpeedMultiplier(sessionId, player.weaponStyle, subDt) *
+          skillMove.speedMultiplier;
         stepPlayerMovement(motion, input, subDt, {
           moveSpeedMultiplier,
           mapSize,
@@ -275,6 +328,8 @@ export class PlayerSimulationController {
           staticCircleGrid,
           actorColliders: this.sharedActorColliders,
           excludeActorId: sessionId,
+          voidFall,
+          knockbackVelocity: kb,
         });
         if (lockYaw !== undefined) {
           motion.rotationY = lockYaw;
@@ -295,11 +350,49 @@ export class PlayerSimulationController {
       queue.length = 0;
     }
 
+    if (kb) {
+      const decay = Math.exp(-7.5 * dtSeconds);
+      kb.vx *= decay;
+      kb.vz *= decay;
+      if (Math.hypot(kb.vx, kb.vz) < 0.12) {
+        this.knockbackByPlayer.delete(sessionId);
+      }
+    }
+
+    if (voidFall && player.alive && player.y <= voidFall.killY) {
+      this.knockbackByPlayer.delete(sessionId);
+      this.playerVerticalVelocities.delete(sessionId);
+      this.combat.eliminatePlayerFromVoid(sessionId);
+      return;
+    }
+
     const idx = this.playerColliderIndex.get(sessionId);
     if (idx !== undefined) {
       const collider = this.sharedActorColliders[idx];
       collider.x = player.x;
       collider.z = player.z;
+    }
+  }
+
+  private drainFrozenInputs(
+    player: PlayerSchema,
+    sessionId: string,
+    queue: PlayerInputPayload[] | undefined,
+    resetLatest = false
+  ): void {
+    if (queue && queue.length > 0) {
+      for (const input of queue) {
+        if (typeof input.seq === 'number' && input.seq > player.lastInputSeq) {
+          player.lastInputSeq = input.seq;
+        }
+        if (!resetLatest) {
+          this.latestPlayerInputs.set(sessionId, { ...input, jump: false });
+        }
+      }
+      queue.length = 0;
+    }
+    if (resetLatest) {
+      this.latestPlayerInputs.set(sessionId, { ...EMPTY_PLAYER_INPUT });
     }
   }
 }

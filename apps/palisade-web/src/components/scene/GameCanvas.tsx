@@ -94,6 +94,7 @@ export function GameCanvas({
       graphicsQuality: settingsRef.current.graphicsQuality,
       resolutionScale: settingsRef.current.resolutionScale,
       shadowsEnabled: settingsRef.current.shadowsEnabled,
+      bloomEnabled: settingsRef.current.bloomEnabled,
       fpsLimit: settingsRef.current.fpsLimit,
     });
     activeController.attachEngine(engine);
@@ -111,12 +112,14 @@ export function GameCanvas({
       graphicsQuality: userSettings.graphicsQuality,
       resolutionScale: userSettings.resolutionScale,
       shadowsEnabled: userSettings.shadowsEnabled,
+      bloomEnabled: userSettings.bloomEnabled,
       fpsLimit: userSettings.fpsLimit,
     });
   }, [
     userSettings.graphicsQuality,
     userSettings.resolutionScale,
     userSettings.shadowsEnabled,
+    userSettings.bloomEnabled,
     userSettings.fpsLimit,
   ]);
 
