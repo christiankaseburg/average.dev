@@ -18,6 +18,14 @@ export interface NpcAnimationMap {
   readonly death?: string;
 }
 
+export interface NpcAttackEffectSpec {
+  readonly shaderEffectId: string;
+  readonly radiusMeters: number;
+  readonly durationSeconds: number;
+  readonly colorPrimary: string;
+  readonly colorSecondary: string;
+}
+
 export interface NpcSpecialAttackSpec {
   readonly id: string;
   readonly label: string;
@@ -32,6 +40,36 @@ export interface NpcSpecialAttackSpec {
   readonly structureDamageMultiplier: number;
   readonly colorPrimary: string;
   readonly colorSecondary: string;
+}
+
+export interface NpcSupportAuraSpec {
+  readonly radiusMeters: number;
+  readonly healAmount: number;
+  readonly speedMultiplier: number;
+  readonly durationSeconds: number;
+  readonly cooldownSeconds: number;
+  readonly effectId: string;
+}
+
+export interface NpcAreaDenialHazardSpec {
+  readonly projectileId: string;
+  readonly effectId: string;
+  readonly radiusMeters: number;
+  readonly durationSeconds: number;
+  readonly damagePerSecond: number;
+  readonly slowMultiplier: number;
+  readonly cooldownSeconds: number;
+}
+
+export interface NpcCombatTraits {
+  readonly frontalLightMeleeBlockRatio?: number;
+  readonly frontalProjectileBlockRatio?: number;
+  readonly frontalBlockArcCos?: number;
+  readonly ignoreHitStunAndKnockback?: boolean;
+  readonly rangedPreferredRangeMeters?: number;
+  readonly supportAura?: NpcSupportAuraSpec;
+  readonly areaDenialHazard?: NpcAreaDenialHazardSpec;
+  readonly sweepArcCos?: number;
 }
 
 /**
@@ -56,7 +94,10 @@ export interface NpcArchetypeDefinition {
   readonly structureDamageMultiplier: number;
   readonly attackCooldownSeconds: number;
   readonly attackReleaseOffsetSeconds: number;
+  readonly goldBounty?: number;
   readonly projectileId?: string;
+  readonly combatTraits?: NpcCombatTraits;
+  readonly attackEffect?: NpcAttackEffectSpec;
   readonly specialAttack?: NpcSpecialAttackSpec;
   readonly animations: NpcAnimationMap;
 }
@@ -73,5 +114,8 @@ export interface WaveDefinition {
   readonly title: string;
   readonly prepSeconds: number;
   readonly groups: readonly WaveSpawnGroup[];
+  readonly hpMultiplier?: number;
+  readonly damageMultiplier?: number;
+  readonly bountyMultiplier?: number;
   readonly bossAnnouncement?: string;
 }

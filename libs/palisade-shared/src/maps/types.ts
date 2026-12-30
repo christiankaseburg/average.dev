@@ -233,6 +233,26 @@ export interface MapPlayerSpawnCenter {
   readonly safeRadius: number;
 }
 
+export interface MapSectorDefinition {
+  readonly sectorIndex: 0 | 1 | 2 | 3;
+  readonly label: string;
+  readonly defaultColorHex: string;
+  readonly playableBounds: MapZoneRect;
+  readonly buildBounds: MapZoneRect;
+  readonly playerSpawn: { readonly x: number; readonly z: number };
+  readonly objectivePos: {
+    readonly x: number;
+    readonly z: number;
+    readonly rotationY: number;
+  };
+  readonly spawnGatewayPos: {
+    readonly x: number;
+    readonly z: number;
+    readonly rotationY: number;
+  };
+  readonly monsterSpawnPos: { readonly x: number; readonly z: number };
+}
+
 export interface MapDefinition {
   readonly version: 1;
   readonly id: string;
@@ -251,6 +271,7 @@ export interface MapDefinition {
   readonly playerSpawnCenter: MapPlayerSpawnCenter;
   readonly npcSpawnZones: readonly MapSpawnZone[];
   readonly noBuildZones: readonly MapZoneRect[];
+  readonly sectors?: readonly MapSectorDefinition[];
   readonly props: readonly MapPropPlacement[];
   readonly resources: readonly MapResourceSpawn[];
 }

@@ -9,6 +9,8 @@ import {
   type PlayerBuildPayload,
 } from '@average.dev/palisade-shared';
 import { useNavigate } from 'react-router-dom';
+import { BuildInterfaceDrawer } from '../../../../components/builder/BuildInterfaceDrawer';
+import { StructureUpgradePanel } from '../../../../components/builder/StructureUpgradePanel';
 import { BuildSelectorCards } from '../../../../components/builds/BuildSelectorCards';
 import { JoinBuildSelectModal } from '../../../../components/builds/JoinBuildSelectModal';
 import { CombatWeaponBar } from '../../../../components/combat/CombatWeaponBar';
@@ -25,6 +27,8 @@ import { GameCanvas } from '../../../../components/scene/GameCanvas';
 import { usePerformanceDebug } from '../../../../components/scene/usePerformanceDebug';
 import { MatchOutcomeOverlay } from '../../../../components/survivor/MatchOutcomeOverlay';
 import { WaveStatusHud } from '../../../../components/survivor/WaveStatusHud';
+import { TowerDefenseScoreboardModal } from '../../../../components/tower-defense/TowerDefenseScoreboardModal';
+import { TowerDefenseStatusHud } from '../../../../components/tower-defense/TowerDefenseStatusHud';
 import { Button, Panel } from '../../../../components/ui';
 import { ViewportProvider } from '../../../../context/ViewportContext';
 import { useGameSession } from '../../../../context/GameSessionContext';
@@ -175,7 +179,7 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
 
   useEffect(() => {
     if (
-      room.state.gameMode !== 'duel' ||
+      !room.modeCapabilities.hasScoreboard ||
       room.state.phase !== 'playing' ||
       typeof window === 'undefined'
     ) {
@@ -227,7 +231,7 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
   }, [
     isScoreboardOpen,
     room.isPauseOpen,
-    room.state.gameMode,
+    room.modeCapabilities.hasScoreboard,
     room.state.isChatOpen,
     room.state.phase,
     scoreboardInputMode,
@@ -371,6 +375,7 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
             playerName={room.localPlayerName}
           />
         }
+        hideLegacyBuildPalette={isPlayingHudReady && room.modeCapabilities.allowBuilding}
         isBuildMode={room.buildMode.isBuildMode}
         isChatOpen={room.state.isChatOpen}
         isPauseOpen={room.isPauseOpen}
@@ -412,6 +417,62 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
               candidate={room.interaction.candidate}
               onInteract={room.interaction.triggerInteract}
             />
+            {room.buildMode.marqueeRect && (
+              <Box
+                bg="rgba(242, 190, 84, 0.16)"
+                borderColor="#f2be54"
+                borderWidth="1.5px"
+                h={`${room.buildMode.marqueeRect.height}px`}
+                left={`${room.buildMode.marqueeRect.left}px`}
+                pointerEvents="none"
+                position="fixed"
+                top={`${room.buildMode.marqueeRect.top}px`}
+                w={`${room.buildMode.marqueeRect.width}px`}
+                zIndex={38}
+              />
+            )}
+            {room.modeCapabilities.allowBuilding && room.buildMode.isBuildMode && (
+              <BuildInterfaceDrawer
+                availableGold={room.isTowerDefense ? (room.localTdPlayer?.gold ?? 0) : null}
+                canDeleteSelected={room.buildMode.canDeleteSelectedStructure}
+                catalog={room.buildCatalog}
+                isOpen={room.buildMode.isBuildMode}
+                rotationDeg={room.buildMode.rotationDeg}
+                selectedStructureId={room.buildMode.selectedStructureId}
+                onClose={room.buildMode.exitBuildMode}
+                onDeleteSelected={room.buildMode.deleteSelectedStructure}
+                onDeselect={room.buildMode.deselectBlueprint}
+                onRotate={room.buildMode.rotate}
+                onSelectStructure={room.buildMode.selectStructure}
+              />
+            )}
+            {room.isTowerDefense &&
+              room.buildMode.isBuildMode &&
+              !room.buildMode.selectedStructure &&
+              room.buildMode.selectedPlacedStructures.length > 0 && (
+                <Box
+                  bottom="max(1.25rem, env(safe-area-inset-bottom, 0px))"
+                  left="50%"
+                  pointerEvents="none"
+                  position="fixed"
+                  transform="translateX(-50%)"
+                  zIndex={35}
+                >
+                  <StructureUpgradePanel
+                    availableGold={room.localTdPlayer?.gold ?? 0}
+                    isPrepPhase={
+                      room.tdSnapshot.wavePhase === 'prep' ||
+                      room.tdSnapshot.wavePhase === 'intermission'
+                    }
+                    selectedStructures={room.buildMode.selectedPlacedStructures.filter(
+                      (s) => s.ownerSessionId === room.localSessionId
+                    )}
+                    onClose={room.buildMode.clearPlacedSelection}
+                    onDelete={() => room.buildMode.deleteSelectedStructure()}
+                    onUpgrade={(ids) => room.handleUpgradeStructures([...ids])}
+                  />
+                </Box>
+              )}
             {lateJoinModal}
             <GamePauseMenu
               cameraMode={uiSnapshot.cameraMode}
@@ -451,13 +512,48 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
                 onCloseScoreboard={() => setIsScoreboardOpen(false)}
               />
             )}
+            {room.isTowerDefense && room.state.phase === 'playing' && (
+              <TowerDefenseScoreboardModal
+                inputMode={scoreboardInputMode}
+                isOpen={isScoreboardOpen}
+                localSessionId={room.localSessionId}
+                td={room.tdSnapshot}
+                onChangeInputMode={(mode) =>
+                  updateUserSettings({ scoreboardInputMode: mode })
+                }
+                onClose={() => setIsScoreboardOpen(false)}
+              />
+            )}
             {room.modeCapabilities.hasWaves && room.modeCapabilities.hasCenterBase && (
               <MatchOutcomeOverlay
                 baseHp={room.state.baseHp}
                 canResetRound={room.isLeader}
                 waveNumber={room.state.waveNumber}
                 wavePhase={room.state.wavePhase}
-                onBackToLobby={room.handleBackToLobby}
+                onBackToLobby={room.handleEndGame}
+                onLeaveParty={() => void room.handleLeaveGame()}
+                onResetRound={room.handleResetRound}
+              />
+            )}
+            {room.isTowerDefense && (
+              <MatchOutcomeOverlay
+                baseHp={room.localTdPlayer?.baseHp ?? 0}
+                canResetRound={room.isLeader}
+                subtitleOverride={
+                  room.tdSnapshot.wavePhase === 'victory'
+                    ? `${room.tdSnapshot.winnerName || 'You'} outlasted all rivals through Wave ${room.tdSnapshot.waveNumber}!`
+                    : `Your defenses held until Wave ${room.tdSnapshot.waveNumber}. Rebuild and try again!`
+                }
+                tdStandings={room.tdSnapshot.players}
+                titleOverride={
+                  room.tdSnapshot.wavePhase === 'victory'
+                    ? `${room.tdSnapshot.winnerName || 'Victory'} Wins!`
+                    : 'Your Sector Fell'
+                }
+                waveNumber={room.tdSnapshot.waveNumber}
+                wavePhase={room.tdSnapshot.wavePhase}
+                onBackToLobby={room.handleEndGame}
+                onLeaveParty={() => void room.handleLeaveGame()}
                 onResetRound={room.handleResetRound}
               />
             )}
@@ -472,7 +568,16 @@ export function GameRoomContainer({ roomId }: GameRoomContainerProps) {
         status={room.state.status}
         unreadChatCount={room.state.unreadChatCount}
         topCenterSlot={
-          room.modeCapabilities.hasWaves && room.state.phase === 'playing' ? (
+          room.isTowerDefense && room.state.phase === 'playing' ? (
+            <TowerDefenseStatusHud
+              isLeader={room.isLeader}
+              localSessionId={room.localSessionId}
+              scoreboardInputMode={scoreboardInputMode}
+              td={room.tdSnapshot}
+              onOpenScoreboard={() => setIsScoreboardOpen(true)}
+              onStartWaveEarly={room.handleEarlyStartWave}
+            />
+          ) : room.modeCapabilities.hasWaves && room.state.phase === 'playing' ? (
             <RoomWaveStatusHud
               bridge={room.bridge}
               isLeader={room.isLeader}

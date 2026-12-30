@@ -1,4 +1,12 @@
-export type StructureCategory = 'defense' | 'support' | 'structure' | 'test';
+import type { MapObjectCrystalSpinGlowSpec } from '../maps/types';
+
+export type StructureCategory =
+  | 'defense'
+  | 'tower'
+  | 'gate'
+  | 'utility'
+  | 'structure'
+  | 'test';
 
 export type PlacementMode = 'single' | 'line';
 
@@ -64,11 +72,53 @@ export interface StructureInteractionSpec {
   readonly openPostWidthMeters?: number;
 }
 
+export interface StructureTurretSpec {
+  readonly rangeMeters: number;
+  readonly damage: number;
+  readonly cooldownSeconds: number;
+  readonly releaseOffsetSeconds: number;
+  readonly muzzleHeightMeters: number;
+  readonly projectileId: string;
+  readonly fireVfxId?: string;
+  readonly armorPierceRatio?: number;
+}
+
+export interface StructurePortalSwirlSpec {
+  readonly materialNameContains: string;
+  readonly colorPrimary: string;
+  readonly colorSecondary: string;
+}
+
+export interface StructureRunePulseSpec {
+  readonly materialNameContains: string;
+  readonly baseIntensity: number;
+  readonly pulseAmplitude: number;
+  readonly speed: number;
+}
+
+export interface StructureOwnerBeaconSpec {
+  readonly materialNameContains: string;
+  readonly haloRadius: number;
+  readonly groundGlowRadius: number;
+}
+
+export interface StructureShaderEffectsSpec {
+  readonly crystalSpinGlow?: MapObjectCrystalSpinGlowSpec;
+  readonly portalSwirl?: StructurePortalSwirlSpec;
+  readonly runePulse?: StructureRunePulseSpec;
+  readonly ownerColorBeacon?: StructureOwnerBeaconSpec;
+}
+
 export interface StructureDefinition {
   id: string;
   name: string;
   category: StructureCategory;
   description: string;
+  tier?: 1 | 2 | 3;
+  goldCost?: number;
+  upgradeToId?: string;
+  upgradeGoldCost?: number;
+  thumbnailUrl?: string;
   gridFootprint: StructureGridFootprint;
   dimensions: StructureDimensions;
   placementMode: PlacementMode;
@@ -81,6 +131,8 @@ export interface StructureDefinition {
   isCenterBase?: boolean;
   pathCostWeight?: number;
   autoGarrison?: StructureAutoGarrisonSpec;
+  turret?: StructureTurretSpec;
+  shaderEffects?: StructureShaderEffectsSpec;
   interaction?: StructureInteractionSpec;
 }
 
@@ -96,6 +148,8 @@ export interface StructureSnapshot {
   hp?: number;
   maxHp?: number;
   interactionState?: string;
+  accentColor?: string;
+  sectorIndex?: number;
 }
 
 export interface StructurePlacementInput {
@@ -111,4 +165,12 @@ export interface PlaceStructuresPayload {
 
 export interface RemoveStructurePayload {
   structureId: string;
+}
+
+export interface RemoveStructuresBatchPayload {
+  structureIds: string[];
+}
+
+export interface UpgradeStructuresPayload {
+  structureIds: string[];
 }

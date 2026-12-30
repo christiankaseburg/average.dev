@@ -1,4 +1,5 @@
 import type {
+  BuildRejectionReason,
   GameModeCapabilities,
   GameModeId,
   MapCollisionData,
@@ -7,8 +8,10 @@ import type {
   ServerEventPayloads,
   SpatialBoxGrid,
   SpatialCircleGrid,
+  StructurePlacementInput,
   StructureSnapshot,
   Vec3,
+  WeaponStyle,
   WorldBox,
 } from '@average.dev/palisade-shared';
 import type {
@@ -24,6 +27,8 @@ export interface SpawnStructureParams {
   z: number;
   rotationY?: number;
   ownerSessionId?: string;
+  sectorIndex?: number;
+  accentColor?: string;
 }
 
 export interface SpawnNpcParams {
@@ -33,6 +38,9 @@ export interface SpawnNpcParams {
   z: number;
   rotationY?: number;
   name?: string;
+  sectorIndex?: number;
+  hpMultiplier?: number;
+  maxHpOverride?: number;
 }
 
 export interface SpawnProjectileParams {
@@ -100,6 +108,53 @@ export interface GameModeHandler {
   ): void;
   onStructurePlaced?(ctx: GameModeContext, structure: StructureSchema): void;
   onStructureRemoved?(ctx: GameModeContext, structure: StructureSchema): void;
+  onStructuresBatchRemoved?(
+    ctx: GameModeContext,
+    sessionId: string,
+    structures: readonly StructureSchema[]
+  ): number;
+  validateStructurePlacements?(
+    ctx: GameModeContext,
+    sessionId: string,
+    placements: readonly StructurePlacementInput[]
+  ): {
+    accepted: StructurePlacementInput[];
+    rejectedReason?: BuildRejectionReason;
+    rejectedMessage?: string;
+  };
+  onStructuresPurchased?(
+    ctx: GameModeContext,
+    sessionId: string,
+    structures: readonly StructureSchema[]
+  ): void;
+  handleUpgradeStructures?(
+    ctx: GameModeContext,
+    sessionId: string,
+    structureIds: readonly string[]
+  ): {
+    upgradedIds: string[];
+    rejectedReason?: BuildRejectionReason;
+    rejectedMessage?: string;
+  };
+  getPlayerSectorIndex?(ctx: GameModeContext, sessionId: string): number;
+  modifyIncomingNpcDamage?(
+    ctx: GameModeContext,
+    npc: NpcSchema,
+    attackerId: string,
+    rawDamage: number,
+    context: {
+      isProjectile: boolean;
+      projectileDefinitionId?: string;
+      weaponStyle?: WeaponStyle;
+      attackerPos?: Vec3;
+    }
+  ): { damage: number; blocked: boolean };
+  onHostileProjectileImpact?(
+    ctx: GameModeContext,
+    ownerId: string,
+    definitionId: string,
+    hitPos: Vec3
+  ): void;
   onStructureInteracted?(ctx: GameModeContext, structure: StructureSchema): void;
   onEarlyStartWave?(ctx: GameModeContext, sessionId: string): void;
   onNpcKilled?(ctx: GameModeContext, npcId: string, attackerId: string): void;

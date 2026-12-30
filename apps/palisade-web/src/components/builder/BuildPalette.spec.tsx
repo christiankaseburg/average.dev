@@ -64,15 +64,14 @@ describe('BuildPalette', () => {
 
     const structuresGroup = within(toolbar).getByRole('group', { name: 'Structures' });
     const wallBtn = within(structuresGroup).getByRole('button', { name: /^Wall\b/i });
-    const woodWallBtn = within(structuresGroup).getByRole('button', { name: /Wood Wall/i });
-    const woodTowerBtn = within(structuresGroup).getByRole('button', { name: /Wood Tower/i });
+    const woodWallBtn = within(structuresGroup).getByRole('button', { name: /Defense Wall/i });
+    const woodTowerBtn = within(structuresGroup).getByRole('button', { name: /^Watchtower\b/i });
 
     expect(wallBtn).toHaveAttribute('aria-pressed', 'true');
     expect(woodWallBtn).toBeInTheDocument();
     expect(woodTowerBtn).toHaveAttribute('aria-pressed', 'false');
     expect(within(structuresGroup).queryByRole('button', { name: /^Pillar\b/i })).not.toBeInTheDocument();
     expect(within(structuresGroup).queryByRole('button', { name: /Gatehouse/i })).not.toBeInTheDocument();
-    expect(within(structuresGroup).queryByRole('button', { name: /^Watchtower\b/i })).not.toBeInTheDocument();
 
     fireEvent.click(wallBtn);
     expect(onSelectStructure).toHaveBeenCalledWith(null);

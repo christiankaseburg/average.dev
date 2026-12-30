@@ -1,4 +1,5 @@
 import type { NpcRole } from '@average.dev/palisade-shared';
+import type { CameraModeId } from '../camera/CameraMode';
 
 export interface MinimapPlayerMarker {
   sessionId: string;
@@ -46,6 +47,7 @@ export interface MinimapSnapshot {
   mapName: string;
   mapSize: number;
   cameraYaw: number;
+  cameraMode?: CameraModeId;
   players: MinimapPlayerMarker[];
   npcs: MinimapNpcMarker[];
   structures: MinimapStructureMarker[];

@@ -342,9 +342,33 @@ export class GameEngine {
         this.worldState = {
           ...this.worldState,
           selectedStructureId: action.structureId,
+          selectedStructureIds: action.structureId ? [action.structureId] : [],
         };
         this.renderStateDirty = true;
-        this.notifyStateChange(new Set<WorldStateKey>(['selectedStructureId']));
+        this.notifyStateChange(
+          new Set<WorldStateKey>(['selectedStructureId', 'selectedStructureIds'])
+        );
+        break;
+
+      case 'build/structuresSelected':
+        this.worldState = {
+          ...this.worldState,
+          selectedStructureIds: action.structureIds,
+          selectedStructureId: action.structureIds[0] ?? null,
+        };
+        this.renderStateDirty = true;
+        this.notifyStateChange(
+          new Set<WorldStateKey>(['selectedStructureId', 'selectedStructureIds'])
+        );
+        break;
+
+      case 'world/spawnGateSynced':
+        if (this.worldState.spawnGateOpen === action.open) {
+          return;
+        }
+        this.worldState = { ...this.worldState, spawnGateOpen: action.open };
+        this.renderStateDirty = true;
+        this.notifyStateChange(new Set<WorldStateKey>(['spawnGateOpen']));
         break;
 
       case 'build/structureHovered':
@@ -557,6 +581,41 @@ export class GameEngine {
     return local ? { x: local.x, y: local.y, z: local.z } : null;
   }
 
+  /**
+   * Returns IDs of all structures whose projected center lies inside the given
+   * viewport client-coordinate rectangle (used by Shift-drag marquee multi-select).
+   */
+  getStructureIdsInScreenRect(rect: {
+    left: number;
+    top: number;
+    right: number;
+    bottom: number;
+  }): string[] {
+    const structures = this.worldState.structures;
+    const canvas = this.renderer.domElement;
+    if (!structures || structures.length === 0 || !canvas) {
+      return [];
+    }
+    const bounds = canvas.getBoundingClientRect();
+    if (bounds.width <= 0 || bounds.height <= 0) {
+      return [];
+    }
+    const ids: string[] = [];
+    const proj = new THREE.Vector3();
+    for (const s of structures) {
+      proj.set(s.x, (s.y ?? 0) + 1.0, s.z).project(this.camera);
+      if (proj.z < -1 || proj.z > 1) {
+        continue;
+      }
+      const sx = bounds.left + (proj.x * 0.5 + 0.5) * bounds.width;
+      const sy = bounds.top + (-proj.y * 0.5 + 0.5) * bounds.height;
+      if (sx >= rect.left && sx <= rect.right && sy >= rect.top && sy <= rect.bottom) {
+        ids.push(s.id);
+      }
+    }
+    return ids;
+  }
+
   getStructureColliders(): readonly WorldBox[] {
     return this.collisionIndex.getStructureColliders();
   }
@@ -573,7 +632,8 @@ export class GameEngine {
     return buildMinimapSnapshot(
       this.getRenderWorldState(),
       this.activeMap,
-      this.cameraRig.getCameraYaw()
+      this.cameraRig.getCameraYaw(),
+      this.cameraRig.getModeId()
     );
   }
 

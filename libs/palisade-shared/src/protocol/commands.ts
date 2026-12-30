@@ -1,4 +1,9 @@
-import type { PlaceStructuresPayload, RemoveStructurePayload } from '../building';
+import type {
+  PlaceStructuresPayload,
+  RemoveStructurePayload,
+  RemoveStructuresBatchPayload,
+  UpgradeStructuresPayload,
+} from '../building';
 import type { PlayerBuildPayload } from '../builds/types';
 import type { ChatSendPayload } from '../chat';
 import type { SkillId, WeaponId } from '../combat';
@@ -71,6 +76,8 @@ export const CLIENT_COMMANDS = {
   LOBBY_RESET_ROUND: 'cmd:lobby:reset_round',
   BUILD_PLACE: 'cmd:build:place',
   BUILD_REMOVE: 'cmd:build:remove',
+  BUILD_REMOVE_BATCH: 'cmd:build:remove_batch',
+  BUILD_UPGRADE: 'cmd:build:upgrade',
   OBJECT_INTERACT: 'cmd:object:interact',
   WAVE_START_EARLY: 'cmd:wave:start_early',
   CHAT_SEND: 'cmd:chat:send',
@@ -95,6 +102,8 @@ export interface ClientCommandPayloads {
   [CLIENT_COMMANDS.LOBBY_RESET_ROUND]: Record<string, never>;
   [CLIENT_COMMANDS.BUILD_PLACE]: PlaceStructuresPayload;
   [CLIENT_COMMANDS.BUILD_REMOVE]: RemoveStructurePayload;
+  [CLIENT_COMMANDS.BUILD_REMOVE_BATCH]: RemoveStructuresBatchPayload;
+  [CLIENT_COMMANDS.BUILD_UPGRADE]: UpgradeStructuresPayload;
   [CLIENT_COMMANDS.OBJECT_INTERACT]: ObjectInteractPayload;
   [CLIENT_COMMANDS.WAVE_START_EARLY]: Record<string, never>;
   [CLIENT_COMMANDS.CHAT_SEND]: ChatSendPayload;

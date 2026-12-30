@@ -455,4 +455,55 @@ describe('SurvivorMode & NpcAiSystem', () => {
 
     expect(avgTickMs).toBeLessThan(25);
   });
+
+  it('fires coastal_watchtower and arcane_watchtower direct-fire turrets cleanly in Survivor Mode', () => {
+    const { room, host, sendMessage, tick, broadcastSpy, getCtx } =
+      createTestableSurvivorRoom();
+
+    const ctx = getCtx() as {
+      spawnNpc: (p: { archetypeId: string; x: number; y?: number; z: number }) => { id: string } | null;
+    };
+
+    for (const [structId, expectedVfx] of [
+      ['coastal_watchtower', 'ballista_shot'],
+      ['arcane_watchtower', 'arcane_tower_shot'],
+    ] as const) {
+      broadcastSpy.mockClear();
+      sendMessage(CLIENT_COMMANDS.BUILD_PLACE, host, {
+        placements: [{ structureId: structId, x: 10.5, z: 0.5, rotationY: 0 }],
+      });
+      const tower = Array.from(room.state.structures.values()).find(
+        (s) => s.structureId === structId
+      );
+      expect(tower).toBeDefined();
+
+      const target = ctx.spawnNpc({
+        archetypeId: 'npc_raider_goblin',
+        x: 20.5,
+        y: 0.5,
+        z: 0.5,
+      });
+      expect(target).not.toBeNull();
+      const initialHp = room.state.npcs.get(target!.id)!.hp;
+
+      // Move players far so turret handles target solo
+      room.state.players.get('host-1')!.x = -30;
+      room.state.players.get('ally-1')!.x = -30;
+
+      tick(50, 40); // 2.0s -> turret aims, emits STRUCTURE_ATTACK, fires shot clearing 3x3 AABB
+      expect(broadcastSpy).toHaveBeenCalledWith(
+        SERVER_EVENTS.STRUCTURE_ATTACK,
+        expect.objectContaining({
+          structureId: tower!.id,
+          structureTypeId: structId,
+          fireVfxId: expectedVfx,
+        })
+      );
+      const after = room.state.npcs.get(target!.id);
+      expect(!after || after.hp < initialHp).toBe(true);
+
+      sendMessage(CLIENT_COMMANDS.BUILD_REMOVE, host, { structureId: tower!.id });
+      room.state.npcs.delete(target!.id);
+    }
+  });
 });

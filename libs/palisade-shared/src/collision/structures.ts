@@ -138,8 +138,8 @@ function appendWallColliderBoxes(
   const insets = profile?.localInsets ?? { north: 0, east: 0, south: 0, west: 0 };
 
   const pushLocal = (lMinX: number, lMaxX: number, lMinZ: number, lMaxZ: number): void => {
-    out.push(
-      rotateLocalXzRectToWorldBox(
+    out.push({
+      ...rotateLocalXzRectToWorldBox(
         structure.x,
         structure.z,
         lMinX,
@@ -149,8 +149,9 @@ function appendWallColliderBoxes(
         lMinZ,
         lMaxZ,
         rot
-      )
-    );
+      ),
+      ownerId: structure.id,
+    });
   };
 
   const shape = profile?.shape ?? 'isolated';
@@ -226,34 +227,40 @@ export function buildStructureColliders(
     if (isOpenGate) {
       const postW = Math.min(halfW * 0.85, def.interaction?.openPostWidthMeters ?? 0.24);
       boxes.push(
-        rotateLocalXzRectToWorldBox(
-          structure.x,
-          structure.z,
-          -halfW,
-          -halfW + postW,
-          0,
-          maxY,
-          -halfD,
-          halfD,
-          rot
-        ),
-        rotateLocalXzRectToWorldBox(
-          structure.x,
-          structure.z,
-          halfW - postW,
-          halfW,
-          0,
-          maxY,
-          -halfD,
-          halfD,
-          rot
-        )
+        {
+          ...rotateLocalXzRectToWorldBox(
+            structure.x,
+            structure.z,
+            -halfW,
+            -halfW + postW,
+            0,
+            maxY,
+            -halfD,
+            halfD,
+            rot
+          ),
+          ownerId: structure.id,
+        },
+        {
+          ...rotateLocalXzRectToWorldBox(
+            structure.x,
+            structure.z,
+            halfW - postW,
+            halfW,
+            0,
+            maxY,
+            -halfD,
+            halfD,
+            rot
+          ),
+          ownerId: structure.id,
+        }
       );
       continue;
     }
 
-    boxes.push(
-      rotateLocalXzRectToWorldBox(
+    boxes.push({
+      ...rotateLocalXzRectToWorldBox(
         structure.x,
         structure.z,
         -halfW,
@@ -263,8 +270,9 @@ export function buildStructureColliders(
         -halfD,
         halfD,
         rot
-      )
-    );
+      ),
+      ownerId: structure.id,
+    });
   }
 
   return boxes;

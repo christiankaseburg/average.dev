@@ -1,5 +1,5 @@
 import { Badge, Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
-import { Flame } from 'lucide-react';
+import { Flame, FlaskConical, Sparkles } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import { computeHeroHeightRatio } from '@average.dev/palisade-shared';
 import { ModelPreviewEngine } from '../../../engine/preview/ModelPreviewEngine';
@@ -64,7 +64,11 @@ export function NpcViewerTool() {
   }, []);
 
   const arch = viewer.selectedArchetype;
+  const attackFx = arch?.attackEffect;
   const spec = arch?.specialAttack;
+  const supportAura = arch?.combatTraits?.supportAura;
+  const hazardPool = arch?.combatTraits?.areaDenialHazard;
+  const hasAnyVfx = Boolean(attackFx || spec || supportAura || hazardPool);
   const statusBadgeText = arch
     ? `${arch.role.toUpperCase()} · ${arch.maxHp} HP`
     : undefined;
@@ -102,7 +106,51 @@ export function NpcViewerTool() {
         </HStack>
       </Stack>
 
-      {spec && (
+      <Stack gap={2}>
+        <Text
+          fontSize="xs"
+          fontWeight="700"
+          letterSpacing="0.12em"
+          textTransform="uppercase"
+          color="var(--palisade-text-muted)"
+        >
+          Object Effects
+        </Text>
+        <HStack gap={2} flexWrap="wrap">
+          <Button
+            size="sm"
+            borderWidth="1px"
+            borderColor={
+              viewer.effectsEnabled ? 'var(--palisade-gold-top)' : 'var(--palisade-panel-border)'
+            }
+            bg={viewer.effectsEnabled ? 'rgba(214, 158, 46, 0.22)' : 'var(--palisade-row-bg)'}
+            color={
+              viewer.effectsEnabled ? 'var(--palisade-heading-accent)' : 'var(--palisade-text)'
+            }
+            aria-pressed={viewer.effectsEnabled}
+            onClick={() => viewer.setEffectsEnabled(true)}
+          >
+            Effects On
+          </Button>
+          <Button
+            size="sm"
+            borderWidth="1px"
+            borderColor={
+              !viewer.effectsEnabled ? 'var(--palisade-gold-top)' : 'var(--palisade-panel-border)'
+            }
+            bg={!viewer.effectsEnabled ? 'rgba(214, 158, 46, 0.22)' : 'var(--palisade-row-bg)'}
+            color={
+              !viewer.effectsEnabled ? 'var(--palisade-heading-accent)' : 'var(--palisade-text)'
+            }
+            aria-pressed={!viewer.effectsEnabled}
+            onClick={() => viewer.setEffectsEnabled(false)}
+          >
+            Effects Off
+          </Button>
+        </HStack>
+      </Stack>
+
+      {hasAnyVfx && (
         <Stack
           gap={2}
           p={3}
@@ -119,31 +167,99 @@ export function NpcViewerTool() {
               textTransform="uppercase"
               color="var(--palisade-heading-accent)"
             >
-              Boss Shader VFX
+              NPC Shader VFX
             </Text>
-            <Badge
-              bg="rgba(255, 90, 31, 0.22)"
-              color="var(--palisade-text)"
-              borderRadius="full"
-              fontSize="2xs"
-            >
-              {spec.shaderEffectId}
-            </Badge>
+            <HStack gap={1} flexWrap="wrap">
+              {attackFx && (
+                <Badge
+                  bg="rgba(249, 115, 22, 0.2)"
+                  color="var(--palisade-text)"
+                  borderRadius="full"
+                  fontSize="2xs"
+                >
+                  {attackFx.shaderEffectId}
+                </Badge>
+              )}
+              {spec && (
+                <Badge
+                  bg="rgba(255, 90, 31, 0.22)"
+                  color="var(--palisade-text)"
+                  borderRadius="full"
+                  fontSize="2xs"
+                >
+                  {spec.shaderEffectId}
+                </Badge>
+              )}
+            </HStack>
           </HStack>
-          <Text fontSize="xs" color="var(--palisade-text)">
-            {spec.label} · {spec.radiusMeters.toFixed(1)}m AoE · {spec.damage} dmg ·{' '}
-            {spec.windupSeconds.toFixed(2)}s windup
-          </Text>
-          <Button
-            size="sm"
-            bg="#ea580c"
-            color="white"
-            _hover={{ bg: '#c2410c' }}
-            onClick={viewer.triggerSpecialAttackPreview}
-          >
-            <Flame size={15} aria-hidden="true" />
-            Trigger Special Attack Shader VFX
-          </Button>
+
+          {spec && (
+            <Text fontSize="xs" color="var(--palisade-text)">
+              {spec.label} · {spec.radiusMeters.toFixed(1)}m AoE · {spec.damage} dmg ·{' '}
+              {spec.windupSeconds.toFixed(2)}s windup
+            </Text>
+          )}
+
+          {attackFx && (
+            <Button
+              size="sm"
+              bg="#16a34a"
+              color="white"
+              _hover={{ bg: '#15803d' }}
+              disabled={!viewer.effectsEnabled}
+              onClick={viewer.triggerRegularAttackPreview}
+            >
+              <FlaskConical size={15} aria-hidden="true" />
+              Trigger Regular Attack VFX
+            </Button>
+          )}
+
+          {spec && (
+            <Button
+              size="sm"
+              bg="#ea580c"
+              color="white"
+              _hover={{ bg: '#c2410c' }}
+              disabled={!viewer.effectsEnabled}
+              onClick={viewer.triggerSpecialAttackPreview}
+            >
+              <Flame size={15} aria-hidden="true" />
+              Trigger Special Attack Shader VFX
+            </Button>
+          )}
+
+          {(supportAura || hazardPool) && (
+            <HStack gap={2} flexWrap="wrap">
+              {supportAura && (
+                <Button
+                  size="xs"
+                  bg="rgba(16, 185, 129, 0.22)"
+                  borderWidth="1px"
+                  borderColor="rgba(16, 185, 129, 0.45)"
+                  color="var(--palisade-text)"
+                  disabled={!viewer.effectsEnabled}
+                  onClick={viewer.triggerSupportAuraPreview}
+                >
+                  <Sparkles size={13} aria-hidden="true" />
+                  Buff Aura
+                </Button>
+              )}
+              {hazardPool && (
+                <Button
+                  size="xs"
+                  bg="rgba(132, 204, 22, 0.2)"
+                  borderWidth="1px"
+                  borderColor="rgba(132, 204, 22, 0.45)"
+                  color="var(--palisade-text)"
+                  disabled={!viewer.effectsEnabled}
+                  onClick={viewer.triggerHazardPoolPreview}
+                >
+                  <FlaskConical size={13} aria-hidden="true" />
+                  Hazard Pool
+                </Button>
+              )}
+            </HStack>
+          )}
         </Stack>
       )}
 

@@ -1,6 +1,7 @@
 import duelArenaShatteredSanctumJson from './data/duel_arena_shattered_sanctum.map.json';
 import duelArenaSkyRuinsJson from './data/duel_arena_sky_ruins.map.json';
 import greekWildernessJson from './data/greek_wilderness.map.json';
+import quadrantCitadelJson from './data/quadrant_citadel.map.json';
 import uvPlaygroundJson from './data/uv_playground.map.json';
 import { DEFAULT_GAME_MAP_ID, PLAYGROUND_DEFAULT_MAP_ID } from './limits';
 import { getMapObjectDefinition } from './objectCatalog';
@@ -9,12 +10,14 @@ import type { MapDefinition, MapSummary, ResourceNodeSnapshot } from './types';
 
 const UV_PLAYGROUND_MAP = uvPlaygroundJson as unknown as MapDefinition;
 const GREEK_WILDERNESS_MAP = greekWildernessJson as unknown as MapDefinition;
+const QUADRANT_CITADEL_MAP = quadrantCitadelJson as unknown as MapDefinition;
 const DUEL_ARENA_SKY_RUINS_MAP = duelArenaSkyRuinsJson as unknown as MapDefinition;
 const DUEL_ARENA_SHATTERED_SANCTUM_MAP =
   duelArenaShatteredSanctumJson as unknown as MapDefinition;
 
 export const MAP_CATALOG: readonly MapDefinition[] = [
   GREEK_WILDERNESS_MAP,
+  QUADRANT_CITADEL_MAP,
   DUEL_ARENA_SKY_RUINS_MAP,
   DUEL_ARENA_SHATTERED_SANCTUM_MAP,
   UV_PLAYGROUND_MAP,
@@ -22,7 +25,9 @@ export const MAP_CATALOG: readonly MapDefinition[] = [
 
 export const PLAYABLE_GAME_MAPS: readonly MapDefinition[] = MAP_CATALOG.filter(
   (map) =>
-    map.supportedModes.includes('survivor') || map.supportedModes.includes('duel')
+    map.supportedModes.includes('survivor') ||
+    map.supportedModes.includes('duel') ||
+    map.supportedModes.includes('tower_defense')
 );
 
 export function getMapsForGameMode(modeId: GameModeId): readonly MapDefinition[] {

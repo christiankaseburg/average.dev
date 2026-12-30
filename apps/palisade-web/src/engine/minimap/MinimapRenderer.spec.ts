@@ -100,4 +100,48 @@ describe('MinimapRenderer', () => {
     expect(ctx.drawImage).toHaveBeenCalledTimes(2);
     renderer.dispose();
   });
+
+  it('updates view cone orientation with player facing in three-quarter camera mode', () => {
+    const renderer = new MinimapRenderer();
+    const ctx = createMockContext2D();
+    const canvas = document.createElement('canvas');
+    vi.spyOn(canvas, 'getContext').mockReturnValue(ctx);
+
+    const makeSnap = (rotationY: number): MinimapSnapshot => ({
+      mapId: 'quadrant_citadel',
+      mapName: 'Quadrant Citadel',
+      mapSize: 104,
+      cameraYaw: 0,
+      cameraMode: 'three-quarter',
+      players: [
+        {
+          sessionId: 'local',
+          x: 0,
+          z: -18,
+          rotationY,
+          color: '#38BDF8',
+          alive: true,
+          isLocal: true,
+        },
+      ],
+      npcs: [],
+      structures: [],
+      resources: [],
+    });
+
+    renderer.render(canvas, makeSnap(0), 160);
+    const coneCallA = (ctx.arc as ReturnType<typeof vi.fn>).mock.calls.find(
+      (c) => c[2] === 22
+    );
+    expect(coneCallA).toBeDefined();
+
+    (ctx.arc as ReturnType<typeof vi.fn>).mockClear();
+    renderer.render(canvas, makeSnap(Math.PI / 2), 160);
+    const coneCallB = (ctx.arc as ReturnType<typeof vi.fn>).mock.calls.find(
+      (c) => c[2] === 22
+    );
+    expect(coneCallB).toBeDefined();
+    expect(coneCallB![3]).not.toBeCloseTo(coneCallA![3], 2);
+    renderer.dispose();
+  });
 });

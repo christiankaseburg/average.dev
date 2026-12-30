@@ -3,10 +3,12 @@ import { getStructureDefinition } from './structureSpec';
 import type {
   PlaceStructuresPayload,
   RemoveStructurePayload,
+  RemoveStructuresBatchPayload,
   StructureDefinition,
   StructureGridFootprint,
   StructurePlacementInput,
   StructureSnapshot,
+  UpgradeStructuresPayload,
 } from './types';
 
 /**
@@ -719,4 +721,45 @@ export function sanitizeRemoveStructurePayload(raw: unknown): RemoveStructurePay
 
   const structureId = record.structureId.trim();
   return structureId.length > 0 ? { structureId } : null;
+}
+
+function sanitizeStructureIdList(raw: unknown): string[] {
+  if (typeof raw !== 'object' || raw === null) {
+    return [];
+  }
+  const record = raw as { structureIds?: unknown };
+  if (!Array.isArray(record.structureIds)) {
+    return [];
+  }
+  const seen = new Set<string>();
+  const out: string[] = [];
+  const limit = Math.min(record.structureIds.length, WORLD_GRID_CONFIG.maxBuildBatchSize);
+  for (let i = 0; i < limit; i += 1) {
+    const entry = record.structureIds[i];
+    if (typeof entry !== 'string') {
+      continue;
+    }
+    const id = entry.trim();
+    if (id.length > 0 && !seen.has(id)) {
+      seen.add(id);
+      out.push(id);
+    }
+  }
+  return out;
+}
+
+/**
+ * Validates an untrusted client `cmd:build:remove_batch` payload.
+ */
+export function sanitizeRemoveStructuresBatchPayload(
+  raw: unknown
+): RemoveStructuresBatchPayload {
+  return { structureIds: sanitizeStructureIdList(raw) };
+}
+
+/**
+ * Validates an untrusted client `cmd:build:upgrade` payload.
+ */
+export function sanitizeUpgradeStructuresPayload(raw: unknown): UpgradeStructuresPayload {
+  return { structureIds: sanitizeStructureIdList(raw) };
 }

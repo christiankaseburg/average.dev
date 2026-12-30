@@ -38,11 +38,16 @@ function makeWall(x: number, z: number): StructureSnapshot {
 }
 
 describe('projectile simulation (domain-agnostic)', () => {
-  it('exposes pruned starter definitions with zero weapon-class logic', () => {
+  it('exposes projectile definitions with zero weapon-class logic', () => {
     expect(Object.keys(PROJECTILE_DEFINITIONS)).toEqual([
       'wood_arrow',
       'fire_arrow',
       'arcane_orb',
+      'ballista_bolt',
+      'arcane_crystal_bolt',
+      'crossbow_bolt',
+      'firebomb_flask',
+      'poison_flask',
     ]);
     expect(getProjectileDefinition('arcane_orb')?.physics.gravityMetersPerSec2).toBe(0);
     expect(getProjectileDefinition('wood_arrow')?.physics.gravityMetersPerSec2).toBeGreaterThan(0);
@@ -234,5 +239,37 @@ describe('projectile simulation (domain-agnostic)', () => {
     expect(hitUncached?.surface).toBe('structure');
     expect(hitCached?.hitPosition.z).toBeCloseTo(hitUncached?.hitPosition.z ?? -99, 6);
     expect(hitGrid?.hitPosition.z).toBeCloseTo(hitUncached?.hitPosition.z ?? -99, 6);
+  });
+
+  it('ignores a projectile owner structure collider while still hitting other structures', () => {
+    const def = getProjectileDefinition('ballista_bolt')!;
+    const sourceTower: StructureSnapshot = {
+      id: 'tower-owner',
+      structureId: 'coastal_watchtower',
+      x: 0,
+      y: 0,
+      z: 0,
+      rotationY: 0,
+      ownerSessionId: 'p1',
+      hp: 600,
+      maxHp: 600,
+    };
+    const blockingWall = makeWall(0, 6);
+    const boxes = buildStructureColliders([sourceTower, blockingWall]);
+
+    const proj = createProjectileState({
+      id: 'p-turret',
+      ownerId: 'tower-owner',
+      origin: { x: 0, y: 3.81, z: 0.92 },
+      direction: computeAimDirectionFromYawPitch(0, 0),
+      definition: def,
+      createdAtMs: 0,
+    });
+
+    // Step through source tower region (z=0.92 -> z=3.5): must NOT self-collide
+    const step1 = stepProjectileSimulation([proj], [sourceTower, blockingWall], [], 0.08, [], boxes);
+    expect(step1.environmentImpacts).toHaveLength(0);
+    expect(step1.active).toHaveLength(1);
+    expect(step1.active[0].z).toBeGreaterThan(1.5);
   });
 });

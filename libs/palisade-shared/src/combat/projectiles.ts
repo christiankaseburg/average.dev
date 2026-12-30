@@ -108,6 +108,145 @@ export const PROJECTILE_DEFINITIONS: Readonly<Record<string, ProjectileDefinitio
       impactShaderEffectId: 'arcane_orb_burst',
     },
   },
+  ballista_bolt: {
+    id: 'ballista_bolt',
+    displayName: 'Ballista Bolt',
+    physics: {
+      speedMetersPerSec: 32,
+      gravityMetersPerSec2: 3.2,
+      hitRadiusMeters: 0.22,
+      maxRangeMeters: 36,
+      maxLifetimeSeconds: 1.8,
+      pierceCount: 1,
+      splashRadiusMeters: 0,
+    },
+    damage: {
+      baseDamage: 48,
+      knockbackSpeed: 3.8,
+    },
+    visual: {
+      meshPreset: 'bolt',
+      primaryColor: '#d97706',
+      emissiveColor: '#fde047',
+      scale: 1.75,
+      spinSpeedRadPerSec: 0,
+      trailPreset: 'ember_sparks',
+      impactPreset: 'burst_ring',
+      hasHalo: true,
+      impactShaderEffectId: 'ballista_impact',
+    },
+  },
+  arcane_crystal_bolt: {
+    id: 'arcane_crystal_bolt',
+    displayName: 'Arcane Crystal Shard',
+    physics: {
+      speedMetersPerSec: 32,
+      gravityMetersPerSec2: 0,
+      hitRadiusMeters: 0.42,
+      maxRangeMeters: 36,
+      maxLifetimeSeconds: 2.2,
+      pierceCount: 0,
+      splashRadiusMeters: 2.4,
+    },
+    damage: {
+      baseDamage: 62,
+      knockbackSpeed: 3.0,
+    },
+    visual: {
+      meshPreset: 'shard',
+      primaryColor: '#a855f7',
+      emissiveColor: '#38bdf8',
+      scale: 1.75,
+      spinSpeedRadPerSec: 16.0,
+      trailPreset: 'ember_sparks',
+      impactPreset: 'burst_ring',
+      hasHalo: true,
+      impactShaderEffectId: 'arcane_tower_impact',
+    },
+  },
+  crossbow_bolt: {
+    id: 'crossbow_bolt',
+    displayName: 'Crossbow Bolt',
+    physics: {
+      speedMetersPerSec: 20,
+      gravityMetersPerSec2: 3.8,
+      hitRadiusMeters: 0.16,
+      maxRangeMeters: 20,
+      maxLifetimeSeconds: 1.8,
+      pierceCount: 0,
+      splashRadiusMeters: 0,
+    },
+    damage: {
+      baseDamage: 12,
+      knockbackSpeed: 1.4,
+    },
+    visual: {
+      meshPreset: 'bolt',
+      primaryColor: '#5c3a21',
+      emissiveColor: '#ef4444',
+      scale: 0.95,
+      spinSpeedRadPerSec: 0,
+      trailPreset: 'streak',
+      impactPreset: 'sparks',
+      hasHalo: false,
+    },
+  },
+  firebomb_flask: {
+    id: 'firebomb_flask',
+    displayName: 'Firebomb Flask',
+    physics: {
+      speedMetersPerSec: 14,
+      gravityMetersPerSec2: 9.8,
+      hitRadiusMeters: 0.26,
+      maxRangeMeters: 18,
+      maxLifetimeSeconds: 2.4,
+      pierceCount: 0,
+      splashRadiusMeters: 2.4,
+    },
+    damage: {
+      baseDamage: 14,
+      knockbackSpeed: 1.5,
+    },
+    visual: {
+      meshPreset: 'orb',
+      primaryColor: '#ea580c',
+      emissiveColor: '#fbbf24',
+      scale: 1.15,
+      spinSpeedRadPerSec: 8.0,
+      trailPreset: 'ember_sparks',
+      impactPreset: 'burst_ring',
+      hasHalo: true,
+      impactShaderEffectId: 'firebomb_pool',
+    },
+  },
+  poison_flask: {
+    id: 'poison_flask',
+    displayName: 'Poison Flask',
+    physics: {
+      speedMetersPerSec: 13.5,
+      gravityMetersPerSec2: 9.8,
+      hitRadiusMeters: 0.26,
+      maxRangeMeters: 18,
+      maxLifetimeSeconds: 2.4,
+      pierceCount: 0,
+      splashRadiusMeters: 2.8,
+    },
+    damage: {
+      baseDamage: 8,
+      knockbackSpeed: 0.5,
+    },
+    visual: {
+      meshPreset: 'orb',
+      primaryColor: '#16a34a',
+      emissiveColor: '#4ade80',
+      scale: 1.15,
+      spinSpeedRadPerSec: 8.0,
+      trailPreset: 'ember_sparks',
+      impactPreset: 'burst_ring',
+      hasHalo: true,
+      impactShaderEffectId: 'poison_pool',
+    },
+  },
 };
 
 export function getProjectileDefinition(id: string): ProjectileDefinition | undefined {
@@ -285,8 +424,8 @@ function stepSingleProjectile(
   };
 
   let envT: number | null = solidBoxGrid
-    ? findEarliestBoxHitInGrid(start, end, solidBoxGrid, PROJECTILE_GRID_SCRATCH)
-    : findEarliestBoxHit(start, end, boxes);
+    ? findEarliestBoxHitInGrid(start, end, solidBoxGrid, PROJECTILE_GRID_SCRATCH, proj.ownerId)
+    : findEarliestBoxHit(start, end, boxes, proj.ownerId);
   let envSurface: 'structure' | 'ground' = 'structure';
   if (end.y <= 0.02 && start.y > 0.02) {
     const groundT = Math.max(0, Math.min(1, (start.y - 0.02) / (start.y - end.y)));

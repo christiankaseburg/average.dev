@@ -26,9 +26,14 @@ export const SERVER_EVENTS = {
   PLAYER_PING: 'evt:player:ping',
   NPC_ATTACK: 'evt:npc:attack',
   NPC_SPECIAL_ATTACK: 'evt:npc:special_attack',
+  NPC_BUFF_PULSE: 'evt:npc:buff_pulse',
+  NPC_HAZARD_ZONE: 'evt:npc:hazard_zone',
   PROJECTILE_IMPACT: 'evt:projectile:impact',
   STRUCTURE_HIT: 'evt:structure:hit',
   STRUCTURE_DESTROYED: 'evt:structure:destroyed',
+  STRUCTURE_UPGRADED: 'evt:structure:upgraded',
+  STRUCTURE_ATTACK: 'evt:structure:attack',
+  TD_SECTOR_ELIMINATED: 'evt:td:sector_eliminated',
   OBJECT_INTERACTED: 'evt:object:interacted',
 } as const;
 
@@ -43,7 +48,11 @@ export type BuildRejectionReason =
   | 'blocked_by_map'
   | 'structure_limit'
   | 'not_found'
-  | 'not_owner';
+  | 'not_owner'
+  | 'insufficient_gold'
+  | 'outside_sector'
+  | 'not_upgradeable'
+  | 'max_tier';
 
 export interface BuildRejectedEventPayload {
   reason: BuildRejectionReason;
@@ -140,6 +149,14 @@ export interface NpcAttackEventPayload {
   targetId: string;
   aimYaw: number;
   clipName: string;
+  x?: number;
+  y?: number;
+  z?: number;
+  effectId?: string;
+  radiusMeters?: number;
+  durationSeconds?: number;
+  colorPrimary?: string;
+  colorSecondary?: string;
 }
 
 export interface NpcSpecialAttackEventPayload {
@@ -187,6 +204,61 @@ export interface StructureDestroyedEventPayload {
   isCenterBase: boolean;
 }
 
+export interface StructureUpgradedEventPayload {
+  structureId: string;
+  previousTypeId: string;
+  nextTypeId: string;
+  x: number;
+  y: number;
+  z: number;
+  ownerSessionId: string;
+}
+
+export interface StructureAttackEventPayload {
+  structureId: string;
+  structureTypeId: string;
+  targetId: string;
+  aimYaw: number;
+  x: number;
+  y: number;
+  z: number;
+  muzzleHeightMeters: number;
+  muzzleX?: number;
+  muzzleZ?: number;
+  targetX?: number;
+  targetY?: number;
+  targetZ?: number;
+  fireVfxId?: string;
+}
+
+export interface NpcBuffPulseEventPayload {
+  npcId: string;
+  effectId: string;
+  x: number;
+  y: number;
+  z: number;
+  radiusMeters: number;
+  durationSeconds: number;
+}
+
+export interface NpcHazardZoneEventPayload {
+  zoneId: string;
+  effectId: string;
+  x: number;
+  y: number;
+  z: number;
+  radiusMeters: number;
+  durationSeconds: number;
+}
+
+export interface TdSectorEliminatedEventPayload {
+  sessionId: string;
+  playerName: string;
+  sectorIndex: number;
+  waveNumber: number;
+  reason: 'player_died' | 'base_destroyed';
+}
+
 export interface ObjectInteractedEventPayload {
   objectId: string;
   kind: InteractableKind;
@@ -209,8 +281,13 @@ export interface ServerEventPayloads {
   [SERVER_EVENTS.PLAYER_PING]: PlayerPingEventPayload;
   [SERVER_EVENTS.NPC_ATTACK]: NpcAttackEventPayload;
   [SERVER_EVENTS.NPC_SPECIAL_ATTACK]: NpcSpecialAttackEventPayload;
+  [SERVER_EVENTS.NPC_BUFF_PULSE]: NpcBuffPulseEventPayload;
+  [SERVER_EVENTS.NPC_HAZARD_ZONE]: NpcHazardZoneEventPayload;
   [SERVER_EVENTS.PROJECTILE_IMPACT]: ProjectileImpactEventPayload;
   [SERVER_EVENTS.STRUCTURE_HIT]: StructureHitEventPayload;
   [SERVER_EVENTS.STRUCTURE_DESTROYED]: StructureDestroyedEventPayload;
+  [SERVER_EVENTS.STRUCTURE_UPGRADED]: StructureUpgradedEventPayload;
+  [SERVER_EVENTS.STRUCTURE_ATTACK]: StructureAttackEventPayload;
+  [SERVER_EVENTS.TD_SECTOR_ELIMINATED]: TdSectorEliminatedEventPayload;
   [SERVER_EVENTS.OBJECT_INTERACTED]: ObjectInteractedEventPayload;
 }

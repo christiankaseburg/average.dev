@@ -29,6 +29,9 @@ vi.mock('../../../engine/preview/ModelPreviewEngine', () => ({
     setPreviewPlugin() {
       // noop
     }
+    setPreviewPlugins() {
+      // noop
+    }
     playClip() {
       return false;
     }
@@ -70,15 +73,15 @@ describe('StructureViewerTool', () => {
 
     for (const name of [
       /^Wall$/i,
-      /^Wood Wall$/i,
-      /^Wood Gate$/i,
-      /^Wood Tower$/i,
+      /^Defense Wall$/i,
+      /^Fortified Gate$/i,
+      /^Watchtower$/i,
       /^Medieval Keep$/i,
     ]) {
       expect(screen.getByRole('button', { name })).toBeInTheDocument();
     }
 
-    for (const removedName of [/^Pillar$/i, /^Gatehouse$/i, /^Watchtower$/i]) {
+    for (const removedName of [/^Pillar$/i, /^Gatehouse$/i]) {
       expect(screen.queryByRole('button', { name: removedName })).not.toBeInTheDocument();
     }
 
@@ -99,7 +102,7 @@ describe('StructureViewerTool', () => {
 
     expect(screen.getByText('Model Metadata')).toBeInTheDocument();
 
-    fireEvent.click(screen.getByRole('button', { name: /^Wood Tower$/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Watchtower$/i }));
     expect(screen.queryByRole('button', { name: /^Isolated$/i })).not.toBeInTheDocument();
     expect(screen.getByText('3×3 cells')).toBeInTheDocument();
     expect(screen.queryByText('Model Metadata')).not.toBeInTheDocument();
@@ -114,5 +117,22 @@ describe('StructureViewerTool', () => {
     expect(dimensionsBtn).toBeInTheDocument();
     fireEvent.click(offBtn);
     expect(offBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Object Effects toggle works cleanly
+    const fxOnBtn = screen.getByRole('button', { name: 'Effects On' });
+    const fxOffBtn = screen.getByRole('button', { name: 'Effects Off' });
+    expect(fxOnBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(fxOffBtn);
+    expect(fxOffBtn).toHaveAttribute('aria-pressed', 'true');
+
+    // Selecting Arcane Gate displays portal shader badges and Gate State controls
+    fireEvent.click(screen.getByRole('button', { name: /^Arcane Gate$/i }));
+    expect(screen.getByText('Portal Vortex Shader')).toBeInTheDocument();
+    expect(screen.getByText('Electrical Arch Surge')).toBeInTheDocument();
+    const closedBtn = screen.getByRole('button', { name: 'Closed' });
+    const openBtn = screen.getByRole('button', { name: 'Open' });
+    expect(closedBtn).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(openBtn);
+    expect(openBtn).toHaveAttribute('aria-pressed', 'true');
   });
 });

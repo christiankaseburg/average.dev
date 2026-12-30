@@ -999,6 +999,660 @@
           0.559
         ]
       }
+    },
+    "npc_peasant_militia": {
+      "key": "npc_peasant_militia",
+      "category": "npc",
+      "file": "npcs/npc_peasant_militia.glb",
+      "bytes": 340840,
+      "animations": [
+        "Idle",
+        "Run",
+        "Attack_1",
+        "Death"
+      ],
+      "bounds": {
+        "width": 1.734,
+        "height": 1.62,
+        "depth": 0.331,
+        "min": [
+          -0.867,
+          0,
+          -0.165
+        ],
+        "max": [
+          0.867,
+          1.62,
+          0.165
+        ]
+      }
+    },
+    "npc_footman": {
+      "key": "npc_footman",
+      "category": "npc",
+      "file": "npcs/npc_footman.glb",
+      "bytes": 334628,
+      "animations": [
+        "Idle",
+        "Run",
+        "Attack_1",
+        "Death"
+      ],
+      "bounds": {
+        "width": 1.676,
+        "height": 1.74,
+        "depth": 0.4,
+        "min": [
+          -0.838,
+          0,
+          -0.2
+        ],
+        "max": [
+          0.838,
+          1.74,
+          0.2
+        ]
+      }
+    },
+    "npc_crossbowman": {
+      "key": "npc_crossbowman",
+      "category": "npc",
+      "file": "npcs/npc_crossbowman.glb",
+      "bytes": 342464,
+      "animations": [
+        "Idle",
+        "Run",
+        "Attack_1",
+        "Death"
+      ],
+      "bounds": {
+        "width": 1.71,
+        "height": 1.7,
+        "depth": 0.463,
+        "min": [
+          -0.855,
+          0,
+          -0.232
+        ],
+        "max": [
+          0.855,
+          1.7,
+          0.232
+        ]
+      }
+    },
+    "npc_tower_shield_bearer": {
+      "key": "npc_tower_shield_bearer",
+      "category": "npc",
+      "file": "npcs/npc_tower_shield_bearer.glb",
+      "bytes": 351028,
+      "animations": [
+        "Idle",
+        "Run",
+        "Attack_1",
+        "Death"
+      ],
+      "bounds": {
+        "width": 1.757,
+        "height": 1.85,
+        "depth": 0.418,
+        "min": [
+          -0.879,
+          0,
+          -0.209
+        ],
+        "max": [
+          0.879,
+          1.85,
+          0.209
+        ]
+      }
+    },
+    "npc_berserker": {
+      "key": "npc_berserker",
+      "category": "npc",
+      "file": "npcs/npc_berserker.glb",
+      "bytes": 389664,
+      "animations": [
+        "Idle",
+        "Run",
+        "Attack_1",
+        "Special_Attack",
+        "Death"
+      ],
+      "bounds": {
+        "width": 1.849,
+        "height": 1.78,
+        "depth": 0.401,
+        "min": [
+          -0.924,
+          0,
+          -0.2
+        ],
+        "max": [
+          0.924,
+          1.78,
+          0.2
+        ]
+      }
+    },
+    "npc_battle_mage": {
+      "key": "npc_battle_mage",
+      "category": "npc",
+      "file": "npcs/npc_battle_mage.glb",
+      "bytes": 373068,
+      "animations": [
+        "Idle",
+        "Run",
+        "Attack_1",
+        "Special_Attack",
+        "Death"
+      ],
+      "bounds": {
+        "width": 1.79,
+        "height": 1.72,
+        "depth": 0.579,
+        "min": [
+          -0.895,
+          0,
+          -0.289
+        ],
+        "max": [
+          0.895,
+          1.72,
+          0.289
+        ]
+      }
+    },
+    "npc_executioner": {
+      "key": "npc_executioner",
+      "category": "npc",
+      "file": "npcs/npc_executioner.glb",
+      "bytes": 357544,
+      "animations": [
+        "Idle",
+        "Run",
+        "Attack_1",
+        "Special_Attack",
+        "Death"
+      ],
+      "bounds": {
+        "width": 2.236,
+        "height": 2.25,
+        "depth": 0.684,
+        "min": [
+          -1.118,
+          0,
+          -0.342
+        ],
+        "max": [
+          1.118,
+          2.25,
+          0.342
+        ]
+      }
+    },
+    "maritime_wall_straight": {
+      "key": "maritime_wall_straight",
+      "category": "structure",
+      "file": "structures/maritime_wall_straight.glb",
+      "bytes": 9284,
+      "animations": [],
+      "bounds": {
+        "width": 1,
+        "height": 2.05,
+        "depth": 0.44,
+        "min": [
+          -0.5,
+          0,
+          -0.22
+        ],
+        "max": [
+          0.5,
+          2.05,
+          0.22
+        ]
+      }
+    },
+    "maritime_wall_arm": {
+      "key": "maritime_wall_arm",
+      "category": "structure",
+      "file": "structures/maritime_wall_arm.glb",
+      "bytes": 7248,
+      "animations": [],
+      "bounds": {
+        "width": 0.5,
+        "height": 2.05,
+        "depth": 0.44,
+        "min": [
+          -0.25,
+          0,
+          -0.22
+        ],
+        "max": [
+          0.25,
+          2.05,
+          0.22
+        ]
+      }
+    },
+    "maritime_wall_post": {
+      "key": "maritime_wall_post",
+      "category": "structure",
+      "file": "structures/maritime_wall_post.glb",
+      "bytes": 8944,
+      "animations": [],
+      "bounds": {
+        "width": 0.48,
+        "height": 2.15,
+        "depth": 0.48,
+        "min": [
+          -0.24,
+          0,
+          -0.24
+        ],
+        "max": [
+          0.24,
+          2.15,
+          0.24
+        ]
+      }
+    },
+    "coastal_watchtower": {
+      "key": "coastal_watchtower",
+      "category": "structure",
+      "file": "structures/coastal_watchtower.glb",
+      "bytes": 156044,
+      "animations": [],
+      "bounds": {
+        "width": 2.68,
+        "height": 5.8,
+        "depth": 2.647,
+        "min": [
+          -1.34,
+          0,
+          -1.41
+        ],
+        "max": [
+          1.34,
+          5.8,
+          1.237
+        ]
+      }
+    },
+    "citadel_gate": {
+      "key": "citadel_gate",
+      "category": "structure",
+      "file": "structures/citadel_gate.glb",
+      "bytes": 100052,
+      "animations": [],
+      "bounds": {
+        "width": 2,
+        "height": 2.7,
+        "depth": 0.55,
+        "min": [
+          -1,
+          0,
+          -0.275
+        ],
+        "max": [
+          1,
+          2.7,
+          0.275
+        ]
+      }
+    },
+    "enchanted_wall_straight": {
+      "key": "enchanted_wall_straight",
+      "category": "structure",
+      "file": "structures/enchanted_wall_straight.glb",
+      "bytes": 143628,
+      "animations": [],
+      "bounds": {
+        "width": 1,
+        "height": 2.15,
+        "depth": 0.453,
+        "min": [
+          -0.5,
+          0,
+          -0.22
+        ],
+        "max": [
+          0.5,
+          2.15,
+          0.233
+        ]
+      }
+    },
+    "enchanted_wall_arm": {
+      "key": "enchanted_wall_arm",
+      "category": "structure",
+      "file": "structures/enchanted_wall_arm.glb",
+      "bytes": 109432,
+      "animations": [],
+      "bounds": {
+        "width": 0.5,
+        "height": 2.15,
+        "depth": 0.411,
+        "min": [
+          -0.25,
+          0,
+          -0.191
+        ],
+        "max": [
+          0.25,
+          2.15,
+          0.22
+        ]
+      }
+    },
+    "enchanted_wall_post": {
+      "key": "enchanted_wall_post",
+      "category": "structure",
+      "file": "structures/enchanted_wall_post.glb",
+      "bytes": 81968,
+      "animations": [],
+      "bounds": {
+        "width": 0.48,
+        "height": 2.25,
+        "depth": 0.48,
+        "min": [
+          -0.24,
+          0,
+          -0.24
+        ],
+        "max": [
+          0.24,
+          2.25,
+          0.24
+        ]
+      }
+    },
+    "arcane_watchtower": {
+      "key": "arcane_watchtower",
+      "category": "structure",
+      "file": "structures/arcane_watchtower.glb",
+      "bytes": 184432,
+      "animations": [],
+      "bounds": {
+        "width": 2.76,
+        "height": 6.14,
+        "depth": 2.84,
+        "min": [
+          -1.38,
+          0,
+          -1.42
+        ],
+        "max": [
+          1.38,
+          6.14,
+          1.42
+        ]
+      }
+    },
+    "arcane_gate": {
+      "key": "arcane_gate",
+      "category": "structure",
+      "file": "structures/arcane_gate.glb",
+      "bytes": 133484,
+      "animations": [],
+      "bounds": {
+        "width": 2,
+        "height": 2.85,
+        "depth": 0.55,
+        "min": [
+          -1,
+          0,
+          -0.275
+        ],
+        "max": [
+          1,
+          2.85,
+          0.275
+        ]
+      }
+    },
+    "td_sector_citadel": {
+      "key": "td_sector_citadel",
+      "category": "structure",
+      "file": "structures/td_sector_citadel.glb",
+      "bytes": 184316,
+      "animations": [],
+      "bounds": {
+        "width": 3,
+        "height": 5,
+        "depth": 3,
+        "min": [
+          -1.5,
+          0,
+          -1.5
+        ],
+        "max": [
+          1.5,
+          5,
+          1.5
+        ]
+      }
+    },
+    "td_spawn_gateway": {
+      "key": "td_spawn_gateway",
+      "category": "map",
+      "file": "maps/tower_defense/td_spawn_gateway.glb",
+      "bytes": 121564,
+      "animations": [],
+      "bounds": {
+        "width": 4.4,
+        "height": 3.8,
+        "depth": 1.5,
+        "min": [
+          -2.2,
+          0,
+          -0.75
+        ],
+        "max": [
+          2.2,
+          3.8,
+          0.75
+        ]
+      }
+    },
+    "td_ravine_cliff": {
+      "key": "td_ravine_cliff",
+      "category": "map",
+      "file": "maps/tower_defense/td_ravine_cliff.glb",
+      "bytes": 4880,
+      "animations": [],
+      "bounds": {
+        "width": 4.064,
+        "height": 3.2,
+        "depth": 2.007,
+        "min": [
+          -2.033,
+          0,
+          -1
+        ],
+        "max": [
+          2.031,
+          3.2,
+          1.007
+        ]
+      }
+    },
+    "td_ravine_corner": {
+      "key": "td_ravine_corner",
+      "category": "map",
+      "file": "maps/tower_defense/td_ravine_corner.glb",
+      "bytes": 3356,
+      "animations": [],
+      "bounds": {
+        "width": 2.528,
+        "height": 3.2,
+        "depth": 2.589,
+        "min": [
+          -1.264,
+          0,
+          -1.295
+        ],
+        "max": [
+          1.264,
+          3.2,
+          1.295
+        ]
+      }
+    },
+    "td_chasm_barricade": {
+      "key": "td_chasm_barricade",
+      "category": "map",
+      "file": "maps/tower_defense/td_chasm_barricade.glb",
+      "bytes": 10276,
+      "animations": [],
+      "bounds": {
+        "width": 2.98,
+        "height": 1.321,
+        "depth": 0.78,
+        "min": [
+          -1.49,
+          -0.012,
+          -0.403
+        ],
+        "max": [
+          1.49,
+          1.309,
+          0.377
+        ]
+      }
+    },
+    "td_torch_brazier": {
+      "key": "td_torch_brazier",
+      "category": "map",
+      "file": "maps/tower_defense/td_torch_brazier.glb",
+      "bytes": 5284,
+      "animations": [],
+      "bounds": {
+        "width": 0.68,
+        "height": 1.81,
+        "depth": 0.68,
+        "min": [
+          -0.34,
+          0,
+          -0.34
+        ],
+        "max": [
+          0.34,
+          1.81,
+          0.34
+        ]
+      }
+    },
+    "td_build_socket_marker": {
+      "key": "td_build_socket_marker",
+      "category": "map",
+      "file": "maps/tower_defense/td_build_socket_marker.glb",
+      "bytes": 5076,
+      "animations": [],
+      "bounds": {
+        "width": 2.06,
+        "height": 0.048,
+        "depth": 2.06,
+        "min": [
+          -1.03,
+          0,
+          -1.03
+        ],
+        "max": [
+          1.03,
+          0.048,
+          1.03
+        ]
+      }
+    },
+    "td_stylized_pine": {
+      "key": "td_stylized_pine",
+      "category": "map",
+      "file": "maps/tower_defense/td_stylized_pine.glb",
+      "bytes": 73384,
+      "animations": [],
+      "bounds": {
+        "width": 2.457,
+        "height": 4.4,
+        "depth": 2.507,
+        "min": [
+          -1.228,
+          0,
+          -1.253
+        ],
+        "max": [
+          1.228,
+          4.4,
+          1.253
+        ]
+      }
+    },
+    "td_rock_outcrop": {
+      "key": "td_rock_outcrop",
+      "category": "map",
+      "file": "maps/tower_defense/td_rock_outcrop.glb",
+      "bytes": 57972,
+      "animations": [],
+      "bounds": {
+        "width": 4.343,
+        "height": 3.4,
+        "depth": 2.725,
+        "min": [
+          -2.172,
+          0,
+          -1.362
+        ],
+        "max": [
+          2.172,
+          3.4,
+          1.362
+        ]
+      }
+    },
+    "td_crystal_cluster": {
+      "key": "td_crystal_cluster",
+      "category": "map",
+      "file": "maps/tower_defense/td_crystal_cluster.glb",
+      "bytes": 59264,
+      "animations": [],
+      "bounds": {
+        "width": 1.442,
+        "height": 1.9,
+        "depth": 1.686,
+        "min": [
+          -0.721,
+          0,
+          -0.843
+        ],
+        "max": [
+          0.721,
+          1.9,
+          0.843
+        ]
+      }
+    },
+    "td_wooden_scaffold": {
+      "key": "td_wooden_scaffold",
+      "category": "map",
+      "file": "maps/tower_defense/td_wooden_scaffold.glb",
+      "bytes": 60184,
+      "animations": [],
+      "bounds": {
+        "width": 1.322,
+        "height": 2.8,
+        "depth": 1.587,
+        "min": [
+          -0.661,
+          0,
+          -0.794
+        ],
+        "max": [
+          0.661,
+          2.8,
+          0.794
+        ]
+      }
     }
   }
 }

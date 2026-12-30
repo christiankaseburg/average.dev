@@ -103,15 +103,14 @@ describe('GameRoomView', () => {
 
     expect(screen.getByRole('toolbar', { name: 'Build palette' })).toBeInTheDocument();
     expect(screen.getByRole('button', { name: /^Wall\b/i })).toHaveAttribute('aria-pressed', 'true');
-    expect(screen.getByRole('button', { name: /Wood Wall/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Wood Gate/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Wood Tower/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Defense Wall/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Fortified Gate/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Watchtower\b/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Medieval Keep/i })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Wood Tower/i }));
+    fireEvent.click(screen.getByRole('button', { name: /^Watchtower\b/i }));
     expect(onSelectStructure).toHaveBeenCalledWith('wood_tower');
     expect(screen.queryByRole('button', { name: /^Pillar\b/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Gatehouse/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Watchtower\b/i })).not.toBeInTheDocument();
   });
 
   it('renders a non-blocking status notice when buildNotice is set', () => {

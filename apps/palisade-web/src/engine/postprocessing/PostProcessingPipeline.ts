@@ -98,7 +98,21 @@ export class PostProcessingPipeline {
 
   render(): void {
     if (this.enabled && this.supported && this.composer) {
-      this.composer.render();
+      const info = this.renderer.info;
+      if (info && typeof info.reset === 'function') {
+        // Keep autoReset off across EffectComposer passes so the final OutputPass
+        // fullscreen triangle does not overwrite total scene draw calls and triangles.
+        const prevAutoReset = info.autoReset;
+        info.autoReset = false;
+        info.reset();
+        try {
+          this.composer.render();
+        } finally {
+          info.autoReset = prevAutoReset;
+        }
+      } else {
+        this.composer.render();
+      }
       return;
     }
     this.renderer.render(this.scene, this.camera);

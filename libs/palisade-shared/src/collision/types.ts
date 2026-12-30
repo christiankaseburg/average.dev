@@ -13,6 +13,8 @@ export interface WorldBox {
   readonly halfDepth?: number;
   readonly cosY?: number;
   readonly sinY?: number;
+  /** Optional owning structure ID so self-fired turret projectiles pass through their source tower collider. */
+  readonly ownerId?: string;
 }
 
 export interface CircleCollider2D {

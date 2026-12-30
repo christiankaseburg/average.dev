@@ -83,12 +83,12 @@ describe('useBuildMode', () => {
     expect(result.current.isBuildMode).toBe(false);
     document.body.removeChild(input);
 
-    // Pressing B enters build mode, auto-selects Wall, and dispatches inputModeChanged(true)
+    // Pressing B enters build mode in Select/Edit view initially (no forced blueprint)
     act(() => {
       window.dispatchEvent(new KeyboardEvent('keydown', { code: 'KeyB' }));
     });
     expect(result.current.isBuildMode).toBe(true);
-    expect(result.current.selectedStructureId).toBe('wall');
+    expect(result.current.selectedStructureId).toBeNull();
     expect(mock.dispatch).toHaveBeenCalledWith({
       type: 'build/inputModeChanged',
       active: true,
@@ -135,6 +135,9 @@ describe('useBuildMode', () => {
     act(() => {
       result.current.toggleBuildMode();
     });
+    act(() => {
+      result.current.selectStructure('wall');
+    });
 
     act(() => {
       mock.setCursor({ x: 0.2, z: 0.2 });
@@ -157,11 +160,21 @@ describe('useBuildMode', () => {
       { structureId: 'wall', x: 2.5, z: 0.5, rotationY: 0 },
     ]);
 
-    // Right-click while blueprint is armed exits build mode
+    // Right-click while blueprint is armed jumps back to Select/Edit view
     act(() => {
       canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 2, bubbles: true }));
     });
-    expect(result.current.isBuildMode).toBe(false);
+    expect(result.current.isBuildMode).toBe(true);
+    expect(result.current.selectedStructureId).toBeNull();
+
+    // Toggling off and back on after deselecting stays unselected (null)
+    act(() => {
+      result.current.toggleBuildMode();
+    });
+    act(() => {
+      result.current.toggleBuildMode();
+    });
+    expect(result.current.selectedStructureId).toBeNull();
   });
 
   it('calls onPlacementBlocked when attempting to build on an occupied space', () => {
@@ -185,6 +198,9 @@ describe('useBuildMode', () => {
     act(() => {
       result.current.toggleBuildMode();
     });
+    act(() => {
+      result.current.selectStructure('wall');
+    });
 
     act(() => {
       // Overlaps sampleStructures[0] at (0.5, 0.5)
@@ -196,7 +212,7 @@ describe('useBuildMode', () => {
 
     expect(onPlaceStructures).not.toHaveBeenCalled();
     expect(onPlacementBlocked).toHaveBeenCalledWith(
-      'Cannot build here: space is blocked or out of bounds.'
+      'Cannot build here: space is blocked, outside your sector, or insufficient gold.'
     );
   });
 
@@ -326,6 +342,9 @@ describe('useBuildMode', () => {
 
     act(() => {
       result.current.toggleBuildMode();
+    });
+    act(() => {
+      result.current.selectStructure('wall');
     });
 
     // Start drag on existing wall (0.5, 0.5) and drag to (3.5, 2.5)
@@ -483,5 +502,61 @@ describe('useBuildMode', () => {
       isValid: true,
       status: 'valid',
     });
+  });
+
+  it('remembers exact last blueprint selection and stays unselected when deselected before exiting', () => {
+    const container = document.createElement('div');
+    const canvas = document.createElement('canvas');
+    container.appendChild(canvas);
+    const mock = createMockEngine(container, canvas);
+    const onPlaceStructures = vi.fn();
+
+    const { result } = renderHook(() =>
+      useBuildMode({
+        catalog: PLAYER_BUILDABLE_STRUCTURES,
+        structures: [],
+        engine: mock.engine,
+        mapSize: 80,
+        enabled: true,
+        onPlaceStructures,
+      })
+    );
+
+    // First open starts unselected
+    act(() => {
+      result.current.toggleBuildMode();
+    });
+    expect(result.current.selectedStructureId).toBeNull();
+
+    // Selecting a blueprint and placing it remembers it across close/reopen
+    act(() => {
+      result.current.selectStructure('wood_tower');
+    });
+    act(() => {
+      mock.setCursor({ x: 4.5, z: 4.5 });
+      canvas.dispatchEvent(new MouseEvent('pointermove'));
+      canvas.dispatchEvent(new MouseEvent('pointerdown', { button: 0, bubbles: true }));
+      window.dispatchEvent(new MouseEvent('pointerup', { button: 0 }));
+    });
+    act(() => {
+      result.current.exitBuildMode();
+    });
+    act(() => {
+      result.current.toggleBuildMode();
+    });
+    expect(result.current.selectedStructureId).toBe('wood_tower');
+
+    // Deselecting and exiting must stay unselected on reopen (not auto-select wood_tower!)
+    act(() => {
+      result.current.deselectBlueprint();
+    });
+    expect(result.current.selectedStructureId).toBeNull();
+    act(() => {
+      result.current.exitBuildMode();
+    });
+    act(() => {
+      result.current.toggleBuildMode();
+    });
+    expect(result.current.selectedStructureId).toBeNull();
   });
 });

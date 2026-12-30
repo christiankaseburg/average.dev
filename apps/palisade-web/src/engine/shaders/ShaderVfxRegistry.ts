@@ -1,5 +1,9 @@
 import * as THREE from 'three';
 import type { PlayerSkillLaunchEventPayload } from '@average.dev/palisade-shared';
+import {
+  createAlchemistFlaskCastInstance,
+  createAlchemistPlagueNovaInstance,
+} from './AlchemistVfx';
 import { createFootstepDustInstance } from './FootstepDustVfx';
 import {
   createInfernoAscensionCastInstance,
@@ -255,6 +259,99 @@ function createDiscShaderInstance(
   };
 }
 
+function createArcaneTowerShotInstance(params: ShaderVfxSpawnParams): ShaderVfxInstance {
+  const duration = Math.max(0.32, Math.min(0.55, params.durationSeconds || 0.38));
+  const group = new THREE.Group();
+  group.name = `ShaderVfx_${params.effectId}`;
+  group.position.set(params.x, params.y, params.z);
+
+  const primaryColor = new THREE.Color(params.colorPrimary ?? '#a855f7');
+  const secondaryColor = new THREE.Color(params.colorSecondary ?? '#38bdf8');
+  const disposables: Array<{ dispose(): void }> = [];
+
+  // Expanding arcane burst ring at crystal apex
+  const ringMat = new THREE.ShaderMaterial({
+    vertexShader: DEFAULT_VERTEX,
+    fragmentShader: ARCANE_BURST_FRAGMENT,
+    uniforms: {
+      uProgress: { value: 0 },
+      uTime: { value: 0 },
+      uColorPrimary: { value: primaryColor.clone() },
+      uColorSecondary: { value: secondaryColor.clone() },
+    },
+    transparent: true,
+    depthWrite: false,
+    blending: THREE.AdditiveBlending,
+    side: THREE.DoubleSide,
+  });
+  disposables.push(ringMat);
+
+  const ringMesh = new THREE.Mesh(getSharedUnitPlane(), ringMat);
+  ringMesh.rotation.x = -Math.PI / 2;
+  const ringDiameter = Math.max(1.8, params.radiusMeters * 1.4);
+  ringMesh.scale.set(ringDiameter, ringDiameter, 1);
+  ringMesh.renderOrder = 12;
+  group.add(ringMesh);
+
+  // Additive sphere flash at crystal apex (no laser beam — launches arcane orb/shard projectiles)
+  const flashGeo = new THREE.IcosahedronGeometry(0.46, 1);
+  const flashMat = new THREE.MeshBasicMaterial({
+    color: secondaryColor,
+    transparent: true,
+    opacity: 0.95,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false,
+  });
+  disposables.push(flashGeo, flashMat);
+  const flashMesh = new THREE.Mesh(flashGeo, flashMat);
+  flashMesh.renderOrder = 13;
+  group.add(flashMesh);
+
+  let elapsed = 0;
+  let disposed = false;
+
+  return {
+    effectId: params.effectId,
+    group,
+    update(dtSeconds: number): boolean {
+      if (disposed) {
+        return false;
+      }
+      elapsed += Math.max(0, dtSeconds);
+      const t = Math.min(1, elapsed / duration);
+      const fade = Math.pow(1 - t, 1.5);
+      ringMat.uniforms.uTime.value = elapsed;
+      ringMat.uniforms.uProgress.value = t;
+      flashMat.opacity = 0.95 * fade;
+      flashMesh.scale.setScalar(0.8 + t * 1.45);
+      return elapsed < duration;
+    },
+    getDynamicLightState(): DynamicVfxLightState | null {
+      const t = Math.min(1, elapsed / duration);
+      if (t >= 1) {
+        return null;
+      }
+      return {
+        x: params.x,
+        y: params.y + 0.15,
+        z: params.z,
+        color: secondaryColor.getHex(),
+        intensity: 4.5 * (1 - t),
+        distance: 9,
+      };
+    },
+    dispose(): void {
+      if (disposed) {
+        return;
+      }
+      disposed = true;
+      for (const item of disposables) {
+        item.dispose();
+      }
+    },
+  };
+}
+
 /**
  * Extensible registry of custom GLSL Shader VFX presets used by Boss special attacks,
  * weapon/projectile impacts, and the Developer Studio preview pedestal.
@@ -292,6 +389,69 @@ export const SHADER_VFX_REGISTRY: Readonly<Record<string, ShaderVfxPreset>> = {
     id: 'footstep_dust',
     label: 'Footstep Dust Puff',
     create: (params) => createFootstepDustInstance(params),
+  },
+  ballista_shot: {
+    id: 'ballista_shot',
+    label: 'Ballista Muzzle Flash',
+    create: (params) =>
+      createDiscShaderInstance(params, FIRE_BURST_FRAGMENT, '#d97706', '#fde047', 0.18, 12),
+  },
+  ballista_impact: {
+    id: 'ballista_impact',
+    label: 'Ballista Bolt Impact',
+    create: (params) =>
+      createDiscShaderInstance(params, FIRE_BURST_FRAGMENT, '#f59e0b', '#fef08a', 0.22, 12),
+  },
+  arcane_tower_shot: {
+    id: 'arcane_tower_shot',
+    label: 'Arcane Tower Discharge',
+    create: (params) => createArcaneTowerShotInstance(params),
+  },
+  arcane_tower_impact: {
+    id: 'arcane_tower_impact',
+    label: 'Arcane Tower Splash',
+    create: (params) =>
+      createDiscShaderInstance(params, ARCANE_BURST_FRAGMENT, '#6366f1', '#a5f3fc', 0.18, 12),
+  },
+  structure_upgrade: {
+    id: 'structure_upgrade',
+    label: 'Structure Upgrade Burst',
+    create: (params) =>
+      createDiscShaderInstance(params, ARCANE_BURST_FRAGMENT, '#f59e0b', '#fef08a', 0.25, 10),
+  },
+  alchemist_flask_cast: {
+    id: 'alchemist_flask_cast',
+    label: 'Alchemist Flask Cast',
+    create: (params) => createAlchemistFlaskCastInstance(params),
+  },
+  alchemist_plague_nova: {
+    id: 'alchemist_plague_nova',
+    label: 'Plague Nova',
+    create: (params) => createAlchemistPlagueNovaInstance(params),
+  },
+  firebomb_pool: {
+    id: 'firebomb_pool',
+    label: 'Alchemist Firebomb Pool',
+    create: (params) =>
+      createDiscShaderInstance(params, FIRE_BURST_FRAGMENT, '#dc2626', '#fbbf24', 0.1, 8),
+  },
+  poison_pool: {
+    id: 'poison_pool',
+    label: 'Plague Poison Pool',
+    create: (params) =>
+      createDiscShaderInstance(params, ARCANE_BURST_FRAGMENT, '#16a34a', '#a3e635', 0.1, 6),
+  },
+  mage_buff_aura: {
+    id: 'mage_buff_aura',
+    label: 'Plague Mage Buff Aura',
+    create: (params) =>
+      createDiscShaderInstance(params, ARCANE_BURST_FRAGMENT, '#10b981', '#6ee7b7', 0.15, 8),
+  },
+  executioner_sweep: {
+    id: 'executioner_sweep',
+    label: 'Executioner Crimson Sweep',
+    create: (params) =>
+      createDiscShaderInstance(params, SEISMIC_SLAM_FRAGMENT, '#991b1b', '#f87171', 0.35, 11),
   },
 };
 

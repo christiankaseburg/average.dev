@@ -59,6 +59,41 @@ export class DuelModeState extends Schema {
   @type({ map: DuelPlayerStatsSchema }) stats = new MapSchema<DuelPlayerStatsSchema>();
 }
 
+/**
+ * Nested mode-scoped player telemetry and economy state for Tower Defense.
+ */
+export class TowerDefensePlayerSchema extends Schema {
+  @type('string') sessionId = '';
+  @type('string') name = '';
+  @type('string') color = '';
+  @type('int8') sectorIndex = -1;
+  @type('uint32') gold = 0;
+  @type('uint32') totalGoldEarned = 0;
+  @type('uint16') kills = 0;
+  @type('uint16') structuresBuilt = 0;
+  @type('uint16') baseHp = 0;
+  @type('uint16') baseMaxHp = 0;
+  @type('boolean') eliminated = false;
+  @type('uint16') eliminatedWave = 0;
+  @type('string') eliminatedReason = '';
+}
+
+/**
+ * Nested mode-scoped state for up to 4-player symmetrical Tower Defense.
+ */
+export class TowerDefenseModeState extends Schema {
+  @type('uint16') waveNumber = 0;
+  @type('string') wavePhase: WavePhase = 'idle';
+  @type('uint16') waveTimerSeconds = 0;
+  @type('uint16') enemiesRemaining = 0;
+  @type('uint32') matchElapsedSeconds = 0;
+  @type('string') winnerSessionId = '';
+  @type('string') winnerName = '';
+  @type('boolean') spawnGateOpen = false;
+  @type({ map: TowerDefensePlayerSchema }) players =
+    new MapSchema<TowerDefensePlayerSchema>();
+}
+
 export class PlayerSchema extends Schema {
   @type('string') sessionId = '';
   @type('string') name = '';
@@ -111,6 +146,8 @@ export class StructureSchema extends Schema {
   @type('uint16') hp = 0;
   @type('uint16') maxHp = 0;
   @type('string') interactionState = '';
+  @type('int8') sectorIndex = -1;
+  @type('string') accentColor = '';
 }
 
 /**
@@ -143,6 +180,7 @@ export class NpcSchema extends Schema {
   @type('uint16') hp = PLAYER_MAX_HP;
   @type('uint16') maxHp = PLAYER_MAX_HP;
   @type('boolean') alive = true;
+  @type('int8') sectorIndex = -1;
 }
 
 export class ResourceNodeSchema extends Schema {
@@ -169,6 +207,7 @@ export class GameState extends Schema {
   @type('uint16') roundNumber = 1;
   @type(SurvivorModeState) survivor = new SurvivorModeState();
   @type(DuelModeState) duel = new DuelModeState();
+  @type(TowerDefenseModeState) towerDefense = new TowerDefenseModeState();
   @type({ map: PlayerSchema }) players = new MapSchema<PlayerSchema>();
   @type({ map: StructureSchema }) structures = new MapSchema<StructureSchema>();
   @type({ map: ResourceNodeSchema }) resources = new MapSchema<ResourceNodeSchema>();

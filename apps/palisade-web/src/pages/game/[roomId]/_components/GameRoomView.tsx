@@ -59,6 +59,7 @@ export interface GameRoomViewProps {
   isPointerLocked?: boolean;
   isBuildMode?: boolean;
   allowBuilding?: boolean;
+  hideLegacyBuildPalette?: boolean;
   isChatOpen?: boolean;
   canDeleteSelectedStructure?: boolean;
   topCenterSlot?: ReactNode;
@@ -106,6 +107,7 @@ export function GameRoomView({
   isPointerLocked = false,
   isBuildMode = false,
   allowBuilding = true,
+  hideLegacyBuildPalette = false,
   isChatOpen = true,
   canDeleteSelectedStructure = false,
   topCenterSlot,
@@ -258,6 +260,7 @@ export function GameRoomView({
         canDeleteSelectedStructure={canDeleteSelectedStructure}
         connectionQuality={connectionQuality}
         debugPingMs={debugPingMs}
+        hideLegacyBuildPalette={hideLegacyBuildPalette}
         healthBarSlot={healthBarSlot}
         isBuildMode={isBuildMode}
         isPointerLocked={isPointerLocked}

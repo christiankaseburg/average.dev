@@ -635,7 +635,33 @@ export class CombatController {
       if (!npcVictim.alive || npcVictim.role === 'defender') {
         return;
       }
-      const nextHp = Math.max(0, npcVictim.hp - roundedDamage);
+      const modeHandler = this.ctx.getModeHandler();
+      const attackerPlayer = state.players.get(params.attackerId);
+      const attackerNpc = state.npcs.get(params.attackerId);
+      const attackerStruct = state.structures.get(params.attackerId);
+      const attackerPos = attackerPlayer
+        ? { x: attackerPlayer.x, y: attackerPlayer.y, z: attackerPlayer.z }
+        : attackerNpc
+          ? { x: attackerNpc.x, y: attackerNpc.y, z: attackerNpc.z }
+          : attackerStruct
+            ? { x: attackerStruct.x, y: 0, z: attackerStruct.z }
+            : undefined;
+      const mod = modeHandler.modifyIncomingNpcDamage
+        ? modeHandler.modifyIncomingNpcDamage(
+            this.ctx.getModeContext(),
+            npcVictim,
+            params.attackerId,
+            roundedDamage,
+            {
+              isProjectile: Boolean(params.projectileDefinitionId),
+              projectileDefinitionId: params.projectileDefinitionId,
+              weaponStyle: params.weaponStyle,
+              attackerPos,
+            }
+          )
+        : { damage: roundedDamage, blocked: false };
+      const finalDamage = Math.max(1, Math.round(mod.damage));
+      const nextHp = Math.max(0, npcVictim.hp - finalDamage);
       npcVictim.hp = nextHp;
       const eliminated = nextHp === 0;
 
@@ -643,7 +669,7 @@ export class CombatController {
         attackerId: params.attackerId,
         targetId: npcVictim.id,
         targetKind: 'npc',
-        damage: roundedDamage,
+        damage: finalDamage,
         remainingHp: nextHp,
         maxHp: npcVictim.maxHp,
         eliminated,
@@ -663,7 +689,7 @@ export class CombatController {
       const attackerName =
         state.players.get(params.attackerId)?.name ??
         state.npcs.get(params.attackerId)?.name ??
-        'Defenders';
+        (attackerStruct ? 'Defense Tower' : 'Defenders');
       this.ctx.broadcastEvent(SERVER_EVENTS.COMBAT_ELIMINATED, {
         targetId: npcVictim.id,
         attackerId: params.attackerId,
@@ -757,10 +783,18 @@ export class CombatController {
     }
 
     const defenderProjectiles: ActiveProjectileState[] = [];
+    const hostileNpcProjectiles: ActiveProjectileState[] = [];
     const standardProjectiles: ActiveProjectileState[] = [];
     for (const proj of this.activeProjectiles) {
-      if (this.ctx.state.npcs.get(proj.ownerId)?.role === 'defender') {
+      const ownerNpc = this.ctx.state.npcs.get(proj.ownerId);
+      const ownerStruct = this.ctx.state.structures.get(proj.ownerId);
+      if (ownerNpc?.role === 'defender' || ownerStruct) {
         defenderProjectiles.push(proj);
+      } else if (
+        ownerNpc &&
+        (ownerNpc.role === 'attacker' || ownerNpc.role === 'boss')
+      ) {
+        hostileNpcProjectiles.push(proj);
       } else {
         standardProjectiles.push(proj);
       }
@@ -823,6 +857,60 @@ export class CombatController {
       removedIds.push(...defResult.removedIds);
       targetImpacts.push(...defResult.targetImpacts);
       envImpacts.push(...defResult.environmentImpacts);
+    }
+
+    if (hostileNpcProjectiles.length > 0) {
+      const playerTargets: CombatantTarget[] = [];
+      this.ctx.state.players.forEach((p) => {
+        if (!p.alive || p.spectating) {
+          return;
+        }
+        playerTargets.push({
+          id: p.sessionId,
+          kind: 'player',
+          x: p.x,
+          y: p.y,
+          z: p.z,
+          radius: PLAYER_HIT_RADIUS,
+          height: PLAYER_HIT_HEIGHT,
+          alive: true,
+        });
+      });
+      const hostileResult = stepProjectileSimulation(
+        hostileNpcProjectiles,
+        structures,
+        playerTargets,
+        dtSeconds,
+        mapProjectileBoxes,
+        projectileBoxes,
+        projectileBoxGrid,
+        groundRadiusMeters
+      );
+      nextActive.push(...hostileResult.active);
+      removedIds.push(...hostileResult.removedIds);
+      targetImpacts.push(...hostileResult.targetImpacts);
+      envImpacts.push(...hostileResult.environmentImpacts);
+
+      const modeHandler = this.ctx.getModeHandler();
+      if (modeHandler.onHostileProjectileImpact) {
+        const modeCtx = this.ctx.getModeContext();
+        for (const envImpact of hostileResult.environmentImpacts) {
+          modeHandler.onHostileProjectileImpact(
+            modeCtx,
+            envImpact.projectileId,
+            envImpact.definitionId,
+            envImpact.hitPosition
+          );
+        }
+        for (const hit of hostileResult.targetImpacts) {
+          modeHandler.onHostileProjectileImpact(
+            modeCtx,
+            hit.ownerId,
+            hit.definitionId,
+            hit.hitPosition
+          );
+        }
+      }
     }
 
     this.activeProjectiles = nextActive;

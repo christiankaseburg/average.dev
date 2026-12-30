@@ -2,7 +2,9 @@ import type {
   BuildRejectedEventPayload,
   CombatHitEventPayload,
   NpcAttackEventPayload,
+  NpcBuffPulseEventPayload,
   NpcCombatSnapshot,
+  NpcHazardZoneEventPayload,
   NpcSpecialAttackEventPayload,
   PlayerSkillCastEventPayload,
   PlayerSkillImpactEventPayload,
@@ -10,9 +12,11 @@ import type {
   ProjectileImpactEventPayload,
   ProjectileSnapshot,
   ResourceNodeSnapshot,
+  StructureAttackEventPayload,
   StructureDestroyedEventPayload,
   StructureHitEventPayload,
   StructureSnapshot,
+  StructureUpgradedEventPayload,
   WeaponId,
   WeaponStyle,
 } from '@average.dev/palisade-shared';
@@ -48,6 +52,8 @@ export type EngineEvent =
   | { type: 'evt:combat:hit'; payload: CombatHitEventPayload }
   | { type: 'evt:npc:attack'; payload: NpcAttackEventPayload }
   | { type: 'evt:npc:special_attack'; payload: NpcSpecialAttackEventPayload }
+  | { type: 'evt:npc:buff_pulse'; payload: NpcBuffPulseEventPayload }
+  | { type: 'evt:npc:hazard_zone'; payload: NpcHazardZoneEventPayload }
   | { type: 'evt:player:skill_cast'; payload: PlayerSkillCastEventPayload }
   | { type: 'evt:player:skill_launch'; payload: PlayerSkillLaunchEventPayload }
   | { type: 'evt:player:skill_impact'; payload: PlayerSkillImpactEventPayload }
@@ -57,7 +63,9 @@ export type EngineEvent =
     }
   | { type: 'evt:projectile:impact'; payload: ProjectileImpactEventPayload }
   | { type: 'evt:structure:hit'; payload: StructureHitEventPayload }
-  | { type: 'evt:structure:destroyed'; payload: StructureDestroyedEventPayload };
+  | { type: 'evt:structure:destroyed'; payload: StructureDestroyedEventPayload }
+  | { type: 'evt:structure:upgraded'; payload: StructureUpgradedEventPayload }
+  | { type: 'evt:structure:attack'; payload: StructureAttackEventPayload };
 
 /**
  * Redux-style discriminated command union accepted by GameEngine.dispatch().
@@ -75,7 +83,9 @@ export type EngineAction =
   | { type: 'world/npcsSynced'; npcs: NpcCombatSnapshot[] }
   | { type: 'build/previewUpdated'; preview: BuildPreviewState | null }
   | { type: 'build/structureSelected'; structureId: string | null }
+  | { type: 'build/structuresSelected'; structureIds: readonly string[] }
   | { type: 'build/structureHovered'; structureId: string | null }
+  | { type: 'world/spawnGateSynced'; open: boolean }
   | { type: 'build/inputModeChanged'; active: boolean }
   | { type: 'ui/inputSuspendedSet'; suspended: boolean }
   | {

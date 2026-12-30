@@ -121,11 +121,10 @@ describe('DevStudioView', () => {
       </ChakraProvider>
     );
 
-    expect(screen.getByRole('button', { name: /Wood Wall/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /Wood Tower/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Defense Wall/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /^Watchtower\b/i })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /^Pillar\b/i })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Gatehouse/i })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /^Watchtower\b/i })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Delete selected structure' }));
     fireEvent.click(screen.getByRole('button', { name: 'Clear' }));
     expect(onDeleteSelectedStructure).toHaveBeenCalledTimes(1);

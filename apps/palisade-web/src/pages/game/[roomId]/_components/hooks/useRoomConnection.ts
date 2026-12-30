@@ -296,6 +296,46 @@ export function useRoomConnection({
           });
         });
 
+        onServerEvent(room, SERVER_EVENTS.STRUCTURE_UPGRADED, (payload) => {
+          if (cancelled || !payload) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: { type: 'evt:structure:upgraded', payload },
+          });
+        });
+
+        onServerEvent(room, SERVER_EVENTS.STRUCTURE_ATTACK, (payload) => {
+          if (cancelled || !payload) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: { type: 'evt:structure:attack', payload },
+          });
+        });
+
+        onServerEvent(room, SERVER_EVENTS.NPC_BUFF_PULSE, (payload) => {
+          if (cancelled || !payload) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: { type: 'evt:npc:buff_pulse', payload },
+          });
+        });
+
+        onServerEvent(room, SERVER_EVENTS.NPC_HAZARD_ZONE, (payload) => {
+          if (cancelled || !payload) {
+            return;
+          }
+          dispatchViewport({
+            type: 'event/emitted',
+            event: { type: 'evt:npc:hazard_zone', payload },
+          });
+        });
+
         onServerEvent(room, SERVER_EVENTS.PLAYER_PING, (record) => {
           if (cancelled || typeof record?.seq !== 'number') {
             return;

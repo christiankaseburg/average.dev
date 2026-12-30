@@ -275,4 +275,52 @@ describe('BuildPreviewLayer', () => {
     expect(layer.getVisiblePreviewCount()).toBe(1);
     layer.dispose();
   });
+
+  it('displays tower attack range ring during single tower preview and hides for walls or cleared preview', () => {
+    const woodTower = getStructureDefinition('wood_tower')!;
+    const woodWall = getStructureDefinition('wood_wall')!;
+    const ctx = createContext();
+    const layer = new BuildPreviewLayer({
+      instantiateAsset: () => null,
+      subscribeAssetChanges: () => () => undefined,
+    });
+    layer.init(ctx);
+
+    const ring = ctx.scene.getObjectByName('TowerAttackRangeRing');
+    expect(ring).toBeDefined();
+    expect(ring!.visible).toBe(false);
+
+    layer.onStateChange(PREVIEW_KEY, {
+      players: [],
+      buildPreview: {
+        active: true,
+        structure: woodTower,
+        placements: [
+          { x: 2.5, z: -4.5, rotationY: 0, isValid: true, status: 'valid', structure: woodTower },
+        ],
+      },
+    });
+    expect(ring!.visible).toBe(true);
+    expect(ring!.scale.x).toBe(18);
+    expect(ring!.position.x).toBe(2.5);
+    expect(ring!.position.z).toBe(-4.5);
+
+    // Wall preview hides range ring
+    layer.onStateChange(PREVIEW_KEY, {
+      players: [],
+      buildPreview: {
+        active: true,
+        structure: woodWall,
+        placements: [
+          { x: 0.5, z: 0.5, rotationY: 0, isValid: true, status: 'valid', structure: woodWall },
+        ],
+      },
+    });
+    expect(ring!.visible).toBe(false);
+
+    // Clearing preview hides range ring
+    layer.onStateChange(PREVIEW_KEY, { players: [], buildPreview: null });
+    expect(ring!.visible).toBe(false);
+    layer.dispose();
+  });
 });

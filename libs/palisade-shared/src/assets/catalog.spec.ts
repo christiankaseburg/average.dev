@@ -161,23 +161,28 @@ describe('asset catalog', () => {
     );
   });
 
-  it('registers structure assets for the wood wall kit, tower, gate, and medieval keep with preload enabled', () => {
-    expect(STRUCTURE_ASSETS.map((a) => a.key)).toEqual([
+  it('registers structure assets for the wood wall kit, tower, gate, medieval keep, and TD tiers with preload enabled', () => {
+    const expectedStructures = [
       'wood_wall_straight',
       'wood_wall_arm',
       'wood_wall_post',
       'wood_tower',
       'wood_gate',
       'medieval_keep',
-    ]);
-    for (const key of [
-      'wood_wall_straight',
-      'wood_wall_arm',
-      'wood_wall_post',
-      'wood_tower',
-      'wood_gate',
-      'medieval_keep',
-    ]) {
+      'maritime_wall_straight',
+      'maritime_wall_arm',
+      'maritime_wall_post',
+      'coastal_watchtower',
+      'citadel_gate',
+      'enchanted_wall_straight',
+      'enchanted_wall_arm',
+      'enchanted_wall_post',
+      'arcane_watchtower',
+      'arcane_gate',
+      'td_sector_citadel',
+    ];
+    expect(STRUCTURE_ASSETS.map((a) => a.key)).toEqual(expectedStructures);
+    for (const key of expectedStructures) {
       const def = getAssetDefinition(key);
       expect(def?.category).toBe('structure');
       expect(def?.expectedAnimations).toEqual([]);
@@ -190,6 +195,13 @@ describe('asset catalog', () => {
       'npc_raider_goblin',
       'npc_siege_brute',
       'npc_minotaur_boss',
+      'npc_peasant_militia',
+      'npc_footman',
+      'npc_crossbowman',
+      'npc_tower_shield_bearer',
+      'npc_berserker',
+      'npc_battle_mage',
+      'npc_executioner',
     ]);
     for (const npc of NPC_ASSETS) {
       expect(npc.category).toBe('npc');

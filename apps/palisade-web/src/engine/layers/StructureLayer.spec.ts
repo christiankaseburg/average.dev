@@ -60,6 +60,7 @@ describe('StructureLayer', () => {
     expect(layer.subscribedStates).toEqual([
       'structures',
       'selectedStructureId',
+      'selectedStructureIds',
       'hoveredStructureId',
     ]);
     layer.init(ctx);
@@ -530,6 +531,79 @@ describe('StructureLayer', () => {
     // Advance past hit flash duration (0.16s) -> outline must hide when not hovered
     layer.onTick(0.25);
     expect(hoverOutline!.visible).toBe(false);
+
+    layer.dispose();
+  });
+
+  it('shows tower attack range ring with exact radius when selecting a single tower and hides otherwise', () => {
+    const ctx = createContext();
+    const layer = new StructureLayer();
+    layer.init(ctx);
+
+    const structures = [
+      makeSnapshot({ id: 't1', structureId: 'wood_tower', x: 0.5, z: 0.5, rotationY: 0 }),
+      makeSnapshot({ id: 't2', structureId: 'coastal_watchtower', x: 6.5, z: 0.5, rotationY: 0 }),
+      makeSnapshot({ id: 't3', structureId: 'arcane_watchtower', x: 12.5, z: 0.5, rotationY: 0 }),
+      makeSnapshot({ id: 'w1', structureId: 'wood_wall', x: -3.5, z: 0.5, rotationY: 0 }),
+    ];
+    layer.onStateChange(STRUCTURES_KEY, { players: [], structures });
+
+    const ring = ctx.scene.getObjectByName('TowerAttackRangeRing');
+    expect(ring).toBeDefined();
+    expect(ring!.visible).toBe(false);
+
+    // Tier 1 Watchtower -> 18m
+    layer.onStateChange(HIGHLIGHT_KEYS, {
+      players: [],
+      structures,
+      selectedStructureId: 't1',
+      selectedStructureIds: ['t1'],
+      hoveredStructureId: null,
+    });
+    expect(ring!.visible).toBe(true);
+    expect(ring!.scale.x).toBe(18);
+
+    // Tier 2 Coastal Watchtower -> 22m
+    layer.onStateChange(HIGHLIGHT_KEYS, {
+      players: [],
+      structures,
+      selectedStructureId: 't2',
+      selectedStructureIds: ['t2'],
+      hoveredStructureId: null,
+    });
+    expect(ring!.visible).toBe(true);
+    expect(ring!.scale.x).toBe(22);
+
+    // Tier 3 Arcane Watchtower -> 26m
+    layer.onStateChange(HIGHLIGHT_KEYS, {
+      players: [],
+      structures,
+      selectedStructureId: 't3',
+      selectedStructureIds: ['t3'],
+      hoveredStructureId: null,
+    });
+    expect(ring!.visible).toBe(true);
+    expect(ring!.scale.x).toBe(26);
+
+    // Non-tower wall hides ring
+    layer.onStateChange(HIGHLIGHT_KEYS, {
+      players: [],
+      structures,
+      selectedStructureId: 'w1',
+      selectedStructureIds: ['w1'],
+      hoveredStructureId: null,
+    });
+    expect(ring!.visible).toBe(false);
+
+    // Multi-selection hides ring
+    layer.onStateChange(HIGHLIGHT_KEYS, {
+      players: [],
+      structures,
+      selectedStructureId: 't1',
+      selectedStructureIds: ['t1', 't2'],
+      hoveredStructureId: null,
+    });
+    expect(ring!.visible).toBe(false);
 
     layer.dispose();
   });

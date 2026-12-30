@@ -21,17 +21,26 @@ const CRYSTAL_VERTEX_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
   varying float vHeightNorm;
   varying float vPhase;
+  varying float vSpeedScale;
+
+  float _cHash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
 
   void main() {
     float phase = 0.0;
+    float speedScale = 1.0;
+    vec2 _key = vec2(modelMatrix[3].x, modelMatrix[3].z);
     #ifdef USE_INSTANCING
-      phase = instanceMatrix[3].x * 0.73 + instanceMatrix[3].z * 1.19;
+      _key = vec2(instanceMatrix[3].x, instanceMatrix[3].z);
     #endif
+    phase = _cHash(_key) * 6.2831853;
+    speedScale = 0.82 + _cHash(_key + vec2(19.7, 37.3)) * 0.36;
 
     vec3 rel = position - uPivot;
 
     // Spin around local Y axis
-    float angle = uTime * uSpinSpeed + phase;
+    float angle = uTime * uSpinSpeed * speedScale + phase;
     float cs = cos(angle);
     float sn = sin(angle);
     rel = vec3(
@@ -41,7 +50,7 @@ const CRYSTAL_VERTEX_SHADER = /* glsl */ `
     );
 
     // Subtle magic levitation precession tilt
-    float tiltX = sin(uTime * uBobSpeed * 0.65 + phase) * uTiltAmp;
+    float tiltX = sin(uTime * uBobSpeed * speedScale * 0.65 + phase) * uTiltAmp;
     float cx = cos(tiltX);
     float sx = sin(tiltX);
     rel = vec3(
@@ -50,7 +59,7 @@ const CRYSTAL_VERTEX_SHADER = /* glsl */ `
       rel.y * sx + rel.z * cx
     );
 
-    float tiltZ = cos(uTime * uBobSpeed * 0.55 + phase * 1.3) * uTiltAmp;
+    float tiltZ = cos(uTime * uBobSpeed * speedScale * 0.55 + phase * 1.3) * uTiltAmp;
     float cz = cos(tiltZ);
     float sz = sin(tiltZ);
     rel = vec3(
@@ -59,7 +68,7 @@ const CRYSTAL_VERTEX_SHADER = /* glsl */ `
       rel.z
     );
 
-    float bob = uHoverOffset + sin(uTime * uBobSpeed + phase) * uBobAmp;
+    float bob = uHoverOffset + sin(uTime * uBobSpeed * speedScale + phase) * uBobAmp;
     vec3 animatedLocal = uPivot + rel + vec3(0.0, bob, 0.0);
 
     vec4 worldPos4;
@@ -72,6 +81,7 @@ const CRYSTAL_VERTEX_SHADER = /* glsl */ `
     vWorldPos = worldPos4.xyz;
     vHeightNorm = clamp((position.y - uMinY) / max(0.05, uMaxY - uMinY), 0.0, 1.0);
     vPhase = phase;
+    vSpeedScale = speedScale;
     gl_Position = projectionMatrix * viewMatrix * worldPos4;
   }
 `;
@@ -87,6 +97,7 @@ const CRYSTAL_FRAGMENT_SHADER = /* glsl */ `
   varying vec3 vWorldPos;
   varying float vHeightNorm;
   varying float vPhase;
+  varying float vSpeedScale;
 
   void main() {
     vec3 rawN = cross(dFdx(vWorldPos), dFdy(vWorldPos));
@@ -102,8 +113,8 @@ const CRYSTAL_FRAGMENT_SHADER = /* glsl */ `
     float spec1 = pow(max(dot(N, normalize(L1 + V)), 0.0), 20.0);
     float spec2 = pow(max(dot(N, normalize(L2 + V)), 0.0), 10.0) * 0.35;
     float fresnel = pow(1.0 - clamp(abs(dot(N, V)), 0.0, 1.0), 2.1);
-    float pulse = 0.90 + 0.13 * sin(uTime * uBobSpeed + vPhase * 1.3);
-    float shimmer = 0.5 + 0.5 * sin(vHeightNorm * 7.5 - uTime * 2.6 + vPhase);
+    float pulse = 0.90 + 0.13 * sin(uTime * uBobSpeed * vSpeedScale + vPhase * 1.3);
+    float shimmer = 0.5 + 0.5 * sin(vHeightNorm * 7.5 - uTime * 2.6 * vSpeedScale + vPhase);
 
     vec3 facetBase = mix(uRimColor * 0.62, uFacetTint * 1.05, smoothstep(0.12, 0.92, keyWrap));
     facetBase += uRimColor * fillWrap * 0.18;
@@ -130,20 +141,29 @@ const HALO_VERTEX_SHADER = /* glsl */ `
 
   varying vec2 vUv;
   varying float vPhase;
+  varying float vSpeedScale;
+
+  float _hHash(vec2 p) {
+    return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453123);
+  }
 
   void main() {
     float phase = 0.0;
+    float speedScale = 1.0;
     float instScale = 1.0;
     vec3 worldOrigin;
+    vec2 _key = vec2(modelMatrix[3].x, modelMatrix[3].z);
     #ifdef USE_INSTANCING
-      phase = instanceMatrix[3].x * 0.73 + instanceMatrix[3].z * 1.19;
+      _key = vec2(instanceMatrix[3].x, instanceMatrix[3].z);
       instScale = length(vec3(instanceMatrix[0].x, instanceMatrix[0].y, instanceMatrix[0].z));
       worldOrigin = (modelMatrix * instanceMatrix * vec4(uPivot, 1.0)).xyz;
     #else
       worldOrigin = (modelMatrix * vec4(uPivot, 1.0)).xyz;
     #endif
+    phase = _hHash(_key) * 6.2831853;
+    speedScale = 0.82 + _hHash(_key + vec2(19.7, 37.3)) * 0.36;
 
-    float bob = uHoverOffset + sin(uTime * uBobSpeed + phase) * uBobAmp;
+    float bob = uHoverOffset + sin(uTime * uBobSpeed * speedScale + phase) * uBobAmp;
     vec4 mvCenter = viewMatrix * vec4(worldOrigin + vec3(0.0, bob * instScale, 0.0), 1.0);
     // Nudge slightly toward camera to clear crystal waist while letting pillars/players occlude
     mvCenter.z += 0.24 * instScale;
@@ -151,6 +171,7 @@ const HALO_VERTEX_SHADER = /* glsl */ `
 
     vUv = uv;
     vPhase = phase;
+    vSpeedScale = speedScale;
     gl_Position = projectionMatrix * mvCenter;
   }
 `;
@@ -164,6 +185,7 @@ const HALO_FRAGMENT_SHADER = /* glsl */ `
 
   varying vec2 vUv;
   varying float vPhase;
+  varying float vSpeedScale;
 
   void main() {
     vec2 p = vUv * 2.0 - 1.0;
@@ -173,9 +195,9 @@ const HALO_FRAGMENT_SHADER = /* glsl */ `
     float angle = atan(p.y, p.x);
     float coreVeil = exp(-r * r * 6.0) * 0.26;
     float softAura = pow(1.0 - r, 2.5) * 0.44;
-    float starRays = pow(max(0.0, cos(angle * 4.0 - uTime * uSpinSpeed * 0.6 + vPhase)), 6.0)
+    float starRays = pow(max(0.0, cos(angle * 4.0 - uTime * uSpinSpeed * vSpeedScale * 0.6 + vPhase)), 6.0)
       * exp(-r * 3.2) * 0.22;
-    float pulse = 0.88 + 0.14 * sin(uTime * uBobSpeed + vPhase * 1.3);
+    float pulse = 0.88 + 0.14 * sin(uTime * uBobSpeed * vSpeedScale + vPhase * 1.3);
     float alpha = (coreVeil + softAura + starRays) * pulse;
     vec3 col = mix(uHaloColor, uCoreColor, exp(-r * r * 3.5)) * (alpha * 1.25);
 

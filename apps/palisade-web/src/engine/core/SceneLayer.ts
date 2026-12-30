@@ -74,7 +74,9 @@ export interface WorldRenderState {
   npcs?: NpcCombatSnapshot[];
   buildPreview?: BuildPreviewState | null;
   selectedStructureId?: string | null;
+  selectedStructureIds?: readonly string[];
   hoveredStructureId?: string | null;
+  spawnGateOpen?: boolean;
   showBuildGrid?: boolean;
   showCollisionDebug?: boolean;
 }

@@ -6,6 +6,8 @@ import {
   getCoreStructureDefinition,
   sanitizePlaceStructuresPayload,
   sanitizeRemoveStructurePayload,
+  sanitizeRemoveStructuresBatchPayload,
+  sanitizeUpgradeStructuresPayload,
   type BuildRejectionReason,
   type RejectedPlacement,
   type StructureSnapshot,
@@ -86,6 +88,8 @@ export class BuildingController {
       hp: s.hp,
       maxHp: s.maxHp,
       interactionState: s.interactionState,
+      sectorIndex: s.sectorIndex >= 0 ? s.sectorIndex : undefined,
+      accentColor: s.accentColor || undefined,
     };
   }
 
@@ -119,6 +123,8 @@ export class BuildingController {
     schema.hp = def.maxHp;
     schema.maxHp = def.maxHp;
     schema.interactionState = def.interaction?.defaultState ?? '';
+    schema.sectorIndex = params.sectorIndex ?? -1;
+    schema.accentColor = params.accentColor ?? '';
     this.ctx.state.structures.set(schema.id, schema);
     this.markDirty(true);
     return schema;
@@ -219,11 +225,35 @@ export class BuildingController {
       return;
     }
     const cappedAccepted = accepted.slice(0, remainingCapacity);
-
-    const now = Date.now();
     const modeCtx = this.ctx.getModeContext();
     const modeHandler = this.ctx.getModeHandler();
-    for (const item of cappedAccepted) {
+
+    const modeValidated = modeHandler.validateStructurePlacements
+      ? modeHandler.validateStructurePlacements(
+          modeCtx,
+          client.sessionId,
+          cappedAccepted
+        )
+      : { accepted: cappedAccepted };
+
+    if (modeValidated.accepted.length === 0) {
+      if (modeValidated.rejectedReason) {
+        this.ctx.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+          reason: modeValidated.rejectedReason,
+          message:
+            modeValidated.rejectedMessage ?? 'Structure placement rejected.',
+        });
+      }
+      return;
+    }
+
+    const playerSector = modeHandler.getPlayerSectorIndex?.(
+      modeCtx,
+      client.sessionId
+    ) ?? -1;
+    const now = Date.now();
+    const placedSchemas: StructureSchema[] = [];
+    for (const item of modeValidated.accepted) {
       const def = getCoreStructureDefinition(item.structureId);
       this.nextStructureSeq += 1;
       const schema = new StructureSchema();
@@ -237,11 +267,103 @@ export class BuildingController {
       schema.hp = def?.maxHp ?? 180;
       schema.maxHp = def?.maxHp ?? 180;
       schema.interactionState = def?.interaction?.defaultState ?? '';
+      schema.sectorIndex = playerSector;
+      schema.accentColor = '';
       state.structures.set(schema.id, schema);
+      placedSchemas.push(schema);
       modeHandler.onStructurePlaced?.(modeCtx, schema);
     }
-    if (cappedAccepted.length > 0) {
+    if (placedSchemas.length > 0) {
+      modeHandler.onStructuresPurchased?.(modeCtx, client.sessionId, placedSchemas);
       this.markDirty(true);
+    }
+  }
+
+  handleRemoveStructuresBatch(client: Client, payload: unknown): void {
+    const state = this.ctx.state;
+    if (!state.players.has(client.sessionId)) {
+      return;
+    }
+    if (!this.ctx.getModeHandler().capabilities.allowStructureRemoval) {
+      this.ctx.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: 'disallowed_structure',
+        message: 'Removing structures is disabled in this game mode.',
+      });
+      return;
+    }
+    const sanitized = sanitizeRemoveStructuresBatchPayload(payload);
+    if (!sanitized || sanitized.structureIds.length === 0) {
+      this.ctx.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: 'invalid_payload',
+        message: 'Invalid batch removal request.',
+      });
+      return;
+    }
+
+    const removed: StructureSchema[] = [];
+    for (const id of sanitized.structureIds) {
+      const structure = state.structures.get(id);
+      if (!structure) {
+        continue;
+      }
+      if (getCoreStructureDefinition(structure.structureId)?.isCenterBase) {
+        continue;
+      }
+      if (structure.ownerSessionId !== client.sessionId) {
+        continue;
+      }
+      state.structures.delete(id);
+      removed.push(structure);
+    }
+
+    if (removed.length === 0) {
+      return;
+    }
+    this.markDirty(true);
+    const modeCtx = this.ctx.getModeContext();
+    const modeHandler = this.ctx.getModeHandler();
+    if (modeHandler.onStructuresBatchRemoved) {
+      modeHandler.onStructuresBatchRemoved(modeCtx, client.sessionId, removed);
+    } else {
+      for (const s of removed) {
+        modeHandler.onStructureRemoved?.(modeCtx, s);
+      }
+    }
+  }
+
+  handleUpgradeStructures(client: Client, payload: unknown): void {
+    const state = this.ctx.state;
+    if (!state.players.has(client.sessionId)) {
+      return;
+    }
+    const sanitized = sanitizeUpgradeStructuresPayload(payload);
+    if (!sanitized || sanitized.structureIds.length === 0) {
+      this.ctx.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: 'invalid_payload',
+        message: 'Invalid upgrade request.',
+      });
+      return;
+    }
+    const modeHandler = this.ctx.getModeHandler();
+    if (!modeHandler.handleUpgradeStructures) {
+      this.ctx.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: 'not_upgradeable',
+        message: 'Upgrades are not enabled in this game mode.',
+      });
+      return;
+    }
+    const result = modeHandler.handleUpgradeStructures(
+      this.ctx.getModeContext(),
+      client.sessionId,
+      sanitized.structureIds
+    );
+    if (result.upgradedIds.length > 0) {
+      this.markDirty(true);
+    } else if (result.rejectedReason) {
+      this.ctx.sendEvent(client, SERVER_EVENTS.BUILD_REJECTED, {
+        reason: result.rejectedReason,
+        message: result.rejectedMessage ?? 'Structure upgrade rejected.',
+      });
     }
   }
 
@@ -297,6 +419,12 @@ export class BuildingController {
 
     state.structures.delete(sanitized.structureId);
     this.markDirty(true);
-    this.ctx.getModeHandler().onStructureRemoved?.(this.ctx.getModeContext(), structure);
+    const modeCtx = this.ctx.getModeContext();
+    const modeHandler = this.ctx.getModeHandler();
+    if (modeHandler.onStructuresBatchRemoved) {
+      modeHandler.onStructuresBatchRemoved(modeCtx, client.sessionId, [structure]);
+    } else {
+      modeHandler.onStructureRemoved?.(modeCtx, structure);
+    }
   }
 }

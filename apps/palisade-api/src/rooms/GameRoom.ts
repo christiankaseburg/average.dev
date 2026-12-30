@@ -450,6 +450,12 @@ export class GameRoom extends Room<{
     registerCommand(this, CLIENT_COMMANDS.BUILD_REMOVE, (client, payload) => {
       this.buildingController.handleRemoveStructure(client, payload);
     });
+    registerCommand(this, CLIENT_COMMANDS.BUILD_REMOVE_BATCH, (client, payload) => {
+      this.buildingController.handleRemoveStructuresBatch(client, payload);
+    });
+    registerCommand(this, CLIENT_COMMANDS.BUILD_UPGRADE, (client, payload) => {
+      this.buildingController.handleUpgradeStructures(client, payload);
+    });
     registerCommand(this, CLIENT_COMMANDS.OBJECT_INTERACT, (client, payload) => {
       this.interactionController.handleObjectInteract(client, payload);
     });
@@ -516,9 +522,13 @@ export class GameRoom extends Room<{
     schema.y = params.y ?? 0.5;
     schema.z = params.z;
     schema.rotationY = params.rotationY ?? 0;
-    schema.hp = arch.maxHp;
-    schema.maxHp = arch.maxHp;
+    const scaledHp =
+      params.maxHpOverride ??
+      Math.max(1, Math.round(arch.maxHp * (params.hpMultiplier ?? 1)));
+    schema.hp = scaledHp;
+    schema.maxHp = scaledHp;
     schema.alive = true;
+    schema.sectorIndex = params.sectorIndex ?? -1;
     this.state.npcs.set(schema.id, schema);
     return schema;
   }

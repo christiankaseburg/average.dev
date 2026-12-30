@@ -1,5 +1,10 @@
 import { describe, expect, it } from 'vitest';
-import { applyValidatedPlacements, getCoreStructureDefinition } from '../building';
+import {
+  applyValidatedPlacements,
+  evaluateSinglePlacement,
+  getCoreStructureDefinition,
+  getStructureDefinition,
+} from '../building';
 import {
   createProjectileState,
   getProjectileDefinition,
@@ -128,6 +133,61 @@ describe('maps module', () => {
     expect(depletedBoulder.radius).toBeLessThan(liveBoulder.radius);
 
     expect(depleted.projectileBoxes.length).toBeLessThan(live.projectileBoxes.length);
+  });
+
+  it('defines quadrant_citadel with 4 non-overlapping half-width cardinal rectangular sectors', () => {
+    const map = getMapDefinition('quadrant_citadel')!;
+    expect(map.playableSize).toBe(104);
+    expect(map.sectors).toHaveLength(4);
+    const sectors = map.sectors!;
+
+    for (let i = 0; i < sectors.length; i += 1) {
+      const p = sectors[i].playableBounds;
+      const b = sectors[i].buildBounds;
+      const playW = p.maxX - p.minX;
+      const playD = p.maxZ - p.minZ;
+      expect(Math.min(playW, playD)).toBe(12);
+      expect(Math.max(playW, playD)).toBe(33);
+      const buildW = b.maxX - b.minX;
+      const buildD = b.maxZ - b.minZ;
+      expect(Math.min(buildW, buildD)).toBe(12);
+      expect(Math.max(buildW, buildD)).toBe(24);
+
+      for (let j = i + 1; j < sectors.length; j += 1) {
+        const a = sectors[i].playableBounds;
+        const c = sectors[j].playableBounds;
+        const overlapsX = a.minX < c.maxX && a.maxX > c.minX;
+        const overlapsZ = a.minZ < c.maxZ && a.maxZ > c.minZ;
+        expect(overlapsX && overlapsZ).toBe(false);
+      }
+    }
+
+    const result = validateMapDefinition(map);
+    expect(result.valid).toBe(true);
+    expect(result.errors).toEqual([]);
+    expect(map.props.length).toBeLessThanOrEqual(MAP_GAME_LIMITS.maxInstancedMapProps);
+
+    // Walls placed flush against the inner canyon cliff faces (±6.0) must be buildable
+    const woodWall = getStructureDefinition('wood_wall')!;
+    const blockers = buildMapColliders(map).buildBlockerRanges;
+    for (const pt of [
+      { x: -5.5, z: -28.5 },
+      { x: 5.5, z: -28.5 },
+      { x: 28.5, z: -5.5 },
+      { x: 28.5, z: 5.5 },
+    ]) {
+      const ev = evaluateSinglePlacement(
+        woodWall,
+        pt.x,
+        pt.z,
+        0,
+        [],
+        map.playableSize,
+        getStructureDefinition,
+        blockers
+      );
+      expect(ev.isValid).toBe(true);
+    }
   });
 
   it('blocks player movement on map circles and expands clamp bounds to 80x80', () => {

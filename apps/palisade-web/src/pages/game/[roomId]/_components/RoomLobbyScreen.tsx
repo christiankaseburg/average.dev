@@ -46,6 +46,7 @@ const MAP_THUMBNAILS: Readonly<Record<string, string>> = {
   greek_wilderness: '/assets/ui/map-thumb-wilderness.webp',
   duel_arena_sky_ruins: '/assets/ui/map-thumb-duel-sky-ruins.webp',
   duel_arena_shattered_sanctum: '/assets/ui/map-thumb-duel-sanctum.webp',
+  quadrant_citadel: '/assets/ui/map-thumb-quadrant-citadel.webp',
   uv_playground: '/assets/ui/map-thumb-sandbox.webp',
 };
 

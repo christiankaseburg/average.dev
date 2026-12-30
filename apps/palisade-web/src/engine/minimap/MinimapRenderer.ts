@@ -107,6 +107,23 @@ function drawTerrainBackdrop(
     const pt = worldToMinimapPoint(prop.x, prop.z, playableSize, pixelSize);
     ctx.fillRect(pt.x - 2, pt.y - 2, 4, 4);
   }
+
+  // Sector boundaries & player-colored Citadel hints for Tower Defense maps
+  if (map.sectors && map.sectors.length > 0) {
+    for (const sec of map.sectors) {
+      const tl = worldToMinimapPoint(sec.buildBounds.minX, sec.buildBounds.minZ, playableSize, pixelSize);
+      const br = worldToMinimapPoint(sec.buildBounds.maxX, sec.buildBounds.maxZ, playableSize, pixelSize);
+      ctx.strokeStyle = `${sec.defaultColorHex}66`;
+      ctx.lineWidth = 1;
+      ctx.strokeRect(tl.x, tl.y, br.x - tl.x, br.y - tl.y);
+
+      const cit = worldToMinimapPoint(sec.objectivePos.x, sec.objectivePos.z, playableSize, pixelSize);
+      ctx.fillStyle = sec.defaultColorHex;
+      ctx.beginPath();
+      ctx.arc(cit.x, cit.y, 4, 0, Math.PI * 2);
+      ctx.fill();
+    }
+  }
 }
 
 function drawFloatingIslandBackdrop(
@@ -320,27 +337,36 @@ export class MinimapRenderer {
       this.drawPlayerDot(ctx, p.x, p.z, p.color, p.alive, false, snapshot.mapSize, size);
     }
 
-    // Local player camera view-cone + marker on top
+    // Local player view-cone + marker on top
     const local = snapshot.players.find((p) => p.isLocal);
     if (local) {
       const pt = worldToMinimapPoint(local.x, local.z, snapshot.mapSize, size);
+      // Directional facing angle (+Z faces (sin(rotY), cos(rotY)))
+      const faceAngle = Math.atan2(Math.cos(local.rotationY), Math.sin(local.rotationY));
       // Camera looks along (-sin(cameraYaw), -cos(cameraYaw)) in world XZ
-      const viewAngle = Math.atan2(-Math.cos(snapshot.cameraYaw), -Math.sin(snapshot.cameraYaw));
+      const cameraAngle = Math.atan2(
+        -Math.cos(snapshot.cameraYaw),
+        -Math.sin(snapshot.cameraYaw)
+      );
+      // In fixed 3/4 perspective the camera yaw never rotates, so follow player facing.
+      const coneAngle =
+        snapshot.cameraMode === 'three-quarter' || !snapshot.cameraMode
+          ? faceAngle
+          : cameraAngle;
       const coneLen = 22;
       const halfFov = 0.45;
       ctx.save();
-      ctx.fillStyle = 'rgba(255, 255, 255, 0.18)';
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.24)';
       ctx.beginPath();
       ctx.moveTo(pt.x, pt.y);
-      ctx.arc(pt.x, pt.y, coneLen, viewAngle - halfFov, viewAngle + halfFov);
+      ctx.arc(pt.x, pt.y, coneLen, coneAngle - halfFov, coneAngle + halfFov);
       ctx.closePath();
       ctx.fill();
       ctx.restore();
 
       this.drawPlayerDot(ctx, local.x, local.z, local.color, local.alive, true, snapshot.mapSize, size);
 
-      // Directional facing chevron for local player (+Z faces (sin(rotY), cos(rotY)))
-      const faceAngle = Math.atan2(Math.cos(local.rotationY), Math.sin(local.rotationY));
+      // Directional facing chevron for local player
       ctx.save();
       ctx.translate(pt.x, pt.y);
       ctx.rotate(faceAngle);

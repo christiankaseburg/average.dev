@@ -165,10 +165,14 @@ export function intersectSegmentVerticalCapsule(
 export function findEarliestBoxHit(
   start: Vec3,
   end: Vec3,
-  boxes: readonly WorldBox[]
+  boxes: readonly WorldBox[],
+  ignoreOwnerId?: string
 ): number | null {
   let bestT: number | null = null;
   for (const box of boxes) {
+    if (ignoreOwnerId !== undefined && box.ownerId === ignoreOwnerId) {
+      continue;
+    }
     const t = intersectSegmentBox(start, end, box);
     if (t !== null && (bestT === null || t < bestT)) {
       bestT = t;
@@ -181,13 +185,14 @@ export function findEarliestBoxHitInGrid(
   start: Vec3,
   end: Vec3,
   grid: SpatialBoxGrid,
-  scratch: WorldBox[] = SEGMENT_GRID_SCRATCH
+  scratch: WorldBox[] = SEGMENT_GRID_SCRATCH,
+  ignoreOwnerId?: string
 ): number | null {
   if (grid.size === 0) {
     return null;
   }
   grid.querySegment(start.x, start.z, end.x, end.z, scratch);
-  return findEarliestBoxHit(start, end, scratch);
+  return findEarliestBoxHit(start, end, scratch, ignoreOwnerId);
 }
 
 /**

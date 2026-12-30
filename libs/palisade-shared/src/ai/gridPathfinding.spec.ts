@@ -171,4 +171,86 @@ describe('buildDualPassFlowField', () => {
     expect(Number.isFinite(field.breachDist[outerIdx])).toBe(true);
     expect(field.breachNextCell[outerIdx]).toBeGreaterThanOrEqual(0);
   });
+
+  it('isolates flow field to sectorBounds and switches to breach mode when walled off', () => {
+    const mapSize = 32;
+    const citadel: StructureSnapshot = {
+      id: 'cit_0',
+      structureId: 'td_sector_citadel',
+      x: 4.5,
+      y: 0,
+      z: 4.5,
+      rotationY: 0,
+      ownerSessionId: 'p1',
+      createdAt: 0,
+      sectorIndex: 0,
+    };
+    const wallRing: StructureSnapshot[] = [];
+    for (let x = 2; x <= 7; x += 1) {
+      wallRing.push({
+        id: `w_t_${x}`,
+        structureId: 'wood_wall',
+        x: x + 0.5,
+        y: 0,
+        z: 2.5,
+        rotationY: 0,
+        ownerSessionId: 'p1',
+        createdAt: 0,
+        sectorIndex: 0,
+      });
+      wallRing.push({
+        id: `w_b_${x}`,
+        structureId: 'wood_wall',
+        x: x + 0.5,
+        y: 0,
+        z: 6.5,
+        rotationY: 0,
+        ownerSessionId: 'p1',
+        createdAt: 0,
+        sectorIndex: 0,
+      });
+    }
+    for (let z = 3; z <= 5; z += 1) {
+      wallRing.push({
+        id: `w_l_${z}`,
+        structureId: 'wood_wall',
+        x: 2.5,
+        y: 0,
+        z: z + 0.5,
+        rotationY: 0,
+        ownerSessionId: 'p1',
+        createdAt: 0,
+        sectorIndex: 0,
+      });
+      wallRing.push({
+        id: `w_r_${z}`,
+        structureId: 'wood_wall',
+        x: 7.5,
+        y: 0,
+        z: z + 0.5,
+        rotationY: 0,
+        ownerSessionId: 'p1',
+        createdAt: 0,
+        sectorIndex: 0,
+      });
+    }
+
+    const field = buildDualPassFlowField({
+      mapSize,
+      movementBoxes: [],
+      movementCircles: [],
+      structures: [citadel, ...wallRing],
+      resolveDefinition: getStructureDefinition,
+      sectorBounds: { minX: 0, maxX: 16, minZ: 0, maxZ: 16 },
+      goalStructureId: 'cit_0',
+    });
+
+    const guidance = field.sampleGuidance(8.5, 4.5);
+    expect(guidance.mode).toBe('breach');
+    expect(guidance.blockingStructureId).toBeTruthy();
+
+    // Cell outside sectorBounds must not be walkable
+    const outsideIdx = field.worldToCell(-8.5, -8.5).idx;
+    expect(field.walkableDist[outsideIdx]).toBe(Infinity);
+  });
 });

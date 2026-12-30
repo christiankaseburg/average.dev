@@ -36,4 +36,38 @@ describe('PostProcessingPipeline', () => {
 
     pipeline.dispose();
   });
+
+  it('accumulates renderer.info across EffectComposer passes and restores autoReset', () => {
+    const info = {
+      autoReset: true,
+      reset: vi.fn(),
+    };
+    const mockRenderer = {
+      render: vi.fn(),
+      getContext: () => ({}),
+      info,
+    } as unknown as THREE.WebGLRenderer;
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera();
+
+    const pipeline = new PostProcessingPipeline(mockRenderer, scene, camera);
+    let autoResetDuringRender: boolean | null = null;
+    const composerRender = vi.fn(() => {
+      autoResetDuringRender = info.autoReset;
+    });
+    // Inject enabled composer state without requiring a real WebGL context in jsdom
+    (pipeline as unknown as { enabled: boolean; composer: { render: () => void; dispose: () => void } }).enabled = true;
+    (pipeline as unknown as { composer: { render: () => void; dispose: () => void } }).composer = {
+      render: composerRender,
+      dispose: vi.fn(),
+    };
+
+    pipeline.render();
+    expect(info.reset).toHaveBeenCalledTimes(1);
+    expect(composerRender).toHaveBeenCalledTimes(1);
+    expect(autoResetDuringRender).toBe(false);
+    expect(info.autoReset).toBe(true);
+
+    pipeline.dispose();
+  });
 });

@@ -8,6 +8,9 @@ export interface GameModeCapabilities {
   readonly hasWaves: boolean;
   readonly hasCenterBase: boolean;
   readonly hasResources: boolean;
+  readonly hasGoldEconomy?: boolean;
+  readonly hasSectors?: boolean;
+  readonly hasScoreboard?: boolean;
   readonly requireClassSelection: boolean;
 }
 

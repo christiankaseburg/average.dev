@@ -40,6 +40,7 @@ export interface ViewportHudProps {
   isPointerLocked: boolean;
   isBuildMode: boolean;
   allowBuilding?: boolean;
+  hideLegacyBuildPalette?: boolean;
   canDeleteSelectedStructure?: boolean;
   perfDebug?: UsePerformanceDebugResult;
   onOpenPauseMenu?: () => void;
@@ -78,6 +79,7 @@ export const ViewportHud = memo(function ViewportHud({
   isPointerLocked,
   isBuildMode,
   allowBuilding = true,
+  hideLegacyBuildPalette = false,
   canDeleteSelectedStructure,
   perfDebug: externalPerfDebug,
   onOpenPauseMenu,
@@ -325,7 +327,7 @@ export const ViewportHud = memo(function ViewportHud({
         pb="max(0.45rem, env(safe-area-inset-bottom, 0px))"
         px={3}
       >
-        {allowBuilding && (
+        {allowBuilding && !hideLegacyBuildPalette && (
           <BuildPalette
             catalog={buildCatalog}
             selectedStructureId={selectedBlueprintId}

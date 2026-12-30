@@ -52,6 +52,21 @@ interface PendingTowerShot {
   damageOverride: number;
 }
 
+interface PendingTurretShot {
+  remainingSeconds: number;
+  targetNpcId: string;
+  projectileId: string;
+  muzzleHeight: number;
+  muzzleExitRadius: number;
+  damageOverride: number;
+  fallbackPos: Vec3;
+}
+
+interface TurretRuntimeData {
+  cooldownSeconds: number;
+  pendingShot: PendingTurretShot | null;
+}
+
 interface NpcRuntimeData {
   attackCooldown: number;
   specialCooldown: number;
@@ -144,6 +159,7 @@ function distanceToStructureAabb(
 export class NpcAiSystem {
   private readonly runtime = new Map<string, NpcRuntimeData>();
   private readonly towerToArcher = new Map<string, string>();
+  private readonly turretRuntime = new Map<string, TurretRuntimeData>();
   private flowField: FlowFieldResult | null = null;
   private flowDirty = true;
   private flowUrgent = false;
@@ -171,6 +187,7 @@ export class NpcAiSystem {
   reset(): void {
     this.runtime.clear();
     this.towerToArcher.clear();
+    this.turretRuntime.clear();
     this.flowField = null;
     this.flowDirty = true;
     this.flowUrgent = false;
@@ -233,7 +250,16 @@ export class NpcAiSystem {
 
   onTowerPlaced(ctx: GameModeContext, structure: StructureSchema): void {
     const def = getStructureDefinition(structure.structureId);
-    if (!def?.autoGarrison) {
+    if (!def) {
+      return;
+    }
+    if (def.turret && !this.turretRuntime.has(structure.id)) {
+      this.turretRuntime.set(structure.id, {
+        cooldownSeconds: 0.25,
+        pendingShot: null,
+      });
+    }
+    if (!def.autoGarrison) {
       return;
     }
     if (this.towerToArcher.has(structure.id)) {
@@ -252,6 +278,7 @@ export class NpcAiSystem {
   }
 
   onTowerRemoved(ctx: GameModeContext, structureId: string): void {
+    this.turretRuntime.delete(structureId);
     const archerId = this.towerToArcher.get(structureId);
     if (!archerId) {
       return;
@@ -393,11 +420,128 @@ export class NpcAiSystem {
       }
     }
 
+    this.stepTurrets(ctx, hostiles, dtSeconds);
+
     for (let i = 0; i < toRemove.length; i += 1) {
       const id = toRemove[i];
       this.unregisterNpc(id);
       ctx.removeNpc(id);
     }
+  }
+
+  private stepTurrets(
+    ctx: GameModeContext,
+    hostiles: readonly NpcSchema[],
+    dtSeconds: number
+  ): void {
+    if (this.turretRuntime.size === 0) {
+      return;
+    }
+    this.turretRuntime.forEach((tr, structId) => {
+      const struct = ctx.state.structures.get(structId);
+      const def = struct ? getStructureDefinition(struct.structureId) : undefined;
+      const turret = def?.turret;
+      if (!struct || !turret) {
+        this.turretRuntime.delete(structId);
+        return;
+      }
+      tr.cooldownSeconds = Math.max(0, tr.cooldownSeconds - dtSeconds);
+      if (tr.pendingShot) {
+        tr.pendingShot.remainingSeconds -= dtSeconds;
+        if (tr.pendingShot.remainingSeconds <= 0) {
+          const shot = tr.pendingShot;
+          tr.pendingShot = null;
+          const target = ctx.state.npcs.get(shot.targetNpcId);
+          const tx = target && target.alive ? target.x : shot.fallbackPos.x;
+          const ty = target && target.alive ? target.y + 0.65 : shot.fallbackPos.y;
+          const tz = target && target.alive ? target.z : shot.fallbackPos.z;
+          const projDef = getProjectileDefinition(shot.projectileId);
+          const speed = projDef?.physics.speedMetersPerSec ?? 28;
+          const gravity = projDef?.physics.gravityMetersPerSec2 ?? 0;
+
+          const rawDx = tx - struct.x;
+          const rawDz = tz - struct.z;
+          const rawHoriz = Math.hypot(rawDx, rawDz) || 1;
+          const dirX = rawDx / rawHoriz;
+          const dirZ = rawDz / rawHoriz;
+          const origin: Vec3 = {
+            x: struct.x + dirX * shot.muzzleExitRadius,
+            y: shot.muzzleHeight,
+            z: struct.z + dirZ * shot.muzzleExitRadius,
+          };
+          const dx = tx - origin.x;
+          const dz = tz - origin.z;
+          const horiz = Math.hypot(dx, dz);
+          const flightTime = horiz / Math.max(1, speed);
+          const dy = ty - origin.y + 0.5 * gravity * flightTime * flightTime;
+          const len = Math.hypot(dx, dy, dz) || 1;
+          ctx.spawnProjectile({
+            ownerId: struct.id,
+            definitionId: shot.projectileId,
+            origin,
+            direction: { x: dx / len, y: dy / len, z: dz / len },
+            damageOverride: shot.damageOverride,
+          });
+        }
+      }
+      if (tr.cooldownSeconds > 0) {
+        return;
+      }
+
+      let best: NpcSchema | null = null;
+      let bestDist = Infinity;
+      for (let i = 0; i < hostiles.length; i += 1) {
+        const npc = hostiles[i];
+        if (!npc.alive) {
+          continue;
+        }
+        const d = Math.hypot(npc.x - struct.x, npc.z - struct.z);
+        if (d <= turret.rangeMeters && d < bestDist) {
+          bestDist = d;
+          best = npc;
+        }
+      }
+      if (!best) {
+        return;
+      }
+
+      const aimYaw = Math.atan2(best.x - struct.x, best.z - struct.z);
+      const isArcane = struct.structureId === 'arcane_watchtower';
+      const muzzleExitRadius = isArcane ? 0.55 : 0.92;
+      const dx0 = best.x - struct.x;
+      const dz0 = best.z - struct.z;
+      const h0 = Math.hypot(dx0, dz0) || 1;
+      const dirX0 = dx0 / h0;
+      const dirZ0 = dz0 / h0;
+      const muzzleHeight = turret.muzzleHeightMeters;
+
+      tr.cooldownSeconds = turret.cooldownSeconds;
+      tr.pendingShot = {
+        remainingSeconds: turret.releaseOffsetSeconds,
+        targetNpcId: best.id,
+        projectileId: turret.projectileId,
+        muzzleHeight,
+        muzzleExitRadius,
+        damageOverride: turret.damage,
+        fallbackPos: { x: best.x, y: best.y + 0.7, z: best.z },
+      };
+      ctx.broadcastEvent(SERVER_EVENTS.STRUCTURE_ATTACK, {
+        structureId: struct.id,
+        structureTypeId: struct.structureId,
+        targetId: best.id,
+        aimYaw,
+        x: struct.x,
+        y: 0,
+        z: struct.z,
+        muzzleHeightMeters: muzzleHeight,
+        muzzleX: struct.x + dirX0 * muzzleExitRadius,
+        muzzleZ: struct.z + dirZ0 * muzzleExitRadius,
+        targetX: best.x,
+        targetY: best.y + 0.65,
+        targetZ: best.z,
+        fireVfxId: turret.fireVfxId,
+      });
+    });
   }
 
   private ensureStructureCache(snapshots: readonly StructureSnapshot[]): void {
@@ -635,6 +779,18 @@ export class NpcAiSystem {
       targetId: bestTarget.id,
       aimYaw: npc.rotationY,
       clipName: arch.animations.attack,
+      x: npc.x,
+      y: npc.y,
+      z: npc.z,
+      ...(arch.attackEffect
+        ? {
+            effectId: arch.attackEffect.shaderEffectId,
+            radiusMeters: arch.attackEffect.radiusMeters,
+            durationSeconds: arch.attackEffect.durationSeconds,
+            colorPrimary: arch.attackEffect.colorPrimary,
+            colorSecondary: arch.attackEffect.colorSecondary,
+          }
+        : {}),
     });
   }
 
@@ -769,6 +925,18 @@ export class NpcAiSystem {
           targetId: aggroPlayer.sessionId,
           aimYaw: npc.rotationY,
           clipName: arch.animations.attack,
+          x: npc.x,
+          y: npc.y,
+          z: npc.z,
+          ...(arch.attackEffect
+            ? {
+                effectId: arch.attackEffect.shaderEffectId,
+                radiusMeters: arch.attackEffect.radiusMeters,
+                durationSeconds: arch.attackEffect.durationSeconds,
+                colorPrimary: arch.attackEffect.colorPrimary,
+                colorSecondary: arch.attackEffect.colorSecondary,
+              }
+            : {}),
         });
         return;
       }
@@ -853,6 +1021,18 @@ export class NpcAiSystem {
             targetId: targetStructure.id,
             aimYaw: npc.rotationY,
             clipName: arch.animations.attack,
+            x: npc.x,
+            y: npc.y,
+            z: npc.z,
+            ...(arch.attackEffect
+              ? {
+                  effectId: arch.attackEffect.shaderEffectId,
+                  radiusMeters: arch.attackEffect.radiusMeters,
+                  durationSeconds: arch.attackEffect.durationSeconds,
+                  colorPrimary: arch.attackEffect.colorPrimary,
+                  colorSecondary: arch.attackEffect.colorSecondary,
+                }
+              : {}),
           });
         } else if (!rt.pendingHit) {
           setNpcRotationY(npc, nextYaw);
@@ -887,6 +1067,18 @@ export class NpcAiSystem {
             targetId: nearestStruct.id,
             aimYaw: npc.rotationY,
             clipName: arch.animations.attack,
+            x: npc.x,
+            y: npc.y,
+            z: npc.z,
+            ...(arch.attackEffect
+              ? {
+                  effectId: arch.attackEffect.shaderEffectId,
+                  radiusMeters: arch.attackEffect.radiusMeters,
+                  durationSeconds: arch.attackEffect.durationSeconds,
+                  colorPrimary: arch.attackEffect.colorPrimary,
+                  colorSecondary: arch.attackEffect.colorSecondary,
+                }
+              : {}),
           });
         } else {
           setNpcRotationY(npc, nextYaw);

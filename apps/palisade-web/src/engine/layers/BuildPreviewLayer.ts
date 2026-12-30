@@ -14,6 +14,11 @@ import type {
   WorldStateKey,
 } from '../core/SceneLayer';
 import {
+  createAttackRangeRingMesh,
+  resolveStructureAttackRange,
+  type AttackRangeRingHandle,
+} from './structureRangeRing';
+import {
   createWireframeFromObject,
   createWireframeStructureGroup,
   disposeObject3DResources,
@@ -56,6 +61,7 @@ export class BuildPreviewLayer implements SceneLayer {
   private readonly sharedTemplateGeos = new Map<string, THREE.BufferGeometry[]>();
   private readonly modelUnavailableKeys = new Set<string>();
   private readonly activeGroups: THREE.Group[] = [];
+  private attackRangeRing: AttackRangeRingHandle | null = null;
   private unsubscribeAssets: (() => void) | null = null;
   private lastState: WorldRenderState | null = null;
 
@@ -71,6 +77,8 @@ export class BuildPreviewLayer implements SceneLayer {
     const root = new THREE.Group();
     root.name = 'BuildPreviewLayer';
     this.root = root;
+    this.attackRangeRing = createAttackRangeRingMesh();
+    root.add(this.attackRangeRing.group);
     scene.add(root);
 
     this.unsubscribeAssets = this.subscribeAssetChanges(() => {
@@ -104,6 +112,8 @@ export class BuildPreviewLayer implements SceneLayer {
     this.unsubscribeAssets = null;
     this.modelUnavailableKeys.clear();
     this.clearPools();
+    this.attackRangeRing?.dispose();
+    this.attackRangeRing = null;
     if (this.scene && this.root) {
       this.scene.remove(this.root);
     }
@@ -182,6 +192,25 @@ export class BuildPreviewLayer implements SceneLayer {
         : placement.rotationY;
       updateWireframeGroupColor(group, color);
       this.activeGroups.push(group);
+    }
+
+    if (this.attackRangeRing) {
+      if (preview.placements.length === 1) {
+        const single = preview.placements[0];
+        const range = resolveStructureAttackRange(single.structure ?? preview.structure);
+        if (range) {
+          this.attackRangeRing.setRange(
+            single.x,
+            single.z,
+            range.radiusMeters,
+            single.isValid ? range.colorHex : INVALID_WIREFRAME_COLOR
+          );
+        } else {
+          this.attackRangeRing.hide();
+        }
+      } else {
+        this.attackRangeRing.hide();
+      }
     }
   }
 
@@ -271,6 +300,9 @@ export class BuildPreviewLayer implements SceneLayer {
       }
     }
     this.activeGroups.length = 0;
+    if (trimExcess) {
+      this.attackRangeRing?.hide();
+    }
   }
 
   private clearPools(): void {
@@ -288,5 +320,6 @@ export class BuildPreviewLayer implements SceneLayer {
     }
     this.sharedTemplateGeos.clear();
     this.activeGroups.length = 0;
+    this.attackRangeRing?.hide();
   }
 }

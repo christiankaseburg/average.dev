@@ -5,6 +5,7 @@ import {
   DEFAULT_GAME_MODE,
   MATCH_PRELOAD_ASSET_KEYS,
   PLAYER_BUILDABLE_STRUCTURES,
+  TOWER_DEFENSE_BUILDABLE_STRUCTURES,
   buildMapColliders,
   getDefaultGameMapDefinition,
   getGameModeCapabilities,
@@ -205,6 +206,24 @@ export function useGameRoom(roomId: string, options: UseGameRoomOptions = {}) {
     () => bridge.getDuelSnapshot().duelPhase === 'countdown',
     () => false
   );
+  const tdSnapshot = useSyncExternalStore(
+    bridge.subscribeTowerDefense,
+    bridge.getTowerDefenseSnapshot,
+    bridge.getTowerDefenseSnapshot
+  );
+  const isTowerDefense = meta.gameMode === 'tower_defense';
+  const localTdPlayer = isTowerDefense
+    ? tdSnapshot.players.find((p) => p.sessionId === activeRoomRef?.sessionId)
+    : undefined;
+  const localSectorBounds =
+    isTowerDefense && localTdPlayer && localTdPlayer.sectorIndex >= 0
+      ? (activeMap.sectors?.find(
+          (s) => s.sectorIndex === localTdPlayer.sectorIndex
+        )?.buildBounds ?? null)
+      : null;
+  const buildCatalog = isTowerDefense
+    ? TOWER_DEFENSE_BUILDABLE_STRUCTURES
+    : PLAYER_BUILDABLE_STRUCTURES;
   const isControlsLocked = meta.gameMode === 'duel' && isPlaying && isDuelCountdown;
   const needsBuildChoice =
     modeCapabilities.requireClassSelection &&
@@ -212,11 +231,13 @@ export function useGameRoom(roomId: string, options: UseGameRoomOptions = {}) {
     isPlaying &&
     Boolean(localPlayer) &&
     !localPlayer!.hasChosenBuild;
+  const activeWavePhase = isTowerDefense ? tdSnapshot.wavePhase : meta.wavePhase;
   const waveEnded =
     modeCapabilities.hasWaves &&
-    (meta.wavePhase === 'victory' || meta.wavePhase === 'defeat');
+    (activeWavePhase === 'victory' || activeWavePhase === 'defeat');
   const showDowned =
     meta.gameMode !== 'duel' &&
+    !waveEnded &&
     meta.status === 'connected' &&
     isPlaying &&
     Boolean(localPlayer?.hasChosenBuild) &&
@@ -250,13 +271,39 @@ export function useGameRoom(roomId: string, options: UseGameRoomOptions = {}) {
     [activeRoomRef]
   );
 
+  const handleRemoveStructuresBatch = useCallback(
+    (structureIds: string[]): void => {
+      if (!activeRoomRef || structureIds.length === 0) {
+        return;
+      }
+      sendCommand(activeRoomRef, CLIENT_COMMANDS.BUILD_REMOVE_BATCH, {
+        structureIds,
+      });
+    },
+    [activeRoomRef]
+  );
+
+  const handleUpgradeStructures = useCallback(
+    (structureIds: string[]): void => {
+      if (!activeRoomRef || structureIds.length === 0) {
+        return;
+      }
+      sendCommand(activeRoomRef, CLIENT_COMMANDS.BUILD_UPGRADE, {
+        structureIds,
+      });
+    },
+    [activeRoomRef]
+  );
+
   const buildMode = useBuildMode({
-    catalog: PLAYER_BUILDABLE_STRUCTURES,
+    catalog: buildCatalog,
     structures: meta.structures,
     engine: viewport.engine,
     localSessionId: activeRoomRef?.sessionId ?? null,
     mapSize: activeMap.playableSize,
     blockedRanges: mapCollision.buildBlockerRanges,
+    buildBoundsRect: localSectorBounds,
+    availableGold: isTowerDefense ? (localTdPlayer?.gold ?? 0) : null,
     enabled:
       modeCapabilities.allowBuilding &&
       isConnected &&
@@ -268,6 +315,8 @@ export function useGameRoom(roomId: string, options: UseGameRoomOptions = {}) {
       !waveEnded,
     onPlaceStructures: handlePlaceStructures,
     onRemoveStructure: handleRemoveStructure,
+    onRemoveStructures: handleRemoveStructuresBatch,
+    onUpgradeStructures: handleUpgradeStructures,
     onPlacementBlocked: pushLocalChatWarning,
   });
 
@@ -527,8 +576,13 @@ export function useGameRoom(roomId: string, options: UseGameRoomOptions = {}) {
     viewport,
     preload,
     isConnected,
-    buildCatalog: PLAYER_BUILDABLE_STRUCTURES,
+    buildCatalog,
     buildMode,
+    tdSnapshot,
+    localTdPlayer,
+    isTowerDefense,
+    handleRemoveStructuresBatch,
+    handleUpgradeStructures,
     interaction,
     getMovementInput: movement.getMovementInput,
     handleTouchMoveChange: movement.handleTouchMoveChange,

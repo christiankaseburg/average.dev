@@ -23,13 +23,18 @@ export class ShaderVfxLayer implements SceneLayer {
   readonly id = 'shader-vfx';
   readonly subscribedStates = ['mapId'] as const;
   readonly subscribedEvents = [
+    'evt:npc:attack',
     'evt:npc:special_attack',
+    'evt:npc:buff_pulse',
+    'evt:npc:hazard_zone',
     'evt:player:skill_cast',
     'evt:player:skill_launch',
     'evt:player:skill_impact',
     'evt:player:footstep',
     'evt:projectile:impact',
     'evt:combat:hit',
+    'evt:structure:upgraded',
+    'evt:structure:attack',
   ] as const;
 
   private scene: THREE.Scene | null = null;
@@ -79,6 +84,25 @@ export class ShaderVfxLayer implements SceneLayer {
       });
       return;
     }
+    if (event.type === 'evt:npc:attack') {
+      const p = event.payload;
+      if (p.effectId && Number.isFinite(p.x) && Number.isFinite(p.z)) {
+        this.spawnEffect({
+          effectId: p.effectId,
+          x: p.x as number,
+          y: Math.max(0.05, p.y ?? 0.05),
+          z: p.z as number,
+          aimYaw: p.aimYaw,
+          radiusMeters: p.radiusMeters ?? 1.6,
+          windupSeconds: 0.04,
+          durationSeconds: p.durationSeconds ?? 0.65,
+          colorPrimary: p.colorPrimary,
+          colorSecondary: p.colorSecondary,
+        });
+      }
+      return;
+    }
+
     if (event.type === 'evt:npc:special_attack') {
       const p = event.payload;
       this.spawnEffect({
@@ -150,6 +174,71 @@ export class ShaderVfxLayer implements SceneLayer {
         event.payload.hitY,
         event.payload.hitZ
       );
+      return;
+    }
+
+    if (event.type === 'evt:npc:buff_pulse') {
+      const p = event.payload;
+      this.spawnEffect({
+        effectId: p.effectId || 'mage_buff_aura',
+        x: p.x,
+        y: Math.max(0.05, p.y),
+        z: p.z,
+        radiusMeters: p.radiusMeters,
+        windupSeconds: 0.08,
+        durationSeconds: Math.min(2.2, p.durationSeconds),
+      });
+      return;
+    }
+
+    if (event.type === 'evt:npc:hazard_zone') {
+      const p = event.payload;
+      this.spawnEffect({
+        effectId: p.effectId || 'poison_pool',
+        x: p.x,
+        y: Math.max(0.04, p.y),
+        z: p.z,
+        radiusMeters: p.radiusMeters,
+        windupSeconds: 0.12,
+        durationSeconds: p.durationSeconds,
+      });
+      return;
+    }
+
+    if (event.type === 'evt:structure:upgraded') {
+      const p = event.payload;
+      this.spawnEffect({
+        effectId: 'structure_upgrade',
+        x: p.x,
+        y: 0.15,
+        z: p.z,
+        radiusMeters: 2.4,
+        windupSeconds: 0.1,
+        durationSeconds: 0.9,
+      });
+      return;
+    }
+
+    if (event.type === 'evt:structure:attack' && event.payload.fireVfxId) {
+      const p = event.payload;
+      const fireVfxId = p.fireVfxId;
+      if (!fireVfxId) {
+        return;
+      }
+      const isArcane = fireVfxId === 'arcane_tower_shot';
+      this.spawnEffect({
+        effectId: fireVfxId,
+        x: p.muzzleX ?? p.x,
+        y: p.muzzleHeightMeters,
+        z: p.muzzleZ ?? p.z,
+        targetX: p.targetX,
+        targetY: p.targetY,
+        targetZ: p.targetZ,
+        aimYaw: p.aimYaw,
+        radiusMeters: isArcane ? 1.85 : 1.15,
+        windupSeconds: 0.02,
+        durationSeconds: isArcane ? 0.38 : 0.28,
+      });
       return;
     }
 

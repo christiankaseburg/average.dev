@@ -55,25 +55,34 @@ describe('structureSpec and building math', () => {
         : getStructureDefinition(id);
 
   it('exposes core and playground catalogs with lookup helpers', () => {
-    expect(CORE_STRUCTURES.map((s) => s.id)).toEqual([
+    const expectedIds = [
       'wall',
       'wood_wall',
-      'wood_gate',
       'wood_tower',
-      'medieval_keep',
-    ]);
-    expect(PLAYGROUND_STRUCTURES.map((s) => s.id)).toEqual([
-      'wall',
-      'wood_wall',
       'wood_gate',
-      'wood_tower',
+      'maritime_wall',
+      'coastal_watchtower',
+      'citadel_gate',
+      'enchanted_wall',
+      'arcane_watchtower',
+      'arcane_gate',
       'medieval_keep',
-    ]);
+      'td_sector_citadel',
+    ];
+    expect(CORE_STRUCTURES.map((s) => s.id)).toEqual(expectedIds);
+    expect(PLAYGROUND_STRUCTURES.map((s) => s.id)).toEqual(expectedIds);
     expect(isValidStructureId('wall')).toBe(true);
     expect(isValidStructureId('wood_wall')).toBe(true);
     expect(isValidStructureId('wood_gate')).toBe(true);
     expect(isValidStructureId('wood_tower')).toBe(true);
+    expect(isValidStructureId('maritime_wall')).toBe(true);
+    expect(isValidStructureId('coastal_watchtower')).toBe(true);
+    expect(isValidStructureId('citadel_gate')).toBe(true);
+    expect(isValidStructureId('enchanted_wall')).toBe(true);
+    expect(isValidStructureId('arcane_watchtower')).toBe(true);
+    expect(isValidStructureId('arcane_gate')).toBe(true);
     expect(isValidStructureId('medieval_keep')).toBe(true);
+    expect(isValidStructureId('td_sector_citadel')).toBe(true);
     expect(isValidStructureId('pillar')).toBe(false);
     expect(isValidStructureId('gate_2x1')).toBe(false);
     expect(isValidStructureId('watchtower_2x2')).toBe(false);

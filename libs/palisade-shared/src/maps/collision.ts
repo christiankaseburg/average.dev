@@ -26,6 +26,7 @@ export interface MapCollisionData {
 
 const PROJECTILE_CIRCLE_INSCRIBE = 0.85;
 const SKIRT_COLLIDER_MARGIN_METERS = 2.0;
+const GRID_RANGE_EPS = 1e-3;
 
 function toGridCellRangeFromCircle(x: number, z: number, radius: number): GridCellRange {
   const cellSize = WORLD_GRID_CONFIG.cellSize;
@@ -40,10 +41,10 @@ function toGridCellRangeFromCircle(x: number, z: number, radius: number): GridCe
 function toGridCellRangeFromBox(box: WorldBox): GridCellRange {
   const cellSize = WORLD_GRID_CONFIG.cellSize;
   return {
-    minX: Math.floor(box.minX / cellSize),
-    maxX: Math.ceil(box.maxX / cellSize),
-    minZ: Math.floor(box.minZ / cellSize),
-    maxZ: Math.ceil(box.maxZ / cellSize),
+    minX: Math.floor((box.minX + GRID_RANGE_EPS) / cellSize),
+    maxX: Math.ceil((box.maxX - GRID_RANGE_EPS) / cellSize),
+    minZ: Math.floor((box.minZ + GRID_RANGE_EPS) / cellSize),
+    maxZ: Math.ceil((box.maxZ - GRID_RANGE_EPS) / cellSize),
   };
 }
 

@@ -43,6 +43,7 @@ export function useNpcViewer({
   manager = assetManager,
 }: UseNpcViewerOptions = {}) {
   const [engine, setEngine] = useState<ModelPreviewEngine | null>(null);
+  const [effectsEnabled, setEffectsEnabledState] = useState(true);
   const engineRef = useRef<ModelPreviewEngine | null>(null);
   const shaderPluginRef = useRef<ShaderVfxPreviewPlugin | null>(null);
 
@@ -99,30 +100,105 @@ export function useNpcViewer({
     viewer.stop();
   }, [viewer]);
 
+  const setEffectsEnabled = useCallback((next: boolean) => {
+    setEffectsEnabledState(next);
+    if (!next) {
+      shaderPluginRef.current?.clearEffects();
+    }
+  }, []);
+
+  const toggleEffectsEnabled = useCallback(() => {
+    setEffectsEnabledState((prev) => {
+      const next = !prev;
+      if (!next) {
+        shaderPluginRef.current?.clearEffects();
+      }
+      return next;
+    });
+  }, []);
+
+  const triggerRegularAttackPreview = useCallback(() => {
+    if (!selectedArchetype) {
+      return;
+    }
+    const attackClip = selectedArchetype.animations.attack || 'Attack_1';
+    engineRef.current?.playSequence([{ clipName: attackClip }], 'Idle');
+    const fx = selectedArchetype.attackEffect;
+    if (effectsEnabled && fx) {
+      shaderPluginRef.current?.triggerEffect({
+        effectId: fx.shaderEffectId,
+        x: 0,
+        y: 0.02,
+        z: 0,
+        aimYaw: 0,
+        radiusMeters: fx.radiusMeters,
+        windupSeconds: 0.04,
+        durationSeconds: fx.durationSeconds,
+        colorPrimary: fx.colorPrimary,
+        colorSecondary: fx.colorSecondary,
+      });
+    }
+  }, [effectsEnabled, selectedArchetype]);
+
   const triggerSpecialAttackPreview = useCallback(() => {
     const spec = selectedArchetype?.specialAttack;
     if (!spec) {
       return;
     }
     engineRef.current?.playSequence([{ clipName: spec.clipName }], 'Idle');
+    if (effectsEnabled) {
+      shaderPluginRef.current?.triggerEffect({
+        effectId: spec.shaderEffectId,
+        x: 0,
+        y: 0.02,
+        z: 0,
+        radiusMeters: Math.min(3.8, spec.radiusMeters * 0.72),
+        windupSeconds: spec.windupSeconds,
+        durationSeconds: spec.durationSeconds,
+        colorPrimary: spec.colorPrimary,
+        colorSecondary: spec.colorSecondary,
+      });
+    }
+  }, [effectsEnabled, selectedArchetype]);
+
+  const triggerSupportAuraPreview = useCallback(() => {
+    const aura = selectedArchetype?.combatTraits?.supportAura;
+    if (!aura || !effectsEnabled) {
+      return;
+    }
     shaderPluginRef.current?.triggerEffect({
-      effectId: spec.shaderEffectId,
+      effectId: aura.effectId,
       x: 0,
-      y: 0.02,
+      y: 0.04,
       z: 0,
-      radiusMeters: Math.min(3.5, spec.radiusMeters * 0.65),
-      windupSeconds: spec.windupSeconds,
-      durationSeconds: spec.durationSeconds,
-      colorPrimary: spec.colorPrimary,
-      colorSecondary: spec.colorSecondary,
+      radiusMeters: Math.min(3.6, aura.radiusMeters * 0.55),
+      windupSeconds: 0.08,
+      durationSeconds: Math.min(2.2, aura.durationSeconds),
     });
-  }, [selectedArchetype]);
+  }, [effectsEnabled, selectedArchetype]);
+
+  const triggerHazardPoolPreview = useCallback(() => {
+    const hazard = selectedArchetype?.combatTraits?.areaDenialHazard;
+    if (!hazard || !effectsEnabled) {
+      return;
+    }
+    shaderPluginRef.current?.triggerEffect({
+      effectId: hazard.effectId,
+      x: 0,
+      y: 0.04,
+      z: 0,
+      radiusMeters: Math.min(3.2, hazard.radiusMeters),
+      windupSeconds: 0.1,
+      durationSeconds: Math.min(3.0, hazard.durationSeconds),
+    });
+  }, [effectsEnabled, selectedArchetype]);
 
   return {
     assets,
     selectedAsset: viewer.selectedAsset,
     selectedAssetKey: viewer.selectedAssetKey,
     selectedArchetype,
+    effectsEnabled,
     scaleReferenceMode: scaleRef.scaleReferenceMode,
     measuredDimensions: scaleRef.measuredDimensions,
     status: viewer.status,
@@ -134,12 +210,17 @@ export function useNpcViewer({
     isLooping: viewer.isLooping,
     attachEngine,
     selectAsset: viewer.selectAsset,
+    setEffectsEnabled,
+    toggleEffectsEnabled,
     selectScaleReferenceMode: scaleRef.setScaleReferenceMode,
     selectClip: viewer.selectClip,
     play: viewer.play,
     stop,
     toggleLoop: viewer.toggleLoop,
+    triggerRegularAttackPreview,
     triggerSpecialAttackPreview,
+    triggerSupportAuraPreview,
+    triggerHazardPoolPreview,
     resetCamera: viewer.resetCamera,
     retry: viewer.retry,
   };

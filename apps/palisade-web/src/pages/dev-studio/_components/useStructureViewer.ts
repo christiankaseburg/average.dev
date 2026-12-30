@@ -24,6 +24,10 @@ import type {
   ModelMetadata,
   ModelPreviewEngine,
 } from '../../../engine/preview/ModelPreviewEngine';
+import {
+  ObjectEffectsPreviewPlugin,
+  describeStructureEffects,
+} from '../../../engine/preview/ObjectEffectsPreviewPlugin';
 import type { ScaleReferenceMode } from '../../../engine/preview/ScaleReferencePlugin';
 
 export interface WallShapeOption {
@@ -237,6 +241,8 @@ export function useStructureViewer({
   const defaultId = initialStructureId ?? structures[0]?.id ?? '';
   const [selectedStructureId, setSelectedStructureId] = useState(defaultId);
   const [wallShape, setWallShape] = useState<WallShapeKind>('isolated');
+  const [effectsEnabled, setEffectsEnabled] = useState(true);
+  const [gateOpen, setGateOpen] = useState(false);
   const {
     scaleReferenceMode,
     setScaleReferenceMode,
@@ -260,6 +266,7 @@ export function useStructureViewer({
   const [engine, setEngine] = useState<ModelPreviewEngine | null>(null);
 
   const engineRef = useRef<ModelPreviewEngine | null>(null);
+  const effectsPluginRef = useRef<ObjectEffectsPreviewPlugin | null>(null);
   const isLoopingRef = useRef(isLooping);
   isLoopingRef.current = isLooping;
 
@@ -279,6 +286,11 @@ export function useStructureViewer({
   );
 
   const isAutoTilingWall = isAutoTilingWallDefinition(selectedStructure ?? undefined);
+  const hasInteractiveGate = Boolean(selectedStructure?.interaction);
+  const supportedEffectLabels = useMemo(
+    () => describeStructureEffects(selectedStructure),
+    [selectedStructure]
+  );
 
   const attachEngine = useCallback((nextEngine: ModelPreviewEngine | null) => {
     engineRef.current = nextEngine;
@@ -288,17 +300,35 @@ export function useStructureViewer({
   useEffect(() => {
     if (!engine) {
       scalePluginRef.current = null;
+      effectsPluginRef.current = null;
       return;
     }
     const plugin = createScalePlugin(
       selectedStructure?.gridFootprint ?? { widthCells: 1, depthCells: 1 }
     );
-    engine.setPreviewPlugin?.(plugin);
+    const effectsPlugin = new ObjectEffectsPreviewPlugin({
+      initialEnabled: effectsEnabled,
+    });
+    effectsPlugin.setStructureDefinition(selectedStructure);
+    effectsPluginRef.current = effectsPlugin;
+
+    if (typeof engine.setPreviewPlugins === 'function') {
+      engine.setPreviewPlugins([plugin, effectsPlugin]);
+    } else {
+      engine.setPreviewPlugin?.(plugin);
+    }
     return () => {
       if (scalePluginRef.current === plugin) {
         scalePluginRef.current = null;
       }
-      engine.setPreviewPlugin?.(null);
+      if (effectsPluginRef.current === effectsPlugin) {
+        effectsPluginRef.current = null;
+      }
+      if (typeof engine.setPreviewPlugins === 'function') {
+        engine.setPreviewPlugins([]);
+      } else {
+        engine.setPreviewPlugin?.(null);
+      }
     };
     // Attach once per engine instance; subsequent mode/footprint changes update the plugin in place.
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -308,7 +338,18 @@ export function useStructureViewer({
     if (selectedStructure) {
       scalePluginRef.current?.setFootprint(selectedStructure.gridFootprint);
     }
+    setGateOpen(false);
+    effectsPluginRef.current?.setGateOpen(false);
+    effectsPluginRef.current?.setStructureDefinition(selectedStructure);
   }, [scalePluginRef, selectedStructure]);
+
+  useEffect(() => {
+    effectsPluginRef.current?.setEnabled(effectsEnabled);
+  }, [effectsEnabled]);
+
+  useEffect(() => {
+    effectsPluginRef.current?.setGateOpen(gateOpen);
+  }, [gateOpen]);
 
   useEffect(() => {
     if (!engine) {
@@ -402,6 +443,14 @@ export function useStructureViewer({
     setScaleReferenceMode(mode);
   }, []);
 
+  const toggleEffectsEnabled = useCallback(() => {
+    setEffectsEnabled((prev) => !prev);
+  }, []);
+
+  const toggleGateOpen = useCallback(() => {
+    setGateOpen((prev) => !prev);
+  }, []);
+
   const selectClip = useCallback((clipName: string) => {
     setSelectedClip(clipName);
     engineRef.current?.playClip(clipName, isLoopingRef.current, true);
@@ -441,6 +490,10 @@ export function useStructureViewer({
     selectedStructureId,
     isAutoTilingWall,
     wallShape,
+    effectsEnabled,
+    gateOpen,
+    hasInteractiveGate,
+    supportedEffectLabels,
     scaleReferenceMode,
     measuredDimensions,
     previewConfig,
@@ -454,6 +507,10 @@ export function useStructureViewer({
     attachEngine,
     selectStructure,
     selectWallShape,
+    setEffectsEnabled,
+    toggleEffectsEnabled,
+    setGateOpen,
+    toggleGateOpen,
     selectScaleReferenceMode,
     selectClip,
     play,

@@ -8,6 +8,7 @@ import {
   snapWorldToGrid,
   type EvaluatedPlacement,
   type GridCellRange,
+  type MapZoneRect,
   type OccupiedCellMap,
   type StructureDefinition,
   type StructureFootprintRef,
@@ -18,6 +19,13 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import type { GameEngine } from '../../engine/core/GameEngine';
 import { isEditableTarget } from '../../utils/dom';
 
+export interface MarqueeRect {
+  readonly left: number;
+  readonly top: number;
+  readonly width: number;
+  readonly height: number;
+}
+
 export interface UseBuildModeOptions {
   catalog: readonly StructureDefinition[];
   structures: readonly StructureSnapshot[];
@@ -25,9 +33,13 @@ export interface UseBuildModeOptions {
   localSessionId?: string | null;
   mapSize?: number;
   blockedRanges?: readonly GridCellRange[];
+  buildBoundsRect?: MapZoneRect | null;
+  availableGold?: number | null;
   enabled?: boolean;
   onPlaceStructures: (placements: StructurePlacementInput[]) => void;
   onRemoveStructure?: (structureId: string) => void;
+  onRemoveStructures?: (structureIds: string[]) => void;
+  onUpgradeStructures?: (structureIds: string[]) => void;
   onPlacementBlocked?: (reason: string) => void;
 }
 
@@ -56,18 +68,25 @@ export function useBuildMode({
   localSessionId = null,
   mapSize,
   blockedRanges,
+  buildBoundsRect = null,
+  availableGold = null,
   enabled = true,
   onPlaceStructures,
   onRemoveStructure,
+  onRemoveStructures,
+  onUpgradeStructures,
   onPlacementBlocked,
 }: UseBuildModeOptions) {
   const [isBuildMode, setIsBuildMode] = useState(false);
   const [selectedStructureId, setSelectedStructureId] = useState<string | null>(null);
-  const [selectedPlacedStructureId, setSelectedPlacedStructureId] = useState<string | null>(
-    null
+  const [selectedPlacedStructureIds, setSelectedPlacedStructureIds] = useState<string[]>(
+    []
   );
+  const [marqueeRect, setMarqueeRect] = useState<MarqueeRect | null>(null);
   const [rotationIndex, setRotationIndex] = useState(0);
 
+  const lastSelectedBlueprintIdRef = useRef<string | null>(null);
+  const marqueeStartRef = useRef<{ x: number; y: number } | null>(null);
   const cursorGroundRef = useRef<GroundPoint | null>(null);
   const dragStartRef = useRef<GroundPoint | null>(null);
   const rightClickStartRef = useRef<RightClickStart | null>(null);
@@ -78,11 +97,19 @@ export function useBuildMode({
   const structuresRef = useRef(structures);
   const onPlaceRef = useRef(onPlaceStructures);
   const onRemoveRef = useRef(onRemoveStructure);
+  const onRemoveBatchRef = useRef(onRemoveStructures);
+  const onUpgradeRef = useRef(onUpgradeStructures);
   const onPlacementBlockedRef = useRef(onPlacementBlocked);
+  const buildBoundsRef = useRef(buildBoundsRect);
+  const availableGoldRef = useRef(availableGold);
   structuresRef.current = structures;
   onPlaceRef.current = onPlaceStructures;
   onRemoveRef.current = onRemoveStructure;
+  onRemoveBatchRef.current = onRemoveStructures;
+  onUpgradeRef.current = onUpgradeStructures;
   onPlacementBlockedRef.current = onPlacementBlocked;
+  buildBoundsRef.current = buildBoundsRect;
+  availableGoldRef.current = availableGold;
 
   const catalogMap = useMemo(() => {
     const map = new Map<string, StructureDefinition>();
@@ -105,17 +132,23 @@ export function useBuildMode({
     return catalogMap.get(selectedStructureId) ?? null;
   }, [catalogMap, isBuildMode, selectedStructureId]);
 
-  const selectedPlacedStructure = useMemo(() => {
-    if (!isBuildMode || !selectedPlacedStructureId) {
-      return null;
+  const selectedPlacedStructureId = selectedPlacedStructureIds[0] ?? null;
+
+  const selectedPlacedStructures = useMemo(() => {
+    if (!isBuildMode || selectedPlacedStructureIds.length === 0) {
+      return [];
     }
-    return structures.find((item) => item.id === selectedPlacedStructureId) ?? null;
-  }, [isBuildMode, selectedPlacedStructureId, structures]);
+    const idSet = new Set(selectedPlacedStructureIds);
+    return structures.filter((item) => idSet.has(item.id));
+  }, [isBuildMode, selectedPlacedStructureIds, structures]);
+
+  const selectedPlacedStructure = selectedPlacedStructures[0] ?? null;
 
   const canDeleteSelectedStructure = Boolean(
-    selectedPlacedStructure &&
-      onRemoveStructure &&
-      (!localSessionId || selectedPlacedStructure.ownerSessionId === localSessionId)
+    selectedPlacedStructures.length > 0 &&
+      (onRemoveStructure || onRemoveStructures) &&
+      (!localSessionId ||
+        selectedPlacedStructures.every((s) => s.ownerSessionId === localSessionId))
   );
 
   const rotationY = rotationIndex * (Math.PI / 2);
@@ -142,7 +175,7 @@ export function useBuildMode({
     const dragStart = dragStartRef.current;
     const isLineDrag = Boolean(dragStart && selectedStructure.placementMode === 'line');
     const dragMode = isShiftHeldRef.current ? 'box' : 'line';
-    const evaluated =
+    const evaluatedRaw =
       isLineDrag && dragStart
         ? computeWallLinePlacements(
             selectedStructure,
@@ -167,6 +200,30 @@ export function useBuildMode({
               blockedRanges
             ),
           ];
+
+    const bounds = buildBoundsRef.current;
+    const goldCap = availableGoldRef.current;
+    const unitCost = selectedStructure.goldCost ?? 0;
+    let runningCost = 0;
+    const evaluated = evaluatedRaw.map((item) => {
+      if (!item.isValid) {
+        return item;
+      }
+      if (
+        bounds &&
+        (item.x < bounds.minX ||
+          item.x > bounds.maxX ||
+          item.z < bounds.minZ ||
+          item.z > bounds.maxZ)
+      ) {
+        return { ...item, isValid: false, status: 'blocked' as const };
+      }
+      if (goldCap !== null && runningCost + unitCost > goldCap) {
+        return { ...item, isValid: false, status: 'blocked' as const };
+      }
+      runningCost += unitCost;
+      return item;
+    });
 
     let cellMap: OccupiedCellMap | null = null;
     if (isAutoTilingWallDefinition(selectedStructure)) {
@@ -220,10 +277,12 @@ export function useBuildMode({
   const exitBuildMode = useCallback(() => {
     dragStartRef.current = null;
     rightClickStartRef.current = null;
+    marqueeStartRef.current = null;
     isShiftHeldRef.current = false;
     lastEvaluatedRef.current = [];
     lastPreviewKeyRef.current = '';
-    setSelectedPlacedStructureId(null);
+    setMarqueeRect(null);
+    setSelectedPlacedStructureIds([]);
     setIsBuildMode(false);
     clearHoveredStructure();
     engine?.dispatch({ type: 'build/previewUpdated', preview: null });
@@ -237,33 +296,54 @@ export function useBuildMode({
       if (prev) {
         dragStartRef.current = null;
         rightClickStartRef.current = null;
+        marqueeStartRef.current = null;
         isShiftHeldRef.current = false;
         lastEvaluatedRef.current = [];
         lastPreviewKeyRef.current = '';
-        setSelectedPlacedStructureId(null);
+        setMarqueeRect(null);
+        setSelectedPlacedStructureIds([]);
         return false;
       }
       lastPreviewKeyRef.current = '';
-      setSelectedPlacedStructureId(null);
-      setSelectedStructureId((currentId) =>
-        currentId && catalogMap.has(currentId) ? currentId : (catalog[0]?.id ?? null)
+      setMarqueeRect(null);
+      setSelectedPlacedStructureIds([]);
+      const remembered = lastSelectedBlueprintIdRef.current;
+      // Restore exact last selection state: stays unselected (null) if nothing was selected.
+      setSelectedStructureId(
+        remembered && catalogMap.has(remembered) ? remembered : null
       );
       return true;
     });
-  }, [catalog, catalogMap, enabled]);
+  }, [catalogMap, enabled]);
+
+  const deselectBlueprint = useCallback(() => {
+    dragStartRef.current = null;
+    lastPreviewKeyRef.current = '';
+    lastSelectedBlueprintIdRef.current = null;
+    setSelectedStructureId(null);
+    clearHoveredStructure();
+    engine?.dispatch({ type: 'build/previewUpdated', preview: null });
+  }, [clearHoveredStructure, engine]);
+
+  const clearPlacedSelection = useCallback(() => {
+    setSelectedPlacedStructureIds([]);
+  }, []);
 
   const selectStructure = useCallback(
     (id: string | null) => {
       dragStartRef.current = null;
       rightClickStartRef.current = null;
+      marqueeStartRef.current = null;
+      setMarqueeRect(null);
       lastPreviewKeyRef.current = '';
       if (id && !catalogMap.has(id)) {
         return;
       }
       if (id) {
-        setSelectedPlacedStructureId(null);
+        setSelectedPlacedStructureIds([]);
         clearHoveredStructure();
       }
+      lastSelectedBlueprintIdRef.current = id;
       setSelectedStructureId(id);
     },
     [catalogMap, clearHoveredStructure]
@@ -275,22 +355,43 @@ export function useBuildMode({
   }, []);
 
   const deleteSelectedStructure = useCallback(() => {
-    if (!selectedPlacedStructureId || !canDeleteSelectedStructure) {
+    if (selectedPlacedStructureIds.length === 0 || !canDeleteSelectedStructure) {
       return;
     }
-    onRemoveRef.current?.(selectedPlacedStructureId);
-    setSelectedPlacedStructureId(null);
-  }, [canDeleteSelectedStructure, selectedPlacedStructureId]);
-
-  // Clear selection if the structure was removed locally or by another player.
-  useEffect(() => {
-    if (
-      selectedPlacedStructureId &&
-      !structures.some((item) => item.id === selectedPlacedStructureId)
-    ) {
-      setSelectedPlacedStructureId(null);
+    if (selectedPlacedStructureIds.length > 1 && onRemoveBatchRef.current) {
+      onRemoveBatchRef.current([...selectedPlacedStructureIds]);
+    } else if (onRemoveRef.current) {
+      for (const id of selectedPlacedStructureIds) {
+        onRemoveRef.current(id);
+      }
+    } else if (onRemoveBatchRef.current) {
+      onRemoveBatchRef.current([...selectedPlacedStructureIds]);
     }
-  }, [selectedPlacedStructureId, structures]);
+    setSelectedPlacedStructureIds([]);
+  }, [canDeleteSelectedStructure, selectedPlacedStructureIds]);
+
+  const upgradeSelectedStructures = useCallback(
+    (ids?: readonly string[]) => {
+      const targetIds = ids ?? selectedPlacedStructureIds;
+      if (targetIds.length === 0 || !onUpgradeRef.current) {
+        return;
+      }
+      onUpgradeRef.current([...targetIds]);
+    },
+    [selectedPlacedStructureIds]
+  );
+
+  // Prune selections if any structures were removed locally or remotely.
+  useEffect(() => {
+    if (selectedPlacedStructureIds.length === 0) {
+      return;
+    }
+    const existing = new Set(structures.map((item) => item.id));
+    const filtered = selectedPlacedStructureIds.filter((id) => existing.has(id));
+    if (filtered.length !== selectedPlacedStructureIds.length) {
+      setSelectedPlacedStructureIds(filtered);
+    }
+  }, [selectedPlacedStructureIds, structures]);
 
   // Suspend camera pointer lock whenever Build Mode is active (even with no blueprint selected).
   useEffect(() => {
@@ -301,7 +402,7 @@ export function useBuildMode({
     engine.dispatch({ type: 'build/inputModeChanged', active });
     if (!active) {
       engine.dispatch({ type: 'build/structureHovered', structureId: null });
-      engine.dispatch({ type: 'build/structureSelected', structureId: null });
+      engine.dispatch({ type: 'build/structuresSelected', structureIds: [] });
       hoveredStructureIdRef.current = null;
     }
     return () => {
@@ -309,16 +410,16 @@ export function useBuildMode({
     };
   }, [enabled, engine, isBuildMode]);
 
-  // Sync placed-structure selection highlight to the engine.
+  // Sync placed-structure multi-selection highlights to the engine.
   useEffect(() => {
     if (!engine) {
       return;
     }
     engine.dispatch({
-      type: 'build/structureSelected',
-      structureId: enabled && isBuildMode ? selectedPlacedStructureId : null,
+      type: 'build/structuresSelected',
+      structureIds: enabled && isBuildMode ? selectedPlacedStructureIds : [],
     });
-  }, [enabled, engine, isBuildMode, selectedPlacedStructureId]);
+  }, [enabled, engine, isBuildMode, selectedPlacedStructureIds]);
 
   // Keep wireframe preview synced when placement mode or blueprint selection changes.
   useEffect(() => {
@@ -383,9 +484,13 @@ export function useBuildMode({
         rotate();
         return;
       }
+      if (event.code === 'KeyV') {
+        deselectBlueprint();
+        return;
+      }
       if (
         (event.code === 'Delete' || event.code === 'Backspace') &&
-        selectedPlacedStructureId &&
+        selectedPlacedStructureIds.length > 0 &&
         canDeleteSelectedStructure
       ) {
         event.preventDefault();
@@ -396,8 +501,10 @@ export function useBuildMode({
         if (dragStartRef.current) {
           dragStartRef.current = null;
           updatePreview();
-        } else if (selectedPlacedStructureId) {
-          setSelectedPlacedStructureId(null);
+        } else if (selectedPlacedStructureIds.length > 0) {
+          setSelectedPlacedStructureIds([]);
+        } else if (selectedStructureId) {
+          deselectBlueprint();
         } else {
           exitBuildMode();
         }
@@ -435,12 +542,14 @@ export function useBuildMode({
   }, [
     canDeleteSelectedStructure,
     deleteSelectedStructure,
+    deselectBlueprint,
     enabled,
     exitBuildMode,
     isBuildMode,
     rotate,
-    selectedPlacedStructureId,
+    selectedPlacedStructureIds.length,
     selectedStructure,
+    selectedStructureId,
     toggleBuildMode,
     updatePreview,
   ]);
@@ -481,6 +590,19 @@ export function useBuildMode({
         return;
       }
 
+      if (marqueeStartRef.current) {
+        const start = marqueeStartRef.current;
+        const left = Math.min(start.x, event.clientX);
+        const top = Math.min(start.y, event.clientY);
+        setMarqueeRect({
+          left,
+          top,
+          width: Math.abs(event.clientX - start.x),
+          height: Math.abs(event.clientY - start.y),
+        });
+        return;
+      }
+
       const hoveredId = engine.screenToStructureId(event.clientX, event.clientY);
       if (hoveredId !== hoveredStructureIdRef.current) {
         hoveredStructureIdRef.current = hoveredId;
@@ -511,7 +633,7 @@ export function useBuildMode({
           };
           return;
         }
-        exitBuildMode();
+        deselectBlueprint();
         return;
       }
 
@@ -522,8 +644,13 @@ export function useBuildMode({
       // Stop left-click in capture phase before it reaches <canvas> (camera controls).
       event.stopPropagation();
       if (!selectedStructure) {
+        if (event.shiftKey) {
+          marqueeStartRef.current = { x: event.clientX, y: event.clientY };
+          setMarqueeRect({ left: event.clientX, top: event.clientY, width: 0, height: 0 });
+          return;
+        }
         const pickedId = engine.screenToStructureId(event.clientX, event.clientY);
-        setSelectedPlacedStructureId(pickedId);
+        setSelectedPlacedStructureIds(pickedId ? [pickedId] : []);
         return;
       }
 
@@ -551,12 +678,49 @@ export function useBuildMode({
         if (dist <= RIGHT_CLICK_DRAG_THRESHOLD_PX) {
           if (start.structureId) {
             onRemoveRef.current?.(start.structureId);
-            setSelectedPlacedStructureId((prev) =>
-              prev === start.structureId ? null : prev
+            setSelectedPlacedStructureIds((prev) =>
+              prev.filter((id) => id !== start.structureId)
             );
           } else {
             exitBuildMode();
           }
+        }
+        return;
+      }
+
+      if (event.button === 0 && marqueeStartRef.current) {
+        const start = marqueeStartRef.current;
+        marqueeStartRef.current = null;
+        setMarqueeRect(null);
+        const dx = Math.abs(event.clientX - start.x);
+        const dy = Math.abs(event.clientY - start.y);
+        if (dx < 6 && dy < 6) {
+          const pickedId = engine.screenToStructureId(event.clientX, event.clientY);
+          if (pickedId) {
+            const target = structuresRef.current.find((s) => s.id === pickedId);
+            if (!localSessionId || target?.ownerSessionId === localSessionId) {
+              setSelectedPlacedStructureIds((prev) =>
+                prev.includes(pickedId)
+                  ? prev.filter((id) => id !== pickedId)
+                  : [...prev, pickedId]
+              );
+            }
+          }
+        } else {
+          const hitIds = engine.getStructureIdsInScreenRect({
+            left: Math.min(start.x, event.clientX),
+            top: Math.min(start.y, event.clientY),
+            right: Math.max(start.x, event.clientX),
+            bottom: Math.max(start.y, event.clientY),
+          });
+          const ownedIds = localSessionId
+            ? hitIds.filter(
+                (id) =>
+                  structuresRef.current.find((s) => s.id === id)?.ownerSessionId ===
+                  localSessionId
+              )
+            : hitIds;
+          setSelectedPlacedStructureIds(ownedIds);
         }
         return;
       }
@@ -582,10 +746,11 @@ export function useBuildMode({
         }));
 
       if (validPlacements.length > 0) {
+        lastSelectedBlueprintIdRef.current = validPlacements[0].structureId;
         onPlaceRef.current(validPlacements);
       } else if (lastEvaluatedRef.current.length > 0) {
         onPlacementBlockedRef.current?.(
-          'Cannot build here: space is blocked or out of bounds.'
+          'Cannot build here: space is blocked, outside your sector, or insufficient gold.'
         );
       }
     };
@@ -607,21 +772,39 @@ export function useBuildMode({
       canvas.removeEventListener('contextmenu', onContextMenu);
       window.removeEventListener('pointerup', onPointerUp);
     };
-  }, [enabled, engine, exitBuildMode, isBuildMode, mapSize, rotationIndex, rotationY, selectedStructure, updatePreview]);
+  }, [
+    deselectBlueprint,
+    enabled,
+    engine,
+    exitBuildMode,
+    isBuildMode,
+    localSessionId,
+    mapSize,
+    rotationIndex,
+    rotationY,
+    selectedStructure,
+    updatePreview,
+  ]);
 
   return {
     isBuildMode,
     selectedStructureId,
     selectedStructure,
     selectedPlacedStructureId,
+    selectedPlacedStructureIds,
+    selectedPlacedStructures,
+    marqueeRect,
     canDeleteSelectedStructure,
     rotationY,
     rotationDeg,
     resolveDefinition,
     toggleBuildMode,
     exitBuildMode,
+    deselectBlueprint,
+    clearPlacedSelection,
     selectStructure,
     rotate,
     deleteSelectedStructure,
+    upgradeSelectedStructures,
   };
 }

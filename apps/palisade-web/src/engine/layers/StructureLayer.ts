@@ -21,6 +21,17 @@ import {
   type InstancedMeshPart,
 } from '../utils/threeUtils';
 import {
+  createArcaneElectricalSurgeMaterial,
+  createArcanePortalMaterial,
+  createArcaneWallLightningMaterial,
+  type ArcanePortalHandle,
+} from '../shaders/ArcanePortalShader';
+import {
+  createAttackRangeRingMesh,
+  resolveStructureAttackRange,
+  type AttackRangeRingHandle,
+} from './structureRangeRing';
+import {
   StructureMeshResourceCache,
   computeStructurePieceSpecs,
   tryCreateStructureModelGroup,
@@ -114,6 +125,23 @@ interface StructureEntry {
   disposeModel: (() => void) | null;
   doorLeft: THREE.Object3D | null;
   doorRight: THREE.Object3D | null;
+  turretHead: THREE.Object3D | null;
+  turretBaseX: number;
+  turretBaseZ: number;
+  crystalCore: THREE.Object3D | null;
+  crystalBaseY: number;
+  crystalMat: THREE.MeshStandardMaterial | null;
+  portalHandle: ArcanePortalHandle | null;
+  gateSurgeHandle: ArcanePortalHandle | null;
+  wallLightningHandle: ArcanePortalHandle | null;
+  currentPortalOpen: number;
+  beaconMat: THREE.MeshStandardMaterial | null;
+  targetTurretYaw: number;
+  currentTurretYaw: number;
+  attackAnimSeconds: number;
+  runePulseTime: number;
+  pulseSpeedScale: number;
+  hasContinuousAnim: boolean;
   currentDoorAngle: number;
   targetDoorAngle: number;
   hitFlashSeconds: number;
@@ -139,9 +167,10 @@ export class StructureLayer implements SceneLayer {
   readonly subscribedStates = [
     'structures',
     'selectedStructureId',
+    'selectedStructureIds',
     'hoveredStructureId',
   ] as const;
-  readonly subscribedEvents = ['evt:structure:hit'] as const;
+  readonly subscribedEvents = ['evt:structure:hit', 'evt:structure:attack'] as const;
 
   private scene: THREE.Scene | null = null;
   private root: THREE.Group | null = null;
@@ -163,7 +192,9 @@ export class StructureLayer implements SceneLayer {
 
   private sharedOutlineGeometry: THREE.EdgesGeometry | null = null;
   private selectedOutline: THREE.LineSegments | null = null;
+  private multiSelectedOutlines: THREE.LineSegments[] = [];
   private hoveredOutline: THREE.LineSegments | null = null;
+  private attackRangeRing: AttackRangeRingHandle | null = null;
 
   private readonly scratchStructMatrix = new THREE.Matrix4();
   private readonly scratchPieceMatrix = new THREE.Matrix4();
@@ -181,6 +212,7 @@ export class StructureLayer implements SceneLayer {
   private lastLayoutSignature = '';
   private hasPrimitiveEntries = false;
   private lastSelectedId: string | null = null;
+  private lastSelectedIds: readonly string[] = [];
   private lastHoveredId: string | null = null;
   private batchesDirty = false;
 
@@ -238,13 +270,14 @@ export class StructureLayer implements SceneLayer {
 
     this.selectedOutline = selectedOutline;
     this.hoveredOutline = hoveredOutline;
-    root.add(selectedOutline, hoveredOutline);
+    this.attackRangeRing = createAttackRangeRingMesh();
+    root.add(selectedOutline, hoveredOutline, this.attackRangeRing.group);
     scene.add(root);
 
     this.unsubscribeAssets = this.subscribeAssetChanges(() => {
       if (this.root && this.lastStructures.length > 0) {
         this.syncAllStructures(this.lastStructures, true);
-        this.syncHighlights(this.lastSelectedId, this.lastHoveredId);
+        this.syncHighlights(this.lastSelectedIds, this.lastHoveredId);
       }
     });
   }
@@ -262,15 +295,32 @@ export class StructureLayer implements SceneLayer {
     if (
       changed.has('structures') ||
       changed.has('selectedStructureId') ||
+      changed.has('selectedStructureIds') ||
       changed.has('hoveredStructureId')
     ) {
       this.lastSelectedId = state.selectedStructureId ?? null;
+      this.lastSelectedIds =
+        state.selectedStructureIds && state.selectedStructureIds.length > 0
+          ? state.selectedStructureIds
+          : this.lastSelectedId
+            ? [this.lastSelectedId]
+            : [];
       this.lastHoveredId = state.hoveredStructureId ?? null;
-      this.syncHighlights(this.lastSelectedId, this.lastHoveredId);
+      this.syncHighlights(this.lastSelectedIds, this.lastHoveredId);
     }
   }
 
   onEvent(event: EngineEvent): void {
+    if (event.type === 'evt:structure:attack') {
+      const entry = this.entries.get(event.payload.structureId);
+      if (!entry) {
+        return;
+      }
+      entry.targetTurretYaw = event.payload.aimYaw - entry.visualRotationY;
+      entry.attackAnimSeconds = entry.crystalCore ? 0.6 : 0.55;
+      this.activeTickIds.add(entry.id);
+      return;
+    }
     if (event.type !== 'evt:structure:hit') {
       return;
     }
@@ -299,7 +349,7 @@ export class StructureLayer implements SceneLayer {
         continue;
       }
 
-      let stillActive = false;
+      let stillActive = entry.hasContinuousAnim;
       if (entry.doorLeft || entry.doorRight) {
         const diff = entry.targetDoorAngle - entry.currentDoorAngle;
         if (Math.abs(diff) > 0.002) {
@@ -315,6 +365,76 @@ export class StructureLayer implements SceneLayer {
         if (entry.doorRight) {
           entry.doorRight.rotation.y = entry.currentDoorAngle;
         }
+      }
+
+      if (entry.attackAnimSeconds > 0) {
+        entry.attackAnimSeconds = Math.max(0, entry.attackAnimSeconds - dtSeconds);
+        stillActive = true;
+      }
+
+      if (entry.turretHead) {
+        const diff = entry.targetTurretYaw - entry.currentTurretYaw;
+        const wrapped = Math.atan2(Math.sin(diff), Math.cos(diff));
+        if (Math.abs(wrapped) > 0.01) {
+          entry.currentTurretYaw += wrapped * Math.min(1, dtSeconds * 10);
+          entry.turretHead.rotation.y = entry.currentTurretYaw;
+          stillActive = true;
+        } else {
+          entry.currentTurretYaw = entry.targetTurretYaw;
+          entry.turretHead.rotation.y = entry.currentTurretYaw;
+        }
+        const recoil =
+          entry.attackAnimSeconds > 0
+            ? Math.max(0, Math.sin(entry.attackAnimSeconds * 12) * 0.12)
+            : 0;
+        entry.turretHead.position.x =
+          entry.turretBaseX - Math.sin(entry.currentTurretYaw) * recoil;
+        entry.turretHead.position.z =
+          entry.turretBaseZ - Math.cos(entry.currentTurretYaw) * recoil;
+      }
+
+      if (entry.crystalCore) {
+        entry.runePulseTime += dtSeconds * entry.pulseSpeedScale;
+        const surge = entry.attackAnimSeconds > 0 ? Math.min(1, entry.attackAnimSeconds / 0.6) : 0;
+        const surgePulse = Math.sin(surge * Math.PI);
+        entry.crystalCore.rotation.y += dtSeconds * (1.3 * entry.pulseSpeedScale + surge * 6.5);
+        entry.crystalCore.position.y =
+          entry.crystalBaseY + Math.sin(entry.runePulseTime * 2.4) * 0.14 + surgePulse * 0.38;
+        const scaleFactor = 1 + surgePulse * 0.32;
+        entry.crystalCore.scale.setScalar(scaleFactor);
+        if (entry.crystalMat) {
+          entry.crystalMat.emissiveIntensity =
+            1.65 + Math.sin(entry.runePulseTime * 3.0) * 0.35 + surge * 2.55;
+        }
+      }
+
+      if (entry.portalHandle || entry.gateSurgeHandle) {
+        const targetOpen = entry.targetDoorAngle > 0.1 ? 1 : 0;
+        const diff = targetOpen - entry.currentPortalOpen;
+        if (Math.abs(diff) > 0.002) {
+          const step = Math.min(Math.abs(diff), dtSeconds * 3.4);
+          entry.currentPortalOpen += Math.sign(diff) * step;
+        } else {
+          entry.currentPortalOpen = targetOpen;
+        }
+        if (entry.portalHandle) {
+          entry.portalHandle.update(dtSeconds);
+          entry.portalHandle.setOpenAmount(entry.currentPortalOpen);
+        }
+        if (entry.gateSurgeHandle) {
+          entry.gateSurgeHandle.update(dtSeconds);
+          entry.gateSurgeHandle.setOpenAmount(entry.currentPortalOpen);
+        }
+      }
+
+      if (entry.wallLightningHandle) {
+        entry.wallLightningHandle.update(dtSeconds);
+      }
+
+      if (entry.beaconMat) {
+        entry.runePulseTime += dtSeconds * entry.pulseSpeedScale;
+        entry.beaconMat.emissiveIntensity =
+          1.4 + Math.sin(entry.runePulseTime * 2.2) * 0.35;
       }
 
       if (entry.hitFlashSeconds > 0) {
@@ -402,6 +522,10 @@ export class StructureLayer implements SceneLayer {
       if (this.selectedOutline) {
         this.root.remove(this.selectedOutline);
       }
+      for (const mo of this.multiSelectedOutlines) {
+        this.root.remove(mo);
+      }
+      this.multiSelectedOutlines.length = 0;
       if (this.hoveredOutline) {
         this.root.remove(this.hoveredOutline);
       }
@@ -411,6 +535,8 @@ export class StructureLayer implements SceneLayer {
     }
     this.sharedOutlineGeometry?.dispose();
     this.sharedOutlineGeometry = null;
+    this.attackRangeRing?.dispose();
+    this.attackRangeRing = null;
     this.selectedOutline = null;
     this.hoveredOutline = null;
 
@@ -597,7 +723,10 @@ export class StructureLayer implements SceneLayer {
     }
   }
 
-  private syncHighlights(selectedId: string | null, hoveredId: string | null): void {
+  private syncHighlights(
+    selectedIds: readonly string[],
+    hoveredId: string | null
+  ): void {
     for (const prevId of this.highlightedIds) {
       const entry = this.entries.get(prevId);
       if (entry && entry.renderKind === 'primitive' && entry.group) {
@@ -609,11 +738,15 @@ export class StructureLayer implements SceneLayer {
     if (this.selectedOutline) {
       this.selectedOutline.visible = false;
     }
+    for (const mo of this.multiSelectedOutlines) {
+      mo.visible = false;
+    }
     if (this.hoveredOutline) {
       this.hoveredOutline.visible = false;
     }
 
-    if (hoveredId && hoveredId !== selectedId) {
+    const selectedSet = new Set(selectedIds);
+    if (hoveredId && !selectedSet.has(hoveredId)) {
       const hovered = this.entries.get(hoveredId);
       if (hovered) {
         if (hovered.renderKind === 'model') {
@@ -625,15 +758,54 @@ export class StructureLayer implements SceneLayer {
       }
     }
 
-    if (selectedId) {
-      const selected = this.entries.get(selectedId);
-      if (selected) {
-        if (selected.renderKind === 'model') {
-          this.fitOutlineToBounds(this.selectedOutline, selected.worldBounds);
-        } else if (selected.group) {
-          this.meshCache.setHighlightState(selected.group, 'selected');
+    let poolIdx = 0;
+    for (const selId of selectedIds) {
+      const selected = this.entries.get(selId);
+      if (!selected) {
+        continue;
+      }
+      if (selected.renderKind === 'model') {
+        let outline: THREE.LineSegments | null = null;
+        if (poolIdx === 0) {
+          outline = this.selectedOutline;
+        } else {
+          outline = this.multiSelectedOutlines[poolIdx - 1] ?? null;
+          if (!outline && this.sharedOutlineGeometry && this.root) {
+            outline = new THREE.LineSegments(
+              this.sharedOutlineGeometry,
+              this.meshCache.getEdgeMaterial('selected')
+            );
+            outline.userData.isHighlightOutline = true;
+            this.root.add(outline);
+            this.multiSelectedOutlines.push(outline);
+          }
         }
-        this.highlightedIds.add(selectedId);
+        this.fitOutlineToBounds(outline, selected.worldBounds);
+        poolIdx += 1;
+      } else if (selected.group) {
+        this.meshCache.setHighlightState(selected.group, 'selected');
+      }
+      this.highlightedIds.add(selId);
+    }
+
+    if (this.attackRangeRing) {
+      if (selectedIds.length === 1) {
+        const selected = this.entries.get(selectedIds[0]);
+        const range = selected
+          ? resolveStructureAttackRange(this.resolveDefinition(selected.structureId))
+          : null;
+        if (selected && range) {
+          this.attackRangeRing.setRange(
+            selected.x,
+            selected.z,
+            range.radiusMeters,
+            range.colorHex
+          );
+        } else {
+          this.attackRangeRing.hide();
+        }
+      } else {
+        this.attackRangeRing.hide();
       }
     }
   }
@@ -664,7 +836,8 @@ export class StructureLayer implements SceneLayer {
 
     const existing = this.entries.get(structure.id);
     const hasModelConfig = Boolean(def.assetKey || def.wallAssetKeys);
-    const canInstance = hasModelConfig && !def.interaction;
+    const hasDynamicVisuals = Boolean(def.interaction || def.turret || def.shaderEffects);
+    const canInstance = hasModelConfig && !hasDynamicVisuals;
     const shouldAttemptUpgrade =
       existing?.renderKind === 'primitive' && hasModelConfig;
     const targetDoorAngle =
@@ -746,6 +919,23 @@ export class StructureLayer implements SceneLayer {
           disposeModel: null,
           doorLeft: null,
           doorRight: null,
+          turretHead: null,
+          turretBaseX: 0,
+          turretBaseZ: 0,
+          crystalCore: null,
+          crystalBaseY: 0,
+          crystalMat: null,
+          portalHandle: null,
+          gateSurgeHandle: null,
+          wallLightningHandle: null,
+          currentPortalOpen: 0,
+          beaconMat: null,
+          targetTurretYaw: 0,
+          currentTurretYaw: 0,
+          attackAnimSeconds: 0,
+          runePulseTime: 0,
+          pulseSpeedScale: 1,
+          hasContinuousAnim: false,
           currentDoorAngle: 0,
           targetDoorAngle: 0,
           hitFlashSeconds: prevFlash,
@@ -809,6 +999,88 @@ export class StructureLayer implements SceneLayer {
       doorRight.rotation.y = prevDoorAngle;
     }
 
+    const turretHead = def.turret ? group.getObjectByName('Turret_Head') ?? null : null;
+    const crystalCore = def.shaderEffects?.crystalSpinGlow
+      ? group.getObjectByName('Crystal_Core') ?? null
+      : null;
+    let crystalMat: THREE.MeshStandardMaterial | null = null;
+    if (crystalCore instanceof THREE.Mesh && crystalCore.material instanceof THREE.MeshStandardMaterial) {
+      crystalMat = crystalCore.material.clone();
+      crystalCore.material = crystalMat;
+    }
+
+    let portalHandle: ArcanePortalHandle | null = null;
+    let gateSurgeHandle: ArcanePortalHandle | null = null;
+    const initialPortalOpen = targetDoorAngle > 0.1 ? 1 : 0;
+    const portalSpec = def.shaderEffects?.portalSwirl;
+    if (portalSpec) {
+      const portalObj = group.getObjectByName('Gate_Portal_Energy');
+      if (portalObj instanceof THREE.Mesh) {
+        portalHandle = createArcanePortalMaterial(
+          portalSpec.colorPrimary,
+          portalSpec.colorSecondary,
+          portalObj.geometry
+        );
+        portalHandle.setOpenAmount(initialPortalOpen);
+        portalObj.material = portalHandle.material;
+      }
+      const glowObj = group.getObjectByName('Gate_Arcane_Glow');
+      if (glowObj instanceof THREE.Mesh) {
+        gateSurgeHandle = createArcaneElectricalSurgeMaterial(
+          portalSpec.colorPrimary,
+          portalSpec.colorSecondary,
+          glowObj.geometry
+        );
+        gateSurgeHandle.setOpenAmount(initialPortalOpen);
+        glowObj.material = gateSurgeHandle.material;
+      }
+    }
+
+    let wallLightningHandle: ArcanePortalHandle | null = null;
+    const runePulseSpec = def.shaderEffects?.runePulse;
+    if (runePulseSpec) {
+      const needle = runePulseSpec.materialNameContains.toLowerCase();
+      const matchedMeshes: THREE.Mesh[] = [];
+      group.traverse((obj) => {
+        if (!(obj instanceof THREE.Mesh)) {
+          return;
+        }
+        const nameMatch = obj.name.toLowerCase().includes('wall_arcane_glow');
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        const matMatch = mats.some((m) => m?.name?.toLowerCase().includes(needle));
+        if (nameMatch || matMatch) {
+          matchedMeshes.push(obj);
+        }
+      });
+      if (matchedMeshes.length > 0) {
+        wallLightningHandle = createArcaneWallLightningMaterial(
+          '#2563eb',
+          '#38bdf8',
+          matchedMeshes[0].geometry
+        );
+        for (const mesh of matchedMeshes) {
+          mesh.material = wallLightningHandle.material;
+        }
+      }
+    }
+
+    let beaconMat: THREE.MeshStandardMaterial | null = null;
+    if (def.shaderEffects?.ownerColorBeacon) {
+      const beaconObj = group.getObjectByName('Beacon_Crystal');
+      if (beaconObj instanceof THREE.Mesh && beaconObj.material instanceof THREE.MeshStandardMaterial) {
+        beaconMat = beaconObj.material.clone();
+        const hex = structure.accentColor || '#38bdf8';
+        beaconMat.color.set(hex);
+        beaconMat.emissive.set(hex);
+        beaconMat.emissiveIntensity = 1.6;
+        beaconObj.material = beaconMat;
+      }
+    }
+
+    const hasContinuousAnim = Boolean(
+      crystalCore || portalHandle || gateSurgeHandle || wallLightningHandle || beaconMat
+    );
+
     group.name = `Structure_${structure.id}`;
     group.userData.structureInstanceId = structure.id;
     group.position.set(structure.x, structure.y, structure.z);
@@ -834,12 +1106,32 @@ export class StructureLayer implements SceneLayer {
       disposeModel,
       doorLeft,
       doorRight,
+      turretHead,
+      turretBaseX: turretHead?.position.x ?? 0,
+      turretBaseZ: turretHead?.position.z ?? 0,
+      crystalCore,
+      crystalBaseY: crystalCore?.position.y ?? 0,
+      crystalMat,
+      portalHandle,
+      gateSurgeHandle,
+      wallLightningHandle,
+      currentPortalOpen: initialPortalOpen,
+      beaconMat,
+      targetTurretYaw: 0,
+      currentTurretYaw: 0,
+      attackAnimSeconds: 0,
+      runePulseTime: Math.random() * Math.PI * 2,
+      pulseSpeedScale: 0.82 + Math.random() * 0.36,
+      hasContinuousAnim,
       currentDoorAngle: prevDoorAngle,
       targetDoorAngle,
       hitFlashSeconds: 0,
     };
     this.entries.set(structure.id, created);
-    if (Math.abs(created.targetDoorAngle - created.currentDoorAngle) > 0.002) {
+    if (
+      created.hasContinuousAnim ||
+      Math.abs(created.targetDoorAngle - created.currentDoorAngle) > 0.002
+    ) {
       this.activeTickIds.add(created.id);
     }
   }
@@ -1014,6 +1306,11 @@ export class StructureLayer implements SceneLayer {
     } else if (entry.group) {
       this.root?.remove(entry.group);
     }
+    entry.crystalMat?.dispose();
+    entry.portalHandle?.dispose();
+    entry.gateSurgeHandle?.dispose();
+    entry.wallLightningHandle?.dispose();
+    entry.beaconMat?.dispose();
     entry.disposeModel?.();
     this.highlightedIds.delete(id);
     this.activeTickIds.delete(id);

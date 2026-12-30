@@ -1,6 +1,7 @@
 import {
   computeOccupiedCellRange,
   getStructureDefinition,
+  type GridCellRange,
   type StructureDefinitionResolver,
   type StructureSnapshot,
 } from '../building';
@@ -29,6 +30,8 @@ export interface FlowFieldInput {
   readonly resolveDefinition?: StructureDefinitionResolver;
   readonly targetX?: number;
   readonly targetZ?: number;
+  readonly sectorBounds?: GridCellRange;
+  readonly goalStructureId?: string;
 }
 
 export interface FlowFieldResult {
@@ -271,7 +274,19 @@ export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
     };
   };
 
-  // 1. Mark static map obstacles
+  // 1a. Optional sector boundary clamp for isolated Tower Defense quadrants
+  if (input.sectorBounds) {
+    const sb = input.sectorBounds;
+    for (let iz = -halfExtent; iz < halfExtent; iz += 1) {
+      for (let ix = -halfExtent; ix < halfExtent; ix += 1) {
+        if (ix < sb.minX || ix >= sb.maxX || iz < sb.minZ || iz >= sb.maxZ) {
+          cellType[toGridIdx(ix, iz)] = CELL_MAP_BLOCKED;
+        }
+      }
+    }
+  }
+
+  // 1b. Mark static map obstacles
   for (const box of input.movementBoxes ?? []) {
     const minIx = Math.floor(box.minX / cellSize);
     const maxIx = Math.ceil(box.maxX / cellSize) - 1;
@@ -315,7 +330,10 @@ export function buildDualPassFlowField(input: FlowFieldInput): FlowFieldResult {
     }
 
     const range = computeOccupiedCellRange(def, structure.x, structure.z, structure.rotationY);
-    if (def.isCenterBase) {
+    const isTargetGoal = input.goalStructureId
+      ? structure.id === input.goalStructureId
+      : Boolean(def.isCenterBase);
+    if (isTargetGoal) {
       for (let iz = range.minZ; iz < range.maxZ; iz += 1) {
         for (let ix = range.minX; ix < range.maxX; ix += 1) {
           if (ix < -halfExtent || ix >= halfExtent || iz < -halfExtent || iz >= halfExtent) {

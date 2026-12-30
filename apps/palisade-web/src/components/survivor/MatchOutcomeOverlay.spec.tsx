@@ -47,11 +47,66 @@ describe('MatchOutcomeOverlay', () => {
           canResetRound={false}
           onResetRound={onResetRound}
           onBackToLobby={onBackToLobby}
+          onLeaveParty={onBackToLobby}
         />
       </ChakraProvider>
     );
     expect(screen.getByRole('dialog', { name: 'Defeat' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /Play Again/i })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Leave Party/i }));
+    expect(onBackToLobby).toHaveBeenCalledTimes(1);
+  });
+
+  it('renders Back to Lobby for leaders and crossed-out TD standings', () => {
+    const onResetRound = vi.fn();
+    const onBackToLobby = vi.fn();
+    render(
+      <ChakraProvider value={system}>
+        <MatchOutcomeOverlay
+          baseHp={900}
+          canResetRound={true}
+          tdStandings={[
+            {
+              sessionId: 'p1',
+              name: 'Athena',
+              color: '#38bdf8',
+              sectorIndex: 0,
+              gold: 100,
+              totalGoldEarned: 400,
+              kills: 15,
+              structuresBuilt: 8,
+              baseHp: 900,
+              baseMaxHp: 1200,
+              eliminated: false,
+              eliminatedWave: 0,
+              eliminatedReason: '',
+            },
+            {
+              sessionId: 'p2',
+              name: 'Ares',
+              color: '#f59e0b',
+              sectorIndex: 1,
+              gold: 0,
+              totalGoldEarned: 200,
+              kills: 4,
+              structuresBuilt: 3,
+              baseHp: 0,
+              baseMaxHp: 1200,
+              eliminated: true,
+              eliminatedWave: 2,
+              eliminatedReason: 'player_died',
+            },
+          ]}
+          titleOverride="Athena Wins!"
+          waveNumber={5}
+          wavePhase="victory"
+          onBackToLobby={onBackToLobby}
+          onResetRound={onResetRound}
+        />
+      </ChakraProvider>
+    );
+    expect(screen.getByText('Athena Wins!')).toBeInTheDocument();
+    expect(screen.getByText('Ares')).toHaveStyle({ textDecoration: 'line-through' });
     fireEvent.click(screen.getByRole('button', { name: /Back to Lobby/i }));
     expect(onBackToLobby).toHaveBeenCalledTimes(1);
   });

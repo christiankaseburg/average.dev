@@ -748,7 +748,7 @@ export class AssetManager {
 
   private async fetchManifest(): Promise<AssetManifest> {
     const manifestUrl = `${this.basePath}manifest.json`;
-    const response = await this.fetchImpl(manifestUrl);
+    const response = await this.fetchImpl(manifestUrl, { cache: 'no-cache' });
     if (!response.ok) {
       throw new Error(`Failed to load asset manifest (${response.status})`);
     }
@@ -767,8 +767,9 @@ export class AssetManager {
       throw new Error(`Asset "${key}" is missing from asset manifest.`);
     }
 
-    const assetUrl = `${this.basePath}${entry.file}`;
-    const response = await this.fetchImpl(assetUrl);
+    const rawAssetUrl = `${this.basePath}${entry.file}`;
+    const cacheTag = entry.bytes && entry.bytes > 0 ? `?v=${entry.bytes}` : '';
+    const response = await this.fetchImpl(`${rawAssetUrl}${cacheTag}`);
     if (!response.ok) {
       throw new Error(`Failed to load asset "${key}" (${response.status})`);
     }
@@ -777,7 +778,7 @@ export class AssetManager {
       onProgress?.(fraction);
     });
 
-    const resourcePath = assetUrl.slice(0, assetUrl.lastIndexOf('/') + 1);
+    const resourcePath = rawAssetUrl.slice(0, rawAssetUrl.lastIndexOf('/') + 1);
     const parsed = await this.parseGlb(buffer, resourcePath);
     deduplicateParsedTextures(
       parsed.scene,

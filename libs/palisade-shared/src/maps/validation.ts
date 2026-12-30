@@ -167,6 +167,28 @@ export function validateMapDefinition(raw: unknown): MapValidationResult {
     validateGroundSpec(raw.ground, playableSize, errors);
   }
   validateMapEntities(raw.props, raw.resources, errors);
+  if (raw.sectors !== undefined) {
+    if (!Array.isArray(raw.sectors) || raw.sectors.length === 0) {
+      errors.push('sectors must be a non-empty array when provided.');
+    } else {
+      for (let i = 0; i < raw.sectors.length; i += 1) {
+        const s = raw.sectors[i];
+        if (
+          !isRecord(s) ||
+          !isFiniteNumber(s.sectorIndex) ||
+          !isRecord(s.playableBounds) ||
+          !isRecord(s.buildBounds) ||
+          !isRecord(s.playerSpawn) ||
+          !isRecord(s.objectivePos) ||
+          !isRecord(s.spawnGatewayPos) ||
+          !isRecord(s.monsterSpawnPos)
+        ) {
+          errors.push(`sectors[${i}] is missing required bounds or spawn fields.`);
+          break;
+        }
+      }
+    }
+  }
 
   return { valid: errors.length === 0, errors };
 }

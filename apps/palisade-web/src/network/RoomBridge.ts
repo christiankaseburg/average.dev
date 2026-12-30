@@ -105,6 +105,8 @@ interface RawStructureState {
   hp?: number;
   maxHp?: number;
   interactionState?: string;
+  sectorIndex?: number;
+  accentColor?: string;
 }
 
 interface RawNpcState {
@@ -171,6 +173,36 @@ interface RawDuelModeState {
   };
 }
 
+interface RawTowerDefensePlayerState {
+  sessionId?: string;
+  name?: string;
+  color?: string;
+  sectorIndex?: number;
+  gold?: number;
+  totalGoldEarned?: number;
+  kills?: number;
+  structuresBuilt?: number;
+  baseHp?: number;
+  baseMaxHp?: number;
+  eliminated?: boolean;
+  eliminatedWave?: number;
+  eliminatedReason?: string;
+}
+
+interface RawTowerDefenseModeState {
+  waveNumber?: number;
+  wavePhase?: string;
+  waveTimerSeconds?: number;
+  enemiesRemaining?: number;
+  matchElapsedSeconds?: number;
+  winnerSessionId?: string;
+  winnerName?: string;
+  spawnGateOpen?: boolean;
+  players?: Iterable<RawTowerDefensePlayerState> & {
+    forEach?: (cb: (entry: RawTowerDefensePlayerState, key: string) => void) => void;
+  };
+}
+
 export interface RawPalisadeState {
   gameName?: string;
   hostSessionId?: string;
@@ -180,6 +212,7 @@ export interface RawPalisadeState {
   roundNumber?: number;
   survivor?: RawSurvivorModeState;
   duel?: RawDuelModeState;
+  towerDefense?: RawTowerDefenseModeState;
   players?: Iterable<RawPlayerBoxState> & {
     forEach?: (cb: (player: RawPlayerBoxState, key: string) => void) => void;
   };
@@ -234,6 +267,34 @@ export interface DuelHudSnapshot {
   readonly stats: readonly DuelPlayerStatsSnapshot[];
 }
 
+export interface TowerDefensePlayerSnapshot {
+  readonly sessionId: string;
+  readonly name: string;
+  readonly color: string;
+  readonly sectorIndex: number;
+  readonly gold: number;
+  readonly totalGoldEarned: number;
+  readonly kills: number;
+  readonly structuresBuilt: number;
+  readonly baseHp: number;
+  readonly baseMaxHp: number;
+  readonly eliminated: boolean;
+  readonly eliminatedWave: number;
+  readonly eliminatedReason: string;
+}
+
+export interface TowerDefenseHudSnapshot {
+  readonly waveNumber: number;
+  readonly wavePhase: WavePhase;
+  readonly waveTimerSeconds: number;
+  readonly enemiesRemaining: number;
+  readonly matchElapsedSeconds: number;
+  readonly winnerSessionId: string;
+  readonly winnerName: string;
+  readonly spawnGateOpen: boolean;
+  readonly players: readonly TowerDefensePlayerSnapshot[];
+}
+
 export interface RosterSyncPayload {
   gameName: string;
   phase: RoomPhase;
@@ -279,6 +340,116 @@ const DEFAULT_DUEL_SNAPSHOT: DuelHudSnapshot = {
   lastWinReason: '',
   stats: [],
 };
+
+const DEFAULT_TOWER_DEFENSE_SNAPSHOT: TowerDefenseHudSnapshot = {
+  waveNumber: 0,
+  wavePhase: 'idle',
+  waveTimerSeconds: 0,
+  enemiesRemaining: 0,
+  matchElapsedSeconds: 0,
+  winnerSessionId: '',
+  winnerName: '',
+  spawnGateOpen: false,
+  players: [],
+};
+
+export function extractTowerDefenseSnapshot(
+  rawState: RawPalisadeState | undefined
+): TowerDefenseHudSnapshot {
+  const td = rawState?.towerDefense;
+  if (!td) {
+    return DEFAULT_TOWER_DEFENSE_SNAPSHOT;
+  }
+  const wavePhase: WavePhase =
+    td.wavePhase === 'prep' ||
+    td.wavePhase === 'intermission' ||
+    td.wavePhase === 'active' ||
+    td.wavePhase === 'victory' ||
+    td.wavePhase === 'defeat'
+      ? td.wavePhase
+      : 'idle';
+  const players: TowerDefensePlayerSnapshot[] = [];
+  forEachCollection(
+    td.players,
+    (entry, idx) => entry.sessionId || String(idx),
+    (entry, key) => {
+      const sessionId = entry.sessionId || key;
+      if (!sessionId) {
+        return;
+      }
+      players.push({
+        sessionId,
+        name: entry.name || 'Defender',
+        color: entry.color || '#38bdf8',
+        sectorIndex: typeof entry.sectorIndex === 'number' ? entry.sectorIndex : -1,
+        gold: typeof entry.gold === 'number' ? entry.gold : 0,
+        totalGoldEarned:
+          typeof entry.totalGoldEarned === 'number' ? entry.totalGoldEarned : 0,
+        kills: typeof entry.kills === 'number' ? entry.kills : 0,
+        structuresBuilt:
+          typeof entry.structuresBuilt === 'number' ? entry.structuresBuilt : 0,
+        baseHp: typeof entry.baseHp === 'number' ? entry.baseHp : 0,
+        baseMaxHp: typeof entry.baseMaxHp === 'number' ? entry.baseMaxHp : 0,
+        eliminated: Boolean(entry.eliminated),
+        eliminatedWave:
+          typeof entry.eliminatedWave === 'number' ? entry.eliminatedWave : 0,
+        eliminatedReason:
+          typeof entry.eliminatedReason === 'string' ? entry.eliminatedReason : '',
+      });
+    }
+  );
+  players.sort((a, b) => a.sectorIndex - b.sectorIndex);
+  return {
+    waveNumber: typeof td.waveNumber === 'number' ? td.waveNumber : 0,
+    wavePhase,
+    waveTimerSeconds:
+      typeof td.waveTimerSeconds === 'number' ? td.waveTimerSeconds : 0,
+    enemiesRemaining:
+      typeof td.enemiesRemaining === 'number' ? td.enemiesRemaining : 0,
+    matchElapsedSeconds:
+      typeof td.matchElapsedSeconds === 'number' ? td.matchElapsedSeconds : 0,
+    winnerSessionId:
+      typeof td.winnerSessionId === 'string' ? td.winnerSessionId : '',
+    winnerName: typeof td.winnerName === 'string' ? td.winnerName : '',
+    spawnGateOpen: Boolean(td.spawnGateOpen),
+    players,
+  };
+}
+
+function areTdSnapshotsEqual(
+  a: TowerDefenseHudSnapshot,
+  b: TowerDefenseHudSnapshot
+): boolean {
+  if (
+    a.waveNumber !== b.waveNumber ||
+    a.wavePhase !== b.wavePhase ||
+    a.waveTimerSeconds !== b.waveTimerSeconds ||
+    a.enemiesRemaining !== b.enemiesRemaining ||
+    a.matchElapsedSeconds !== b.matchElapsedSeconds ||
+    a.winnerSessionId !== b.winnerSessionId ||
+    a.winnerName !== b.winnerName ||
+    a.spawnGateOpen !== b.spawnGateOpen ||
+    a.players.length !== b.players.length
+  ) {
+    return false;
+  }
+  for (let i = 0; i < a.players.length; i += 1) {
+    const pa = a.players[i];
+    const pb = b.players[i];
+    if (
+      pa.sessionId !== pb.sessionId ||
+      pa.gold !== pb.gold ||
+      pa.kills !== pb.kills ||
+      pa.structuresBuilt !== pb.structuresBuilt ||
+      pa.baseHp !== pb.baseHp ||
+      pa.eliminated !== pb.eliminated ||
+      pa.eliminatedWave !== pb.eliminatedWave
+    ) {
+      return false;
+    }
+  }
+  return true;
+}
 
 function isDuelPhase(value: unknown): value is DuelPhase {
   return (
@@ -558,6 +729,12 @@ export function extractStructures(room: Room): StructureSnapshot[] {
         ownerSessionId: item.ownerSessionId || '',
         createdAt: typeof item.createdAt === 'number' ? item.createdAt : 0,
         ...(typeof item.hp === 'number' ? { hp: item.hp } : {}),
+        ...(typeof item.sectorIndex === 'number' && item.sectorIndex >= 0
+          ? { sectorIndex: item.sectorIndex }
+          : {}),
+        ...(typeof item.accentColor === 'string' && item.accentColor
+          ? { accentColor: item.accentColor }
+          : {}),
         ...(typeof item.maxHp === 'number' ? { maxHp: item.maxHp } : {}),
         ...(typeof item.interactionState === 'string'
           ? { interactionState: item.interactionState }
@@ -837,9 +1014,11 @@ export class RoomBridge {
   private waveSnapshot: WaveHudSnapshot = DEFAULT_WAVE_SNAPSHOT;
   private pingSnapshot: PingHudSnapshot = DEFAULT_PING_SNAPSHOT;
   private duelSnapshot: DuelHudSnapshot = DEFAULT_DUEL_SNAPSHOT;
+  private tdSnapshot: TowerDefenseHudSnapshot = DEFAULT_TOWER_DEFENSE_SNAPSHOT;
   private readonly waveListeners = new Set<() => void>();
   private readonly pingListeners = new Set<() => void>();
   private readonly duelListeners = new Set<() => void>();
+  private readonly tdListeners = new Set<() => void>();
 
   readonly subscribeWave = (listener: () => void): (() => void) => {
     this.waveListeners.add(listener);
@@ -868,6 +1047,16 @@ export class RoomBridge {
 
   readonly getDuelSnapshot = (): DuelHudSnapshot => this.duelSnapshot;
 
+  readonly subscribeTowerDefense = (listener: () => void): (() => void) => {
+    this.tdListeners.add(listener);
+    return () => {
+      this.tdListeners.delete(listener);
+    };
+  };
+
+  readonly getTowerDefenseSnapshot = (): TowerDefenseHudSnapshot =>
+    this.tdSnapshot;
+
   reset(): void {
     this.rosterSig = '';
     this.structuresLayoutSig = '';
@@ -880,6 +1069,7 @@ export class RoomBridge {
     this.setWaveSnapshot(DEFAULT_WAVE_SNAPSHOT);
     this.setPingSnapshot(DEFAULT_PING_SNAPSHOT);
     this.setDuelSnapshot(DEFAULT_DUEL_SNAPSHOT);
+    this.setTowerDefenseSnapshot(DEFAULT_TOWER_DEFENSE_SNAPSHOT);
   }
 
   sync(room: Room, forceRosterSync: boolean, callbacks: RoomBridgeCallbacks): void {
@@ -945,14 +1135,29 @@ export class RoomBridge {
     this.setWaveSnapshot(nextWave);
     const nextDuel = extractDuelSnapshot(rawState);
     this.setDuelSnapshot(nextDuel);
+    const nextTd = extractTowerDefenseSnapshot(rawState);
+    this.setTowerDefenseSnapshot(nextTd);
+    if (gameMode === 'tower_defense') {
+      callbacks.dispatchViewport({
+        type: 'world/spawnGateSynced',
+        open: nextTd.spawnGateOpen,
+      });
+    }
+    const activePhase = gameMode === 'tower_defense' ? nextTd.wavePhase : nextWave.wavePhase;
+    const activeWaveNum =
+      gameMode === 'tower_defense' ? nextTd.waveNumber : nextWave.waveNumber;
+    const activeBaseHp =
+      gameMode === 'tower_defense'
+        ? (nextTd.players.find((p) => p.sessionId === room.sessionId)?.baseHp ?? 0)
+        : nextWave.baseHp;
     if (
       forceRosterSync ||
-      nextWave.wavePhase !== this.lastWavePhase ||
-      nextWave.waveNumber !== this.lastWaveNumber
+      activePhase !== this.lastWavePhase ||
+      activeWaveNum !== this.lastWaveNumber
     ) {
-      this.lastWavePhase = nextWave.wavePhase;
-      this.lastWaveNumber = nextWave.waveNumber;
-      callbacks.onWavePhaseChanged(nextWave.wavePhase, nextWave.waveNumber, nextWave.baseHp);
+      this.lastWavePhase = activePhase;
+      this.lastWaveNumber = activeWaveNum;
+      callbacks.onWavePhaseChanged(activePhase, activeWaveNum, activeBaseHp);
     }
 
     const nextRosterSig = buildRosterSignature(
@@ -1016,6 +1221,16 @@ export class RoomBridge {
     }
     this.duelSnapshot = next;
     for (const listener of this.duelListeners) {
+      listener();
+    }
+  }
+
+  private setTowerDefenseSnapshot(next: TowerDefenseHudSnapshot): void {
+    if (areTdSnapshotsEqual(this.tdSnapshot, next)) {
+      return;
+    }
+    this.tdSnapshot = next;
+    for (const listener of this.tdListeners) {
       listener();
     }
   }

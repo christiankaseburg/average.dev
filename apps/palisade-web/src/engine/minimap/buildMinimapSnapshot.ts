@@ -3,6 +3,7 @@ import {
   getStructureDefinition,
   type MapDefinition,
 } from '@average.dev/palisade-shared';
+import type { CameraModeId } from '../camera/CameraMode';
 import type { WorldRenderState } from '../core/SceneLayer';
 import type { MinimapSnapshot } from './MinimapTypes';
 
@@ -12,7 +13,8 @@ import type { MinimapSnapshot } from './MinimapTypes';
 export function buildMinimapSnapshot(
   state: WorldRenderState,
   activeMap: MapDefinition,
-  cameraYaw: number
+  cameraYaw: number,
+  cameraMode?: CameraModeId
 ): MinimapSnapshot {
   const resources =
     activeMap.resources.length === 0
@@ -26,6 +28,7 @@ export function buildMinimapSnapshot(
     mapName: activeMap.name,
     mapSize: activeMap.playableSize,
     cameraYaw,
+    cameraMode,
     players: state.players.map((p) => ({
       sessionId: p.sessionId,
       x: p.x,

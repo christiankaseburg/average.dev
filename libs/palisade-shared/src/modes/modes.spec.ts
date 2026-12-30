@@ -7,8 +7,26 @@ import {
 } from './registry';
 
 describe('game mode registry', () => {
-  it('exposes survivor, sandbox, and duel descriptors with consistent capability flags', () => {
-    expect(GAME_MODES.map((m) => m.id)).toEqual(['survivor', 'sandbox', 'duel']);
+  it('exposes survivor, sandbox, duel, and tower_defense descriptors with consistent capability flags', () => {
+    expect(GAME_MODES.map((m) => m.id)).toEqual([
+      'survivor',
+      'sandbox',
+      'duel',
+      'tower_defense',
+    ]);
+
+    const td = getGameModeDescriptor('tower_defense');
+    expect(td.label).toBe('Tower Defense');
+    expect(td.minPlayers).toBe(1);
+    expect(td.maxPlayersOverride).toBe(4);
+    expect(td.capabilities.allowBuilding).toBe(true);
+    expect(td.capabilities.allowStructureRemoval).toBe(true);
+    expect(td.capabilities.allowPvp).toBe(false);
+    expect(td.capabilities.allowPlayerRespawn).toBe(false);
+    expect(td.capabilities.hasWaves).toBe(true);
+    expect(td.capabilities.hasGoldEconomy).toBe(true);
+    expect(td.capabilities.hasSectors).toBe(true);
+    expect(td.capabilities.hasScoreboard).toBe(true);
 
     const survivor = getGameModeDescriptor('survivor');
     expect(survivor.label).toBe('Survivor');

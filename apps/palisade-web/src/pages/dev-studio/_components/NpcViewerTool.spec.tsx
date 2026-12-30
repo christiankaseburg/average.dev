@@ -67,5 +67,23 @@ describe('NpcViewerTool', () => {
       await screen.findByRole('button', { name: /Trigger Special Attack Shader VFX/i })
     ).toBeInTheDocument();
     expect(screen.getAllByText(/Molten Seismic Slam/i).length).toBeGreaterThanOrEqual(1);
+
+    // Plague Alchemist exposes regular attack, special attack, buff aura, and hazard pool VFX + Effects toggle
+    fireEvent.click(screen.getByRole('button', { name: /Plague Alchemist/i }));
+    expect(
+      await screen.findByRole('button', { name: /Trigger Regular Attack VFX/i })
+    ).toBeInTheDocument();
+    expect(
+      screen.getByRole('button', { name: /Trigger Special Attack Shader VFX/i })
+    ).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Buff Aura/i })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Hazard Pool/i })).toBeInTheDocument();
+
+    const fxOffBtn = screen.getByRole('button', { name: 'Effects Off' });
+    fireEvent.click(fxOffBtn);
+    expect(fxOffBtn).toHaveAttribute('aria-pressed', 'true');
+    expect(
+      screen.getByRole('button', { name: /Trigger Regular Attack VFX/i })
+    ).toBeDisabled();
   });
 });

@@ -21,6 +21,7 @@ import {
   createCrystalLightHaloBatch,
   createCrystalSpinMaterial,
 } from '../shaders/CrystalSpinGlowShader';
+import { applyEmissivePulseShader } from '../shaders/EmissivePulseShader';
 import { FloatingRocksSystem } from '../shaders/FloatingRocksSystem';
 import { createAncientStoneDeckTextures } from '../textures/duelDeckTextureGenerator';
 import { createPaintedTerrainTexture } from '../textures/terrainTextureGenerator';
@@ -60,6 +61,7 @@ export class MapLayer implements SceneLayer {
     'resources',
     'buildPreview',
     'showBuildGrid',
+    'spawnGateOpen',
   ] as const;
 
   private readonly getLoadedAsset: (key: string) => LoadedModelAsset | null;
@@ -79,14 +81,10 @@ export class MapLayer implements SceneLayer {
   private groundDisposables: Array<{ dispose: () => void }> = [];
   private objectDisposables: Array<{ dispose: () => void }> = [];
   private floatingRocks: FloatingRocksSystem | null = null;
+  private portcullisGates: Array<{ mesh: THREE.Object3D; baseY: number }> = [];
+  private spawnGateOpen = false;
+  private currentPortcullisOpen = 0;
   private shaderTimeUniforms: Array<{ value: number }> = [];
-  private emissivePulses: Array<{
-    material: THREE.MeshStandardMaterial;
-    baseIntensity: number;
-    pulseAmplitude: number;
-    speed: number;
-    phase: number;
-  }> = [];
   private elapsedSeconds = 0;
   private stats: MapRenderStats = {
     mapPropCount: 0,
@@ -170,6 +168,9 @@ export class MapLayer implements SceneLayer {
       this.buildGridOverlay.visible =
         Boolean(state.buildPreview?.active) || Boolean(state.showBuildGrid);
     }
+    if (changed.has('spawnGateOpen')) {
+      this.spawnGateOpen = Boolean(state.spawnGateOpen);
+    }
   }
 
   onTick(dtSeconds: number): void {
@@ -178,14 +179,25 @@ export class MapLayer implements SceneLayer {
     }
     this.elapsedSeconds += dtSeconds;
     this.floatingRocks?.update(dtSeconds);
+    if (this.portcullisGates.length > 0) {
+      const targetOpen = this.spawnGateOpen ? 1 : 0;
+      const diff = targetOpen - this.currentPortcullisOpen;
+      if (Math.abs(diff) > 0.002) {
+        const step = Math.min(Math.abs(diff), dtSeconds * 2.4);
+        this.currentPortcullisOpen += Math.sign(diff) * step;
+      } else {
+        this.currentPortcullisOpen = targetOpen;
+      }
+      const scaleY = Math.max(0.12, 1 - this.currentPortcullisOpen * 0.88);
+      const liftY = this.currentPortcullisOpen * 0.04;
+      for (let i = 0; i < this.portcullisGates.length; i += 1) {
+        const g = this.portcullisGates[i];
+        g.mesh.scale.y = scaleY;
+        g.mesh.position.y = g.baseY + liftY;
+      }
+    }
     for (let i = 0; i < this.shaderTimeUniforms.length; i += 1) {
       this.shaderTimeUniforms[i].value += dtSeconds;
-    }
-    for (let i = 0; i < this.emissivePulses.length; i += 1) {
-      const pulse = this.emissivePulses[i];
-      pulse.material.emissiveIntensity =
-        pulse.baseIntensity +
-        Math.sin(this.elapsedSeconds * pulse.speed + pulse.phase) * pulse.pulseAmplitude;
     }
   }
 
@@ -282,7 +294,6 @@ export class MapLayer implements SceneLayer {
     }
     this.objectDisposables = [];
     this.shaderTimeUniforms = [];
-    this.emissivePulses = [];
     this.stats = { mapPropCount: 0, resourceCount: 0, instancedBatchCount: 0 };
   }
 
@@ -486,6 +497,7 @@ export class MapLayer implements SceneLayer {
     liveResources: readonly ResourceNodeSnapshot[] | undefined
   ): void {
     this.clearObjects();
+    this.portcullisGates = [];
     if (!this.objectsGroup) {
       return;
     }
@@ -500,6 +512,22 @@ export class MapLayer implements SceneLayer {
     };
 
     for (const prop of map.props) {
+      if (prop.objectId === 'td_spawn_gateway') {
+        const loaded = this.getLoadedAsset('td_spawn_gateway');
+        if (loaded) {
+          const cloned = loaded.scene.clone(true);
+          cloned.name = `SpawnGateway_${prop.id}`;
+          cloned.position.set(prop.x, prop.y ?? 0, prop.z);
+          cloned.rotation.y = prop.rotationY;
+          cloned.scale.setScalar(prop.scale);
+          const gate = cloned.getObjectByName('Portcullis_Gate');
+          if (gate) {
+            this.portcullisGates.push({ mesh: gate, baseY: gate.position.y });
+          }
+          this.objectsGroup.add(cloned);
+          continue;
+        }
+      }
       push(prop.objectId, {
         x: prop.x,
         y: prop.y ?? 0,
@@ -583,13 +611,8 @@ export class MapLayer implements SceneLayer {
               this.objectDisposables.push(pulseMat);
             }
             pulseMat.emissiveIntensity = pulseSpec.baseIntensity;
-            this.emissivePulses.push({
-              material: pulseMat,
-              baseIntensity: pulseSpec.baseIntensity,
-              pulseAmplitude: pulseSpec.pulseAmplitude,
-              speed: pulseSpec.speed,
-              phase: p * 0.9,
-            });
+            const pulseHandle = applyEmissivePulseShader(pulseMat, pulseSpec);
+            this.shaderTimeUniforms.push(pulseHandle.uTime);
             material = pulseMat;
           }
         }

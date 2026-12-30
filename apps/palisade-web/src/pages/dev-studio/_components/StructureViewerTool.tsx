@@ -1,4 +1,4 @@
-import { Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
+import { Badge, Box, Button, HStack, Stack, Text } from '@chakra-ui/react';
 import { useEffect, useRef } from 'react';
 import {
   computeHeroHeightRatio,
@@ -177,6 +177,123 @@ export function StructureViewerTool() {
           Compare structures side by side with the 1.70m Hero, 1.90m Wood Fence, 1m grid
           footprint, labeled W/H/D calipers, and graduated height ruler.
         </Text>
+      </Stack>
+
+      <Stack gap={2}>
+        <Text
+          fontSize="xs"
+          fontWeight="700"
+          letterSpacing="0.12em"
+          textTransform="uppercase"
+          color="var(--palisade-text-muted)"
+        >
+          Object Effects
+        </Text>
+        <HStack gap={2} flexWrap="wrap">
+          <Button
+            size="sm"
+            borderWidth="1px"
+            borderColor={
+              viewer.effectsEnabled ? 'var(--palisade-gold-top)' : 'var(--palisade-panel-border)'
+            }
+            bg={viewer.effectsEnabled ? 'rgba(214, 158, 46, 0.22)' : 'var(--palisade-row-bg)'}
+            color={
+              viewer.effectsEnabled ? 'var(--palisade-heading-accent)' : 'var(--palisade-text)'
+            }
+            aria-pressed={viewer.effectsEnabled}
+            onClick={() => viewer.setEffectsEnabled(true)}
+          >
+            Effects On
+          </Button>
+          <Button
+            size="sm"
+            borderWidth="1px"
+            borderColor={
+              !viewer.effectsEnabled ? 'var(--palisade-gold-top)' : 'var(--palisade-panel-border)'
+            }
+            bg={!viewer.effectsEnabled ? 'rgba(214, 158, 46, 0.22)' : 'var(--palisade-row-bg)'}
+            color={
+              !viewer.effectsEnabled ? 'var(--palisade-heading-accent)' : 'var(--palisade-text)'
+            }
+            aria-pressed={!viewer.effectsEnabled}
+            onClick={() => viewer.setEffectsEnabled(false)}
+          >
+            Effects Off
+          </Button>
+        </HStack>
+        {viewer.supportedEffectLabels.length > 0 ? (
+          <HStack gap={1.5} flexWrap="wrap">
+            {viewer.supportedEffectLabels.map((label) => (
+              <Badge
+                key={label}
+                bg={
+                  viewer.effectsEnabled
+                    ? 'rgba(56, 189, 248, 0.16)'
+                    : 'var(--palisade-panel-recessed)'
+                }
+                color={
+                  viewer.effectsEnabled ? 'var(--palisade-text)' : 'var(--palisade-text-muted)'
+                }
+                borderWidth="1px"
+                borderColor={
+                  viewer.effectsEnabled
+                    ? 'rgba(56, 189, 248, 0.4)'
+                    : 'var(--palisade-panel-border)'
+                }
+                borderRadius="full"
+                fontSize="2xs"
+                px={2}
+                py={0.5}
+              >
+                {label}
+              </Badge>
+            ))}
+          </HStack>
+        ) : (
+          <Text fontSize="xs" color="var(--palisade-text-muted)">
+            No shader effects on this structure.
+          </Text>
+        )}
+
+        {viewer.hasInteractiveGate && (
+          <HStack gap={2} flexWrap="wrap" pt={1}>
+            <Text
+              fontSize="2xs"
+              fontWeight="700"
+              letterSpacing="0.1em"
+              textTransform="uppercase"
+              color="var(--palisade-text-muted)"
+            >
+              Gate State
+            </Text>
+            <Button
+              size="xs"
+              borderWidth="1px"
+              borderColor={
+                !viewer.gateOpen ? 'var(--palisade-gold-top)' : 'var(--palisade-panel-border)'
+              }
+              bg={!viewer.gateOpen ? 'rgba(214, 158, 46, 0.22)' : 'var(--palisade-row-bg)'}
+              color={!viewer.gateOpen ? 'var(--palisade-heading-accent)' : 'var(--palisade-text)'}
+              aria-pressed={!viewer.gateOpen}
+              onClick={() => viewer.setGateOpen(false)}
+            >
+              Closed
+            </Button>
+            <Button
+              size="xs"
+              borderWidth="1px"
+              borderColor={
+                viewer.gateOpen ? 'var(--palisade-gold-top)' : 'var(--palisade-panel-border)'
+              }
+              bg={viewer.gateOpen ? 'rgba(214, 158, 46, 0.22)' : 'var(--palisade-row-bg)'}
+              color={viewer.gateOpen ? 'var(--palisade-heading-accent)' : 'var(--palisade-text)'}
+              aria-pressed={viewer.gateOpen}
+              onClick={() => viewer.setGateOpen(true)}
+            >
+              Open
+            </Button>
+          </HStack>
+        )}
       </Stack>
 
       {viewer.isAutoTilingWall && (

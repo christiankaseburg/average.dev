@@ -1,9 +1,14 @@
 import type { PlayerBuildPayload } from '../builds/types';
 
-export type GameModeId = 'survivor' | 'sandbox' | 'duel';
+export type GameModeId = 'survivor' | 'sandbox' | 'duel' | 'tower_defense';
 
 export function isGameModeId(value: unknown): value is GameModeId {
-  return value === 'survivor' || value === 'sandbox' || value === 'duel';
+  return (
+    value === 'survivor' ||
+    value === 'sandbox' ||
+    value === 'duel' ||
+    value === 'tower_defense'
+  );
 }
 
 export type DuelPhase =
