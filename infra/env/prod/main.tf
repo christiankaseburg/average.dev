@@ -42,6 +42,20 @@ module "average_dev_web" {
   }
 }
 
+# Delegate palisade.average.dev subdomain to the isolated Palisade AWS account
+resource "aws_route53_record" "palisade_ns" {
+  zone_id = data.aws_route53_zone.main.zone_id
+  name    = "palisade.average.dev"
+  type    = "NS"
+  ttl     = 300
+  records = [
+    "ns-1214.awsdns-23.org",
+    "ns-1566.awsdns-03.co.uk",
+    "ns-364.awsdns-45.com",
+    "ns-543.awsdns-03.net",
+  ]
+}
+
 # GitHub Actions OIDC Role for Prod
 resource "aws_iam_role" "github_actions" {
   name = "github-actions-deploy-web-prod"
