@@ -73,15 +73,10 @@ vitest.config.*.timestamp*
 apps/pip-desktop/assets/web/*
 !apps/pip-desktop/assets/web/.keep
 
-# Barrowfolk local SQLite data
-apps/barrowfolk-api/data/
+# Local SQLite data
 *.db
 *.sqlite
 *.sqlite3
-
-# Barrowfolk raw development and intermediate staging 3D assets
-assets/development/
-assets/staging/
 
 # Jolly Jammin raw development and intermediate staging 3D assets
 assets/jolly_jammin_assets/development/
