@@ -4,5 +4,4 @@
 /.nx/cache
 /.nx/workspace-data
 dist/
-apps/arena-api/dist
 *.lock
